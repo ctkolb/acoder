@@ -344,7 +344,12 @@ starts no container or session. You run no other launcher command.
    one by one.
 4. Give the owner that command in a fenced code block, with the launch-file path,
    as the one next action (no "say ready" line: a container run starts from the
-   command, not from a session card), and ask for
+   command, not from a session card), and ask the owner to run it first with
+   `--dry-run` added and to paste the output. You never run it. Read that output
+   only for the line `ACODER LAUNCH <tag> ...` and the plan's `limits`, `model`
+   and `excluded`, and check those against the launch file; do not re-read other
+   fields. If they match, tell the owner to run the command without `--dry-run`
+   and, unless the owner has told you to watch for the run, to say
    "LAUNCH <tag> ended" with the launcher's last line when it returns. Leave
    the ticket pending: the launcher itself requires a pending entry. A REWORK
    cannot be sent to a container session: reissue as PROCESS OPTIONS d says
@@ -353,23 +358,37 @@ starts no container or session. You run no other launcher command.
    when it lets the reviewer start, then run-<tag>.json (the run record) and
    run-<tag>.log; for an attempt that ended earlier, only
    run-<tag>.notstarted-<id>.json and its log; cleanup may also write run-<tag>.crashed.json. These and launch-<tag>.md are
-   authorized mailbox records. On "LAUNCH <tag> ended", use the record the
-   launcher's last line names, never the newest-looking file:
+   authorized mailbox records. Identify the run's record as follows, never by the
+   newest-looking file. When the owner has told you to watch for the run, do not
+   ask for the launcher's last line: the authoritative record is `run-<tag>.json`
+   in the ticket's stage folder whose `run_id` equals the `run_id` in
+   `run-<tag>.started.json` and whose ticket hash equals the one you recorded; a
+   started tag cannot be launched again, so no other record can match. Ask for
+   the launcher's last line only when that fails, and say which way: no record,
+   a mismatch, or more than one candidate. On "LAUNCH <tag> ended" without a
+   watch, use the record the launcher's last line names. Then:
    - Refused or not started (no started file): the ticket stays pending. Tell
      the owner the reason; the same command may be run again once it is fixed.
    - Started file but no run record: the launcher did not finish. Acknowledge
      the ticket as active, then mark it blocked. Tell the owner to run the exact `acoder review cleanup` command in launch-<tag>.md and send its output.
    - Started with a run record: acknowledge the ticket as active, then check
      the record BEFORE the report. The ticket hash and manifest hashes equal
-     the ones you recorded. The image digest, endpoint, provider, model, effort
-     and limits equal the owner's decision. Every recorded check passed. The
+     the ones you recorded. The image digest, endpoint, provider, model and
+     effort equal the owner's decision. The limits equal the `Container limits:`
+     values, or the launcher defaults when the line is absent, or the numbers the
+     owner gave for this ticket. Every recorded check passed. The
      mailbox and the exports are read-only, and the only writable host paths
      are the ticket's scratch folder and its two report files (the record
      lists memory-backed work space separately). Every forwarded request went
      to the endpoint host. Forwarded calls do not exceed the call limit, and
      none was admitted after a token limit was reached. The secret scan is clean. Compare each forwarded response model string in the egress log: require an exact match to the full configured model, the record's agent.model as given (not the extra provider segment the launcher adds in front of it in opencode's -m argument); anything else, including a missing string, is reported as a limit, not silently treated as agreement. Treat scratch as untrusted: never open it with Git, an IDE or shell integration; read reports only. If any of these fails, do not accept the report: tell the owner
      what differs.
-6. Exit reason "done" with those checks passed: continue with REVIEW REPORT
+6. For a container run the run record, not the report marker, says the run is
+   finished: do not wait for or require `END OF REPORT`. For the stage-close
+   SESSIONS line take the run id, agent name, model, effort, provider and times
+   from the run record; the reviewer's `run` object is optional and its absence
+   is not a defect.
+   Exit reason "done" with those checks passed: continue with REVIEW REPORT
    INTAKE (BUILD LOOP 4b), unchanged; a report that says it is blocked or
    incomplete is still handled as that section says. "budget" or "error": for `budget` with all record checks passed, take both reports through REVIEW REPORT INTAKE as incomplete, then block and resume with a new ticket. For `error`, do not intake a report unless the owner asks; never intake one after `secret_found`. The ticket is blocked and a new ticket resumes the work.
 The run record is evidence of the environment and limits the launcher enforced,
