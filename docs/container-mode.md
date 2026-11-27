@@ -125,7 +125,7 @@ Limits to keep in mind:
 with Node.js 22 or newer:
 
 ```text
-node launcher/bin/acoder.mjs review run --ticket <ticket> --ticket-sha256 <hash> --mailbox <mailbox> --export tip=<export> --manifest tip=<manifest> --manifest-sha256 tip=<hash> --image <name>@sha256:<digest> --model-endpoint <https-url> --budget-minutes <n> --budget-calls <n> --budget-tokens <n>
+node launcher/bin/acoder.mjs review run --ticket <ticket> --ticket-sha256 <hash> --mailbox <mailbox> --export tip=<export> --manifest tip=<manifest> --manifest-sha256 tip=<hash> --image <name>@sha256:<digest> --model-endpoint <https-url> [--budget-minutes <n>] [--budget-calls <n>] [--budget-tokens <n>]
 ```
 
 Flags of `acoder review run`. Paths are absolute. An unknown flag, a repeated
@@ -148,9 +148,9 @@ single-value flag, a missing required flag or a malformed value is refused.
 | `--model <id>` | no | Overrides the configured model; default from the configuration. `<id>` is one or more `/`-separated segments of `[A-Za-z0-9._:-]`, with no `..` and no `.` segment, at most 64 characters (the width at which the sidecar records the response model). It is sent to the provider as given, for example the OpenRouter id `z-ai/glm-5.3`: a `/` is part of the id, nothing is stripped and no segment is compared with `--provider` (`openai/gpt-x` is the id `openai/gpt-x`). |
 | `--effort <level>` | no | Overrides the configured effort; default from the configuration. Lower-case letters only. |
 | `--agent <name>` | no | Agent adapter; default from the configuration. A name of `[a-z0-9-]+` that must be a registered adapter (today `opencode`). |
-| `--budget-minutes <n>` | yes | Wall-clock limit in minutes. |
-| `--budget-calls <n>` | yes | Limit on model requests the second container forwards. |
-| `--budget-tokens <n>` | yes | Token limit. |
+| `--budget-minutes <n>` | no | Wall-clock limit in minutes; default 30. |
+| `--budget-calls <n>` | no | Limit on model requests the second container forwards; default 150. |
+| `--budget-tokens <n>` | no | Token limit; default 20,000,000. |
 | `--max-in-flight <n>` | no | Model requests open at once, 1 to 16; default 4. |
 | `--api-key-env <NAME>` | no | The host environment variable that holds the key; default `ACODER_MODEL_API_KEY`. No option takes a key. |
 | `--config <file>` | no | Owner configuration file (JSON, outside the repository) with any of `agent`, `provider`, `model`, `effort`, `endpoint`, `max_in_flight`. |
@@ -162,6 +162,8 @@ single-value flag, a missing required flag or a malformed value is refused.
 | `--staging-dir <dir>` | no | Existing directory for the per-run staging directory; default the system temporary directory. |
 | `--snapshot-max-bytes <n>` | no | Bound on the copy of mailbox and exports; default 4294967296. |
 | `--dry-run` | no | Runs the checks that need no container, prints the plan as JSON and leaves nothing behind. |
+
+A budget flag that is omitted takes its default, and the plan from `--dry-run` (`limits_defaulted`) and the run record (`limits.defaulted`) name each budget that took one, from `minutes`, `calls` and `tokens`. A flag that is given is validated as before.
 
 Agent, provider, model, effort and max-in-flight come from the flag, then the owner
 configuration file, then `launcher/defaults.json`. The same value rules apply to these
@@ -215,7 +217,7 @@ An attempt that ended before the reviewer started has only
 `run-<tag>.notstarted-<run_id>.json` and `run-<tag>.notstarted-<run_id>.log`, and the
 ticket can be launched again.
 
-Run record fields: `format`, `run_id`, `tag`, `launcher`, `agent`, `provider`,
+Run record fields (`format` is `acoder-run-record/3`; `limits` holds `wall_seconds`, `calls`, `tokens`, `scratch_max_bytes` and `defaulted`, the budgets that took a default): `format`, `run_id`, `tag`, `launcher`, `agent`, `provider`,
 `ticket`, `inputs`, `exports`, `image`, `runtime`, `mounts`, `mount_summary`,
 `network`, `isolation_checks`, `egress_log`, `egress_log_truncated`, `egress_totals`,
 `limits`, `usage`, `times`, `agent_started`, `exit_reason`, `budget_kind`,
