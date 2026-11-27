@@ -132,6 +132,15 @@ test('a marker for another tag or revision fails', async t => {
   await assert.rejects(checkExamples(directory), /report-demo-S1-R-CODE-r3-w1\.md: completion marker mismatch/);
 });
 
+test('an earlier correct marker does not count when the last line is a marker for another tag', async t => {
+  const directory = await fixture(t);
+  const name = 'report-demo-S1-B-BUILD-r2.md';
+  await setMarker(directory, name, 'END OF REPORT demo-S1-B-BUILD-r2 0');
+  const file = path.join(directory, 'examples', name);
+  await writeFile(file, `${(await readFile(file, 'utf8')).replace(/\s+$/, '')}\n\nEND OF REPORT demo-S1-B-BUILD-r9 0\n`);
+  await assert.rejects(checkExamples(directory), /report-demo-S1-B-BUILD-r2\.md: completion marker mismatch/);
+});
+
 test('a marker is not enough when the JSON does not parse', async t => {
   const directory = await fixture(t);
   await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', 'END OF REPORT demo-S1-B-BUILD-r2 0');
@@ -168,4 +177,13 @@ test('the command line prints the run warning on stderr and still exits zero', a
   const result = spawnSync(process.execPath, [path.join(root, 'scripts/validate.mjs'), directory], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /^warning: run_missing: report-demo-S1-R-CODE-r3\.json: run$/m);
+});
+
+test('the command line exits 1 and names the report when a completion marker is missing', async t => {
+  const directory = await fixture(t);
+  await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', null);
+  const result = spawnSync(process.execPath, [path.join(root, 'scripts/validate.mjs'), directory], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /report-demo-S1-B-BUILD-r2\.md: missing completion marker/);
+  assert.doesNotMatch(result.stdout, /Validated/);
 });
