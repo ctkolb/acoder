@@ -299,3 +299,24 @@ Owner decision: "I accept all recommendations".
 
 Effect: when the owner has told the orchestrator to watch for a container run, it does not ask for the launcher's last line. The authoritative record is `run-<tag>.json` in the ticket's stage folder whose `run_id` equals the one in `run-<tag>.started.json` and which carries the ticket hash the orchestrator recorded; a started tag cannot be launched again, so no other record can match. It asks for the last line only when identification fails (no record, a mismatch, or more than one candidate) and says which. The rule "never the newest-looking file" stays. For container runs the run record is the completion signal and the report marker is not required; a `budget` exit with a partial report is still taken through intake as incomplete. For container runs the stage-close listing is built from the run record (`run_id`, agent name, model, effort, provider, times); the reviewer's `run` object is optional and its absence is not a defect. This agrees with the manual-ticket marker rule of D-10.
 Amends or supersedes: none; completes D-10 and D-11 for container runs.
+
+## D-19 (2026-11-27): the run record names the budgets that took a default; format bumped to `/3` once (stage L1, from Q7)
+
+Owner decision: "I accept all recommendations"
+
+Effect: when a budget flag is omitted and the launcher applies its default, the run record lists the budget names that took a default (`minutes`, `calls`, `tokens`) in `limits.defaulted`; an empty list means every budget was given. The record format is bumped from `acoder-run-record/2` to `acoder-run-record/3`, once, in stage L1; stage L2 extends `/3` and bumps no further. The dry-run plan also shows which limits are defaults. Governs `launcher/lib/record.mjs`, `launcher/lib/cli.mjs`, `launcher/lib/config.mjs` and `docs/container-mode.md`. The keys and types that `run.json` and `egress.json` carry for limits do not change: `defaulted` travels beside `settings.limits`, never inside it.
+Amends or supersedes: none.
+
+## D-20 (2026-11-27): launcher defaults for the three budget flags (stage L1, from definition-of-done statement 3 (e))
+
+Owner decision: "I accept all recommendations"
+
+Effect: the launcher keeps `--budget-minutes`, `--budget-calls` and `--budget-tokens`, but a flag that is omitted takes a default of 30 minutes, 150 calls and 20,000,000 tokens (constants `DEFAULT_BUDGET_MINUTES`, `DEFAULT_BUDGET_CALLS` and `DEFAULT_BUDGET_TOKENS`, beside `DEFAULT_SCRATCH_MAX_BYTES` in `launcher/lib/args.mjs`), and the default is recorded (D-19). This is argument handling only: a flag that is given is validated exactly as before, and the sidecar, its counting and latching of limits, and the isolation checks are untouched. Agrees with D-14 (the orchestrator omits the flags when the PROJECT block has no `Container limits:` line).
+Amends or supersedes: none.
+
+## D-21 (2026-11-27): one line in `launcher/lib/run.mjs` and the test edits for stage L1 (stage L1, from the owner's Q1 and the orchestrator's Q2 and Q3)
+
+Owner decision: "Q1 yes". Q2 and Q3 were settled by the orchestrator inside the brief.
+
+Effect: `recordValuesOf` in `launcher/lib/run.mjs` gains one line, `defaulted: settings.defaulted` in the record's `limits` object; nothing else in `run.mjs` changes, and `run.json` and `egress.json` stay unchanged. Tests inside the brief's scope may change: `launcher/test/guard.test.mjs` (drops another required flag, keeping its intent), the budget cases of `launcher/test/args.test.mjs`, `launcher/test/helpers/record-values.mjs` (the fixture gains `defaulted`), and, only for the format string `acoder-run-record/3` and the `defaulted` field, any other record or run-record or container record test that fails on them. The tier stays STANDARD; a need beyond the one `run.mjs` line, or a STOP-AND-ASK item, stops the stage as blocked.
+Amends or supersedes: none.
