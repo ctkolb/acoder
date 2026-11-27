@@ -140,7 +140,7 @@ single-value flag, a missing required flag or a malformed value is refused.
 | `--manifest <role>=<file>` | one per export | The export's manifest; it lies inside the mailbox and outside every export. |
 | `--manifest-sha256 <role>=<hash>` | one per export | Expected SHA-256 of that manifest file. |
 | `--no-export` | instead of `--export` | States that the ticket has no export. |
-| `--exclude <relative path>` | no, repeatable | Leaves a subtree of the mailbox out of the copy. |
+| `--exclude <relative path>` | no, repeatable | Leaves a subtree of the mailbox out of the copy. A path relative to the mailbox that exists, with no empty, `.` or `..` part. The launcher refuses a path that is or contains the ticket, the ledger (`orchestrator/tickets.json`), a manifest or an export, or that lies inside an export; see [Preparing a launch](#preparing-a-launch). |
 | `--image <ref>` | yes | `<name>@sha256:<digest>` or `sha256:<digest>`; a tag is refused. |
 | `--allow-image-env <NAME>` | no, repeatable | Accepts one environment variable the image defines outside the launcher's short list. |
 | `--model-endpoint <https URL>` | yes, unless the configuration file has `endpoint` | Base URL of the model API: `https`, a DNS host name, no port other than 443, no user info, query or fragment. |
@@ -199,6 +199,14 @@ are `0444` (`100644`) or `0555` (`100755`) and directories `0555`. The launcher
 refuses to start when a manifest file's hash, or any path, type, mode, file hash or
 symlink target, differs, or when a symlink leaves the export.
 
+For a container-dispatched ticket the orchestrator produces every manifest with this
+command and never writes one by hand, whichever tool made the export. The command
+refuses an `--out` that already exists, so each manifest gets a new file name, and the
+orchestrator validates a manifest by running the command again over the same export and
+commit to another new name and comparing the two hashes before it records one. The
+`--dry-run` that you run checks the manifest hash and the copy against the manifest
+without starting a container.
+
 The launcher writes only into the ticket's stage folder, beside the report:
 `scratch-<tag>/`, `report-<tag>.md` and `report-<tag>.json` (created empty for the
 reviewer), and its records, outside the container. A started run has
@@ -225,6 +233,80 @@ started file (or, without one, of the ticket's not-started records) and the stag
 directory named by the started file, and writes `run-<tag>.crashed.json`. Without a
 started file it names the scratch and report paths for the owner to inspect and
 delete manually. Exit codes: 0 nothing left over, 1 leftovers or an error, 2 refused.
+
+## Preparing a launch
+
+The orchestrator prepares each launch and you run it. Two optional lines of the PROJECT
+block (described in `project-block.md`) shorten the preparation:
+
+- `Container limits: <minutes> minutes, <calls> calls, <tokens> tokens`. With the line,
+  the orchestrator uses these values for every container ticket without asking. Without
+  it, it omits the three budget flags, the launcher applies its defaults (30 minutes,
+  150 calls, 20,000,000 tokens), the launch file says "limits: launcher defaults", and it
+  asks you only when a ticket needs something different. Its recommendation draws on the
+  run records of earlier container tickets and is never below 1,000,000 tokens. The
+  token cap counts all input, including cached input (see Limits above).
+- `Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort>`, where
+  `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ", `<model>` follows the
+  rule of `--model`, `<effort>` is lower-case letters, and each tier appears at most once;
+  for example `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
+  The orchestrator puts the mapped value in the launch command and its next-action text
+  and still asks you once per ticket, with that value as its recommendation. A tier
+  with no entry, or a missing line, changes nothing. The line maps a tier to one
+  reviewer; it cannot express a different choice per mode or a paired second review.
+
+For each container ticket the orchestrator asks for its decisions in one message. A
+decision unchanged from the previous container ticket is offered as `same as <tag>`;
+only a change needs a full answer. It then writes
+`<mailbox>/<stage>/launch-<tag>.md` from one fixed template:
+
+```text
+LAUNCH <tag>
+Ticket: <path>  sha256 <hash>
+Decision (each line is the value, or "same as <tag>"):
+  limits: from Container limits | launcher defaults | <minutes> minutes, <calls> calls, <tokens> tokens
+  scratch bytes: <n> | default
+  image: <name>@sha256:<digest>
+  model and effort: <model> <effort> | launcher default
+  endpoint: <https URL>   provider: <name>
+  API key variable: <NAME>
+Mailbox: <absolute path>
+Exports:
+  <role>: <directory>  manifest <path>  sha256 <hash>
+Exclusions:
+  builder material: <n> paths
+  earlier reviewer attempts: <n> paths
+  other: <path> - <reason>
+Command: <fenced code block, one flag per line, each line but the last ending in \>
+Cleanup: <fenced code block with the acoder review cleanup command>
+```
+
+The exclusions are named by class with a count: "builder material" is every builder
+ticket, report, sheet and scratch folder of other tags; "earlier reviewer attempts" is
+every run record, run log, launch file and scratch folder of other or superseded
+reviewer tags; any other path is listed alone with a reason. The launcher has no class
+or pattern form, so the command still carries one `--exclude` per path, one flag per
+line, so a copy cannot cut a path in the middle. The number of `--exclude` flags equals
+the sum of the counts. The ticket hash, the manifest hashes, the exclusion coverage and
+the checks of the run record are as before.
+
+An `--exclude` may not name the ticket, the ledger (`orchestrator/tickets.json`), a
+manifest, an export, or anything that contains one of them or lies inside an export; the
+launcher refuses the run. So the ticket's own stage folder, the `orchestrator` folder and
+any folder that holds a manifest or an export cannot be excluded whole; their other files
+are excluded one by one.
+
+You run the command first with `--dry-run` added, in a shell where the API key variable is
+set, and paste the output. The orchestrator reads it only for the line
+`ACODER LAUNCH <tag> ...` (a refused dry run ends with it) and the plan's `limits`, `model`
+and `excluded`, and checks them against the launch file. If they match you run the command
+without `--dry-run`. When you have told the orchestrator to watch for the run, it does not
+ask for the launcher's last line: the run record is `run-<tag>.json` in the ticket's stage
+folder whose `run_id` equals the one in `run-<tag>.started.json` and whose ticket hash is
+the one it recorded. It asks for the last line only when that fails (no record, a mismatch
+or more than one candidate) and says which. For a container run the run record, not the
+report marker, is the completion signal, and the stage-close listing comes from the run
+record; the reviewer's `run` object is optional.
 
 ## Requirements
 

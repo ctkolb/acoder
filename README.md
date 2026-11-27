@@ -65,7 +65,7 @@ Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container
 - The branch name and base, when the orchestrator proposes one (your yes creates that one local branch).
 - Disputed findings, scope changes, and accepted limits.
 - Every push, merge and tag. The agents never do these.
-- For a container launch: the budget, image and model of each reviewer ticket. You run the launch command.
+- For a container launch: the image and the model of each reviewer ticket, offered as "same as" the previous one when unchanged, and the limits only when a ticket needs something other than the PROJECT block's `Container limits:` line or the launcher defaults. You run the launch command, first with `--dry-run`.
 
 ## Fixed safety rules
 
