@@ -36,8 +36,9 @@ What the launcher sets up:
   another limit (for example tool calls) is not enforced by the launcher. The second
   container counts every model request and refuses requests beyond the call limit; no
   request beyond the limit reaches the endpoint. The token limit uses the usage the
-  provider reports, counting cached input and reasoning tokens, and can be exceeded by
-  the requests already in flight when it is reached. The launcher stops the session at
+  provider reports and counts all input, including cached input, and reasoning
+  tokens; it can be exceeded by the requests already in flight when it is reached.
+  The launcher does not enforce a tool-call limit that a ticket states. The launcher stops the session at
   the wall-clock limit and records why it ended.
 - Integrity: it hashes the ticket and each export manifest, checks each export
   against its manifest, including modes, and refuses to start on a mismatch.
@@ -74,7 +75,8 @@ Limits to keep in mind:
 - The model endpoint remains an exfiltration channel; see
   [What stays true](#what-stays-true). The sidecar does not inspect request bodies.
   The token limit and call limit bound usage, but do not bound monetary cost or
-  prevent the session from selecting a different model in a request. The sidecar
+  prevent the session from selecting a different model in a request. A spending limit
+  on the model provider's key is the real cost control. The sidecar
   records each response model string for owner comparison.
 - The second container re-frames every answer it relays, so the agent sees chunked
   framing where the endpoint sent a content length. It cuts a stream that is idle for
