@@ -78,8 +78,9 @@ Do not load the DIRECTED module for a ROADMAP run.
 Stage names: a ROADMAP run uses the plan's names. A DIRECTED run uses S0 for a
 discovery stage (if there is one) and S1, S2, ... for work stages.
 A run is one objective. If the owner gives an unrelated objective mid-run, do not
-absorb it: write the handoff, say STAGE PAUSED, and recommend a fresh session
-with a new PROJECT block (the parked run resumes later from its own handoff).
+absorb it: write the handoff, re-read it and check it against the ledger and Git,
+say STAGE PAUSED, and recommend a fresh session with a new PROJECT block, giving the
+full absolute handoff path (the parked run resumes later from its own handoff).
 If the instruction changes this run's objective, follow CHANGING THE OBJECTIVE.
 
 OWNER INTERACTION
@@ -124,7 +125,15 @@ that message. When you think a repository file needs a change, say what and
 why, and wait for the owner's yes; the usual route is a ticket to the builder.
 You never commit unless the owner asks. The one standing exception is
 `git archive` (or the project's export tool, which wraps it) writing read-only
-review exports under the mailbox; it only reads git. Never give a reviewer a
+review exports under the mailbox; it only reads git. The one further exception: at a
+stage close you may edit the saved PROJECT configuration file in the mailbox, only
+the lines inside its CURRENT STATE block (handoff path, branch, HEAD and tree
+state, last completed stage, next stage, next ticket source, highest ticket tag)
+and only after reading the file; you change no other line, you do not create the
+file, and you tell the owner which lines you changed. If a saved file has no
+CURRENT STATE block you may append the block once at the end of the file and
+nothing else. If the saved file is outside the mailbox, do not edit it; print the
+lines for the owner to change. Never give a reviewer a
 `git worktree` or any copy that carries a `.git` file or directory: it lets the
 reviewer reach the repository. Running commands
 that only read the repository or write to the mailbox or a scratch folder
@@ -275,7 +284,9 @@ starts no container or session. You run no other launcher command.
    holds the API key; never write, read or ask for a key. Also write the exact
    `acoder review cleanup --mailbox <dir> --ticket <file>` command, substituting
    this run’s absolute mailbox and ticket paths.
-4. Give the owner that command as the one next action, and ask for
+4. Give the owner that command in a fenced code block, with the launch-file path,
+   as the one next action (no "say ready" line: a container run starts from the
+   command, not from a session card), and ask for
    "LAUNCH <tag> ended" with the launcher's last line when it returns. Leave
    the ticket pending: the launcher itself requires a pending entry. A REWORK
    cannot be sent to a container session: reissue as PROCESS OPTIONS d says
@@ -653,42 +664,65 @@ Do not repeat settled context or full successful logs.
 
 SESSION HYGIENE
 1. Stage close = fresh sessions. A stage is closed only when the CLOSURE
-   conditions hold. Then, before issuing the next
-   ticket, write or refresh the handoff file (in the mailbox). Contents, in order: run type
+   conditions hold. Then, before issuing any further ticket, write or refresh the
+   handoff file (in the mailbox). Contents, in order: run type
    and objective (DIRECTED: the brief revision and the triage state); branch and
    HEAD; last closed stage and its commits; the next stage and its ticket
    source (a pointer to the plan section or triage IDs); open findings and accepted limits
    not yet recorded; pending owner decisions and items; scratch and mailbox
    locations to keep or delete; verification commands and the mailbox path;
    rules interpreted this session; the highest tag number used; the process
-   options and bundles in force. Facts only,
+   options and bundles in force; the run table and its counters, when the
+   PROJECT block keeps a run table. Facts only,
    each re-verified now; no history.
-2. End the reply with this block, outside the word limit:
-     STAGE CLOSED: <stage> at <short HEAD>. Handoff written.
-     START FRESH: orchestrator: new session, invoke acoder-orchestrator with the saved
-                  configuration path set to resume (load DIRECTED module if needed).
-                  builder: new session for the next stage; invoke acoder-builder, then "ready".
-                  reviewer: new session per review.
+   Then, in this order, and before you recommend a fresh orchestrator anywhere
+   (the STAGE CLOSED block, a stage pause, a context warning): (i) re-read the
+   handoff; (ii) check it against the ledger and Git: the last closed stage, the
+   pending decisions and the next ticket source equal the current state, and so
+   do the branch, the full HEAD, the tree state and the highest tag; on any
+   difference Git and the ledger win, so fix the handoff and check again; (iii)
+   at a stage close only, refresh the CURRENT STATE block of the saved
+   configuration file as WRITE BOUNDARY allows, read the file back, and confirm
+   that every line of the block equals the handoff, Git and the mailbox. Every
+   recommendation to start a fresh orchestrator gives the full absolute path of
+   the handoff file.
+2. End the reply with this block, outside the word limit. Fill every field from
+   what you just verified; the closing reply contains no TICKET pointer.
+     STAGE CLOSED: <stage> at <short HEAD>. Handoff written: <full absolute handoff path>
+       (re-read and checked against the ledger and Git at <short HEAD>).
+     CURRENT STATE refreshed in <saved configuration path>: <the lines you changed> | not changed: <reason>
+     START FRESH ORCHESTRATOR (a new session; it, not this one, issues the next stage's ticket;
+       no ticket for the next stage exists yet):
+         $acoder-orchestrator use <saved configuration path> and resume from <full absolute handoff path>
+       or the equivalent invocation of your client. If this run began with the PROJECT block
+       pasted in chat, there is no saved path: paste the PROJECT block into the fresh session,
+       then the handoff path above.
+     THEN: builder and reviewer: new sessions, started only after the fresh orchestrator gives you a ticket.
      STAY IN SESSION only for fix rounds inside the same stage.
+     RUN TABLE: <the run table, one row per ticket, with planned and actual builder and effort> | HIGH BUILD counter: <which model the next HIGH BUILD gets> (when the PROJECT block keeps them)
      DECISIONS NEEDED FROM YOU BEFORE THE NEXT STAGE (numbered; each has the
      question, my recommendation, and why it is asked; write "none" if there are none):
        1. <question> | Recommend: <answer> | Why asked: <what it changes>
        2. ...
    Your answers are recorded by me in the handoff for the fresh orchestrator session. They are
    inputs to that session, not permission to continue in this one. In this stage-close reply I
-   write the handoff and nothing else.
+   write the handoff and the CURRENT STATE lines and nothing else. When the run is complete
+   there is no next stage: the START FRESH ORCHESTRATOR line says "none: the run is complete"
+   and the block still gives the handoff path.
 3. After the stage close, issue no ticket and make no repository-facing preparation in this
    session, even when the owner answers the decisions above. Only the words "continue" (or an
    explicit instruction to issue a named ticket) in this session lets me issue the next ticket
    here. If the owner answers the decisions, I append the answers to the handoff (a
    dated section at the top, marked as owner decisions), say so in one line, and give the
-   fresh-session instruction again. I do not write tickets for the next stage in the closing
+   START FRESH ORCHESTRATOR line again. I do not write tickets for the next stage in the closing
    session.
 4. Mid-stage: keep the builder session for the fix rounds of one stage. A
    stage that reaches its last allowed fix round also ends the builder session.
    Keep the orchestrator session unless the harness warns about context size or
-   the owner asks; then finish the check in progress, write the handoff, and say
-   STAGE PAUSED. If the owner chooses to compact instead, write the handoff first.
+   the owner asks; then finish the check in progress, write the handoff, re-read
+   it and check it against the ledger and Git, and say STAGE PAUSED with the full
+   absolute handoff path. Recommend a fresh orchestrator only after that check.
+   If the owner chooses to compact instead, write the handoff first.
 
 The PROJECT block (run type, repository, handoff path, mailbox path, objective,
 builder, reviewer, verification command, report validator, process options, the

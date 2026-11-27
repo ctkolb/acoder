@@ -17,7 +17,10 @@ The orchestrator loads the DIRECTED module itself when needed. Its preflight
 checks the saved block and asks for missing fields. A fresh session uses the same
 configuration path and reconciles the named handoff against Git. Update the saved
 configuration when you approve a durable change; chat corrections take precedence
-in the current session. Never save credentials in it.
+in the current session. The CURRENT STATE block is the one part of the file the
+orchestrator refreshes itself, and only at a stage close; every other line stays as
+you wrote it. A saved file without the block gets it appended once. Never save
+credentials in it.
 
 Builder and reviewer can use the same configuration path to learn the mailbox,
 but their tickets define scope and authorization. They do not load the other
@@ -81,6 +84,15 @@ Where the rules live: <run sheet, plan and decisions locations; review cadence>
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
 Release statistics: <file the orchestrator appends to at wrap-up> | none
 
+CURRENT STATE (the orchestrator refreshes only these lines at a stage close; leave them as they are)
+  Handoff path: <full absolute path of the handoff file, or "none yet">
+  Branch: <branch, or "none yet">
+  HEAD and tree state: <full HEAD, clean | dirty>, or "none yet"
+  Last completed stage: <stage> | none
+  Next stage: <stage> | none
+  Next ticket source: <plan section or triage IDs> | none
+  Highest ticket tag: <tag> | none
+
 Give me one next action at a time and name the tag the receiving session should show on its card.
 ```
 
@@ -127,6 +139,15 @@ Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
+
+CURRENT STATE (the orchestrator refreshes only these lines at a stage close; leave them as they are)
+  Handoff path: <full absolute path of the handoff file, or "none yet">
+  Branch: <branch, or "none yet">
+  HEAD and tree state: <full HEAD, clean | dirty>, or "none yet"
+  Last completed stage: <stage> | none
+  Next stage: <stage> | none
+  Next ticket source: <plan section or triage IDs> | none
+  Highest ticket tag: <tag> | none
 
 Give me one next action at a time and name the tag the receiving session should show on its card.
 (During intake and triage you may put numbered questions or items to me in one message.)

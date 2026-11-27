@@ -124,15 +124,15 @@ Triage choices for each candidate are FIX, DEFER, ACCEPT or REJECT. A suspected 
 ## Changing course
 
 - **Scope or definition of done changes mid-run:** just tell the orchestrator. It restates the difference, waits for your yes, has the builder record a new brief revision, and issues new tickets. Issued tickets are never edited.
-- **A different, unrelated job:** tell the orchestrator to park the run. It writes its handoff and says `STAGE PAUSED`. Start a fresh orchestrator session with a separate saved PROJECT configuration. Give each run its own handoff file name so the parked one resumes later.
-- **Context getting long:** the orchestrator finishes the check in progress, writes the handoff and says `STAGE PAUSED`.
+- **A different, unrelated job:** tell the orchestrator to park the run. It writes its handoff and says `STAGE PAUSED`. Start a fresh orchestrator session with a separate saved PROJECT configuration. Give each run its own handoff file name so the parked one resumes later. It recommends the fresh session only after the handoff was written, re-read and checked against the ledger and Git, and it gives the full absolute handoff path.
+- **Context getting long:** the orchestrator finishes the check in progress, writes the handoff, re-reads it and checks it against the ledger and Git, then says `STAGE PAUSED` with the full absolute handoff path. It recommends a fresh orchestrator only after that check.
 
 ## Stage close
 
-When a stage meets the closure conditions the orchestrator writes the handoff and prints a `STAGE CLOSED` block with the decisions it needs from you. Then:
+When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration (and tells you which), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
 
-- Start a **fresh orchestrator session** and invoke the `acoder-orchestrator` skill with the saved configuration path. It loads the required instructions, resumes from the handoff and checks it against Git; Git wins on any difference.
-- Start a **fresh builder session** for the next stage, and a new reviewer session per review. Invoke each role skill with the saved configuration path again.
+- Start a **fresh orchestrator session** with the line in the block (if you started the run by pasting the PROJECT block, paste it again, then the handoff path). It loads the required instructions, resumes from the handoff and checks it against Git; Git wins on any difference.
+- When the fresh orchestrator gives you a ticket, start a **fresh builder session** for the next stage, and a new reviewer session per review. Invoke each role skill with the saved configuration path again.
 - The old orchestrator session issues no more tickets unless you say `continue`.
 
 At the end the orchestrator writes a wrap-up in plain language: for ROADMAP runs a decision review before you tag; for DIRECTED runs a run summary of what was asked, done, deferred and not examined.
