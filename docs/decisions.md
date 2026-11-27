@@ -264,3 +264,38 @@ Owner decision: "I accept all recommendations".
 
 Effect: no mutant file for `scripts/validate.mjs`; instead the report shows once, by hand, that each new validate case fails when its anchor is removed.
 Amends or supersedes: none.
+
+## D-14 (2026-11-27): `Container limits:` line and the default when it is absent (stage T4, from Q8)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the PROJECT block gets an optional `Container limits:` line (minutes, calls, tokens). With the line, its values are used for every container ticket without a question. Without it, the orchestrator omits the three budget flags (the launcher defaults of 30 minutes, 150 calls and 20,000,000 tokens apply; stage L1 builds that), says "limits: launcher defaults" in the launch file, and asks the owner only when a ticket needs something different; a recommendation draws on earlier run records and never falls below 1,000,000 tokens. The scratch limit, image, and model and effort remain launch decisions, offered in the `same as <tag>` form (D-17). The run-record check becomes: limits equal `Container limits:`, or the launcher defaults when the line is absent. Governs the orchestrator's CONTAINER DISPATCH steps 1 and 5, `project-block.md` and `docs/container-mode.md`.
+Amends or supersedes: none.
+
+## D-15 (2026-11-27): `Reviewer models:` grammar (stage T4, from Q16)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the optional PROJECT line is `Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort>`, where `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ", `<model>` follows the launcher's model-id rule, `<effort>` is lower-case letters, and each tier appears at most once (example: `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`). The orchestrator uses the mapped value in launch commands and next-action text, still asks the owner once per ticket with the mapped value as its recommendation, and a missing line changes nothing. The feature maps a tier to one reviewer; it cannot express per-mode choices or a paired second review, and `project-block.md` and `docs/container-mode.md` say so. Governs CONTAINER DISPATCH step 1, `project-block.md` and `docs/container-mode.md`.
+Amends or supersedes: none.
+
+## D-16 (2026-11-27): manifests come from `acoder export manifest` (stage T4, from Q17)
+
+Owner decision: "I accept all recommendations".
+
+Effect: for a container-dispatched reviewer ticket every export manifest is produced by `acoder export manifest` and never written by hand. The rule is written in the EXECUTION BOUNDARY export paragraph, in BUILD LOOP step 4 and in CONTAINER DISPATCH step 2 (the orchestrator role has no section named EXPORTS). The launch-record step validates or regenerates the manifest with that command before recording its hash. `--dry-run` is run by the owner as the validation step. Deferred, not built: naming the missing or extra key in the field-set refusal of `launcher/lib/integrity.mjs`; it is recorded as a candidate accepted limit for stage C11.
+Amends or supersedes: none.
+
+## D-17 (2026-11-27): launch file template, exclusions by class, `same as <tag>`, dry-run reading (stage T4, from Q18 and brief statement 9)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the launch file follows one fixed template. Exclusions are named by class with a count: (1) "builder material": every builder ticket, report, sheet and scratch folder of other tags; (2) "earlier reviewer attempts": every run record, run log, launch file and scratch folder of other or superseded reviewer tags; (3) any other path listed alone with a reason. The command still carries one `--exclude` per path, one flag per line with `\` continuations, so a copy cannot cut a path mid-way. A decision unchanged from the previous container ticket is offered as `same as <tag>`; only a change needs a full answer. The owner runs `--dry-run`; the orchestrator reads the pasted output only for the line `ACODER LAUNCH <tag> ...` and the printed limits, model and excluded, and does not re-read other fields. The decision record, hashes, exclusion coverage and run-record checks required before are unchanged. The role text and `docs/container-mode.md` say which paths an `--exclude` may not name: the ticket, the ledger (`orchestrator/tickets.json`), a manifest, an export, or anything containing or inside them (the launcher refuses these). The template is written in `docs/container-mode.md`.
+Amends or supersedes: none.
+
+## D-18 (2026-11-27): run record identification and completion for container runs (stage T4, from brief statement 4 and Q14)
+
+Owner decision: "I accept all recommendations".
+
+Effect: when the owner has told the orchestrator to watch for a container run, it does not ask for the launcher's last line. The authoritative record is `run-<tag>.json` in the ticket's stage folder whose `run_id` equals the one in `run-<tag>.started.json` and which carries the ticket hash the orchestrator recorded; a started tag cannot be launched again, so no other record can match. It asks for the last line only when identification fails (no record, a mismatch, or more than one candidate) and says which. The rule "never the newest-looking file" stays. For container runs the run record is the completion signal and the report marker is not required; a `budget` exit with a partial report is still taken through intake as incomplete. For container runs the stage-close listing is built from the run record (`run_id`, agent name, model, effort, provider, times); the reviewer's `run` object is optional and its absence is not a defect. This agrees with the manual-ticket marker rule of D-10.
+Amends or supersedes: none; completes D-10 and D-11 for container runs.
