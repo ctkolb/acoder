@@ -369,11 +369,24 @@ Write two files at the ticket's report paths:
   "riskiest_points": [],
   "not_checked": [],
   "verification_tooling": "approved|issues|not_reviewed|unchanged",
+  "run": {"harness": "...", "session_id": "...", "model": "...", "effort": "...",
+          "started_at": "...", "finished_at": "..."},
   "report_path": "...",
   "repository_unchanged": true,
   "status": "complete|incomplete|blocked"
 }
 ```
+The completion marker is the last thing you write: after the JSON is closed and
+parses, make the last non-empty line of `report-<tag>.md` exactly
+`END OF REPORT <tag> <revision>` (revision 0 for the original report, N for
+`report-<tag>-w<N>.md`). The JSON has no marker field. A report without that line is
+not finished, and a run cut off earlier leaves a partial report without it. `run` holds
+`harness` (the client or tool that ran you), `session_id`, `model`, `effort`,
+`started_at` and `finished_at` (UTC, ISO 8601): model, effort and session id are the
+values of the host's session record that you read as your first action, never your
+prompt or your memory; use null for a field you could not read and say so in the
+Markdown report. Never put conversation text in `run`. A missing `run` field gives a
+validator warning, not a failure.
 "status" on a finding is "open" in CODE, AUDIT and SPEC; use the other values in
 CONFIRM_FIX. "confidence" is "reproduced" for every CODE and CONFIRM_FIX defect;
 only AUDIT and SPEC may use "suspected". Non-executable contract, document or
