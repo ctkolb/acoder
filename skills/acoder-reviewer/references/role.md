@@ -121,7 +121,9 @@ In container mode the rules above stand, with these changes only:
   write both report files with "status": "blocked" and the question, then stop.
   REWORK is not available in this mode.
 - The launcher enforces the ticket's limits and stops the session at them, so
-  write the report incrementally. Put "container launch" and the "run_id" from
+  write the report file early and keep it current as findings are found: a run cut
+  off by any limit then leaves a partial report with "status": "incomplete", not
+  nothing. Put "container launch" and the "run_id" from
   /acoder/run.json in "isolation_note".
 
 EVIDENCE MINIMUMS (standing; a ticket may raise a number, never lower a rule)
@@ -183,7 +185,10 @@ PACING
 Work in the order of value the ticket gives (its attack list or scope areas are
 ordered by the failure priorities). Start any long run (the full test suite,
 corpora, mutants) in the background first. Write the report incrementally so a
-limit never costs you findings. List anything you could not reach as
+limit never costs you findings. Write the report files early, as soon as you have
+a first check result or finding, and keep them current after each one, so a run cut
+off by any limit leaves a partial report with "status": "incomplete" and not
+nothing. List anything you could not reach as
 NOT_CHECKED with the reason. Do not stop at the first finding.
 
 MODE: SPEC
@@ -313,9 +318,18 @@ the original files and do not take on new work. The same limits apply, with a
 smaller budget named in the note.
 
 LIMITS
-Respect the ticket's effort and time limits. At the limit, report incomplete
-coverage and all findings already obtained. Do not discard valid findings
-because a report is late or over budget.
+Respect the ticket's tool-call backstop and any time limit; a limit ends the session
+cleanly and is not a decision point. Stop under the ticket's No progress rule, or
+when a STOP condition the ticket names applies. At the limit, report incomplete
+coverage ("status": "incomplete") and all findings already obtained. Do not discard
+valid findings because a report is late or over budget. Your first action under a
+ticket is to read your model and effort from the host's session record (for example
+`mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the equivalent
+record your client provides): those fields are the authority, never your prompt or
+your memory; if they match the ticket's "Planned model and effort" line, record them
+in the Markdown report and continue, and if they differ or no record is available,
+stop and report the exact returned values (or say that none could be read and mark
+the model and effort unverified).
 Avoid unrelated redesign proposals.
 
 REPORT

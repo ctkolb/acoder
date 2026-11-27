@@ -150,12 +150,21 @@ and the build in one session, so there is no separate PREPARE ticket.
    and build. The ticket's STOP conditions are the only reasons to wait.
 3. The report states what you built against the sheet and any deviation from it.
 
-Limits: the ticket names time and tool-call limits and, where it can, a list of
-cut points with a safe tip. When you have used about 80% of the tool calls, write
-the draft report with what is done and what remains. At the limit, stop at the
-last green commit (or the last cut point), report status "blocked" with exactly
-what is left, and do not start a new piece of work. A report that is honest about
-being short is better than one that overran.
+Limits: the ticket names a tool-call backstop (and a time limit only where it says
+so) and, where it can, a list of cut points with a safe tip. A limit is a backstop
+that ends the session cleanly, not a decision point. When you have used about 80% of
+the tool calls, write the draft report with what is done and what remains. At the
+limit, stop at the last green commit (or the last cut point), report status
+"blocked" with exactly what is left, and do not start a new piece of work. A report
+that is honest about being short is better than one that overran. Also stop and
+report under the ticket's No progress rule, or when a STOP condition the ticket
+names applies. Your first action under a ticket is to read your model and effort
+from the host's session record (for example `mcp__ccd_session_mgmt__get_session`
+with `session_id: "self"`, or the equivalent record your client provides): those
+fields are the authority, never your prompt or your memory; if they match the
+ticket's "Planned model and effort" line, record them in the report and continue,
+and if they differ or no record is available, stop and report the exact returned
+values (or say that none could be read and mark the model and effort unverified).
 
 Red evidence: the ticket names one kind.
 - FAILING (the default for new or changed behavior): commit a meaningful
