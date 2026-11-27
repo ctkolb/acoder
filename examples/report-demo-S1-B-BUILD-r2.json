@@ -43,6 +43,14 @@
   "coverage": [],
   "measurements": [],
   "adjacent_findings": [],
+  "run": {
+    "harness": "<owner-selected harness A>",
+    "session_id": "<synthetic-session-2>",
+    "model": "<owner-selected model A>",
+    "effort": "high",
+    "started_at": "2026-01-02T10:00:00Z",
+    "finished_at": "2026-01-02T10:35:00Z"
+  },
   "report_path": "<mailbox>/S1/report-demo-S1-B-BUILD-r2.md",
   "blockers": []
 }

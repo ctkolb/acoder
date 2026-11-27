@@ -43,6 +43,12 @@ Markdown explains the illustrative evidence. Referenced commands, source trees,
 exports, manifests, plan sheet and log files are hypothetical and are not shipped.
 A real validator must reject this example as operational evidence.
 
+Each Markdown report ends with its completion marker, `END OF REPORT <tag> <revision>`,
+as its last non-empty line (revision 1 for the `-w1` pair); a report without it is not
+finished. Each JSON report carries a `run` object with the harness, session id, model,
+effort and start and finish times. The original reviewer report omits `run` on purpose:
+`npm run validate` prints a `run_missing` warning for it and still passes.
+
 ## Filled PROJECT block
 
 ```text

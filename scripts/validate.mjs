@@ -10,6 +10,7 @@ import { parse as parseYaml } from 'yaml';
 const markdown = new MarkdownIt();
 const requireThat = (condition, message) => assert.ok(condition, message);
 const json = async file => JSON.parse(await readFile(file, 'utf8'));
+const runFields = ['harness', 'session_id', 'model', 'effort', 'started_at', 'finished_at'];
 
 async function filesUnder(root) {
   const entries = await readdir(root, { withFileTypes: true });
@@ -92,7 +93,13 @@ export async function checkExamples(root) {
   const examples = path.join(root, 'examples');
   const files = await filesUnder(examples);
   const objects = new Map();
-  for (const file of files.filter(f => f.endsWith('.json'))) objects.set(path.basename(file), await json(file));
+  for (const file of files.filter(f => f.endsWith('.json'))) {
+    const name = path.basename(file);
+    objects.set(name, name.startsWith('report-')
+      ? await json(file).catch(() => { throw new Error(`${name}: report JSON does not parse`); })
+      : await json(file));
+  }
+  const warnings = [];
   const ledger = objects.get('tickets.json');
   requireThat(Array.isArray(ledger?.tickets) && ledger.tickets.length, 'Missing ticket inventory');
   const tickets = new Map(ledger.tickets.map(t => [t.tag, t]));
@@ -136,7 +143,16 @@ export async function checkExamples(root) {
     requireThat(match && tickets.has(match[1]), `Unknown report: ${filename}`);
     const ticket = tickets.get(match[1]);
     const paired = filename.replace(/\.json$/, '.md');
-    await stat(path.join(examples, paired));
+    const markdownLines = (await readFile(path.join(examples, paired), 'utf8')).split('\n').filter(line => line.trim() !== '');
+    // The completion marker is the last non-empty line, exactly `END OF REPORT <tag> <revision>`.
+    const marker = `END OF REPORT ${match[1]} ${match[2] ?? '0'}`;
+    requireThat((markdownLines.at(-1) ?? '').startsWith('END OF REPORT '), `${paired}: missing completion marker "${marker}"`);
+    requireThat(markdownLines.at(-1) === marker, `${paired}: completion marker mismatch: expected "${marker}"`);
+    // A missing `run` or run field is a warning, never a failure.
+    if (report.run === null || typeof report.run !== 'object' || Array.isArray(report.run)) warnings.push(`run_missing: ${filename}: run`);
+    else for (const field of runFields) {
+      if (typeof report.run[field] !== 'string' || report.run[field].trim() === '') warnings.push(`run_missing: ${filename}: run.${field}`);
+    }
     assert.equal(report.session, ticket.tag, `${filename}: session mismatch`);
     assert.equal(report.stage, 'S1');
     assert.equal(report.report_path, `<mailbox>/S1/${paired}`, `${filename}: report path mismatch`);
@@ -172,17 +188,18 @@ export async function checkExamples(root) {
   assert.equal(corrected.evidence_minimums.E4, 'met', 'Corrected E4 must be met');
   requireThat(corrected.commands.length > 0, 'Corrected report must supply commands');
   requireThat(typeof corrected.versions.language === 'string' && Number.isInteger(corrected.versions.tests_run) && corrected.versions.tests_run > 0, 'Corrected report must supply runtime and test count');
+  return warnings;
 }
 
 export async function validate(root) {
   await checkLinks(root);
   await checkSkills(root);
-  await checkExamples(root);
+  return await checkExamples(root);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    await validate(path.resolve(process.argv[2] ?? '.'));
+    for (const warning of await validate(path.resolve(process.argv[2] ?? '.'))) console.error(`warning: ${warning}`);
     console.log('Validated local links, isolated skill packages, metadata, and synthetic examples.');
   } catch (error) {
     console.error(error.message);
