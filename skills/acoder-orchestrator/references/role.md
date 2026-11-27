@@ -499,7 +499,19 @@ ticket file begins with a header block:
   Measurement (quantitative goals): metric, method, baseline commit, number of
     runs, noise, threshold
   Report path (md and json) / scratch path / mutants path:
-  Limits: time and tool calls
+  Limits: tool-call backstop (about twice the estimate); long-running commands
+    that do not count against it, if any. No wall-clock limit for a manual ticket.
+  No progress: Stop and report after two attempts at the same step that leave its
+    check failing, where an attempt is a distinct change or command aimed at that step.
+  Planned model and effort: (optional) <model and effort>. First action: read this
+    session's model and effort from the host's session record (for example
+    mcp__ccd_session_mgmt__get_session with session_id: "self", or the equivalent
+    session record your client provides) and compare them to this line. Those fields
+    are the authority. Do not infer effort from any number or wording in your own
+    prompt, and do not report from memory. If they match, record them in the report
+    and continue. If they differ, or no record is available, stop and report the
+    exact returned values (or say that none could be read and mark the model and
+    effort unverified).
   Scope areas (SURVEY and AUDIT; ordered by the run sheet's ranked failure
     priorities, each with a budget share) and the cap on candidates or findings:
   Attack list (SPEC and CODE; ordered by the run sheet's ranked failure
@@ -518,6 +530,11 @@ ticket file begins with a header block:
   Evidence sizes (reviews): corpus cases and own mutants required (0 = not
     required), and the report validator command
   Replacing an earlier session: yes|no
+Limits are a backstop that ends a session cleanly (a builder stops on a green
+commit, a reviewer writes its partial report); they are not a routine approval
+point, and you set them from your own estimate. This paragraph holds the one
+definition of "no progress": the `No progress:` line of every ticket header is
+copied from it, and the builder and reviewer texts refer to the ticket's line.
 Use the same two-line header in all roles: line 1 is exactly TICKET <tag>;
 line 2 starts with To: BUILDER or To: REVIEWER (then Mode if desired).
 Before dispatch, compare the actual file's first two lines with its filename,
