@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseReviewRun, DEFAULT_SCRATCH_MAX_BYTES } from '../lib/args.mjs';
+import * as argsModule from '../lib/args.mjs';
 import nodeTest from 'node:test';
 import { attempt, expectRefusal, withFixture, parseJson } from './helpers/fixtures.mjs';
 
@@ -40,7 +41,7 @@ t('flags: --no-export parses and the defaults are filled', () => withFixture({ n
   assert.equal(options.runtime, null);
 }));
 
-const REQUIRED = ['--ticket', '--ticket-sha256', '--mailbox', '--image', '--budget-minutes', '--budget-calls', '--budget-tokens'];
+const REQUIRED = ['--ticket', '--ticket-sha256', '--mailbox', '--image'];
 for (const flag of REQUIRED) {
   t(`refuses: missing required flag ${flag}`, () => withFixture({}, fx => expectRefusal(fx, { drop: [flag] }, new RegExp(flag))));
 }
@@ -160,4 +161,42 @@ t('dod5-minutes: the plan carries wall_seconds = minutes * 60', () => withFixtur
 
 t('flags: a budget whose wall-clock seconds are not a safe integer is refused', () => withFixture({}, async fx => {
   await expectRefusal(fx, { set: { '--budget-minutes': '9007199254740991' } }, /--budget-minutes/);
+}));
+
+// L1 (D-20, D-19): the three budget flags stay, but an omitted one takes a default and is named in budgetDefaulted (minutes, calls, tokens, in that order).
+const BUDGET_FLAGS = [['--budget-minutes', 'budgetMinutes', 'minutes', 30], ['--budget-calls', 'budgetCalls', 'calls', 150], ['--budget-tokens', 'budgetTokens', 'tokens', 20000000]];
+const ALL_BUDGETS = BUDGET_FLAGS.map(([flag]) => flag);
+t('budget defaults: the constants sit beside DEFAULT_SCRATCH_MAX_BYTES and are 30 minutes, 150 calls, 20000000 tokens', () => {
+  assert.deepEqual([argsModule.DEFAULT_BUDGET_MINUTES, argsModule.DEFAULT_BUDGET_CALLS, argsModule.DEFAULT_BUDGET_TOKENS], [30, 150, 20000000]);
+});
+for (const [flag, key, name, value] of BUDGET_FLAGS) {
+  t(`budget defaults: omitting ${flag} gives ${value} and names ${name}; the other two keep their flags`, () => withFixture({}, async fx => {
+    const options = attempt(() => parseReviewRun(fx.argv({ drop: [flag] }).slice(2)));
+    assert.equal(options[key], value);
+    const given = { budgetMinutes: 5, budgetCalls: 10, budgetTokens: 1000 };
+    for (const [, otherKey] of BUDGET_FLAGS.filter(entry => entry[0] !== flag)) assert.equal(options[otherKey], given[otherKey]);
+    assert.deepEqual(options.budgetDefaulted, [name]);
+  }));
+  t(`budget defaults: a given ${flag} wins over the default and is not named`, () => withFixture({}, async fx => {
+    const options = attempt(() => parseReviewRun(fx.argv({ set: { [flag]: '7' } }).slice(2)));
+    assert.equal(options[key], 7);
+    assert.deepEqual(options.budgetDefaulted, []);
+  }));
+  t(`budget defaults: an invalid given ${flag} is refused as before, with the other two omitted`, () => withFixture({}, async fx => {
+    for (const value of ['abc', '0', '-1', '1.5', '', '1e3', ' 7', '007', '9007199254740993']) {
+      await expectRefusal(fx, { drop: ALL_BUDGETS, add: [[flag, value]] }, new RegExp(flag));
+    }
+  }));
+}
+t('budget defaults: all three omitted give the three defaults and name all three in order', () => withFixture({}, async fx => {
+  const options = attempt(() => parseReviewRun(fx.argv({ drop: ALL_BUDGETS }).slice(2)));
+  assert.deepEqual([options.budgetMinutes, options.budgetCalls, options.budgetTokens], [30, 150, 20000000]);
+  assert.deepEqual(options.budgetDefaulted, ['minutes', 'calls', 'tokens']);
+}));
+t('budget defaults: two omitted name exactly those two; all given name none', () => withFixture({}, async fx => {
+  assert.deepEqual(attempt(() => parseReviewRun(fx.argv({ drop: ['--budget-minutes', '--budget-tokens'] }).slice(2))).budgetDefaulted, ['minutes', 'tokens']);
+  assert.deepEqual(attempt(() => parseReviewRun(fx.argv().slice(2))).budgetDefaulted, []);
+}));
+t('budget defaults: a repeated budget flag is still refused when the other two are omitted', () => withFixture({}, async fx => {
+  await expectRefusal(fx, { drop: ['--budget-calls', '--budget-tokens'], add: [['--budget-minutes', '3']] }, /--budget-minutes.*twice/);
 }));

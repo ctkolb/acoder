@@ -39,6 +39,22 @@ t('dry-run: prints one JSON plan, exits 0 and leaves nothing behind', () => with
   assert.equal(fs.existsSync(fx.writable.reportMd), false);
 }));
 
+// L1 (D-19, D-20): the plan shows `limits` and `limits_defaulted`, the budgets that took a default; run.json keeps the keys of its limits.
+t('dry-run: the plan names the limits that are defaults; explicit flags give an empty list', () => withFixture({}, async fx => {
+  const explicit = parseJson((await fx.run()).stdout);
+  assert.deepEqual(explicit.limits_defaulted, []);
+  const omitted = await fx.run({ drop: ['--budget-minutes', '--budget-calls', '--budget-tokens'] });
+  assert.equal(omitted.code, 0, omitted.stderr);
+  const plan = parseJson(omitted.stdout);
+  assert.deepEqual(plan.limits, { wall_seconds: 1800, calls: 150, tokens: 20000000, max_in_flight: 4, scratch_max_bytes: 4294967296 });
+  assert.deepEqual(plan.limits_defaulted, ['minutes', 'calls', 'tokens']);
+  const one = parseJson((await fx.run({ drop: ['--budget-tokens'] })).stdout);
+  assert.deepEqual([one.limits.tokens, one.limits_defaulted], [20000000, ['tokens']]);
+  const runJson = JSON.parse(plan.launch.payload_files.agent['run.json']);
+  assert.deepEqual(Object.keys(runJson.limits), ['wall_seconds', 'calls', 'tokens', 'max_in_flight', 'scratch_max_bytes'], 'run.json carries no defaulted key');
+  assert.equal(runJson.limits.wall_seconds, 1800);
+}));
+
 // DoD 1 (rule R-A): --model z-ai/glm-5.3 with --provider openai is kept whole in the plan and reaches opencode as openai/z-ai/glm-5.3.
 t('dry-run: --model z-ai/glm-5.3 is the plan model and the agent command passes -m openai/z-ai/glm-5.3', () => withFixture({}, async fx => {
   const result = await fx.run({ add: [['--provider', 'openai'], ['--model', 'z-ai/glm-5.3']] });

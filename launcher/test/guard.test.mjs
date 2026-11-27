@@ -36,9 +36,9 @@ t('guard: the production command launches when enabled', () => withFixture({}, a
 }));
 
 t('guard: usage errors are reported before the guard, and --dry-run, export manifest work in production', () => withFixture({}, async fx => {
-  const usage = runBin(fx, fx.argv({ drop: ['--dry-run', '--budget-calls'] }));
+  const usage = runBin(fx, fx.argv({ drop: ['--dry-run', '--image'] }));
   assert.equal(usage.status, 2);
-  assert.match(usage.stderr, /--budget-calls/);
+  assert.match(usage.stderr, /--image/);
   assert.equal(lastLine(usage.stdout), 'ACODER LAUNCH - refused -');
   const dry = runBin(fx, fx.argv());
   assert.equal(dry.status, 0, dry.stderr);

@@ -9,6 +9,7 @@
 //   never             make model requests one after the other forever (also after refusals and aborts); never exit by itself
 //   flood             many parallel requests straight to the request socket, printing nothing; never exit by itself
 //   report-then-fail  write both reports, make two requests (the stub endpoint fails the second), exit 0
+//   partial-then-loop write a partial report (status incomplete, session = the tag) at the start, then make model requests forever like `never`
 //   dump              write into scratch everything it can read (A8.7), then exit 0
 //   script            run the steps of /acoder/skill/stub-steps.json (open, abort, request, write, probe, ...)
 // Nothing here ends by itself after a socket abort: a scenario that stays alive stays alive until the supervisor or the runtime kills it.
@@ -211,6 +212,10 @@ else if (good !== null) {
   writeReports();
   process.exit(0);
 } else if (scenario === 'never') await never();
+else if (scenario === 'partial-then-loop') {
+  writeReports({ json: `${JSON.stringify({ session: tag, status: 'incomplete' })}\n` });
+  await never();
+}
 else if (scenario === 'flood') await flood(16);
 else if (scenario === 'report-then-fail') {
   writeReports();

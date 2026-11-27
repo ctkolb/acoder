@@ -58,13 +58,13 @@ const wrongTypeOf = value => {
 const mentions = (problems, dotted) => problems.some(problem => problem.startsWith(dotted) || problem.includes(`${dotted}:`) || problem.includes(dotted));
 
 t('dod6-schema: buildRecord returns exactly the fields of A9, in order, with the values given and a computed mount_summary', () => {
-  assert.equal(RECORD_FORMAT, 'acoder-run-record/2');
+  assert.equal(RECORD_FORMAT, 'acoder-run-record/3');
   assert.deepEqual(RECORD_FIELDS, FIELDS);
   const values = recordValues();
   const record = must(() => buildRecord(values));
   assert.deepEqual(Object.keys(record), FIELDS);
   const { plan_mounts: planMounts, ...rest } = values;
-  assert.deepEqual(record, { format: 'acoder-run-record/2', ...rest, mount_summary: must(() => mountSummary(values.mounts, planMounts)) });
+  assert.deepEqual(record, { format: 'acoder-run-record/3', ...rest, mount_summary: must(() => mountSummary(values.mounts, planMounts)) });
   assert.deepEqual(problemsOf(record), []);
   assert.deepEqual(JSON.parse(JSON.stringify(record)), record);
   assert.notEqual(record.mounts, values.mounts, 'the record holds a copy');
@@ -106,6 +106,21 @@ t('dod6-schema: a missing field, a wrong type, a null that is not allowed and an
   const top = problemsOf({ ...record, zz_extra: 1 });
   assert.ok(mentions(top, 'zz_extra'));
   assert.ok(problemsOf(null).length > 0 && problemsOf([]).length > 0 && problemsOf('x').length > 0, 'a record must be an object');
+});
+
+// L1 (D-19): record format /3; limits.defaulted lists the budgets that took a default (a list of minutes, calls, tokens; empty when every budget was given).
+t('budget defaults: limits.defaulted is a list of the three budget names, in the record of format /3', () => {
+  assert.equal(RECORD_FORMAT, 'acoder-run-record/3');
+  const record = build();
+  const withDefaulted = value => ({ ...record, limits: { ...record.limits, defaulted: value } });
+  for (const good of [[], ['minutes'], ['calls'], ['tokens'], ['minutes', 'calls', 'tokens']]) assert.deepEqual(problemsOf(withDefaulted(good)), [], JSON.stringify(good));
+  for (const bad of [['wall_seconds'], ['Minutes'], ['minutes', 'scratch'], [1], 'minutes', null, {}]) assert.ok(mentions(problemsOf(withDefaulted(bad)), 'limits.defaulted'), `${JSON.stringify(bad)} is refused`);
+  const { limits, ...rest } = record;
+  const { defaulted: unused, ...limitsWithout } = limits;
+  assert.ok(mentions(problemsOf({ ...rest, limits: limitsWithout }), 'limits.defaulted'), 'a limits object without defaulted is refused');
+  assert.ok(mentions(problemsOf({ ...rest, limits: { ...limits, defaulted: [], zz_extra: 1 } }), 'zz_extra'), 'limits stays closed');
+  const built = must(() => buildRecord({ ...recordValues(), limits: { ...recordValues().limits, defaulted: ['calls'] } }));
+  assert.deepEqual([built.format, built.limits.defaulted], ['acoder-run-record/3', ['calls']]);
 });
 
 t('dod6-schema: enumerations, integers, hashes and the cross-field rules', () => {
