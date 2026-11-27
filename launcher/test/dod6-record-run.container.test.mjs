@@ -48,7 +48,7 @@ t('dod6-record-run: the record of a real run validates and equals the run\'s inp
     assert.deepEqual([...record.mount_summary.memory_mounts].sort(), ['/agent', '/run/acoder-egress', '/run/acoder-egress', '/tmp', '/work']);
     assert.ok(record.mount_summary.readonly_inputs.includes(fx.mailbox));
     assert.equal(record.mount_summary.equal_to_plan, true);
-    assert.deepEqual(record.limits, { wall_seconds: 60, calls: 7, tokens: 900, scratch_max_bytes: 4294967296 });
+    assert.deepEqual(record.limits, { wall_seconds: 60, calls: 7, tokens: 900, scratch_max_bytes: 4294967296, defaulted: [] });
     assert.deepEqual(record.ticket, { path: fx.ticket, sha256: fx.ticketSha });
     assert.deepEqual(record.exports.map(entry => [entry.role, entry.manifest_sha256]), fx.exports.map(entry => [entry.role, entry.manifestSha]));
     assert.deepEqual(record.isolation_checks.map(entry => [entry.id, entry.result]), CHECK_IDS.map(id => [id, 'pass']));

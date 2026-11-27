@@ -1,10 +1,10 @@
-// Run record, schema acoder-run-record/2 (A9): build, validate, serialize and write with exclusive creation.
+// Run record, schema acoder-run-record/3 (A9; /3 adds limits.defaulted, D-19): build, validate, serialize and write with exclusive creation.
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CODE_PATTERN, REASON_CODES, formatProblems, printable, rfc3339, types } from './events.mjs';
 
-export const RECORD_FORMAT = 'acoder-run-record/2';
+export const RECORD_FORMAT = 'acoder-run-record/3';
 export const RECORD_FIELDS = [
   'format', 'run_id', 'tag', 'launcher', 'agent', 'provider', 'ticket', 'inputs', 'exports', 'image', 'runtime', 'mounts', 'mount_summary', 'network', 'isolation_checks', 'egress_log',
   'egress_log_truncated', 'egress_totals', 'limits', 'usage', 'times', 'agent_started', 'exit_reason', 'budget_kind', 'error_detail', 'conditions', 'agent_exit', 'reports', 'secret_scan',
@@ -127,7 +127,7 @@ const SPEC = object({
   egress_totals: object({
     forwarded: int, refused_probe: int, refused_agent: int, refused_by_reason: mapOf(key => CODE_PATTERN.test(key), 'a key is not a fixed code', int), bytes_up: int, bytes_down: int, key_reflections: int,
   }),
-  limits: object({ wall_seconds: int, calls: int, tokens: nullable(int), scratch_max_bytes: int }),
+  limits: object({ wall_seconds: int, calls: int, tokens: nullable(int), scratch_max_bytes: int, defaulted: listOf(oneOf(['minutes', 'calls', 'tokens'])) }),
   usage: object({
     calls_forwarded: int, tokens: nullable(countsOf(['input', 'output', 'reasoning', 'cached_input', 'total'])), usage_missing: int, admitted_after_token_limit: int, in_flight_at_limit: nullable(int),
     counted_by: literal('egress'), advisory: nullable(object({ calls: int, tokens: nullable(mapOf(() => true, '', int)), counted_by: pattern(/^adapter:[a-z0-9-]+$/, 'must name the adapter') })),

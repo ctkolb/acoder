@@ -849,7 +849,7 @@ function recordValuesOf(ctx, { options, settings, writable, now, launched, elaps
     },
     isolation_checks: CHECK_IDS.map(id => ({ id, ...ctx.checks[id] })),
     egress_log: egress.log, egress_log_truncated: egress.truncated, egress_totals: totals,
-    limits: { wall_seconds: settings.limits.wall_seconds, calls: settings.limits.calls, tokens: settings.limits.tokens, scratch_max_bytes: settings.limits.scratch_max_bytes },
+    limits: { wall_seconds: settings.limits.wall_seconds, calls: settings.limits.calls, tokens: settings.limits.tokens, scratch_max_bytes: settings.limits.scratch_max_bytes, defaulted: settings.defaulted },
     usage: {
       calls_forwarded: totals.forwarded, tokens: ctx.summary?.tokens ?? null, usage_missing: ctx.summary?.usage_missing ?? 0, admitted_after_token_limit: ctx.summary?.admitted_after_token_limit ?? 0,
       in_flight_at_limit: ctx.summary?.in_flight_at_limit ?? null, counted_by: 'egress', advisory: ctx.advisory ?? null,

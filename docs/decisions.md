@@ -320,3 +320,10 @@ Owner decision: "Q1 yes". Q2 and Q3 were settled by the orchestrator inside the 
 
 Effect: `recordValuesOf` in `launcher/lib/run.mjs` gains one line, `defaulted: settings.defaulted` in the record's `limits` object; nothing else in `run.mjs` changes, and `run.json` and `egress.json` stay unchanged. Tests inside the brief's scope may change: `launcher/test/guard.test.mjs` (drops another required flag, keeping its intent), the budget cases of `launcher/test/args.test.mjs`, `launcher/test/helpers/record-values.mjs` (the fixture gains `defaulted`), and, only for the format string `acoder-run-record/3` and the `defaulted` field, any other record or run-record or container record test that fails on them. The tier stays STANDARD; a need beyond the one `run.mjs` line, or a STOP-AND-ASK item, stops the stage as blocked.
 Amends or supersedes: none.
+
+## D-22 (2026-11-27): the test-edit rule for stage L1 becomes a rule, not a list (stage L1, from the orchestrator's decision on the blocked ticket r8)
+
+Owner decision: none needed. The orchestrator decided this inside the brief's scope ("launcher's report handling, payload and tests for the items above"); no owner gate moves.
+
+Effect: the three budget flags are now optional (D-20) and the run record is `acoder-run-record/3` with `limits.defaulted` (D-19), which changes the preconditions of existing tests. Any existing test or test helper under `launcher/test/` that fails only because (a) the three budget flags are optional, or (b) the record format is `acoder-run-record/3` or the record's `limits` has the `defaulted` field, may be edited, minimally and for that reason only, keeping each test's intent (for example, dropping `--image` where a test dropped `--budget-calls` to provoke a refusal). Every such edit is listed in the stage report with file, line, the failing reason and the diff. Any other test edit, weakened assertion, deleted test or skip is not allowed: stop and report. Known case: `launcher/test/state.test.mjs`, the `spec13-lastline` test.
+Amends or supersedes: widens the test list of D-21; D-21 otherwise stands.
