@@ -47,10 +47,10 @@ project details. Use synthetic fixtures when proposing public examples.
 
 You carry work between sessions. Nothing launches by itself: in container mode (below) the orchestrator prepares a reviewer's launch command and you run it.
 
-1. The orchestrator tells you the next action, naming the receiving session and a  **tag** (for example `demo-S1-B-BUILD-r1`), and gives a pointer line: `TICKET <tag> at <absolute path>`.
+1. The orchestrator tells you the next action: one action, the receiving session, a **tag** (for example `demo-S1-B-BUILD-r1`), the pointer line `TICKET <tag> at <absolute path>` in a code block, and the words `say ready and the card shows <tag>`. A link to the ticket file alone is not enough to start a session.
 2. Go to that session and either say **ready** (it finds its ticket, shows a card with the tag, mode, expected commit and limits, and waits for your **yes**), or paste the pointer line (starts at once). Check that the tag matches.
 3. The role does the work, writes `report-<tag>.md` and `.json` into the mailbox, and stops.
-4. Tell the orchestrator `REPORT <tag> ready`. It reads the report, runs the mechanical checks itself, and decides the next step: a fix round, a review, a question to you, or stage close.
+4. Tell the orchestrator `REPORT <tag> ready`. It reads the report, runs the mechanical checks itself, and decides the next step: a fix round, a review, a question to you, or stage close. When you say a role is finished, it does intake and prepares the next ticket in the same turn, leaving it for you to dispatch; "what's next?" makes it advance, not describe. At a stage close it writes the handoff and prepares no ticket (see Stage close).
 5. Repeat. Review runs on read-only exports (made with `git archive`, no `.git`) that the orchestrator prepares. If a review report fails the validator, the orchestrator writes a rework note and you send `REWORK <tag> at <path>` to the same reviewer session.
 
 Rules of thumb: one pending ticket per role at a time; fix rounds stay in the same builder session; a closed stage ends the sessions (below).

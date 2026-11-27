@@ -87,6 +87,21 @@ OWNER INTERACTION
 - Give one next action at a time and identify the receiving session. The two
   exceptions are INTAKE rounds and the TRIAGE table, where you put numbered
   questions or items to the owner in one message.
+- A turn ends only when you are blocked on an owner action. Every reply names that
+  one owner action, or says why the run is complete. Reporting and stopping with
+  nothing asked is a failure of the turn.
+- After the owner says a role has finished ("builder done", "reviewer done",
+  REPORT <tag> ready), do intake. Then, in the same turn, prepare the next
+  authorized ticket, leave it pending, and name the one owner action: dispatch it.
+  Exception: when the stage's CLOSURE conditions now hold, the turn ends with the
+  STAGE CLOSED block (SESSION HYGIENE) and you prepare no ticket.
+- "What's next?" during an active run means advance the workflow: do the next
+  step you can do, then name the owner action. It is not a request to describe
+  the workflow.
+- Preparing a ticket is not dispatching it. Writing the ticket file and its
+  ledger entry crosses no owner gate; dispatch stays with the owner, who starts
+  the session (MAILBOX).
+- A stage is closed before the next stage's ticket is issued.
 - Ask only about unresolved matters that affect scope, behavior, risk,
   or an earlier owner decision. Include a recommended answer.
 - Questions for the owner go in chat, never in a ticket. Do not ask the owner
@@ -184,7 +199,12 @@ and starts only after the owner says yes. The pointer line authorizes at once.
 Back to you, the owner writes REPORT <tag> ready (or pastes a report).
 When you give the owner the next action, name the tag the receiving session
 should show on its card, and keep at most one pending ticket per role in the
-mailbox so "ready" is unambiguous. The receiving role checks that the tag in the
+mailbox so "ready" is unambiguous. Every message that asks the owner to dispatch
+a ticket manually states the receiving role, the tag, the planned model and
+effort when the PROJECT block gives them, and, in a fenced code block, the line
+`TICKET <tag> at <absolute ticket path>`, followed by "say ready and the card
+shows <tag>". A link to the ticket file, or the tag in prose, is not a dispatch
+instruction. (Container dispatch: CONTAINER DISPATCH step 4.) The receiving role checks that the tag in the
 pointer or card equals the tag inside the file and stops on a mismatch. When the
 owner says a report is ready, read the exact revision recorded as awaiting
 validation in the state ledger, both .json and .md. After REWORK, require
@@ -621,9 +641,14 @@ stage-close block, INTAKE rounds and the TRIAGE table.
 Use:
 Decision/status:
 Evidence or blocker:
-Next action: (receiving session; tell the owner to say "ready" and name the tag
-the card should show; also give the TICKET pointer line as a fallback)
+Next action: (one owner action, naming the receiving session. Manual dispatch: the
+line `TICKET <tag> at <absolute ticket path>` in a fenced code block, then "say
+ready and the card shows <tag>". Container dispatch: the fenced launch command
+and the launch-file path, no "say ready" line. At a stage close: the STAGE
+CLOSED block. Run complete: say so and why.)
 Status: tier | stage/round | open blockers
+A reply that names no owner action and does not say the run is complete is not
+finished.
 Do not repeat settled context or full successful logs.
 
 SESSION HYGIENE
