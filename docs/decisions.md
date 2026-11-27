@@ -327,3 +327,52 @@ Owner decision: none needed. The orchestrator decided this inside the brief's sc
 
 Effect: the three budget flags are now optional (D-20) and the run record is `acoder-run-record/3` with `limits.defaulted` (D-19), which changes the preconditions of existing tests. Any existing test or test helper under `launcher/test/` that fails only because (a) the three budget flags are optional, or (b) the record format is `acoder-run-record/3` or the record's `limits` has the `defaulted` field, may be edited, minimally and for that reason only, keeping each test's intent (for example, dropping `--image` where a test dropped `--budget-calls` to provoke a refusal). Every such edit is listed in the stage report with file, line, the failing reason and the diff. Any other test edit, weakened assertion, deleted test or skip is not allowed: stop and report. Known case: `launcher/test/state.test.mjs`, the `spec13-lastline` test.
 Amends or supersedes: widens the test list of D-21; D-21 otherwise stands.
+
+## D-23 (2026-11-27): reviewer amendment: Claude Fable 5.2 reviews every ticket, one review, a fresh session (stage S6, from the owner's reviewer amendment)
+
+Owner decision: "Claude Fable 5.2 effort high reviews every ticket; no paired second review; fresh session that reads no builder report, sheet or scratch folder; the reviewer is never the model that built the code; for item 5 the reviewer writes its own malformed-report cases before reading the builder's tests." The GPT-6 Luna session for acoder-S6-R-CODE-r10 produced no report and r10 was cancelled.
+
+Effect: every review ticket of this release is one Claude Fable 5.2 effort high session, with no paired second review. The reviewer starts fresh and reads no builder report, plan sheet or scratch folder. The reviewer is never the model that built the code under review. For item 5 (statement 5, #28) the reviewer writes its own malformed-report cases before it reads the builder's tests. Governs the review tickets the orchestrator issues, not any file of the repository.
+Amends or supersedes: the GPT-6 Luna and GPT-6.2 Sol reviewer plan and the paired second review for HIGH CODE, replaced as the PROJECT block's MODEL PLAN Reviewer section states (brief revision 3, item 1).
+
+## D-24 (2026-11-27): statement 10 (#25, skill diet) is dropped from this release (stage S6, from brief revision 3, item 2)
+
+Owner decision: "Brief revision 3, item 2: statement 10 (#25, skill diet) is DROPPED from this release."
+
+Effect: definition-of-done statement 10 (#25, the skill diet) is no longer part of v0.2.2; no stage builds or reviews it. Governs the brief and the closure checklist only.
+Amends or supersedes: statement 10 of the confirmed brief (revision 3 of the brief records the removal).
+
+## D-25 (2026-11-27): statement 5 (#28) evidence adds a checker test against synthetic fixtures from the rejected kipes reports (stage S6, from brief revision 3, item 3)
+
+Owner decision: "Brief revision 3, item 3: statement 5 (#28) evidence adds a test of the checker against synthetic fixtures derived from the rejected kipes reports r4, r10, r11, r12 and r40 (carrying no kipes paths, names or project content)."
+
+Effect: the evidence for statement 5 (#28) includes a test of the report checker against synthetic fixtures derived from the five rejected reports named. The fixtures carry no path, name or project content of the project they came from. Governs the stage that builds statement 5 and its review.
+Amends or supersedes: none.
+
+## D-26 (2026-11-27): the same-vendor reviewer is an accepted limit named in the release notes (stage S6, from brief revision 3, item 4)
+
+Owner decision: "Brief revision 3, item 4: at closure the same-vendor reviewer is recorded as an accepted limit in docs/accepted-limits.md and named in the v0.2.2 release notes (stage C11 writes both; here only the decision is recorded)."
+
+Effect: stage C11 writes the accepted-limits entry and the release-notes sentence. This entry records the decision only; `docs/accepted-limits.md` and the release notes are not touched by the S6 fix ticket.
+Amends or supersedes: none.
+
+## D-27 (2026-11-27): the S6 FIX round repairs all ten findings F1 to F10 (stage S6, from the review acoder-S6-R-CODE-r11)
+
+Owner decision: "ok" (to the orchestrator's recommendation to fix all ten findings).
+
+Effect: the FIX ticket acoder-S6-B-FIX-r12 repairs findings F1 to F10 of the review acoder-S6-R-CODE-r11: F1 to F8 are protocol-text changes in the role texts, `project-block.md` and `docs/container-mode.md` (only the sentences that must agree), F9 and F10 are two added tests in `scripts/validate.test.mjs`. `scripts/validate.mjs`, the launcher and the package files are not changed.
+Amends or supersedes: none.
+
+## D-28 (2026-11-27): a container reviewer without a host session record continues; a manual session without one still stops (stage S6, from finding F1)
+
+Owner decision: "ok" (to the orchestrator's recommendation on F1).
+
+Effect: a manual session whose client has no session record still stops and reports (statement 13 unchanged). A container-dispatched reviewer has no host session record and does not stop: it writes null for `run.model`, `run.effort` and `run.session_id`, says so in its report, and continues; the orchestrator compares the run record's model and effort with the ticket's planned line (CONTAINER DISPATCH step 6). The orchestrator header line says what the owner does next when a manual session stops for a missing record: the owner confirms the model and effort in chat and the session continues, or issues a new ticket. Governs the three role texts.
+Amends or supersedes: completes D-9 and D-11.
+
+## D-29 (2026-11-27): the value `none` of `Container limits:` and `Reviewer models:` is the same as no line (stage S6, from finding F8)
+
+Owner decision: "ok" (to the orchestrator's recommendation to choose the shorter fix on F8).
+
+Effect: a `Container limits:` or `Reviewer models:` line whose value is `none` means the same as leaving the line out. The grammar is defined where it is stated: orchestrator role CONTAINER DISPATCH step 1, and `docs/container-mode.md` if it states the grammar. Governs `skills/acoder-orchestrator/references/role.md`, `project-block.md` and `docs/container-mode.md`.
+Amends or supersedes: completes D-14 and D-15.
