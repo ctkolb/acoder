@@ -158,13 +158,15 @@ limit, stop at the last green commit (or the last cut point), report status
 "blocked" with exactly what is left, and do not start a new piece of work. A report
 that is honest about being short is better than one that overran. Also stop and
 report under the ticket's No progress rule, or when a STOP condition the ticket
-names applies. Your first action under a ticket is to read your model and effort
-from the host's session record (for example `mcp__ccd_session_mgmt__get_session`
-with `session_id: "self"`, or the equivalent record your client provides): those
-fields are the authority, never your prompt or your memory; if they match the
-ticket's "Planned model and effort" line, record them in the report and continue,
-and if they differ or no record is available, stop and report the exact returned
-values (or say that none could be read and mark the model and effort unverified).
+names applies. When the ticket has a "Planned model and effort" line, your first
+action is to read your model and effort from the host's session record (for
+example `mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the
+equivalent record your client provides): those fields are the authority, never
+your prompt or your memory; if they match the ticket's line, record them in the
+report and continue, and if they differ or no record is available, stop and report
+the exact returned values (or say that none could be read and mark the model and
+effort unverified). Without that line there is nothing to compare with: read the
+record if your client has one, put the values in `run`, and do not stop.
 
 Red evidence: the ticket names one kind.
 - FAILING (the default for new or changed behavior): commit a meaningful

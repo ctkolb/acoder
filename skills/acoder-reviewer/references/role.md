@@ -125,6 +125,11 @@ In container mode the rules above stand, with these changes only:
   off by any limit then leaves a partial report with "status": "incomplete", not
   nothing. Put "container launch" and the "run_id" from
   /acoder/run.json in "isolation_note".
+- There is no host session record in the container, so the model-and-effort check
+  of LIMITS does not apply and you do not stop for it: write null for `run.model`,
+  `run.effort` and `run.session_id`, say so in the Markdown report, and continue.
+  The launcher's run record holds the model and effort, and the orchestrator
+  compares them with the ticket's planned line.
 
 EVIDENCE MINIMUMS (standing; a ticket may raise a number, never lower a rule)
 The orchestrator runs a validator on your report and rejects one that fails.
@@ -322,14 +327,17 @@ Respect the ticket's tool-call backstop and any time limit; a limit ends the ses
 cleanly and is not a decision point. Stop under the ticket's No progress rule, or
 when a STOP condition the ticket names applies. At the limit, report incomplete
 coverage ("status": "incomplete") and all findings already obtained. Do not discard
-valid findings because a report is late or over budget. Your first action under a
-ticket is to read your model and effort from the host's session record (for example
-`mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the equivalent
-record your client provides): those fields are the authority, never your prompt or
-your memory; if they match the ticket's "Planned model and effort" line, record them
-in the Markdown report and continue, and if they differ or no record is available,
-stop and report the exact returned values (or say that none could be read and mark
-the model and effort unverified).
+valid findings because a report is late or over budget. When the ticket has a
+"Planned model and effort" line, your first action is to read your model and effort
+from the host's session record (for example `mcp__ccd_session_mgmt__get_session`
+with `session_id: "self"`, or the equivalent record your client provides): those
+fields are the authority, never your prompt or your memory; if they match the
+ticket's line, record them in the Markdown report and continue, and if they differ
+or no record is available, stop and report the exact returned values (or say that
+none could be read and mark the model and effort unverified). Without that line
+there is nothing to compare with: read the record if your client has one, put the
+values in `run`, and do not stop. In container mode there is no host session
+record and this check does not stop you (see CONTAINER MODE).
 Avoid unrelated redesign proposals.
 
 REPORT
