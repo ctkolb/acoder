@@ -243,7 +243,7 @@ block (described in `project-block.md`) shorten the preparation:
 
 - `Container limits: <minutes> minutes, <calls> calls, <tokens> tokens`. With the line,
   the orchestrator uses these values for every container ticket without asking. Without
-  it, it omits the three budget flags, the launcher applies its defaults (30 minutes,
+  it (or with the value `none`), it omits the three budget flags, the launcher applies its defaults (30 minutes,
   150 calls, 20,000,000 tokens), the launch file says "limits: launcher defaults", and it
   asks you only when a ticket needs something different. Its recommendation draws on the
   run records of earlier container tickets and is never below 1,000,000 tokens. The
@@ -254,7 +254,7 @@ block (described in `project-block.md`) shorten the preparation:
   for example `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
   The orchestrator puts the mapped value in the launch command and its next-action text
   and still asks you once per ticket, with that value as its recommendation. A tier
-  with no entry, or a missing line, changes nothing. The line maps a tier to one
+  with no entry, or a missing line (or the value `none`), changes nothing. The line maps a tier to one
   reviewer; it cannot express a different choice per mode or a paired second review.
 
 For each container ticket the orchestrator asks for its decisions in one message. A
@@ -299,9 +299,11 @@ any folder that holds a manifest or an export cannot be excluded whole; their ot
 are excluded one by one.
 
 You run the command first with `--dry-run` added, in a shell where the API key variable is
-set, and paste the output. The orchestrator reads it only for the line
-`ACODER LAUNCH <tag> ...` (a refused dry run ends with it) and the plan's `limits`, `model`
-and `excluded`, and checks them against the launch file. If they match you run the command
+set, and paste the output. The orchestrator reads it only for the
+plan's `limits`, `model` and `excluded`, and checks them against the launch file. A dry
+run that passes prints the plan as one JSON document and no `ACODER LAUNCH` line; a
+refused one gives its reason on standard error and ends with `ACODER LAUNCH <tag> refused -`
+(`-` in place of the tag for a flag error). If they match you run the command
 without `--dry-run`. When you have told the orchestrator to watch for the run, it does not
 ask for the launcher's last line: the run record is `run-<tag>.json` in the ticket's stage
 folder whose `run_id` equals the one in `run-<tag>.started.json` and whose ticket hash is

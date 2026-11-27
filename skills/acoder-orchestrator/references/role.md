@@ -291,7 +291,8 @@ starts no container or session. You run no other launcher command.
    and the provider come from PROJECT; changing them is a separate owner
    decision.
    Limits are a backstop, not an approval point. If PROJECT has a `Container
-   limits:` line (minutes, calls, tokens), use its values for every container
+   limits:` line with values (minutes, calls, tokens; the value `none` is the same
+   as no line), use its values for every container
    ticket without a question. Without the line, omit the three budget flags (the
    launcher then applies its defaults: 30 minutes, 150 calls, 20,000,000 tokens),
    write "limits: launcher defaults" in the launch file, and ask only when this
@@ -304,7 +305,7 @@ starts no container or session. You run no other launcher command.
    rule, `<effort>` is lower-case letters, and each tier appears at most once.
    Offer the entry for this ticket's tier as your recommendation (as "same as
    <tag>" when it equals that ticket's) and still ask once; for a tier with no
-   entry, or with no line, offer the launcher default or the previous value. A
+   entry, or with no line (or the value `none`), offer the launcher default or the previous value. A
    line that does not follow the grammar is not used: say so in the same
    message. The same mapped value is the model and effort your next-action text
    names for a manual reviewer dispatch. The line maps a tier to one reviewer: it
@@ -355,9 +356,11 @@ starts no container or session. You run no other launcher command.
    as the one next action (no "say ready" line: a container run starts from the
    command, not from a session card), and ask the owner to run it first with
    `--dry-run` added and to paste the output. You never run it. Read that output
-   only for the line `ACODER LAUNCH <tag> ...` and the plan's `limits`, `model`
-   and `excluded`, and check those against the launch file; do not re-read other
-   fields. If they match, tell the owner to run the command without `--dry-run`
+   only for the plan's `limits`, `model` and `excluded`, and check those against
+   the launch file; do not re-read other fields. A dry run that passes prints the
+   plan as one JSON document and no `ACODER LAUNCH` line. A refused one gives its
+   reason on standard error and ends with the line `ACODER LAUNCH <tag> refused -`
+   (`-` in place of the tag for a flag error): tell the owner the reason. If they match, tell the owner to run the command without `--dry-run`
    and, unless the owner has told you to watch for the run, to say
    "LAUNCH <tag> ended" with the launcher's last line when it returns. Leave
    the ticket pending: the launcher itself requires a pending entry. A REWORK
@@ -383,9 +386,13 @@ starts no container or session. You run no other launcher command.
    - Started with a run record: acknowledge the ticket as active, then check
      the record BEFORE the report. The ticket hash and manifest hashes equal
      the ones you recorded. The image digest, endpoint, provider, model and
-     effort equal the owner's decision. The limits equal the `Container limits:`
-     values, or the launcher defaults when the line is absent, or the numbers the
-     owner gave for this ticket. Every recorded check passed. The
+     effort equal the owner's decision. The limits (minutes, calls, tokens and the
+     scratch byte limit) equal this ticket's decision as the launch file states it,
+     in this order: the numbers the owner gave for this ticket, if any; otherwise
+     the `Container limits:` values; otherwise the launcher defaults, and then
+     `limits.defaulted` names exactly the budgets whose flags you omitted (it is
+     empty when none was). The scratch byte limit equals the decision, or its
+     default. Every recorded check passed. The
      mailbox and the exports are read-only, and the only writable host paths
      are the ticket's scratch folder and its two report files (the record
      lists memory-backed work space separately). Every forwarded request went
@@ -626,9 +633,9 @@ ticket file begins with a header block:
   Replacing an earlier session: yes|no
 Limits are a backstop that ends a session cleanly (a builder stops on a green
 commit, a reviewer writes its partial report); they are not a routine approval
-point, and you set them from your own estimate. This paragraph holds the one
-definition of "no progress": the `No progress:` line of every ticket header is
-copied from it, and the builder and reviewer texts refer to the ticket's line.
+point, and you set them from your own estimate. The `No progress:` line of the
+header template above is the one definition of "no progress": copy it into every
+ticket header; the builder and reviewer texts refer to the ticket's line.
 Use the same two-line header in all roles: line 1 is exactly TICKET <tag>;
 line 2 starts with To: BUILDER or To: REVIEWER (then Mode if desired).
 Before dispatch, compare the actual file's first two lines with its filename,

@@ -52,7 +52,7 @@ Tooling and process settings (defaults shown):
   Container limits: optional, `<minutes> minutes, <calls> calls, <tokens> tokens`
     (positive whole numbers), for container dispatch only. With the line, the
     orchestrator uses these values for every container ticket without a question.
-    Without it, it omits the three budget flags (the launcher applies its defaults:
+    Without it (or with the value `none`), it omits the three budget flags (the launcher applies its defaults:
     30 minutes, 150 calls, 20,000,000 tokens), says "limits: launcher defaults" in
     the launch file, and asks you only when a ticket needs something different; its
     recommendation draws on earlier run records and never falls below 1,000,000
@@ -66,7 +66,7 @@ Tooling and process settings (defaults shown):
     `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
     The orchestrator uses the mapped value in launch commands and next-action text
     and still asks you once per ticket, with the mapped value as its
-    recommendation. A tier with no entry, or a missing line, changes nothing. The
+    recommendation. A tier with no entry, or a missing line (or the value `none`), changes nothing. The
     line maps a tier to one reviewer: it cannot express a different choice per mode
     or a paired second review.
 
