@@ -154,6 +154,8 @@ Exports improve reproducibility but do not authenticate themselves: SHA labels a
 changed-file lists alone are insufficient. The orchestrator records the full source
 commit and a content manifest (paths, types, modes, file hashes and symlink targets),
 checks extraction against that manifest, and gives it to the reviewer for verification.
+For a container-dispatched reviewer ticket every export manifest is produced by
+`acoder export manifest` and never written by hand (CONTAINER DISPATCH step 2).
 Read-only modes prevent accidental edits; they do not confine a process running as
 the file owner. These execution defaults are self-contained; repository documentation
 may provide additional context but is not an installed-skill prerequisite.
@@ -271,26 +273,75 @@ dispatch manually. You prepare the command; the OWNER runs it. You never run
 a container command or a model session. The only launcher command you may run
 is `acoder export manifest`: it writes one manifest inside this mailbox and
 starts no container or session. You run no other launcher command.
-1. Ask the owner for ONE decision per ticket, in one message, with your
-   recommendation: the time limit, the call limit, the required token limit and scratch byte limit
-   (`--scratch-max-bytes`, or its default); the
-   image, by digest; the model and effort, or "launcher default". The endpoint
+1. Ask the owner for the decisions of this ticket in ONE message, each with your
+   recommendation. A decision unchanged from the previous container ticket is
+   offered as "same as <tag>" (that ticket's tag); only a change needs a full
+   answer. The decisions are: the limits; the scratch byte limit
+   (`--scratch-max-bytes`, or its default); the image, by digest; the model and
+   effort, or "launcher default"; the exclusions, by class (step 3). The endpoint
    and the provider come from PROJECT; changing them is a separate owner
    decision.
+   Limits are a backstop, not an approval point. If PROJECT has a `Container
+   limits:` line (minutes, calls, tokens), use its values for every container
+   ticket without a question. Without the line, omit the three budget flags (the
+   launcher then applies its defaults: 30 minutes, 150 calls, 20,000,000 tokens),
+   write "limits: launcher defaults" in the launch file, and ask only when this
+   ticket needs something different. A recommendation for different limits draws
+   on the run records of earlier container tickets (`usage`, `times`,
+   `budget_kind`) and its token limit is never below 1,000,000.
+   Model and effort: PROJECT may have a line `Reviewer models: <tiers>: <model>
+   <effort>; <tiers>: <model> <effort>`, where `<tiers>` is one or more of LOW,
+   STANDARD, HIGH joined by " and ", `<model>` follows the launcher's model-id
+   rule, `<effort>` is lower-case letters, and each tier appears at most once.
+   Offer the entry for this ticket's tier as your recommendation (as "same as
+   <tag>" when it equals that ticket's) and still ask once; for a tier with no
+   entry, or with no line, offer the launcher default or the previous value. A
+   line that does not follow the grammar is not used: say so in the same
+   message. The same mapped value is the model and effort your next-action text
+   names for a manual reviewer dispatch. The line maps a tier to one reviewer: it
+   cannot say a different choice per mode or a paired second review, so for those
+   ask the owner.
 2. Write the ticket as usual, with a "Dispatch: container" line in its header
-   block and limits equal to the decision. That line is the ticket's whole
-   isolation text; the reviewer role holds the rest. Write each export's
-   manifest with the PROJECT export tool if it emits the launcher format,
-   otherwise with `acoder export manifest`; keep it inside this mailbox and record the hash
-   of each manifest file and of the ticket file.
-3. Write <mailbox>/<stage>/launch-<tag>.md: the owner's decision, then the exact
-   launcher command with the ticket path and hash, this run's own mailbox
-   (never a directory that holds other mailboxes), each export with its
-   manifest and manifest hash, the image digest, the endpoint, the provider,
-   the model, the effort and the limits. Name every `--exclude` and why (for example another ticket's scratch `.git` or material the reviewer must not see). Name the environment variable that
-   holds the API key; never write, read or ask for a key. Also write the exact
-   `acoder review cleanup --mailbox <dir> --ticket <file>` command, substituting
-   this run’s absolute mailbox and ticket paths.
+   block and limits equal to the decision ("launcher defaults" when the budget
+   flags are omitted). That line is the ticket's whole isolation text; the
+   reviewer role holds the rest. For a container-dispatched reviewer ticket every
+   export manifest is produced by `acoder export manifest --export <dir>
+   --source-commit <sha> --out <file>` and never written by hand, whichever tool
+   made the export. Write it to `<stage>/manifest-<tag>-<role>.json`, inside this
+   mailbox and outside every export (the command refuses an `--out` that exists).
+   Record the hash the command prints and the hash of the ticket file.
+3. Before you record a manifest hash, validate the manifest with the same
+   command: run it again over the same export and source commit to a new `--out`
+   name; equal hashes validate the manifest, and if they differ, use the new
+   file and its hash. Then write <mailbox>/<stage>/launch-<tag>.md from this one
+   template, in this order, adding nothing else:
+   a. `LAUNCH <tag>`, the ticket path and its hash.
+   b. The decision, one line each for limits ("from Container limits:",
+      "launcher defaults", or the numbers), scratch bytes, image (by digest),
+      model and effort, endpoint and provider; each is the value or "same as
+      <tag>". Then the name of the environment variable that holds the API key;
+      never write, read or ask for a key.
+   c. This run's own mailbox (never a directory that holds other mailboxes) and,
+      for each export, its role, directory, manifest path and manifest hash.
+   d. The exclusions, one line per class with its count: "builder material"
+      (every builder ticket, report, sheet and scratch folder of other tags);
+      "earlier reviewer attempts" (every run record, run log, launch file and
+      scratch folder of other or superseded reviewer tags); then each other
+      excluded path alone on a line with its reason. A path in no class and with
+      no reason is not excluded.
+   e. The launch command in a fenced code block: one flag per line, each line
+      but the last ending in `\`, one `--exclude` per excluded path (the launcher
+      has no class or pattern form), so a copy cannot cut a path mid-way. The
+      number of `--exclude` flags equals the sum of the counts in d.
+   f. The exact `acoder review cleanup --mailbox <dir> --ticket <file>` command
+      in a fenced code block, with this run’s absolute mailbox and ticket paths.
+   An `--exclude` is a path relative to the mailbox, with no empty, `.` or `..`
+   part, that exists. It may not name the ticket, the ledger
+   (`orchestrator/tickets.json`), a manifest, an export, or anything that contains
+   one of them or lies inside an export; the launcher refuses the run. So the
+   ticket's own stage folder, the `orchestrator` folder and any folder that holds
+   a manifest or an export cannot be excluded whole: list the other files in them
+   one by one.
 4. Give the owner that command in a fenced code block, with the launch-file path,
    as the one next action (no "say ready" line: a container run starts from the
    command, not from a session card), and ask for
@@ -581,7 +632,9 @@ BUILD LOOP
    `.git` anywhere), plus the patch and the commit list; make the exports
    read-only at the filesystem level, verify identity (the SHA the export was made
    from, the changed-file list against the base, a failing write), and dispatch
-   REVIEWER/CODE. HIGH and STANDARD tiers review every stage (a bundle counts as
+   REVIEWER/CODE. For a container-dispatched reviewer ticket every manifest is
+   produced by `acoder export manifest`, never by hand (CONTAINER DISPATCH
+   step 2). HIGH and STANDARD tiers review every stage (a bundle counts as
    one stage, PROCESS OPTIONS b).
 4b. REVIEW REPORT INTAKE. When the reviewer's report is ready, run the report
    validator on the selected revision first (if none is configured, perform
