@@ -36,7 +36,10 @@ Tooling and process settings (defaults shown):
   Report validator: the command that checks a reviewer report against the evidence
     minimums. The reviewer runs it on its own report before finishing, and the
     orchestrator runs it again. "none" means reports are checked by hand and a
-    tooling ticket should create one.
+    tooling ticket should create one. `npm run validate` in this repository checks
+    only the example reports that ship with the skills (the completion marker and a
+    `run` warning); it is not a report validator for your project, so name your own
+    command or "none".
   Review exports: how the orchestrator makes them. Default is `git archive` (never a
     git worktree); a project export tool that wraps it may be named here.
   Process options: Plan-first, Bundled review, Mechanical confirmation, each yes or
@@ -46,6 +49,26 @@ Tooling and process settings (defaults shown):
   Reviewer dispatch: manual (the default) or container. For container, also give
     "Container launcher: <command>", the model endpoint and the provider. The
     orchestrator then prepares one launch command per reviewer ticket and you run it.
+  Container limits: optional, `<minutes> minutes, <calls> calls, <tokens> tokens`
+    (positive whole numbers), for container dispatch only. With the line, the
+    orchestrator uses these values for every container ticket without a question.
+    Without it, it omits the three budget flags (the launcher applies its defaults:
+    30 minutes, 150 calls, 20,000,000 tokens), says "limits: launcher defaults" in
+    the launch file, and asks you only when a ticket needs something different; its
+    recommendation draws on earlier run records and never falls below 1,000,000
+    tokens. Limits are a backstop, not an approval point. The scratch limit, image
+    and model and effort stay launch decisions, offered as "same as <tag>" when
+    unchanged from the previous container ticket.
+  Reviewer models: optional, `<tiers>: <model> <effort>; <tiers>: <model> <effort>`,
+    where `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ",
+    `<model>` follows the launcher's model-id rule, `<effort>` is lower-case
+    letters, and each tier appears at most once. For example:
+    `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
+    The orchestrator uses the mapped value in launch commands and next-action text
+    and still asks you once per ticket, with the mapped value as its
+    recommendation. A tier with no entry, or a missing line, changes nothing. The
+    line maps a tier to one reviewer: it cannot express a different choice per mode
+    or a paired second review.
 
 -----------------------------------------------------------------------------
 TEMPLATE A: ROADMAP RUN (continue or start a release)
@@ -79,6 +102,8 @@ Report validator (the reviewer and the orchestrator run it on a review report):
   <command with its arguments> | none
 Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
+Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
+Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Where the rules live: <run sheet, plan and decisions locations; review cadence>
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
@@ -137,6 +162,8 @@ Verification entry point (run once per builder report, from the repository root)
 Report validator: <command with its arguments> | none
 Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
+Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
+Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
 
