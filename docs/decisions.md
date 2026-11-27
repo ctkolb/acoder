@@ -236,3 +236,31 @@ Owner decision: "I accept all recommendations".
 
 Effect: the STAGE TICKET header template gains an optional `Planned model and effort:` line whose text is the first-action sentence of D-6, generalized with "or the equivalent session record your client provides". Stage close compares it with the report's `run.model` and, for container runs, with the run record (the comparison itself belongs to later stages). Governs the orchestrator's ticket header and, with D-6, the builder and reviewer first action.
 Amends or supersedes: none.
+
+## D-10 (2026-11-26): report-completion marker (stage T3, from Q9)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the completion marker is the last non-empty line of `report-<tag>.md` (and of `report-<tag>-w<N>.md`): exactly `END OF REPORT <tag> <revision>`, revision 0 for the original and N for `-w<N>`. It is written last, after the JSON is closed and parses. The JSON stays one object with no marker field. The orchestrator treats a report as finished only when the `.md` ends with the marker and the `.json` parses; a report without the marker is "not finished": it is not taken through intake, and the orchestrator waits (and, where the client supports monitors, sets one on that condition). A launcher exit does not depend on the marker; the container rule belongs to stage T4. Governs the builder, reviewer and orchestrator report texts and `scripts/validate.mjs`.
+Amends or supersedes: none.
+
+## D-11 (2026-11-26): `run` in container mode (stage T3, from Q14)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the `run` object is optional in container mode; for container runs the orchestrator reads values from the run record (wording in a later stage). The launcher does not write `run` into any seed.
+Amends or supersedes: none.
+
+## D-12 (2026-11-26): `run` object in report JSON, warning, and the SESSIONS line (stage T3, from Q15 and brief statement 6)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the builder and reviewer report JSON templates gain a `run` object with exactly `harness`, `session_id`, `model`, `effort`, `started_at` and `finished_at`. A missing `run` or `run` field gives a warning from `scripts/validate.mjs` (`run_missing`), not a failure; no conversation text is stored in `run`. The orchestrator's STAGE CLOSED block gains one line, `SESSIONS: <ticket, session id, actual model and effort> per ticket, and any difference from the planned model flagged`. Usage-reading tooling stays excluded.
+Amends or supersedes: none.
+
+## D-13 (2026-11-26): no mutation rows for `scripts/validate.mjs` (stage T3, from Q20)
+
+Owner decision: "I accept all recommendations".
+
+Effect: no mutant file for `scripts/validate.mjs`; instead the report shows once, by hand, that each new validate case fails when its anchor is removed.
+Amends or supersedes: none.
