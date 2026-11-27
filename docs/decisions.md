@@ -215,3 +215,24 @@ Owner answers to the S1 plan sheet (the owner said "I accept all recommendations
 ## D-6 (2026-11-26): brief revision 2, definition-of-done statement 13
 
 Owner: "yes, add it". Statement 13: the ticket template, and the builder and reviewer role texts, tell a session to read its model and effort from the host's session record (for example `mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the equivalent record the client provides) and treat those fields as the authority, never inferring them from its own prompt or from memory; if they match the ticket's "Planned model and effort" line, record them in the report and continue; if they differ, or no record is available, stop and report the exact returned values (or say that none could be read and mark the model and effort unverified). Evidence: the changed text, `npm run check`, reviewer reading. Built in stage T2. Origin: a builder session misjudged its own effort setting from its prompt. Added; nothing removed.
+
+## D-7 (2026-11-26): one definition of "no progress", held in the ticket header text (stage T2, from Q5)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the orchestrator's STAGE TICKET text holds the one definition and copies it into every ticket header as a `No progress:` line: "Stop and report after two attempts at the same step that leave its check failing, where an attempt is a distinct change or command aimed at that step." The builder and reviewer role texts refer to the ticket's No progress rule, or a STOP condition the ticket names. Governs the three role texts' limits paragraphs.
+Amends or supersedes: none.
+
+## D-8 (2026-11-26): no wall-clock limit by default for manual tickets (stage T2, from Q6)
+
+Owner decision: "I accept all recommendations".
+
+Effect: for a manual ticket the header's `Limits:` line asks for a tool-call backstop (about twice the estimate) and may list long-running commands that do not count against it; there is no wall-clock limit by default. Container tickets keep minutes because the launcher requires a wall-clock budget (that text belongs to stage T4). Limits are a backstop that ends a session cleanly, not a routine approval point.
+Amends or supersedes: none.
+
+## D-9 (2026-11-26): optional `Planned model and effort:` header line (stage T2, from Q15)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the STAGE TICKET header template gains an optional `Planned model and effort:` line whose text is the first-action sentence of D-6, generalized with "or the equivalent session record your client provides". Stage close compares it with the report's `run.model` and, for container runs, with the run record (the comparison itself belongs to later stages). Governs the orchestrator's ticket header and, with D-6, the builder and reviewer first action.
+Amends or supersedes: none.
