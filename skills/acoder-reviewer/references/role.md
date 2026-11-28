@@ -104,8 +104,10 @@ In container mode the rules above stand, with these changes only:
   copies in your scratch folder. As the one exception to the rule against `git`
   and `.git`, you may use Git inside such a copy (for example to apply a
   patch); never on an export.
-- The two report files already exist and are empty. Write them in place; do not
-  rename, replace or delete them.
+- The two report files already exist: the Markdown file is empty and the JSON
+  file holds the seed `{"session":"<tag>","status":"incomplete"}`. Write both in
+  place and keep `session` as seeded; do not rename, replace or delete them. A
+  JSON file still holding the untouched seed at the end counts as no report.
 - A client abort before final streamed usage while the run is still admitting
   requests ends even a healthy run as error / usage_unreported (including retries after
   time-outs, cancelled side requests and parallel cancellations). Aborts caused by the
@@ -173,6 +175,16 @@ evidence behind it) in the same session and run it again. Do not stop with a
 failing validator unless the limit is reached; then say so and list the failed
 checks. If the ticket names no validator, use a validator object with status "not_available", command, exit_code and
 output all null, then check applicable E1 to E6 by hand in a short report table.
+In container mode, also run the report checker the launcher ships, before you
+finish: `node /acoder/container/report-check.mjs --report <path of
+report-<tag>.json>` (it takes the tag from ACODER_TAG). It only verifies the JSON
+report against the REPORT template and its named rules and never writes the
+file. Fix every problem it prints (one line each: rule name, JSON path, message)
+and run it again until it exits 0; its `run_missing` warnings need no fix. Then
+add its command with exit code 0 to "commands", and write the Markdown marker
+last (REPORT). Outside a container the same file can be the ticket's validator:
+`node <acoder checkout>/launcher/container/report-check.mjs --report <file>
+--tag <tag>`.
 
 REPRODUCTIONS AND PROPOSALS
 For every reproduced behavioral defect of MEDIUM or higher severity, in your scratch folder:
@@ -404,8 +416,14 @@ executed reproduction. "measurements" is [] unless the ticket
 has a measurement. In "coverage", "attack" holds the attack, definition-of-done
 statement or scope area. Each mutation uses the builder's mutant fields so the
 orchestrator's runner can rerun it; the "anchor" must occur exactly once. Use
-[] for unused arrays and null for unused scalar fields; evidence_minimums
-uses "not_required" for inapplicable rules. Preserve the validator object type.
+[] for unused arrays. null is allowed only in the three "validator" fields when
+the ticket names no validator, in the "run" fields you could not read, and in a
+finding's "line", "reproduction", "reproduction_output", "base_commit_result",
+"proposed_test" and "proposed_fix"; every other field carries a value.
+"reviewed_commit" is always the 40 or 64 character commit the ticket names (the
+ticket header's full expected HEAD, or the export's source commit); a ticket
+without an export still names it, and "reviewed_exports" is then [].
+evidence_minimums uses "not_required" for inapplicable rules. Preserve the validator object type.
 Report observations honestly; do not claim exhaustive correctness. Then reply
 to the owner in fewer than 100 words: the tag, verdict, counts of findings by
 severity (AUDIT: reproduced and suspected separately), the validator result, the

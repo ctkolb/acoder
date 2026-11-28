@@ -210,8 +210,9 @@ commit to another new name and comparing the two hashes before it records one. T
 without starting a container.
 
 The launcher writes only into the ticket's stage folder, beside the report:
-`scratch-<tag>/`, `report-<tag>.md` and `report-<tag>.json` (created empty for the
-reviewer), and its records, outside the container. A started run has
+`scratch-<tag>/`, `report-<tag>.md` (created empty for the reviewer) and
+`report-<tag>.json` (created holding the seed `{"session":"<tag>","status":"incomplete"}`),
+and its records, outside the container. A started run has
 `run-<tag>.started.json`, then the run record `run-<tag>.json` and `run-<tag>.log`.
 An attempt that ended before the reviewer started has only
 `run-<tag>.notstarted-<run_id>.json` and `run-<tag>.notstarted-<run_id>.log`, and the
@@ -224,7 +225,14 @@ Run record fields (`format` is `acoder-run-record/3`; `limits` holds `wall_secon
 `error_detail`, `conditions`, `agent_exit`, `reports`, `secret_scan`,
 `scratch_symlinks_outside`, `cleanup` and `log_path`. `exit_reason` is `done` (the
 agent ended by itself, its last model request succeeded and both report files are
-present and well formed), `budget` (stopped at a limit) or `error`. `usage` holds the
+present and well formed), `budget` (stopped at a limit) or `error`. A JSON report
+that is still the untouched seed is removed after the run and counts as missing
+(`report_missing`); one that parses but whose `session` is absent or not the tag
+gives `report_session_mismatch`, and one that is not a JSON object gives
+`report_invalid`. Both end the run as `error`; the identity check is strict. The
+agent payload includes the report checker `/acoder/container/report-check.mjs`,
+which the reviewer runs on its JSON report before it finishes (see
+`project-block.md`, Report validator). `usage` holds the
 second container's own request and token counts; the agent's counts are advisory.
 The orchestrator compares the record with what it dispatched before it reads the
 report.

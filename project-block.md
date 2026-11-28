@@ -39,7 +39,13 @@ Tooling and process settings (defaults shown):
     tooling ticket should create one. `npm run validate` in this repository checks
     only the example reports that ship with the skills (the completion marker and a
     `run` warning); it is not a report validator for your project, so name your own
-    command or "none".
+    command or "none". The container payload ships a checker for the reviewer's JSON
+    report, `launcher/container/report-check.mjs`, which a container reviewer runs
+    before it finishes. It checks the report against the reviewer role's REPORT
+    template and named rules (keys, types, allowed values, null and SHA form,
+    finding references, the E1 to E6 labels that other sections decide) and judges
+    nothing that depends on the ticket. It can be named here as
+    `node <acoder checkout>/launcher/container/report-check.mjs --report <file> --tag <tag>`.
   Review exports: how the orchestrator makes them. Default is `git archive` (never a
     git worktree); a project export tool that wraps it may be named here.
   Process options: Plan-first, Bundled review, Mechanical confirmation, each yes or
