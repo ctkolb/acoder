@@ -878,13 +878,14 @@ function holdsSeed(file, seed) {
 }
 
 // A6.6 and D-32 (A7): an empty report file, and a JSON report whose bytes equal this tag's seed, are removed; at the not-started call site
-// (onlyOwn) only a file this attempt created (same inode).
+// (onlyOwn) only a file this attempt created (same inode). r22 F1: never a file that has another hard link (link count not 1): removing the
+// pathname would leave the other link and report the report as absent; the file stays and is reported as it is. Both call sites share this.
 function removeEmptyReports(ctx, writable, onlyOwn) {
   const leftovers = [];
   const seed = Buffer.from(reportSeed(ctx.tag));
   for (const [label, file] of [['md', writable.reportMd], ['json', writable.reportJson]]) {
     const info = lstatOrNull(file);
-    if (!info?.isFile() || (onlyOwn && info.ino !== ctx.reportInodes[label])) continue;
+    if (!info?.isFile() || info.nlink !== 1 || (onlyOwn && info.ino !== ctx.reportInodes[label])) continue;
     const untouchedSeed = label === 'json' && info.size === seed.length && holdsSeed(file, seed);
     if (info.size === 0 || untouchedSeed) { try { fs.rmSync(file); } catch { leftovers.push(file); } }
   }

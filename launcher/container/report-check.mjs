@@ -3,8 +3,9 @@
 // the container at /acoder/skill/references/role.md, else the reviewer role of the checkout this file is in). The tag is `--tag`, else
 // ACODER_TAG. Exit codes: 0 no problem, 1 at least one problem (one line each on standard output: `<rule>: <json path>: <message>`),
 // 2 usage error. Warnings (`run`) go to standard error and never change the exit code. Only node built-ins are imported: this file ships
-// alone in the container payload (/acoder/container/report-check.mjs). The report is read as the launcher reads it (r19 F-3): a report that
-// is not a regular file (a symbolic link, a directory) is a usage error, and one over the launcher's report bound is the problem too_large.
+// alone in the container payload (/acoder/container/report-check.mjs). The report is read as the launcher reads it (r19 F-3, r22 F5): lstat,
+// a no-follow open, fstat of the opened descriptor and a read of at most the bound plus one byte through it. A report that is not a regular
+// file (a symbolic link, a directory) is a usage error, and one over the launcher's report bound is the problem too_large.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +29,6 @@ const USAGE = 'usage: node report-check.mjs --report <file> [--tag <tag>] [--rol
 // The launcher's report bound (SCAN_BOUNDS.reportMaxBytes of launcher/lib/redact.mjs, A8.6): a JSON report of more bytes is recorded as not
 // parsing (report_invalid). This file cannot import it (it ships alone); the test report-check.test.mjs keeps the two values equal.
 export const REPORT_MAX_BYTES = 16777216;
-const tooLarge = bytes => bytes > REPORT_MAX_BYTES;
 // r19 F-2: a key of the template's form is printed dotted; any other key as its JSON string in brackets, so a key never adds a line. The
 // line separators that JSON.stringify leaves as they are (U+0085, U+2028, U+2029) are escaped too.
 const PLAIN_KEY = /^[A-Za-z0-9_]+$/;
@@ -100,14 +100,15 @@ function shaForm(report, problems) {
 
 const findingsOf = report => (Array.isArray(report.findings) ? report.findings.map((finding, index) => [finding, index]).filter(([finding]) => isObject(finding)) : []);
 
-// R1 (A5): every string value outside the top-level `findings`, at any depth (keys excluded), split on characters outside [A-Za-z0-9_-];
-// each piece of the form F<n> or F-<n> must be the id of a finding. Depth first in key and index order, with an explicit stack (r19 F-1):
-// no nesting depth ends the checker.
+// R1 (A5): every string value outside the top-level `findings` and `run`, at any depth (keys excluded), split on characters outside
+// [A-Za-z0-9_-]; each piece of the form F<n> or F-<n> must be the id of a finding. `run` is left out (r22 F4, D-39): it gives warnings only
+// (A3, D-34), so a host string in it never fails a report. Depth first in key and index order, with an explicit stack (r19 F-1): no
+// nesting depth ends the checker.
 function references(report, problems) {
   const ids = new Set(findingsOf(report).map(([finding]) => finding.id).filter(id => typeof id === 'string'));
   const stack = [];
   const pushChildren = entries => { for (let index = entries.length - 1; index >= 0; index -= 1) stack.push(entries[index]); };
-  pushChildren(Object.entries(report).filter(([key]) => key !== 'findings').map(([key, value]) => [value, keyPath('report', key)]));
+  pushChildren(Object.entries(report).filter(([key]) => key !== 'findings' && key !== 'run').map(([key, value]) => [value, keyPath('report', key)]));
   while (stack.length > 0) {
     const [value, at] = stack.pop();
     if (typeof value === 'string') {
@@ -196,11 +197,12 @@ export function checkText(text, options) {
 
 class UsageError extends Error {}
 const FLAGS = { '--report': 'report', '--tag': 'tag', '--role': 'role' };
+const flagKey = name => (Object.hasOwn(FLAGS, name) ? FLAGS[name] : undefined); // r22 F6: an inherited name (constructor, __proto__) is no flag
 
 function parseArguments(argv) {
   const values = {};
   for (let index = 0; index < argv.length; index += 2) {
-    const key = FLAGS[argv[index]];
+    const key = flagKey(argv[index]);
     if (key === undefined) throw new UsageError(`unknown argument ${JSON.stringify(argv[index])}`);
     if (index + 1 >= argv.length) throw new UsageError(`${argv[index]} needs a value`);
     if (Object.hasOwn(values, key)) throw new UsageError(`${argv[index]} was given twice`);
@@ -218,20 +220,35 @@ function roleFile(given, here) {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-// r19 F-3: the report as the launcher reads it (reportFacts of launcher/lib/run.mjs): not through a symbolic link, only a regular file, at most
-// REPORT_MAX_BYTES. Returns {text}, or {bytes} for a report over the bound (not read whole); a non-regular file is a usage error.
-function readReport(file) {
+// r19 F-3, r22 F5: the report as the launcher reads it (reportFacts of launcher/lib/run.mjs): lstat, an open with no-follow, fstat of the
+// opened descriptor (a regular file), then at most one byte more than the bound through that descriptor, so a file that grows or is swapped
+// after the pathname check is still refused. Returns {text}, or {bytes} for a report over the bound (not read whole); a file that is not a
+// regular file is a usage error. io and maxBytes are test seams (the file system functions used, the bound).
+function readReport(file, { io = fs, maxBytes = REPORT_MAX_BYTES } = {}) {
   const unreadable = error => new UsageError(`the report ${file} cannot be read: ${error.code ?? error.message}`);
+  const notRegular = () => new UsageError(`the report ${file} is not a regular file; the launcher records it as missing`);
   let info;
-  try { info = fs.lstatSync(file); } catch (error) { throw unreadable(error); }
-  if (!info.isFile()) throw new UsageError(`the report ${file} is not a regular file; the launcher records it as missing`);
-  if (tooLarge(info.size)) return { bytes: info.size };
-  let data;
-  try { data = fs.readFileSync(file); } catch (error) { throw unreadable(error); }
-  return tooLarge(data.length) ? { bytes: data.length } : { text: data.toString('utf8') };
+  try { info = io.lstatSync(file); } catch (error) { throw unreadable(error); }
+  if (!info.isFile()) throw notRegular();
+  let fd;
+  try { fd = io.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK); } catch (error) { throw error.code === 'ELOOP' ? notRegular() : unreadable(error); }
+  try {
+    const opened = io.fstatSync(fd);
+    if (!opened.isFile()) throw notRegular();
+    if (opened.size > maxBytes) return { bytes: opened.size };
+    // One byte more than the size: a file that grew since the fstat is still not read whole.
+    const buffer = Buffer.alloc(opened.size + 1);
+    let length = 0;
+    for (let got = -1; got !== 0 && length < buffer.length;) {
+      got = io.readSync(fd, buffer, length, buffer.length - length, null);
+      length += got;
+    }
+    if (length > maxBytes || length > opened.size) return { bytes: Math.max(length, opened.size) };
+    return { text: buffer.subarray(0, length).toString('utf8') };
+  } catch (error) { throw error instanceof UsageError ? error : unreadable(error); } finally { io.closeSync(fd); }
 }
 
-export function main(argv, { env = process.env, stdout = process.stdout, stderr = process.stderr, here = HERE } = {}) {
+export function main(argv, { env = process.env, stdout = process.stdout, stderr = process.stderr, here = HERE, io = fs, maxBytes = REPORT_MAX_BYTES } = {}) {
   let tag;
   let template;
   let read;
@@ -241,14 +258,14 @@ export function main(argv, { env = process.env, stdout = process.stdout, stderr 
     if (typeof tag !== 'string' || tag === '') throw new UsageError('no tag; give --tag or set ACODER_TAG');
     const role = roleFile(values.role, here);
     try { template = reportTemplate(fs.readFileSync(role, 'utf8')); } catch (error) { throw new UsageError(`the role text ${role} cannot be used: ${error.code ?? error.message}`); }
-    read = readReport(values.report);
+    read = readReport(values.report, { io, maxBytes });
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     stderr.write(`report-check: ${error.message}\n${USAGE}\n`);
     return 2;
   }
   const result = read.text === undefined
-    ? { problems: [problem('too_large', 'report', `the file has ${read.bytes} bytes; the launcher reads at most ${REPORT_MAX_BYTES} and records a larger report as not parsing`)], warnings: [] }
+    ? { problems: [problem('too_large', 'report', `the file has ${read.bytes} bytes; the launcher reads at most ${maxBytes} and records a larger report as not parsing`)], warnings: [] }
     : checkText(read.text, { tag, template });
   for (const warning of result.warnings) stderr.write(`${warning}\n`);
   if (result.problems.length === 0) { stdout.write('report-check: no problems\n'); return 0; }
