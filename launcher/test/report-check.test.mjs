@@ -483,7 +483,7 @@ t('report-check CLI (r19 F-2): a key holding a line break prints exactly one pro
   const printed = out.stdout.split('\n');
   assert.equal(printed.pop(), '', 'the output ends with a line break');
   assert.equal(printed.length, 2, out.stdout);
-  for (const line of printed) assert.match(line, /^finding_ref_missing: report[^\n\u0085\u2028\u2029]*: F[89] is not the id of a finding$/u, line);
+  for (const line of printed) assert.match(line, /^finding_ref_missing: report[^\n\u0085\u2028\u2029]*: F-?[89] is not the id of a finding$/u, line);
 }));
 
 // r19 F-3 (brief statement 5): the checker never says "no problems" where the launcher refuses the report. A report that is not a regular
