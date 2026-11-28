@@ -687,6 +687,34 @@ t('report-check (r22 F5): a file that has grown since the descriptor was examine
   assert.match(out.stdout, /^too_large: report: the file has \d+ bytes; the launcher reads at most 16777216 and records a larger report as not parsing\n$/);
 }));
 
+t('report-check (r22 F5): a report swapped for a directory after the pathname check is a usage error naming a non-regular file', () => withTempAsync(async dir => {
+  const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
+  const original = fs.lstatSync;
+  let swapped = 0;
+  fs.lstatSync = (...args) => {
+    const info = original(...args);
+    if (args[0] === file && swapped === 0) { swapped += 1; fs.rmSync(file); fs.mkdirSync(file); }
+    return info;
+  };
+  let out;
+  try { out = await inProcess(['--report', file, '--tag', TAG, '--role', ROLE]); } finally { fs.lstatSync = original; }
+  assert.equal(swapped, 1, 'the swap happened after the pathname check');
+  assert.equal(out.code, 2, `${out.stdout}${out.stderr}`);
+  assert.equal(out.stdout, '');
+  assert.match(out.stderr, /^report-check: the report .* is not a regular file/);
+}));
+
+t('report-check (r22 F5): a report over the bound is not read at all, as the launcher records it by size only', () => withTempAsync(async dir => {
+  const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
+  const size = fs.statSync(file).size;
+  const requested = [];
+  const io = { ...fs, readSync: (...args) => { requested.push(args[4]); return fs.readSync(...args); } };
+  const out = await inProcess(['--report', file, '--tag', TAG, '--role', ROLE], { io, maxBytes: size - 1 });
+  assert.equal(out.code, 1, `${out.stdout}${out.stderr}`);
+  assert.match(out.stdout, /^too_large: report: /);
+  assert.deepEqual(requested, [], 'no byte of an over-bound report is read');
+}));
+
 // r22 F6 (A13, D-33): an argument is a flag only when it is one of the three own names; an inherited property name is an unknown argument.
 t('report-check CLI (r22 F6): an inherited property name as an argument is an unknown argument, exit 2', () => withTemp(dir => {
   const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
