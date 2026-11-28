@@ -8,7 +8,10 @@ import { LAUNCHER } from './helpers/fixtures.mjs';
 
 // L2 (statement 5, #28; D-30 to D-36): the report checker that ships in the container payload. The module is loaded inside each case, so
 // every case passes or fails on its own. The template is the reviewer role text of this repository, read as the checker reads it.
-const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, fn);
+const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, async (...args) => {
+  // A failure that is not an assertion (a TypeError from a broken checker) is reported as an assertion failure.
+  try { return await fn(...args); } catch (error) { if (error?.code === 'ERR_ASSERTION') throw error; assert.fail(`threw: ${String(error?.message ?? error)}`); }
+});
 const CHECKER = path.join(LAUNCHER, 'container', 'report-check.mjs');
 const ROLE = path.join(LAUNCHER, '..', 'skills', 'acoder-reviewer', 'references', 'role.md');
 const FIXTURES = path.join(LAUNCHER, 'test', 'fixtures', 'report-check');

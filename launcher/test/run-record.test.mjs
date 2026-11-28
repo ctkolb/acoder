@@ -71,15 +71,18 @@ t('L2 seed removal: a competing JSON report with the seed bytes is not this atte
   const run = await launch(fx, { afterSnapshot: () => fs.writeFileSync(fx.writable.reportJson, seed, { flag: 'wx' }) });
   assert.equal(run.code, 1, run.stderr);
   assert.equal(run.last[3], 'not-started');
-  assert.equal(fs.readFileSync(fx.writable.reportJson, 'utf8'), seed, 'a file this attempt did not create is never removed');
+  assert.ok(fs.existsSync(fx.writable.reportJson), 'a file this attempt did not create is never removed');
+  assert.equal(fs.readFileSync(fx.writable.reportJson, 'utf8'), seed, 'and it is unchanged');
 }));
 
-t('L2 seed removal: a JSON report of this attempt that differs from the seed by one byte is kept after a not-started attempt', () => withFixture({ noExport: true }, async fx => {
-  const changed = `{"session":"${fx.tag}","status":"incomplete"}`;
+t('L2 seed removal: a JSON report of this attempt with the seed\'s length but other bytes is kept after a not-started attempt', () => withFixture({ noExport: true }, async fx => {
+  const changed = `{"session":"${fx.tag}","status":"Incomplete"}\n`;
+  assert.equal(changed.length, `{"session":"${fx.tag}","status":"incomplete"}\n`.length);
   const run = await launch(fx, { onVolume: () => fs.writeFileSync(fx.writable.reportJson, changed) });
   assert.equal(run.code, 1, run.stderr);
   assert.equal(run.last[3], 'not-started');
-  assert.equal(fs.readFileSync(fx.writable.reportJson, 'utf8'), changed, 'only the exact seed is no report');
+  assert.ok(fs.existsSync(fx.writable.reportJson), 'only the exact seed is no report');
+  assert.equal(fs.readFileSync(fx.writable.reportJson, 'utf8'), changed);
   assert.equal(fs.existsSync(fx.writable.reportMd), false, 'the empty Markdown report is still removed');
 }));
 
