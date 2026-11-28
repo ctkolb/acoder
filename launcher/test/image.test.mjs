@@ -91,4 +91,9 @@ t('S2-AC21: the launcher imports only node: modules and its own files, and no fi
   for (const name of ['lib/report-x.mjs', 'test/report-<tag>.json', 'test/report-check.mjs', 'container/report-check.json', 'test/fixtures/report-checks/a.json', 'test/fixtures/report-check.json']) {
     assert.ok(breaksG3(name), `${name} is still rejected: the exemption is exact`);
   }
+  // r19 F-4 (D-38): under the fixtures folder only the six fixture files are exempt; a seventh name there is rejected, artifact-like or not.
+  for (const name of ['r4.json', 'r10.json', 'r11.json', 'r12.json', 'r40.json', 'valid-CODE.json']) assert.ok(!breaksG3(`test/fixtures/report-check/${name}`), `${name} is exempt`);
+  for (const name of ['report-demo-S1-R-CODE-r3.json', 'ticket-demo-S1-R-CODE-r3.md', 'tickets.json', 'ticket-events.jsonl', 'scratch/ticket-x.md', 'r13.json', 'valid-CODE.json/x']) {
+    assert.ok(breaksG3(`test/fixtures/report-check/${name}`), `${name} under the fixtures folder is rejected`);
+  }
 });

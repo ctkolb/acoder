@@ -436,3 +436,100 @@ t('report-check: the checker imports only node built-ins, so it runs alone in th
   const imports = [...source.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)].map(match => match[1]);
   assert.ok(imports.length > 0 && imports.every(name => name.startsWith('node:')), imports.join(', '));
 });
+
+// r19 F-1 (A5, A13): the R1 scan has no depth limit of its own: a deeply nested value under any key is scanned to the bottom, never ends the
+// checker with an uncaught error, and the problems of a bad report are still printed, one named line each.
+const DEEP = 50000;
+const nestedArrays = (depth, bottom) => { let value = bottom; for (let level = 0; level < depth; level += 1) value = [value]; return value; };
+const nestedObjects = (depth, bottom) => { let value = bottom; for (let level = 0; level < depth; level += 1) value = { a: value }; return value; };
+
+t('report-check (r19 F-1): a deeply nested value is scanned without an uncaught error; a reference at the bottom is named with its full path', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.notes = nestedArrays(DEEP, 'F1 at the bottom'); })), [], 'a known reference at any depth');
+  assert.deepEqual(await linesOf(variant(report => { report.notes = nestedArrays(DEEP, 'F9 at the bottom'); })), [`finding_ref_missing: report.notes${'[0]'.repeat(DEEP)}`]);
+  assert.deepEqual(await linesOf(variant(report => { report.notes = nestedObjects(DEEP, ['F9']); })), [`finding_ref_missing: report.notes${'.a'.repeat(DEEP)}[0]`]);
+  const both = variant(report => { report.notes = { first: nestedArrays(DEEP, 'F8'), second: 'F7', third: [nestedObjects(3, 'F6')] }; });
+  assert.deepEqual(await linesOf(both), [`finding_ref_missing: report.notes.first${'[0]'.repeat(DEEP)}`, 'finding_ref_missing: report.notes.second', 'finding_ref_missing: report.notes.third[0].a.a.a'], 'depth first, in key and index order');
+});
+
+t('report-check CLI (r19 F-1): a deep report is accepted with exit 0, and a deep bad report prints its named problems with exit 1 and no stack trace', () => withTemp(dir => {
+  const deep = text => `${JSON.stringify(fixture('valid-CODE')).replace(/}$/, `,"notes":${'['.repeat(DEEP)}${JSON.stringify(text)}${']'.repeat(DEEP)}}`)}\n`;
+  assert.deepEqual(cli(['--report', writeJson(dir, 'deep.json', deep('F1')), '--tag', TAG, '--role', ROLE]), { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
+  const bad = writeJson(dir, 'deep-bad.json', deep('F9').replace('"verdict":"NOT_READY"', '"verdict":"PASS"'));
+  const out = cli(['--report', bad, '--tag', TAG, '--role', ROLE]);
+  assert.equal(out.stderr, '', 'no stack trace and no warning');
+  assert.equal(out.code, 1);
+  assert.deepEqual(out.stdout.trimEnd().split('\n').map(line => line.split(': ')[0]), ['value_not_allowed', 'finding_ref_missing']);
+}));
+
+// r19 F-2 (spec 1.2, A13): one problem is one line. A key outside [A-Za-z0-9_]+ is printed as JSON.stringify(key) in brackets, so a key
+// cannot add a line or forge a problem line; the names of the template's keys are printed as before.
+t('report-check (r19 F-2): a key outside [A-Za-z0-9_]+ is quoted in brackets in the path; other keys keep the dotted form', async () => {
+  const forged = 'x\nnot_json: report: the file does not parse as JSON';
+  assert.deepEqual(await linesOf(variant(report => { report[forged] = 'see F-9'; })), [`finding_ref_missing: report[${JSON.stringify(forged)}]`]);
+  const cases = [
+    [{ 'a.b': 'F9' }, 'report.notes["a.b"]'], [{ 'we ird': ['F9'] }, 'report.notes["we ird"][0]'], [{ 'F-1': 'F9' }, 'report.notes["F-1"]'],
+    [{ '': 'F9' }, 'report.notes[""]'], [{ 'a"b': 'F9' }, 'report.notes["a\\"b"]'], [{ ok_Key9: { 'x]': 'F9' } }, 'report.notes.ok_Key9["x]"]'],
+    [{ 'a\u2028b\u2029c\u0085d\re': 'F9' }, 'report.notes["a\\u2028b\\u2029c\\u0085d\\re"]'],
+  ];
+  for (const [notes, at] of cases) assert.deepEqual(await linesOf(variant(report => { report.notes = notes; })), [`finding_ref_missing: ${at}`], at);
+});
+
+t('report-check CLI (r19 F-2): a key holding a line break prints exactly one problem line and forges none', () => withTemp(dir => {
+  const report = fixture('valid-CODE');
+  report['x\nnot_json: report: the file does not parse as JSON'] = 'see F-9';
+  report.notes = { 'line\u2028sep': 'F8' };
+  const out = cli(['--report', writeJson(dir, 'keys.json', report), '--tag', TAG, '--role', ROLE]);
+  assert.equal(out.code, 1, out.stderr);
+  const printed = out.stdout.split('\n');
+  assert.equal(printed.pop(), '', 'the output ends with a line break');
+  assert.equal(printed.length, 2, out.stdout);
+  for (const line of printed) assert.match(line, /^finding_ref_missing: report[^\n\u0085\u2028\u2029]*: F[89] is not the id of a finding$/u, line);
+}));
+
+// r19 F-3 (brief statement 5): the checker never says "no problems" where the launcher refuses the report. A report that is not a regular
+// file (a symbolic link, a directory) is a usage error (exit 2, the file unchanged); one over the launcher's report bound (A8.6, the scan's
+// reportMaxBytes) is one named problem `too_large` (exit 1). At the bound itself the file is read, as the launcher reads it.
+t('report-check (r19 F-3): the checker\'s report bound is the launcher\'s', async () => {
+  const { REPORT_MAX_BYTES } = await load();
+  const { SCAN_BOUNDS } = await import('../lib/redact.mjs');
+  assert.equal(REPORT_MAX_BYTES, SCAN_BOUNDS.reportMaxBytes);
+  assert.equal(REPORT_MAX_BYTES, 16777216);
+});
+
+t('report-check CLI (r19 F-3): a symbolic link or other non-regular report is a usage error; the target is left unchanged', () => withTemp(dir => {
+  const target = writeJson(dir, 'target.json', fixture('valid-CODE'));
+  const before = fs.readFileSync(target);
+  const link = path.join(dir, 'link.json');
+  fs.symlinkSync(target, link);
+  const toDir = path.join(dir, 'link-dir.json');
+  fs.symlinkSync(dir, toDir);
+  for (const file of [link, toDir, dir]) {
+    const out = cli(['--report', file, '--tag', TAG, '--role', ROLE]);
+    assert.equal(out.code, 2, `${file}: ${out.stdout}${out.stderr}`);
+    assert.equal(out.stdout, '', 'a usage error prints no problem line');
+    assert.equal(out.stderr.split('\n').filter(Boolean).length, 2, 'one message and the usage line');
+    assert.match(out.stderr, /^report-check: the report .* is not a regular file/);
+  }
+  assert.ok(fs.readFileSync(target).equals(before), 'the target is unchanged');
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the link is unchanged');
+}));
+
+t('report-check CLI (r19 F-3): a report of exactly the bound is checked; one byte more is the single problem too_large, as the launcher records it', async () => {
+  const { reportFacts } = await import('../lib/run.mjs');
+  const bound = 16777216;
+  const padded = bytes => { const empty = JSON.stringify({ ...fixture('valid-CODE'), isolation_note: '' }); return JSON.stringify({ ...fixture('valid-CODE'), isolation_note: 'x'.repeat(bytes - empty.length) }); };
+  withTemp(dir => {
+    const at = writeJson(dir, 'at.json', padded(bound));
+    const over = writeJson(dir, 'over.json', padded(bound + 1));
+    assert.deepEqual([fs.statSync(at).size, fs.statSync(over).size], [bound, bound + 1]);
+    assert.deepEqual(cli(['--report', at, '--tag', TAG, '--role', ROLE]), { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
+    const before = fs.readFileSync(over);
+    const out = cli(['--report', over, '--tag', TAG, '--role', ROLE]);
+    assert.equal(out.code, 1, out.stderr);
+    assert.match(out.stdout, /^too_large: report: [^\n]+\n$/);
+    assert.equal(out.stderr, '');
+    assert.ok(fs.readFileSync(over).equals(before), 'the report is never written');
+    const facts = file => reportFacts({ reportMd: path.join(dir, 'absent.md'), reportJson: file }, TAG).json;
+    assert.deepEqual([facts(at).parses, facts(over).parses], [true, false], 'the launcher reads the same bound');
+  });
+}, 120000);
