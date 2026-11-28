@@ -65,6 +65,32 @@ t('L2 seed: at the first runtime effect the JSON report is exactly the seed and 
   assert.deepEqual(run.record.cleanup, { status: 'complete', leftovers: [] });
 }));
 
+// r22 F1: a report file that has another hard link is never removed by the cleanup, whether it is the exact seed or empty; the other link
+// keeps its bytes, the record says the file exists, and the file is not claimed as a leftover. removeEmptyReports is shared by the
+// not-started and the started cleanup; the not-started attempt here runs it with every file this attempt created.
+t('r22 F1 (L2 seed removal): an exact seed that has another hard link is preserved, and the other link keeps its bytes', () => withFixture({ noExport: true }, async fx => {
+  const peer = path.join(fx.base, 'local-report-link.json');
+  const seed = JSON.stringify({ session: fx.tag, status: 'incomplete' }) + '\n';
+  const run = await launch(fx, { onVolume: () => fs.linkSync(fx.writable.reportJson, peer) });
+  assert.equal(run.last[3], 'not-started', run.stderr);
+  assert.ok(fs.existsSync(fx.writable.reportJson), 'cleanup preserves a hard-linked report');
+  assert.equal(fs.lstatSync(fx.writable.reportJson).nlink, 2);
+  assert.equal(fs.readFileSync(peer, 'utf8'), seed);
+  assert.equal(fs.readFileSync(fx.writable.reportJson, 'utf8'), seed);
+  assert.equal(run.record.reports.json.exists, true, 'the record says the report is there');
+  assert.deepEqual(run.record.cleanup, { status: 'complete', leftovers: [] });
+}));
+
+t('r22 F1 (L2 seed removal): an empty Markdown report that has another hard link is preserved, while a single-link empty one is still removed', () => withFixture({ noExport: true }, async fx => {
+  const peer = path.join(fx.base, 'local-md-link.md');
+  const run = await launch(fx, { onVolume: () => fs.linkSync(fx.writable.reportMd, peer) });
+  assert.equal(run.last[3], 'not-started', run.stderr);
+  assert.ok(fs.existsSync(fx.writable.reportMd), 'cleanup preserves a hard-linked empty report');
+  assert.equal(fs.lstatSync(fx.writable.reportMd).nlink, 2);
+  assert.equal(fs.statSync(peer).size, 0);
+  assert.equal(fs.existsSync(fx.writable.reportJson), false, 'the single-link seed of the same attempt is still removed');
+}));
+
 // L2 (A7, D-32) guards: the not-started cleanup removes a seed only when this attempt created it (same inode), and only the exact seed bytes.
 t('L2 seed removal: a competing JSON report with the seed bytes is not this attempt\'s and survives E2 unchanged', () => withFixture({ noExport: true }, async fx => {
   const seed = `{"session":"${fx.tag}","status":"incomplete"}\n`;

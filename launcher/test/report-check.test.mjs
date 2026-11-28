@@ -39,6 +39,10 @@ function withTemp(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acoder-report-check-'));
   try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
+async function withTempAsync(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acoder-report-check-'));
+  try { return await fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 const writeJson = (dir, name, value) => { const file = path.join(dir, name); fs.writeFileSync(file, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`); return file; };
 
 // The accepted reports: the synthetic valid report and the shipped example of a code review that reran a builder mutant file (A1).
@@ -208,7 +212,7 @@ t('report-check (A5): finding_ref_missing for each reference outside findings th
   assert.deepEqual(await at('the F1 score', report => { report.findings = []; report.evidence_minimums.E3 = 'not_met'; report.evidence_minimums.E6 = 'not_met'; }), ['finding_ref_missing: report.coverage[0].evidence'], 'prose "F1 score" is a reference');
   assert.deepEqual(await linesOf(variant(report => { report.findings[0].expected = 'like F7'; })), [], 'strings inside findings are not scanned');
   assert.deepEqual(await linesOf(variant(report => { report.not_checked = ['F4 not rerun']; })), ['finding_ref_missing: report.not_checked[0]']);
-  assert.deepEqual(await linesOf(variant(report => { report.run.harness = 'F8'; })), ['finding_ref_missing: report.run.harness'], 'run is scanned too');
+  assert.deepEqual(await linesOf(variant(report => { report.run.harness = 'F8'; })), [], 'run is not scanned (D-39: run gives warnings only)');
   assert.deepEqual(await linesOf(variant(report => { report.notes = { deep: ['F6'] }; })), ['finding_ref_missing: report.notes.deep[0]'], 'keys outside the template are scanned');
   assert.deepEqual(await linesOf(variant(report => { report.notes = { F5: 'a key' }; })), [], 'keys are not scanned');
   assert.deepEqual(await linesOf(variant(report => { report.findings[0].id = 'F-1'; report.coverage[0].evidence = 'F-1 found'; })), []);
@@ -600,3 +604,100 @@ t('report-check (r19 F-1): a deeply nested template is walked without an uncaugh
   const report = { session: TAG, mode: 'CODE', notes: nestedObjects(DEEP, 'c'), run: {} };
   assert.deepEqual(lines(checkReport(report, { tag: TAG, template })), [`value_not_allowed: report.notes${'.a'.repeat(DEEP)}`]);
 });
+
+// r22 F4 (A3, A5, D-34, D-39): `run` gives warnings only, so the finding-reference scan leaves it out as it leaves out `findings`; a
+// reference-shaped token anywhere else outside `findings` is still a missing finding.
+t('report-check CLI (r22 F4, D-39): a run object holding reference-shaped strings exits 0 with the run warnings only', () => withTemp(dir => {
+  const args = file => ['--report', file, '--tag', TAG, '--role', ROLE];
+  const partial = variant(report => { report.run = { session_id: 'F-12 as the host names it', model: 'F9' }; });
+  assert.deepEqual(cli(args(writeJson(dir, 'partial.json', partial))), {
+    code: 0, stdout: 'report-check: no problems\n',
+    stderr: 'warning: run_missing: run.harness\nwarning: run_missing: run.effort\nwarning: run_missing: run.started_at\nwarning: run_missing: run.finished_at\n',
+  });
+  const scalar = variant(report => { report.run = 'F9'; });
+  assert.deepEqual(cli(args(writeJson(dir, 'scalar.json', scalar))), { code: 0, stdout: 'report-check: no problems\n', stderr: 'warning: run_missing: run\n' });
+  const nested = variant(report => { report.run.model = ['F9', { deep: 'F-3' }]; });
+  const out = cli(args(writeJson(dir, 'nested.json', nested)));
+  assert.equal(out.code, 0, out.stdout);
+  assert.match(out.stderr, /^warning: run_missing: run\.model\n$/, 'a model that is not a string is a warning, as before');
+}));
+
+t('report-check CLI (r22 F4, D-39): a reference-shaped token outside findings and run is still rejected, with run holding one too', () => withTemp(dir => {
+  const report = variant(changed => { changed.run.model = 'F9'; changed.coverage[0].evidence = 'F9 found'; changed.not_checked = ['F4 not rerun']; });
+  const out = cli(['--report', writeJson(dir, 'outside.json', report), '--tag', TAG, '--role', ROLE]);
+  assert.equal(out.code, 1, out.stderr);
+  assert.deepEqual(out.stdout.trimEnd().split('\n').map(line => line.split(': ').slice(0, 2).join(': ')), ['finding_ref_missing: report.coverage[0].evidence', 'finding_ref_missing: report.not_checked[0]']);
+  assert.equal(out.stderr, '', 'a valid run has no warning');
+}));
+
+// r22 F5 (r19 F-3): the checker reads the report as the launcher does (reportFacts of launcher/lib/run.mjs): lstat, a no-follow open, fstat of
+// the opened descriptor (a regular file), and at most the bound plus one byte through the descriptor. A file that is swapped or that grows
+// after the pathname check is still refused. `io` and `maxBytes` of main are test seams, as they are for reportFacts.
+async function inProcess(args, options = {}) {
+  const { main } = await load();
+  let stdout = '';
+  let stderr = '';
+  const code = main(args, { stdout: { write: text => { stdout += text; } }, stderr: { write: text => { stderr += text; } }, ...options });
+  return { code, stdout, stderr };
+}
+
+t('report-check (r22 F5): a report swapped for a symbolic link after the pathname check is not read; exit 2, as for a link found by the check', () => withTempAsync(async dir => {
+  const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
+  const other = writeJson(dir, 'other.json', fixture('valid-CODE'));
+  const original = fs.lstatSync;
+  let swapped = 0;
+  fs.lstatSync = (...args) => {
+    const info = original(...args);
+    if (args[0] === file && swapped === 0) { swapped += 1; fs.rmSync(file); fs.symlinkSync(other, file); }
+    return info;
+  };
+  let out;
+  try { out = await inProcess(['--report', file, '--tag', TAG, '--role', ROLE]); } finally { fs.lstatSync = original; }
+  assert.equal(swapped, 1, 'the swap happened after the pathname check');
+  assert.equal(out.code, 2, `${out.stdout}${out.stderr}`);
+  assert.equal(out.stdout, '', 'a usage error prints no problem line');
+  assert.match(out.stderr, /^report-check: the report .* is not a regular file/);
+  assert.ok(fs.lstatSync(file).isSymbolicLink(), 'the link is unchanged');
+}));
+
+t('report-check (r22 F5): the byte bound is enforced on what is read through the opened descriptor, not on the pathname check alone', () => withTempAsync(async dir => {
+  const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
+  const size = fs.statSync(file).size;
+  const stable = await inProcess(['--report', file, '--tag', TAG, '--role', ROLE], { maxBytes: size });
+  assert.deepEqual(stable, { code: 0, stdout: 'report-check: no problems\n', stderr: '' }, 'exactly the bound is read');
+  const over = await inProcess(['--report', file, '--tag', TAG, '--role', ROLE], { maxBytes: size - 1 });
+  assert.equal(over.code, 1, over.stderr);
+  assert.match(over.stdout, new RegExp(`^too_large: report: the file has ${size} bytes; the launcher reads at most ${size - 1} `));
+  assert.equal(over.stderr, '');
+}));
+
+t('report-check (r22 F5): a file that has grown since the descriptor was examined is refused as too_large, and no read asks for more than the bound plus one', () => withTempAsync(async dir => {
+  const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
+  const size = fs.statSync(file).size;
+  const requested = [];
+  const io = {
+    ...fs,
+    fstatSync: fd => { const info = fs.fstatSync(fd); return Object.create(info, { size: { value: size - 5 } }); },
+    readSync: (fd, buffer, offset, length, position) => { requested.push(length); return fs.readSync(fd, buffer, offset, length, position); },
+  };
+  const out = await inProcess(['--report', file, '--tag', TAG, '--role', ROLE], { io, maxBytes: 16777216 });
+  assert.ok(requested.length > 0, 'the report is read through the opened descriptor');
+  assert.ok(requested.every(length => length <= 16777217), `no read asks for more than the bound plus one: ${requested}`);
+  assert.equal(out.code, 1, `${out.stdout}${out.stderr}`);
+  assert.match(out.stdout, /^too_large: report: the file has \d+ bytes; the launcher reads at most 16777216 and records a larger report as not parsing\n$/);
+}));
+
+// r22 F6 (A13, D-33): an argument is a flag only when it is one of the three own names; an inherited property name is an unknown argument.
+t('report-check CLI (r22 F6): an inherited property name as an argument is an unknown argument, exit 2', () => withTemp(dir => {
+  const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
+  const good = ['--report', file, '--tag', TAG, '--role', ROLE];
+  assert.deepEqual(cli(good), { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
+  for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    for (const args of [[name, 'x', ...good], [...good, name, 'x']]) {
+      const out = cli(args);
+      assert.equal(out.code, 2, `${name}: ${out.stdout}${out.stderr}`);
+      assert.equal(out.stdout, '', 'a usage error prints no problem line and no success line');
+      assert.match(out.stderr, new RegExp(`^report-check: unknown argument ${JSON.stringify(name)}\\n`));
+    }
+  }
+}));
