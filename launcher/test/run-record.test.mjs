@@ -118,6 +118,21 @@ t('L2 seed (r19 F-6): a seed write that fails after the JSON report was created 
   assert.equal(fs.existsSync(json), false);
 }));
 
+// r19 F-6: every descriptor the launcher opens on a report file in E2 is closed again, on the path that writes the seed too.
+t('L2 seed (r19 F-6): the descriptors opened on the two report files are closed', () => withFixture({ noExport: true }, async fx => {
+  const original = { openSync: fs.openSync, closeSync: fs.closeSync };
+  const open = new Set();
+  let opened = 0;
+  fs.openSync = (...args) => { const fd = original.openSync(...args); if ([fx.writable.reportMd, fx.writable.reportJson].includes(args[0])) { open.add(fd); opened += 1; } return fd; };
+  fs.closeSync = fd => { open.delete(fd); return original.closeSync(fd); };
+  let run;
+  let still;
+  try { run = await launch(fx, { onVolume: () => { still = open.size; } }); } finally { Object.assign(fs, original); }
+  assert.equal(run.last[3], 'not-started', run.stderr);
+  assert.ok(opened >= 2, `both report files were opened (${opened})`);
+  assert.equal(still, 0, 'no report descriptor is open at the first runtime effect');
+}));
+
 // F-38-02 (R37-02; A6.6 E2, SPEC-09): an exclusive creation that fails in E2 (the JSON report already exists) leaves the competing file
 // unchanged, removes only what this attempt made, and still writes the attempt log and the not-started record.
 t('A6.6 E2: a report file that already exists fails E2; the competing file is unchanged and the not-started record and log are written', () => withFixture({ noExport: true }, async fx => {

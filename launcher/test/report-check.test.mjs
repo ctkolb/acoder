@@ -533,3 +533,70 @@ t('report-check CLI (r19 F-3): a report of exactly the bound is checked; one byt
     assert.deepEqual([facts(at).parses, facts(over).parses], [true, false], 'the launcher reads the same bound');
   });
 }, 120000);
+
+// r19 F-5 (A4, A5, A14, A15, spec 1.2; the reviewer's proposed cases): the closed rows the earlier cases did not pin.
+// A4: the null table is closed. Every path of the template is tried with null; exactly the nine paths of A4 are accepted.
+t('report-check (r19 F-5, A4): the null table is closed: null at every other template path is null_not_allowed', async () => {
+  const { reportTemplate } = await load();
+  const allowed = new Set(['validator.command', 'validator.exit_code', 'validator.output', 'findings[0].line', 'findings[0].reproduction',
+    'findings[0].reproduction_output', 'findings[0].base_commit_result', 'findings[0].proposed_test', 'findings[0].proposed_fix']);
+  const paths = [];
+  const collect = (node, at) => {
+    if (Array.isArray(node)) { if (node.length > 0) collect(node[0], `${at}[0]`); return; }
+    if (node === null || typeof node !== 'object') return;
+    for (const [key, value] of Object.entries(node)) {
+      if (at === '' && (key === 'session' || key === 'run')) continue;
+      const next = at === '' ? key : `${at}.${key}`;
+      paths.push(next);
+      collect(value, next);
+    }
+  };
+  collect(reportTemplate(roleText), '');
+  const setNull = (report, dotted) => {
+    const steps = dotted.split(/\.|\[0\]/).filter(Boolean);
+    let node = report;
+    for (const [index, step] of steps.entries()) {
+      if (Array.isArray(node)) node = node[0];
+      if (node === undefined || node === null) return false;
+      if (index === steps.length - 1) { node[step] = null; return true; }
+      node = node[step];
+    }
+    return false;
+  };
+  let tried = 0;
+  for (const at of paths) {
+    const report = variant(changed => { changed.measurements = [{ metric: 'm', method: 'x', base: 1, after: 1, runs: 3, spread: 's', within_noise: false }]; changed.findings[0].confidence = 'source_supported'; });
+    if (!setNull(report, at)) continue;
+    tried += 1;
+    const got = (await check(report)).problems.filter(problem => problem.rule === 'null_not_allowed').map(problem => problem.path);
+    if (allowed.has(at)) assert.deepEqual(got, [], `${at} may be null`);
+    else assert.deepEqual(got, [`report.${at}`], `${at} must not be null`);
+  }
+  assert.ok(tried > 60 && [...allowed].every(at => paths.includes(at)), `every template path was tried (${tried} of ${paths.length})`);
+});
+
+// Spec 1.2: every reviewed_exports[].sha is checked, not only the first.
+t('report-check (r19 F-5): sha_form names the second export too', async () => {
+  const report = variant(changed => { changed.reviewed_exports.push({ ...changed.reviewed_exports[0], sha: 'abc' }); });
+  assert.deepEqual(await linesOf(report), ['sha_form: report.reviewed_exports[1].sha']);
+});
+
+// A5: only the TOP-LEVEL key `findings` is left out of the R1 scan, and the underscore belongs to a piece.
+t('report-check (r19 F-5, A5): a key named findings below the top level is scanned; an underscore does not split a piece', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.notes = { findings: ['F9 again'] }; })), ['finding_ref_missing: report.notes.findings[0]']);
+  assert.deepEqual(await linesOf(variant(report => { report.coverage[0].evidence = 'kept run_F9 and F9_old'; })), []);
+});
+
+// A14: the tag pattern is anchored at its end; a rework-style suffix names no mode.
+t('report-check (r19 F-5, A14): a tag with text after -r<N> gives mode_unknown', async () => {
+  const tag = `${TAG}-w1`;
+  assert.deepEqual(names(await check(variant(report => { report.session = tag; }), tag)), ['mode_unknown']);
+});
+
+// r19 F-1: the template walk has no depth limit of its own either (a `--role` template may nest deeply).
+t('report-check (r19 F-1): a deeply nested template is walked without an uncaught error', async () => {
+  const { checkReport } = await load();
+  const template = { session: '<tag>', mode: '...', notes: nestedObjects(DEEP, 'a|b') };
+  const report = { session: TAG, mode: 'CODE', notes: nestedObjects(DEEP, 'c'), run: {} };
+  assert.deepEqual(lines(checkReport(report, { tag: TAG, template })), [`value_not_allowed: report.notes${'.a'.repeat(DEEP)}`]);
+});
