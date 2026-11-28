@@ -376,3 +376,52 @@ Owner decision: "ok" (to the orchestrator's recommendation to choose the shorter
 
 Effect: a `Container limits:` or `Reviewer models:` line whose value is `none` means the same as leaving the line out. The grammar is defined where it is stated: orchestrator role CONTAINER DISPATCH step 1, and `docs/container-mode.md` if it states the grammar. Governs `skills/acoder-orchestrator/references/role.md`, `project-block.md` and `docs/container-mode.md`.
 Amends or supersedes: completes D-14 and D-15.
+
+## D-30 (2026-11-27): the report checker's cross-field rules R1 to R7 and `mode_mismatch` (stage L2, from Q10 and the amendments A1, A2, A5, A9)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q10); "Accept recommendations" (2026-11-27, amendments r2).
+
+Effect: the report checker applies these cross-field rules, each reported by name: `finding_ref_missing` (R1: every reference `F-?[0-9]+`, found by splitting each string value outside the top-level `findings` on characters other than `[A-Za-z0-9_-]`, names an existing `findings[].id`); `E1_met_without_corpora` (R2); `E4_not_required`, `E4_met_without_commands` and `E4_not_met_with_commands` (R3); `audit_ready_with_reproduced_defect` (R4, narrowed to AUDIT); `finding_status_not_open` (R5: CODE, AUDIT and SPEC); `suspected_outside_audit_spec` (R6, see D-36); `digest_verdict` (R7); `mode_mismatch` and `mode_unknown` (the mode is taken from the tag `<...>-R-<MODE>-r<N>`); `E2_met_without_mutants` (E2 `met` needs `mutations` or `builder_mutants` non-empty); `E3_met_reproduction_null`; `E6_met_without_scripts`, `E6_met_reproduction_null` and `E6_not_required_with_reproduced_defect`. No CODE-mode "blocking" rule is added, and the two unplanned rules (an all-null validator object, the corpus line count) stay out. Governs `launcher/container/report-check.mjs` and its tests.
+Amends or supersedes: none.
+
+## D-31 (2026-11-27): null and SHA policy of reviewer reports (stage L2, from Q11 and amendment A4)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q11); "Accept recommendations" (2026-11-27, amendments r2, A4).
+
+Effect: the reviewer role's sentence "use [] for unused arrays and null for unused scalar fields" is replaced: [] for unused arrays; null only in the three `validator` fields when no validator is named, the `run` fields that could not be read, and a finding's `line`, `reproduction`, `reproduction_output`, `base_commit_result`, `proposed_test` and `proposed_fix`; every other field carries a value. `reviewed_commit` is always the 40 or 64 character commit the ticket names, and `reviewed_exports` is [] for a ticket without an export. The checker's null table is exactly this list; it checks the form of `reviewed_commit` and `reviewed_exports[].sha` (rule `sha_form`) and never compares them with the ticket. Governs `skills/acoder-reviewer/references/role.md` and the checker.
+Amends or supersedes: none.
+
+## D-32 (2026-11-27): the seeded JSON report, an untouched seed is a missing report, and the distinct condition `report_session_mismatch` (stage L2, from Q12 and amendments A7, A8)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q12); "Accept recommendations" (2026-11-27, amendments r2, A7).
+
+Effect: the launcher creates `report-<tag>.json` holding exactly `{"session":"<tag>","status":"incomplete"}` and a newline; `report-<tag>.md` stays empty. No record field is added: the cleanup of both the not-started attempt and the started run removes a JSON report whose bytes equal the seed (as it removes an empty file), so an untouched seed is recorded as `exists: false` and gives `report_missing`. A report that parses but whose `session` is absent, not a string or not the tag gives the new condition `report_session_mismatch`, after `report_invalid` in the precedence; both end the run as `error`, the identity check stays strict, there is no repair step, and the record names no key. The record format stays `acoder-run-record/3`. Governs `launcher/lib/run.mjs`, `launcher/lib/state.mjs`, `launcher/lib/record.mjs` and `docs/container-mode.md`.
+Amends or supersedes: extends D-19 (a new condition value inside `/3`, no bump).
+
+## D-33 (2026-11-27): the checker is `launcher/container/report-check.mjs` (stage L2, from Q13 and amendments A13, A14)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q13).
+
+Effect: the checker is `launcher/container/report-check.mjs`, shipped in the agent payload and run inside the container as `node /acoder/container/report-check.mjs --report <file>` (tag from `ACODER_TAG`, or `--tag`); it reads the report template from the reviewer role text (`--role`, else `/acoder/skill/references/role.md`, else the repository's reviewer role). Exit codes 0 (no problem), 1 (a problem), 2 (usage error). It is not an `acoder` subcommand and can be named as the PROJECT block's `Report validator:`. The reviewer template names the values of E1 to E6. Governs the checker, `launcher/lib/run.mjs` (`AGENT_PROGRAMS`), the reviewer role and `project-block.md`.
+Amends or supersedes: none.
+
+## D-34 (2026-11-27): the report's `run` object in container runs is optional (stage L2, from Q14 and amendment A3)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q14).
+
+Effect: the orchestrator reads the container values (`run_id`, agent, provider, times) from `run-<tag>.json`; the report's `run` object is optional in container mode and its absence is not a defect. The checker never fails on `run`: it prints `warning: run_missing: run` or `warning: run_missing: run.<field>` on standard error, with the exit code unchanged. The launcher writes no `run` into the seed. Governs the checker and agrees with D-18.
+Amends or supersedes: none.
+
+## D-35 (2026-11-27): the checker only verifies; no `--fill` in v0.2.2 (stage L2, from amendment A10)
+
+Owner decision: "Accept recommendations" (2026-11-27, amendments r2, A10).
+
+Effect: the checker verifies the derivable `evidence_minimums` labels and never writes the report; statement 5's "verifies or fills" is met by "verifies". The reviewer's command is `node /acoder/container/report-check.mjs --report <path>`. Governs the checker and the reviewer role.
+Amends or supersedes: none.
+
+## D-36 (2026-11-27): rule R6 says only what the role text supports, and applies to CODE (stage L2, from amendment A11 and the approved plan sheet)
+
+Owner decision: "Accept recommendations" (2026-11-27, amendments r2, A11); "approve the sheet" (2026-11-27, Q2: R6 is CODE only).
+
+Effect: in CODE no finding has `confidence: "suspected"` (rule `suspected_outside_audit_spec`). CONFIRM_FIX is not checked, because its findings are carried over from the earlier review and the report does not mark which; no DIGEST clause on finding types is built. A CODE document defect typed `defect` with `source_supported` is not rejected. Governs the checker.
+Amends or supersedes: narrows R6 of the L2 spec.
