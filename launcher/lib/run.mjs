@@ -17,11 +17,13 @@ import { evaluateRun } from './state.mjs';
 
 export const LAUNCHER_VERSION = '0.2.1';
 const LAUNCHER_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const AGENT_PROGRAMS = ['container/entry.mjs', 'container/probe.mjs', 'container/relay.mjs'];
+const AGENT_PROGRAMS = ['container/entry.mjs', 'container/probe.mjs', 'container/relay.mjs', 'container/report-check.mjs'];
 const EGRESS_PROGRAMS = ['container/proxy.mjs', 'container/accounting.mjs'];
 // A8.3: the names a runtime adds to every container by itself (recorded; U1 and P8 accept them besides the plan).
 export const INJECTED_ENV = { docker: ['HOME', 'HOSTNAME', 'TERM'], podman: ['HOME', 'HOSTNAME', 'TERM', 'container'] };
 const sha256 = text => createHash('sha256').update(text).digest('hex');
+// D-32: the JSON report is created holding the ticket's identity; an untouched seed is no report (removed by the cleanup, so report_missing).
+export const reportSeed = tag => `${JSON.stringify({ session: tag, status: 'incomplete' })}\n`;
 
 // The plan of one attempt (A15 of plan.mjs) with the probe input of the supervisor (A8.3 ACODER_PROBE_INPUT). p6: the addresses P6 must
 // not reach, [{address, port}], known only once the sidecar runs; the plan is built again with them before the agent container is created.
@@ -503,7 +505,7 @@ async function launch({ options, settings, env }, deps, { changed, interrupt }) 
       const made = fs.lstatSync(writable.scratch);
       ctx.scratchIdentity = { dev: made.dev, ino: made.ino };
       for (const [label, file] of [['md', writable.reportMd], ['json', writable.reportJson]]) {
-        fs.writeFileSync(file, '', { flag: 'wx', mode: 0o600 });
+        fs.writeFileSync(file, label === 'json' ? reportSeed(tag) : '', { flag: 'wx', mode: 0o600 });
         const info = fs.lstatSync(file);
         if (!info.isFile() || info.nlink !== 1) throw new Error('a report file is not a new regular file');
         ctx.reportInodes[label] = info.ino;
@@ -859,11 +861,27 @@ function recordValuesOf(ctx, { options, settings, writable, now, launched, elaps
   };
 }
 
+// The bytes of a regular file equal the seed: read with no-follow, at most one byte more than the seed.
+function holdsSeed(file, seed) {
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const buffer = Buffer.alloc(seed.length + 1);
+    const length = fs.readSync(fd, buffer, 0, buffer.length, 0);
+    return length === seed.length && buffer.subarray(0, length).equals(seed);
+  } catch { return false; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+
+// A6.6 and D-32 (A7): an empty report file, and a JSON report whose bytes equal this tag's seed, are removed; at the not-started call site
+// (onlyOwn) only a file this attempt created (same inode).
 function removeEmptyReports(ctx, writable, onlyOwn) {
   const leftovers = [];
+  const seed = Buffer.from(reportSeed(ctx.tag));
   for (const [label, file] of [['md', writable.reportMd], ['json', writable.reportJson]]) {
     const info = lstatOrNull(file);
-    if (info?.isFile() && info.size === 0 && (!onlyOwn || info.ino === ctx.reportInodes[label])) { try { fs.rmSync(file); } catch { leftovers.push(file); } }
+    if (!info?.isFile() || (onlyOwn && info.ino !== ctx.reportInodes[label])) continue;
+    const untouchedSeed = label === 'json' && info.size === seed.length && holdsSeed(file, seed);
+    if (info.size === 0 || untouchedSeed) { try { fs.rmSync(file); } catch { leftovers.push(file); } }
   }
   return leftovers;
 }

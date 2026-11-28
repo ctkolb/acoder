@@ -65,6 +65,24 @@ t('L2 seed: at the first runtime effect the JSON report is exactly the seed and 
   assert.deepEqual(run.record.cleanup, { status: 'complete', leftovers: [] });
 }));
 
+// L2 (A7, D-32) guards: the not-started cleanup removes a seed only when this attempt created it (same inode), and only the exact seed bytes.
+t('L2 seed removal: a competing JSON report with the seed bytes is not this attempt\'s and survives E2 unchanged', () => withFixture({ noExport: true }, async fx => {
+  const seed = `{"session":"${fx.tag}","status":"incomplete"}\n`;
+  const run = await launch(fx, { afterSnapshot: () => fs.writeFileSync(fx.writable.reportJson, seed, { flag: 'wx' }) });
+  assert.equal(run.code, 1, run.stderr);
+  assert.equal(run.last[3], 'not-started');
+  assert.equal(fs.readFileSync(fx.writable.reportJson, 'utf8'), seed, 'a file this attempt did not create is never removed');
+}));
+
+t('L2 seed removal: a JSON report of this attempt that differs from the seed by one byte is kept after a not-started attempt', () => withFixture({ noExport: true }, async fx => {
+  const changed = `{"session":"${fx.tag}","status":"incomplete"}`;
+  const run = await launch(fx, { onVolume: () => fs.writeFileSync(fx.writable.reportJson, changed) });
+  assert.equal(run.code, 1, run.stderr);
+  assert.equal(run.last[3], 'not-started');
+  assert.equal(fs.readFileSync(fx.writable.reportJson, 'utf8'), changed, 'only the exact seed is no report');
+  assert.equal(fs.existsSync(fx.writable.reportMd), false, 'the empty Markdown report is still removed');
+}));
+
 // F-38-02 (R37-02; A6.6 E2, SPEC-09): an exclusive creation that fails in E2 (the JSON report already exists) leaves the competing file
 // unchanged, removes only what this attempt made, and still writes the attempt log and the not-started record.
 t('A6.6 E2: a report file that already exists fails E2; the competing file is unchanged and the not-started record and log are written', () => withFixture({ noExport: true }, async fx => {

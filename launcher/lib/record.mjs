@@ -15,7 +15,7 @@ const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{6}$/;
 const OPEN_NOFOLLOW = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
 const CONDITIONS = [
   'secret_found', 'secret_scan_incomplete', 'egress_protocol_error', 'egress_sidecar_exited', 'runtime_failure', 'input_snapshot_changed', 'usage_unreported', 'interrupted', 'budget',
-  'agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid', 'tokens_lower_bound',
+  'agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid', 'report_session_mismatch', 'tokens_lower_bound',
 ];
 const ERROR_DETAILS = [...CONDITIONS.filter(name => name !== 'budget' && name !== 'tokens_lower_bound'), 'gate_failed'];
 
