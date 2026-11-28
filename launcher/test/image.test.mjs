@@ -84,5 +84,11 @@ t('S2-AC21: the launcher imports only node: modules and its own files, and no fi
     }
   }
   const tracked = walk(LAUNCHER).map(file => path.relative(LAUNCHER, file));
-  for (const name of tracked) assert.ok(!/(^|\/)(mailbox|scratch|checkouts|\.aws|\.ssh)(\/|$)|(^|\/)(ticket-|report-|rework-|handoff)|tickets\.json|ticket-events\.jsonl/.test(name), `${name} breaks G3`);
+  // D-37: the report checker's approved names (Q13, D-33) start with `report-`; exactly these paths are exempt, before the G3 pattern.
+  const allowed = name => name === 'container/report-check.mjs' || name === 'test/report-check.test.mjs' || name.startsWith('test/fixtures/report-check/');
+  const breaksG3 = name => !allowed(name) && /(^|\/)(mailbox|scratch|checkouts|\.aws|\.ssh)(\/|$)|(^|\/)(ticket-|report-|rework-|handoff)|tickets\.json|ticket-events\.jsonl/.test(name);
+  for (const name of tracked) assert.ok(!breaksG3(name), `${name} breaks G3`);
+  for (const name of ['lib/report-x.mjs', 'test/report-<tag>.json', 'test/report-check.mjs', 'container/report-check.json', 'test/fixtures/report-checks/a.json', 'test/fixtures/report-check.json']) {
+    assert.ok(breaksG3(name), `${name} is still rejected: the exemption is exact`);
+  }
 });

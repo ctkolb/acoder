@@ -425,3 +425,10 @@ Owner decision: "Accept recommendations" (2026-11-27, amendments r2, A11); "appr
 
 Effect: in CODE no finding has `confidence: "suspected"` (rule `suspected_outside_audit_spec`). CONFIRM_FIX is not checked, because its findings are carried over from the earlier review and the report does not mark which; no DIGEST clause on finding types is built. A CODE document defect typed `defect` with `source_supported` is not rejected. Governs the checker.
 Amends or supersedes: narrows R6 of the L2 spec.
+
+## D-37 (2026-11-27): the hygiene rule G3 exempts exactly the report checker's three paths (stage L2, from the orchestrator's decision on the blocked ticket r17)
+
+Owner decision: none needed. The orchestrator decided this inside the brief's scope; no owner approval gate, sidecar, isolation check or credential path moves, and the owner's Q13 name for the checker stays.
+
+Effect: the hygiene test S2-AC21 (rule G3: no tracked launcher path may look like a mailbox artifact) rejects any path component that starts with `report-`, and the owner's name for the checker (D-33) contains that prefix. The test gets an explicit allow list, applied before the G3 pattern, of exactly `launcher/container/report-check.mjs`, `launcher/test/report-check.test.mjs` and the files under `launcher/test/fixtures/report-check/`. The pattern, every other name it rejects and the import rule stay unchanged, and the same test asserts that paths such as `launcher/lib/report-x.mjs` and `launcher/test/report-<tag>.json` are still rejected. Governs `launcher/test/image.test.mjs` only.
+Amends or supersedes: none.
