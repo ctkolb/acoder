@@ -432,3 +432,10 @@ Owner decision: none needed. The orchestrator decided this inside the brief's sc
 
 Effect: the hygiene test S2-AC21 (rule G3: no tracked launcher path may look like a mailbox artifact) rejects any path component that starts with `report-`, and the owner's name for the checker (D-33) contains that prefix. The test gets an explicit allow list, applied before the G3 pattern, of exactly `launcher/container/report-check.mjs`, `launcher/test/report-check.test.mjs` and the files under `launcher/test/fixtures/report-check/`. The pattern, every other name it rejects and the import rule stay unchanged, and the same test asserts that paths such as `launcher/lib/report-x.mjs` and `launcher/test/report-<tag>.json` are still rejected. Governs `launcher/test/image.test.mjs` only.
 Amends or supersedes: none.
+
+## D-38 (2026-11-28): the G3 exemption of the checker's fixtures names each fixture file (stage L2, from finding F-4 of the review r19)
+
+Owner decision: "Fix all seven" (2026-11-28, findings F-1 to F-7 of the review r19).
+
+Effect: the allow list of the hygiene test S2-AC21 (rule G3) holds exactly `launcher/container/report-check.mjs`, `launcher/test/report-check.test.mjs` and the six fixture files `r4.json`, `r10.json`, `r11.json`, `r12.json`, `r40.json` and `valid-CODE.json` under `launcher/test/fixtures/report-check/`, each by its full name; the folder itself is no longer a prefix that exempts what lies in it. Any other path under that folder, also one not named like a mailbox artifact, is rejected by G3 until its name is added to the list in the same commit that adds the file. The pattern, every other name it rejects and the import rule stay unchanged. Governs `launcher/test/image.test.mjs` only.
+Amends or supersedes: amends D-37 (its "the files under `launcher/test/fixtures/report-check/`" becomes the six files named here); D-37 otherwise stands.
