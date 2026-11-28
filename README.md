@@ -129,7 +129,7 @@ Triage choices for each candidate are FIX, DEFER, ACCEPT or REJECT. A suspected 
 
 ## Stage close
 
-When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration (and tells you which), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
+When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration when that file is inside the mailbox (and tells you which; for a file outside the mailbox it edits nothing and prints the lines for you to change), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
 
 - Start a **fresh orchestrator session** with the line in the block (if you started the run by pasting the PROJECT block, paste it again, then the handoff path). It loads the required instructions, resumes from the handoff and checks it against Git; Git wins on any difference.
 - When the fresh orchestrator gives you a ticket, start a **fresh builder session** for the next stage, and a new reviewer session per review. Invoke each role skill with the saved configuration path again.

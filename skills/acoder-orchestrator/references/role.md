@@ -375,13 +375,20 @@ starts no container or session. You run no other launcher command.
    ask for the launcher's last line: the authoritative record is `run-<tag>.json`
    in the ticket's stage folder whose `run_id` equals the `run_id` in
    `run-<tag>.started.json` and whose ticket hash equals the one you recorded; a
-   started tag cannot be launched again, so no other record can match. Ask for
-   the launcher's last line only when that fails, and say which way: no record,
+   started tag cannot be launched again, so no other record can match. While a
+   watched run's final record is absent and no terminal event has been observed
+   (the launcher's last line, the owner's word that it ended, or a recovery
+   signal), the run is still going: keep watching, as OWNER INTERACTION allows for
+   an observable wait, and do not treat the started file as a failed launcher.
+   After a terminal event, ask for the launcher's last line only when that
+   match fails, and say which way: no record,
    a mismatch, or more than one candidate. On "LAUNCH <tag> ended" without a
    watch, use the record the launcher's last line names. Then:
    - Refused or not started (no started file): the ticket stays pending. Tell
      the owner the reason; the same command may be run again once it is fixed.
-   - Started file but no run record: the launcher did not finish. Acknowledge
+   - Started file but no run record, after a terminal event or when the owner
+     reports the launcher gone (never while a watched run is still going): the
+     launcher did not finish. Acknowledge
      the ticket as active, then mark it blocked. Tell the owner to run the exact `acoder review cleanup` command in launch-<tag>.md and send its output.
    - Started with a run record: acknowledge the ticket as active, then check
      the record BEFORE the report. The ticket hash and manifest hashes equal

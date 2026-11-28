@@ -227,7 +227,8 @@ Run record fields (`format` is `acoder-run-record/3`; `limits` holds `wall_secon
 agent ended by itself, its last model request succeeded and both report files are
 present and well formed), `budget` (stopped at a limit) or `error`. A JSON report
 that is still the untouched seed is removed after the run and counts as missing
-(`report_missing`); one that parses but whose `session` is absent or not the tag
+(`report_missing`), unless the file has another hard link: such a file is never
+removed and is read as it is; one that parses but whose `session` is absent or not the tag
 gives `report_session_mismatch`, and one that is not a JSON object gives
 `report_invalid`. Both end the run as `error`; the identity check is strict. The
 agent payload includes the report checker `/acoder/container/report-check.mjs`,

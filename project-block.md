@@ -2,8 +2,10 @@ PROJECT BLOCK TEMPLATES
 
 Save one filled PROJECT block from the templates below as a Markdown file outside
 the target repository, for example `<mailbox>/project-config.md`. Keep one file
-per run when objectives differ. This is plain text configuration, not executable
-code. Do not save all three templates as one configuration.
+per run when objectives differ. Save it inside the mailbox if you want the
+orchestrator to refresh its CURRENT STATE lines for you; a file outside the mailbox
+is never edited by it. This is plain text configuration, not executable code. Do
+not save all three templates as one configuration.
 
 Start the orchestrator with:
   $acoder-orchestrator use /absolute/path/to/project-config.md
@@ -17,10 +19,12 @@ The orchestrator loads the DIRECTED module itself when needed. Its preflight
 checks the saved block and asks for missing fields. A fresh session uses the same
 configuration path and reconciles the named handoff against Git. Update the saved
 configuration when you approve a durable change; chat corrections take precedence
-in the current session. The CURRENT STATE block is the one part of the file the
-orchestrator refreshes itself, and only at a stage close; every other line stays as
-you wrote it. A saved file without the block gets it appended once. Never save
-credentials in it.
+in the current session. When the saved file is inside the mailbox, the CURRENT
+STATE block is the one part of it the orchestrator refreshes itself, and only at a
+stage close; every other line stays as you wrote it, and a saved file without the
+block gets it appended once. When the saved file is outside the mailbox, the
+orchestrator edits nothing in it and prints the CURRENT STATE lines for you to
+change. Never save credentials in it.
 
 Builder and reviewer can use the same configuration path to learn the mailbox,
 but their tickets define scope and authorization. They do not load the other
