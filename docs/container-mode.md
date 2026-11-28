@@ -111,7 +111,7 @@ Limits to keep in mind:
   wrote either record, cleanup has no run id: it removes no labelled resource and
   still exits 0. The owner then lists the resources labelled `acoder.run` with the
   container runtime and removes those of that attempt, together with the staging,
-  scratch and empty reports, by hand. Without a started file, cleanup prints the
+  the scratch, the empty Markdown report and the seeded JSON report, by hand. Without a started file, cleanup prints the
   scratch and report paths it finds as owner actions. A started ticket is not
   launched again. Cleanup writes the crashed record whenever the runtime's listing
   succeeds, also when it removed nothing, so a second `review cleanup` of the same

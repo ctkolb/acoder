@@ -84,8 +84,10 @@ t('S2-AC21: the launcher imports only node: modules and its own files, and no fi
     }
   }
   const tracked = walk(LAUNCHER).map(file => path.relative(LAUNCHER, file));
-  // D-37: the report checker's approved names (Q13, D-33) start with `report-`; exactly these paths are exempt, before the G3 pattern.
-  const allowed = name => name === 'container/report-check.mjs' || name === 'test/report-check.test.mjs' || name.startsWith('test/fixtures/report-check/');
+  // D-37, D-38: the report checker's approved names (Q13, D-33) start with `report-`; exactly these paths are exempt, before the G3 pattern:
+  // the checker, its test and each of the six fixture files by its full name.
+  const fixtures = ['r4.json', 'r10.json', 'r11.json', 'r12.json', 'r40.json', 'valid-CODE.json'].map(name => `test/fixtures/report-check/${name}`);
+  const allowed = name => name === 'container/report-check.mjs' || name === 'test/report-check.test.mjs' || fixtures.includes(name);
   const breaksG3 = name => !allowed(name) && /(^|\/)(mailbox|scratch|checkouts|\.aws|\.ssh)(\/|$)|(^|\/)(ticket-|report-|rework-|handoff)|tickets\.json|ticket-events\.jsonl/.test(name);
   for (const name of tracked) assert.ok(!breaksG3(name), `${name} breaks G3`);
   for (const name of ['lib/report-x.mjs', 'test/report-<tag>.json', 'test/report-check.mjs', 'container/report-check.json', 'test/fixtures/report-checks/a.json', 'test/fixtures/report-check.json']) {

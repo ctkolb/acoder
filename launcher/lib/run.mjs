@@ -504,11 +504,16 @@ async function launch({ options, settings, env }, deps, { changed, interrupt }) 
       // the competing path untouched and this identity null).
       const made = fs.lstatSync(writable.scratch);
       ctx.scratchIdentity = { dev: made.dev, ino: made.ino };
+      // r19 F-6: the inode is recorded from the exclusively created descriptor BEFORE the seed is written, so a write that fails leaves a
+      // file the not-started cleanup knows as this attempt's (and removes while it is empty).
       for (const [label, file] of [['md', writable.reportMd], ['json', writable.reportJson]]) {
-        fs.writeFileSync(file, label === 'json' ? reportSeed(tag) : '', { flag: 'wx', mode: 0o600 });
-        const info = fs.lstatSync(file);
-        if (!info.isFile() || info.nlink !== 1) throw new Error('a report file is not a new regular file');
-        ctx.reportInodes[label] = info.ino;
+        const fd = fs.openSync(file, 'wx', 0o600);
+        try {
+          const info = fs.fstatSync(fd);
+          if (!info.isFile() || info.nlink !== 1) throw new Error('a report file is not a new regular file');
+          ctx.reportInodes[label] = info.ino;
+          if (label === 'json') fs.writeFileSync(fd, reportSeed(tag));
+        } finally { fs.closeSync(fd); }
       }
       log = openLog();
     } catch (error) {
