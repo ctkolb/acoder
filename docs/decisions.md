@@ -439,3 +439,10 @@ Owner decision: "Fix all seven" (2026-11-28, findings F-1 to F-7 of the review r
 
 Effect: the allow list of the hygiene test S2-AC21 (rule G3) holds exactly `launcher/container/report-check.mjs`, `launcher/test/report-check.test.mjs` and the six fixture files `r4.json`, `r10.json`, `r11.json`, `r12.json`, `r40.json` and `valid-CODE.json` under `launcher/test/fixtures/report-check/`, each by its full name; the folder itself is no longer a prefix that exempts what lies in it. Any other path under that folder, also one not named like a mailbox artifact, is rejected by G3 until its name is added to the list in the same commit that adds the file. The pattern, every other name it rejects and the import rule stay unchanged. Governs `launcher/test/image.test.mjs` only.
 Amends or supersedes: amends D-37 (its "the files under `launcher/test/fixtures/report-check/`" becomes the six files named here); D-37 otherwise stands.
+
+## D-39 (2026-11-28): the report checker's finding-reference scan skips the top-level `run` (stage S12, from finding F4 of the review r22)
+
+Owner decision: "fix as recommended" (2026-11-28, findings F1 to F6 and F8 of the review r22).
+
+Effect: the R1 scan (A5) skips the top-level `run` key as it skips `findings`. Amendment A3 and D-34 make `run` warning-only, so a host string in it (a model name or a session id of the form `F9`) must not fail a report, and an invalid `run` no longer prints both a warning and a blocking problem. A reference-shaped token anywhere else outside `findings` is still `finding_ref_missing`. Governs `launcher/container/report-check.mjs`.
+Amends or supersedes: narrows A5 (every string value outside `findings`) to every string value outside `findings` and `run`; D-34 otherwise stands.
