@@ -51,6 +51,20 @@ t('S4-AC15 (A9): after a refused volume creation the not-started record carries 
   assert.deepEqual([launcher.agent_payload_sha256, launcher.egress_payload_sha256, launcher.skill_sha256], expected, 'the hashes of the trees that were staged');
 }));
 
+// L2 (D-32, sheet L1 and L2): at the first runtime effect after E2 the JSON report holds exactly the seed, created 0600, and the Markdown
+// report is empty; the not-started attempt removes both, so the ticket can be launched again, and the record says the JSON report is absent.
+t('L2 seed: at the first runtime effect the JSON report is exactly the seed and the Markdown report is empty; a not-started attempt removes both', () => withFixture({ noExport: true }, async fx => {
+  let seen = null;
+  const run = await launch(fx, { onVolume: () => { seen = { json: fs.readFileSync(fx.writable.reportJson, 'utf8'), md: fs.readFileSync(fx.writable.reportMd, 'utf8'), mode: fs.statSync(fx.writable.reportJson).mode & 0o777 }; } });
+  assert.equal(run.code, 1, run.stderr);
+  assert.equal(run.last[3], 'not-started');
+  assert.deepEqual(seen, { json: `{"session":"${fx.tag}","status":"incomplete"}\n`, md: '', mode: 0o600 });
+  assert.equal(fs.existsSync(fx.writable.reportJson), false, 'the seeded JSON report this attempt made is removed');
+  assert.equal(fs.existsSync(fx.writable.reportMd), false, 'the empty Markdown report this attempt made is removed');
+  assert.deepEqual(run.record.reports.json, { path: fx.writable.reportJson, exists: false, bytes: 0, sha256: null, parses: false, session_matches: false });
+  assert.deepEqual(run.record.cleanup, { status: 'complete', leftovers: [] });
+}));
+
 // F-38-02 (R37-02; A6.6 E2, SPEC-09): an exclusive creation that fails in E2 (the JSON report already exists) leaves the competing file
 // unchanged, removes only what this attempt made, and still writes the attempt log and the not-started record.
 t('A6.6 E2: a report file that already exists fails E2; the competing file is unchanged and the not-started record and log are written', () => withFixture({ noExport: true }, async fx => {

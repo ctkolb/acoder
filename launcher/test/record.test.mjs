@@ -155,7 +155,7 @@ t('dod6-schema: enumerations, integers, hashes and the cross-field rules', () =>
   assert.ok(mentions(problemsOf({ ...record, budget_kind: 'memory' }), 'budget_kind'));
   assert.ok(mentions(problemsOf({ ...record, exit_reason: 'budget', budget_kind: null }), 'budget_kind'), 'a budget exit needs its kind');
   const details = ['secret_found', 'secret_scan_incomplete', 'egress_protocol_error', 'egress_sidecar_exited', 'runtime_failure', 'input_snapshot_changed', 'usage_unreported', 'interrupted',
-    'agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid', 'gate_failed'];
+    'agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid', 'report_session_mismatch', 'gate_failed'];
   for (const detail of details) assert.deepEqual(problemsOf({ ...record, exit_reason: 'error', error_detail: detail }), [], `error_detail ${detail}`);
   assert.ok(mentions(problemsOf({ ...record, error_detail: 'budget' }), 'error_detail'));
   for (const condition of [...details.filter(name => name !== 'gate_failed'), 'budget', 'tokens_lower_bound']) assert.deepEqual(problemsOf({ ...record, conditions: [condition] }), [], `condition ${condition}`);

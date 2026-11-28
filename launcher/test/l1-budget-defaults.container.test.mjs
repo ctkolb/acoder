@@ -40,6 +40,8 @@ t('l1-budget-defaults: omitted minutes and calls take the defaults; a token limi
     assert.deepEqual([record.reports.json.parses, record.reports.json.session_matches], [true, true]);
     const report = JSON.parse(fs.readFileSync(fx.writable.reportJson, 'utf8'));
     assert.deepEqual([report.status, report.session], ['incomplete', fx.tag]);
+    assert.notEqual(fs.readFileSync(fx.writable.reportJson, 'utf8'), `{"session":"${fx.tag}","status":"incomplete"}\n`, 'the partial report is the reviewer\'s, not the untouched seed (L2, A6)');
+    assert.ok(!record.conditions.includes('report_missing'), 'a partial report is not a missing report (L2, A6)');
     assertStagingGone({ fx, record });
   });
 });

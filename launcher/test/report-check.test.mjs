@@ -1,0 +1,435 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import nodeTest from 'node:test';
+import { LAUNCHER } from './helpers/fixtures.mjs';
+
+// L2 (statement 5, #28; D-30 to D-36): the report checker that ships in the container payload. The module is loaded inside each case, so
+// every case passes or fails on its own. The template is the reviewer role text of this repository, read as the checker reads it.
+const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, fn);
+const CHECKER = path.join(LAUNCHER, 'container', 'report-check.mjs');
+const ROLE = path.join(LAUNCHER, '..', 'skills', 'acoder-reviewer', 'references', 'role.md');
+const FIXTURES = path.join(LAUNCHER, 'test', 'fixtures', 'report-check');
+const EXAMPLES = path.join(LAUNCHER, '..', 'examples');
+const TAG = 'fx-S7-R-CODE-r1';
+const roleText = fs.readFileSync(ROLE, 'utf8');
+const load = () => import('../container/report-check.mjs');
+const fixture = name => JSON.parse(fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8'));
+const variant = change => { const report = fixture('valid-CODE'); change(report); return report; };
+const inMode = (mode, change = () => {}) => variant(report => { report.session = `fx-S7-R-${mode}-r1`; report.mode = mode; change(report); });
+
+async function check(report, tag = TAG) {
+  const checker = await load();
+  return checker.checkReport(report, { tag, template: checker.reportTemplate(roleText) });
+}
+const lines = result => result.problems.map(problem => `${problem.rule}: ${problem.path}`);
+const names = result => result.problems.map(problem => problem.rule);
+const linesOf = async (report, tag = TAG) => lines(await check(report, tag));
+
+function cli(args, { env = {}, checker = CHECKER } = {}) {
+  const result = spawnSync(process.execPath, [checker, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+function withTemp(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acoder-report-check-'));
+  try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+const writeJson = (dir, name, value) => { const file = path.join(dir, name); fs.writeFileSync(file, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`); return file; };
+
+// The accepted reports: the synthetic valid report and the shipped example of a code review that reran a builder mutant file (A1).
+t('report-check: the synthetic valid CODE report has no problem and no warning', async () => {
+  assert.deepEqual(await check(fixture('valid-CODE')), { problems: [], warnings: [] });
+});
+
+t('report-check (A1): E2 met with a rerun builder file and no own mutants is accepted (the shipped example); both arrays empty is E2_met_without_mutants', async () => {
+  for (const name of ['report-demo-S1-R-CODE-r3.json', 'report-demo-S1-R-CODE-r3-w1.json']) {
+    const example = JSON.parse(fs.readFileSync(path.join(EXAMPLES, name), 'utf8'));
+    assert.deepEqual((await check(example, 'demo-S1-R-CODE-r3')).problems, [], name);
+  }
+  const example = JSON.parse(fs.readFileSync(path.join(EXAMPLES, 'report-demo-S1-R-CODE-r3-w1.json'), 'utf8'));
+  assert.deepEqual([example.evidence_minimums.E2, example.mutations.length, example.builder_mutants.length], ['met', 0, 1], 'the example is the A1 shape');
+  assert.deepEqual(lines(await check({ ...example, builder_mutants: [] }, 'demo-S1-R-CODE-r3')), ['E2_met_without_mutants: report.evidence_minimums.E2']);
+});
+
+// K7, A12: the template is the JSON block of the role text; a value list is pieces without spaces joined by `|`.
+t('report-check (A12): the template comes from the role text; value lists are found by one closed test', async () => {
+  const { isValueList, reportTemplate } = await load();
+  const template = reportTemplate(roleText);
+  assert.equal(template.coverage[0].depth, 'read|executed|profiled|mutated|n/a');
+  for (const label of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6']) assert.equal(template.evidence_minimums[label], 'met|not_required|not_met', label);
+  for (const yes of ['a|b', 'read|executed|profiled|mutated|n/a', 'KILLED|EQUIVALENT']) assert.equal(isValueList(yes), true, yes);
+  for (const no of ['...', '<command line>', 'n/a', 'a | b', '|a', 'a|', 'a||b', '<tag>']) assert.equal(isValueList(no), false, no);
+  assert.throws(() => reportTemplate('a role text without the report block\n'));
+});
+
+// P1, P2: a file that is not one JSON object is named and nothing else is checked.
+t('report-check: not_json and not_object stop the check', async () => {
+  const { checkText, reportTemplate } = await load();
+  const template = reportTemplate(roleText);
+  const of = text => lines(checkText(text, { tag: TAG, template }));
+  assert.deepEqual(of('{"session":'), ['not_json: report']);
+  assert.deepEqual(of(''), ['not_json: report']);
+  for (const text of ['[]', 'null', '"text"', '3', 'true', '[{"session":"fx-S7-R-CODE-r1"}]']) assert.deepEqual(of(text), ['not_object: report'], text);
+  assert.deepEqual(of(JSON.stringify(fixture('valid-CODE'))), []);
+});
+
+// I1: the identity check is strict and names an absent, non-string or other session once.
+t('report-check: session_mismatch for an absent, non-string or different session, reported once', async () => {
+  const changes = [
+    report => { delete report.session; }, report => { report.session = 5; }, report => { report.session = null; }, report => { report.session = 'another-tag'; },
+    report => { report.session = `${TAG}-w1`; }, report => { report.session = TAG.slice(0, -1); }, report => { report.session = TAG.toUpperCase(); }, report => { report.session = ` ${TAG}`; },
+  ];
+  for (const change of changes) assert.deepEqual(await linesOf(variant(change)), ['session_mismatch: report.session'], String(change));
+});
+
+// M1, M2: the mode is the tag's; an unknown tag form skips the mode-dependent rules.
+t('report-check: mode_mismatch when report.mode differs from the tag; mode_unknown for a tag without a mode, which skips the mode rules', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.mode = 'AUDIT'; })), ['mode_mismatch: report.mode']);
+  assert.deepEqual(await linesOf(variant(report => { report.mode = 'code'; })), ['mode_mismatch: report.mode']);
+  const plain = 'fx-S7-r1';
+  const unknown = variant(report => { report.session = plain; report.findings[0].status = 'fixed'; report.findings[0].confidence = 'suspected'; });
+  assert.deepEqual(await linesOf(unknown, plain), ['mode_unknown: report'], 'R5, R6 and mode_mismatch are skipped');
+  for (const tag of ['fx-S7-R-REVIEW-r1', 'fx-S7-R-CODE', 'fx-S7-R-CODE-rx', 'R-CODE-r1']) {
+    assert.deepEqual(names(await check(variant(report => { report.session = tag; }), tag)), ['mode_unknown'], tag);
+  }
+  for (const mode of ['SPEC', 'CODE', 'AUDIT', 'CONFIRM_FIX', 'DIGEST']) {
+    assert.ok(!names(await check(inMode(mode), `fx-S7-R-${mode}-r1`)).includes('mode_unknown'), mode);
+  }
+});
+
+// W1 and the item walk: every template key, at every depth, in every item.
+t('report-check: key_missing at the top level, inside objects and in every array item; run and session are outside the walk', async () => {
+  assert.deepEqual(await linesOf(variant(report => { delete report.stage; })), ['key_missing: report.stage']);
+  assert.deepEqual(await linesOf(variant(report => { delete report.validator.status; })), ['key_missing: report.validator.status']);
+  assert.deepEqual(await linesOf(variant(report => { delete report.evidence_minimums.E5; })), ['key_missing: report.evidence_minimums.E5']);
+  assert.deepEqual(await linesOf(variant(report => { delete report.coverage[0].evidence; })), ['key_missing: report.coverage[0].evidence']);
+  const second = variant(report => { report.coverage.push({ attack: '2', stage: 'S1', depth: 'read', evidence: 'none' }); });
+  assert.deepEqual(await linesOf(second), ['key_missing: report.coverage[1].result'], 'the second item is checked too');
+  const deep = variant(report => { report.findings.push({ ...report.findings[0], id: 'F2', type: 'flaw' }); });
+  assert.deepEqual(await linesOf(deep), ['value_not_allowed: report.findings[1].type']);
+  assert.deepEqual((await check(variant(report => { delete report.run; }))).problems, [], 'an absent run is no problem');
+  assert.deepEqual((await check(variant(report => { report.run = {}; }))).problems, [], 'run fields are never key_missing');
+});
+
+// W3: the kind of every value is the template's kind.
+t('report-check: type_mismatch for array versus object, number versus array, string versus object and the other kinds', async () => {
+  const cases = [
+    [report => { report.builder_mutants = { file: 'x', rows: 2 }; }, 'type_mismatch: report.builder_mutants'],
+    [report => { report.versions.tests_run = [12]; report.evidence_minimums.E4 = 'not_met'; }, 'type_mismatch: report.versions.tests_run'],
+    [report => { report.versions = 'node 22'; report.evidence_minimums.E4 = 'not_met'; }, 'type_mismatch: report.versions'],
+    [report => { report.validator = []; }, 'type_mismatch: report.validator'],
+    [report => { report.coverage = ['attack 1 passed']; }, 'type_mismatch: report.coverage[0]'],
+    [report => { report.findings[0].line = '12'; }, 'type_mismatch: report.findings[0].line'],
+    [report => { report.repository_unchanged = 'true'; }, 'type_mismatch: report.repository_unchanged'],
+    [report => { report.not_checked = 'none'; }, 'type_mismatch: report.not_checked'],
+    [report => { report.stage = 1; }, 'type_mismatch: report.stage'],
+    [report => { report.builder_mutants[0].rows = '4'; }, 'type_mismatch: report.builder_mutants[0].rows'],
+  ];
+  for (const [change, expected] of cases) assert.deepEqual(await linesOf(variant(change)), [expected], expected);
+  assert.deepEqual(await linesOf(variant(report => { report.versions = 'node 22'; })), ['type_mismatch: report.versions', 'E4_met_without_commands: report.evidence_minimums.E4'], 'E4 met then fails C4 as well');
+});
+
+// W4: a value list accepts only its values.
+t('report-check: value_not_allowed for a value outside a value list, such as verdict PASS and coverage depth banana', async () => {
+  const cases = [
+    [report => { report.verdict = 'PASS'; }, 'report.verdict'],
+    [report => { report.status = 'done'; }, 'report.status'],
+    [report => { report.findings[0].type = 'behavioral_defect'; }, 'report.findings[0].type'],
+    [report => { report.findings[0].confidence = 'certain'; }, 'report.findings[0].confidence'],
+    [report => { report.coverage[0].depth = 'banana'; }, 'report.coverage[0].depth'],
+    [report => { report.coverage[0].result = 'OK'; }, 'report.coverage[0].result'],
+    [report => { report.reviewed_exports[0].role = 'head'; }, 'report.reviewed_exports[0].role'],
+    [report => { report.mutations[0].result = 'killed'; }, 'report.mutations[0].result'],
+    [report => { report.mutations[0].expect = 'SURVIVED'; }, 'report.mutations[0].expect'],
+    [report => { report.evidence_minimums.E5 = 'yes'; }, 'report.evidence_minimums.E5'],
+    [report => { report.validator.status = 'ok'; }, 'report.validator.status'],
+    [report => { report.verification_tooling = 'node'; }, 'report.verification_tooling'],
+  ];
+  for (const [change, at] of cases) assert.deepEqual(await linesOf(variant(change)), [`value_not_allowed: ${at}`], at);
+  for (const depth of ['read', 'executed', 'profiled', 'mutated', 'n/a']) assert.deepEqual(await linesOf(variant(report => { report.coverage[0].depth = depth; })), [], depth);
+});
+
+// W2 and the null table (A4): exactly nine paths may be null; an open array takes any item but null; unknown keys are ignored.
+t('report-check (A4): the null table allows exactly the validator fields and six finding fields; every other null is null_not_allowed', async () => {
+  for (const field of ['command', 'exit_code', 'output']) assert.deepEqual(await linesOf(variant(report => { report.validator[field] = null; })), [], `validator.${field}`);
+  for (const field of ['line', 'reproduction', 'reproduction_output', 'base_commit_result', 'proposed_test', 'proposed_fix']) {
+    const report = variant(changed => { changed.findings[0].confidence = 'source_supported'; changed.findings[0][field] = null; });
+    assert.deepEqual(await linesOf(report), [], `findings[0].${field}`);
+  }
+  const rejected = [
+    [report => { report.stage = null; }, 'report.stage'],
+    [report => { report.verdict = null; }, 'report.verdict'],
+    [report => { report.coverage[0].evidence = null; }, 'report.coverage[0].evidence'],
+    [report => { report.findings[0].expected = null; }, 'report.findings[0].expected'],
+    [report => { report.findings[0].severity = null; }, 'report.findings[0].severity'],
+    [report => { report.mutations[0].why = null; }, 'report.mutations[0].why'],
+    [report => { report.isolation_note = null; }, 'report.isolation_note'],
+    [report => { report.scripts[0].output = null; }, 'report.scripts[0].output'],
+    [report => { report.validator = null; }, 'report.validator'],
+    [report => { report.measurements = null; }, 'report.measurements'],
+    [report => { report.measurements = [{ metric: 'm', method: 'x', base: null, after: 1, runs: 3, spread: 's', within_noise: false }]; }, 'report.measurements[0].base'],
+    [report => { report.riskiest_points = ['a', null]; }, 'report.riskiest_points[1]'],
+    [report => { report.not_checked = [null]; }, 'report.not_checked[0]'],
+    [report => { report.mutations[0].modules = [null]; }, 'report.mutations[0].modules[0]'],
+    [report => { report.builder_mutants[0].survived = [null]; }, 'report.builder_mutants[0].survived[0]'],
+  ];
+  for (const [change, at] of rejected) assert.deepEqual(await linesOf(variant(change)), [`null_not_allowed: ${at}`], at);
+  const open = variant(report => { report.riskiest_points = ['a', 5, {}, []]; report.not_checked = [{ area: 'x' }]; report.builder_mutants[0].survived = ['m2']; });
+  assert.deepEqual(await linesOf(open), [], 'an open array item may be any value but null');
+  assert.deepEqual(await linesOf(variant(report => { report.extra = null; report.notes = { inner: null }; report.ticket = 'other'; })), [], 'keys outside the template are ignored');
+});
+
+// S1 with the null table: a null SHA is null_not_allowed, a malformed one sha_form, a non-string one type_mismatch (A15: separable).
+t('report-check: SHA form of reviewed_commit and reviewed_exports[].sha; a null SHA is null_not_allowed, a non-hex SHA is sha_form', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.reviewed_commit = null; })), ['null_not_allowed: report.reviewed_commit']);
+  assert.deepEqual(await linesOf(variant(report => { report.reviewed_exports[0].sha = null; })), ['null_not_allowed: report.reviewed_exports[0].sha']);
+  for (const bad of ['abc', 'g'.repeat(40), 'A'.repeat(40), 'a'.repeat(41), 'a'.repeat(39), 'a'.repeat(63), '', `${'a'.repeat(40)}\n`]) {
+    assert.deepEqual(await linesOf(variant(report => { report.reviewed_commit = bad; })), ['sha_form: report.reviewed_commit'], JSON.stringify(bad));
+    assert.deepEqual(await linesOf(variant(report => { report.reviewed_exports[0].sha = bad; })), ['sha_form: report.reviewed_exports[0].sha'], JSON.stringify(bad));
+  }
+  for (const good of ['0123456789abcdef0123456789abcdef01234567', 'f'.repeat(64)]) assert.deepEqual(await linesOf(variant(report => { report.reviewed_commit = good; report.reviewed_exports[0].sha = good; })), [], good);
+  assert.deepEqual(await linesOf(variant(report => { report.reviewed_commit = 5; })), ['type_mismatch: report.reviewed_commit']);
+  assert.deepEqual(await linesOf(variant(report => { report.reviewed_exports = []; })), [], 'a ticket without an export');
+});
+
+// R1 (A5): references outside `findings`, split on characters outside [A-Za-z0-9_-], case-sensitive, one line per reference.
+t('report-check (A5): finding_ref_missing for each reference outside findings that names no finding', async () => {
+  const at = (text, change = () => {}) => linesOf(variant(report => { report.coverage[0].evidence = text; change(report); }));
+  assert.deepEqual(await at('F1 reproduced'), []);
+  assert.deepEqual(await at('F2 found'), ['finding_ref_missing: report.coverage[0].evidence']);
+  assert.deepEqual(await at('see (F-9), and F1'), ['finding_ref_missing: report.coverage[0].evidence']);
+  assert.deepEqual(await at('F2 and F3'), ['finding_ref_missing: report.coverage[0].evidence', 'finding_ref_missing: report.coverage[0].evidence'], 'one line per reference');
+  for (const text of ['S7-F1 and repro-F-3.sh', 'f2 lower case', 'F2x', 'xF2', 'F_2', 'F--2', 'F-']) assert.deepEqual(await at(text), [], text);
+  assert.deepEqual(await at('the F1 score', report => { report.findings = []; report.evidence_minimums.E3 = 'not_met'; report.evidence_minimums.E6 = 'not_met'; }), ['finding_ref_missing: report.coverage[0].evidence'], 'prose "F1 score" is a reference');
+  assert.deepEqual(await linesOf(variant(report => { report.findings[0].expected = 'like F7'; })), [], 'strings inside findings are not scanned');
+  assert.deepEqual(await linesOf(variant(report => { report.not_checked = ['F4 not rerun']; })), ['finding_ref_missing: report.not_checked[0]']);
+  assert.deepEqual(await linesOf(variant(report => { report.run.harness = 'F8'; })), ['finding_ref_missing: report.run.harness'], 'run is scanned too');
+  assert.deepEqual(await linesOf(variant(report => { report.notes = { deep: ['F6'] }; })), ['finding_ref_missing: report.notes.deep[0]'], 'keys outside the template are scanned');
+  assert.deepEqual(await linesOf(variant(report => { report.notes = { F5: 'a key' }; })), [], 'keys are not scanned');
+  assert.deepEqual(await linesOf(variant(report => { report.findings[0].id = 'F-1'; report.coverage[0].evidence = 'F-1 found'; })), []);
+});
+
+// R2: E1 met needs a corpus.
+t('report-check: E1_met_without_corpora; the converse is not checked', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E1 = 'met'; })), ['E1_met_without_corpora: report.evidence_minimums.E1']);
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E1 = 'met'; delete report.corpora; })), ['key_missing: report.corpora', 'E1_met_without_corpora: report.evidence_minimums.E1']);
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E1 = 'met'; report.corpora = [{ file: 'c.jsonl', cases: 3, seed: 1, oracle: 'o' }]; })), []);
+  assert.deepEqual(await linesOf(variant(report => { report.corpora = [{ file: 'c.jsonl', cases: 3, seed: 1, oracle: 'o' }]; })), [], 'corpora with E1 not_required is accepted');
+});
+
+// E2 (A1): own mutants or a rerun builder file.
+t('report-check (A1): E2_met_without_mutants only when both mutations and builder_mutants are empty', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.mutations = []; report.builder_mutants = []; })), ['E2_met_without_mutants: report.evidence_minimums.E2']);
+  assert.deepEqual(await linesOf(variant(report => { report.mutations = []; })), []);
+  assert.deepEqual(await linesOf(variant(report => { report.builder_mutants = []; })), []);
+  assert.deepEqual(await linesOf(variant(report => { report.mutations = []; report.builder_mutants = []; report.evidence_minimums.E2 = 'not_met'; })), []);
+});
+
+// E3 (A2): a reproduced finding needs a reproduction; scripts may be empty when nothing is reproduced.
+t('report-check (A2): E3_met_reproduction_null per reproduced finding; E3 met with no script is accepted when nothing is reproduced', async () => {
+  const nullRepro = variant(report => { report.evidence_minimums.E6 = 'not_met'; report.findings[0].reproduction = null; });
+  assert.deepEqual(await linesOf(nullRepro), ['E3_met_reproduction_null: report.findings[0].reproduction']);
+  const two = variant(report => { report.evidence_minimums.E6 = 'not_met'; report.findings[0].reproduction = null; report.findings.push({ ...report.findings[0], id: 'F2' }); });
+  assert.deepEqual(await linesOf(two), ['E3_met_reproduction_null: report.findings[0].reproduction', 'E3_met_reproduction_null: report.findings[1].reproduction']);
+  const noScript = variant(report => { report.evidence_minimums.E6 = 'not_met'; report.scripts = []; report.findings[0].confidence = 'source_supported'; report.findings[0].reproduction = null; });
+  assert.deepEqual(await linesOf(noScript), []);
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E3 = 'not_met'; report.evidence_minimums.E6 = 'not_met'; report.findings[0].reproduction = null; })), []);
+});
+
+// R3 (A10): E4 is standing and verified against commands and versions; never filled.
+t('report-check (A10): E4_not_required, E4_met_without_commands and E4_not_met_with_commands', async () => {
+  const e4 = (label, change = () => {}) => linesOf(variant(report => { report.evidence_minimums.E4 = label; change(report); }));
+  assert.deepEqual(await e4('not_required'), ['E4_not_required: report.evidence_minimums.E4']);
+  assert.deepEqual(await e4('not_required', report => { report.commands = []; }), ['E4_not_required: report.evidence_minimums.E4']);
+  assert.deepEqual(await e4('met'), []);
+  const broken = [
+    report => { report.commands = []; }, report => { report.commands[0].exit_code = 1.5; }, report => { report.versions.language = '  '; },
+    report => { report.versions.language = ''; }, report => { report.versions.tests_run = -1; }, report => { report.versions.tests_run = 2.5; },
+    report => { report.commands.push({ command: 'npm run lint', exit_code: 0 }, { command: 'second', exit_code: -0.5 }); },
+  ];
+  for (const change of broken) assert.deepEqual(await e4('met', change), ['E4_met_without_commands: report.evidence_minimums.E4'], String(change));
+  assert.deepEqual(await e4('met', report => { report.commands[0].exit_code = '0'; }), ['type_mismatch: report.commands[0].exit_code', 'E4_met_without_commands: report.evidence_minimums.E4']);
+  assert.deepEqual(await e4('met', report => { report.versions.tests_run = 0; report.commands[0].exit_code = 0; }), [], 'zero tests and exit 0 hold');
+  assert.deepEqual(await e4('not_met'), ['E4_not_met_with_commands: report.evidence_minimums.E4']);
+  assert.deepEqual(await e4('not_met', report => { report.commands = []; }), []);
+  assert.deepEqual(await e4('not_met', report => { report.versions.tests_run = '12'; }), ['type_mismatch: report.versions.tests_run']);
+});
+
+// E6 (A2, A9).
+t('report-check (A2, A9): E6_met_without_scripts, E6_met_reproduction_null and E6_not_required_with_reproduced_defect', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.scripts = []; })), ['E6_met_without_scripts: report.evidence_minimums.E6']);
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E3 = 'not_met'; report.findings[0].reproduction = null; })), ['E6_met_reproduction_null: report.findings[0].reproduction']);
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E6 = 'not_required'; })), ['E6_not_required_with_reproduced_defect: report.evidence_minimums.E6']);
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E6 = 'not_required'; report.findings[0].type = 'decision_issue'; })), [], 'a reproduced decision issue');
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E6 = 'not_required'; report.findings[0].confidence = 'source_supported'; })), [], 'a source-supported defect');
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums.E6 = 'not_met'; report.scripts = []; })), []);
+});
+
+t('report-check: with evidence_minimums not an object no E rule runs; type_mismatch names it', async () => {
+  assert.deepEqual(await linesOf(variant(report => { report.evidence_minimums = 'all met'; report.commands = []; report.scripts = []; })), ['type_mismatch: report.evidence_minimums']);
+  assert.deepEqual(await linesOf(variant(report => { delete report.evidence_minimums.E4; report.commands = []; })), ['key_missing: report.evidence_minimums.E4'], 'an absent label gives key_missing only');
+});
+
+// R4 to R7: the mode-dependent rules.
+t('report-check: audit_ready_with_reproduced_defect only in AUDIT', async () => {
+  const audit = change => check(inMode('AUDIT', change), 'fx-S7-R-AUDIT-r1').then(lines);
+  assert.deepEqual(await audit(report => { report.verdict = 'READY'; }), ['audit_ready_with_reproduced_defect: report.verdict']);
+  assert.deepEqual(await audit(report => { report.verdict = 'READY_WITH_CHANGES'; }), []);
+  assert.deepEqual(await audit(report => { report.verdict = 'READY'; report.findings[0].confidence = 'suspected'; }), [], 'a suspected defect is not counted');
+  assert.deepEqual(await audit(report => { report.verdict = 'READY'; report.findings[0].type = 'decision_issue'; }), []);
+  assert.deepEqual(await linesOf(variant(report => { report.verdict = 'READY'; })), [], 'not checked in CODE');
+});
+
+t('report-check: finding_status_not_open in CODE, AUDIT and SPEC; CONFIRM_FIX and DIGEST may use the other statuses', async () => {
+  for (const mode of ['CODE', 'AUDIT', 'SPEC']) {
+    assert.deepEqual(await check(inMode(mode, report => { report.findings[0].status = 'fixed'; }), `fx-S7-R-${mode}-r1`).then(lines), ['finding_status_not_open: report.findings[0].status'], mode);
+  }
+  for (const mode of ['CONFIRM_FIX', 'DIGEST']) {
+    for (const status of ['fixed', 'disputed', 'not_checked']) assert.deepEqual(await check(inMode(mode, report => { report.findings[0].status = status; }), `fx-S7-R-${mode}-r1`).then(lines), [], `${mode} ${status}`);
+  }
+});
+
+t('report-check (A11, Q2): suspected_outside_audit_spec in CODE only', async () => {
+  const suspected = report => { report.findings[0].confidence = 'suspected'; };
+  assert.deepEqual(await linesOf(variant(suspected)), ['suspected_outside_audit_spec: report.findings[0].confidence']);
+  const decision = variant(report => { report.findings[0].confidence = 'suspected'; report.findings[0].type = 'decision_issue'; });
+  assert.deepEqual(await linesOf(decision), ['suspected_outside_audit_spec: report.findings[0].confidence'], 'any finding type');
+  for (const mode of ['AUDIT', 'SPEC', 'CONFIRM_FIX', 'DIGEST']) assert.deepEqual(await check(inMode(mode, suspected), `fx-S7-R-${mode}-r1`).then(lines), [], mode);
+});
+
+t('report-check: digest_verdict in DIGEST only', async () => {
+  const digest = verdict => check(inMode('DIGEST', report => { report.verdict = verdict; }), 'fx-S7-R-DIGEST-r1').then(lines);
+  assert.deepEqual(await digest('READY_WITH_CHANGES'), ['digest_verdict: report.verdict']);
+  assert.deepEqual(await digest('READY'), []);
+  assert.deepEqual(await digest('NOT_READY'), []);
+  assert.deepEqual(await linesOf(variant(report => { report.verdict = 'READY_WITH_CHANGES'; })), []);
+});
+
+// K6 (A3): `run` is never a problem; warnings only.
+t('report-check (A3): run_missing warnings for an absent, null or non-object run and for each empty, null or non-string field; never a problem', async () => {
+  const warnings = async change => { const result = await check(variant(change)); assert.deepEqual(result.problems, [], 'run is never a problem'); return result.warnings; };
+  for (const value of [undefined, null, [], 'x', 3]) {
+    assert.deepEqual(await warnings(report => { if (value === undefined) delete report.run; else report.run = value; }), ['warning: run_missing: run'], String(value));
+  }
+  assert.deepEqual(await warnings(report => { report.run.model = null; }), ['warning: run_missing: run.model']);
+  assert.deepEqual(await warnings(report => { report.run.effort = 5; }), ['warning: run_missing: run.effort']);
+  assert.deepEqual(await warnings(report => { report.run.started_at = ''; }), ['warning: run_missing: run.started_at']);
+  assert.deepEqual(await warnings(report => { report.run.harness = '   '; }), ['warning: run_missing: run.harness']);
+  assert.deepEqual(await warnings(report => { delete report.run.finished_at; delete report.run.session_id; }), ['warning: run_missing: run.session_id', 'warning: run_missing: run.finished_at']);
+  assert.deepEqual(await warnings(report => { report.run = {}; }), ['harness', 'session_id', 'model', 'effort', 'started_at', 'finished_at'].map(field => `warning: run_missing: run.${field}`));
+  assert.deepEqual(await warnings(() => {}), []);
+});
+
+// K5: the fixed order of the problems.
+t('report-check: the problems come in the fixed order parse, identity, mode, walk, SHA, R1, E1, E2, E3, E4, E6, R5, R6', async () => {
+  const many = variant(report => {
+    report.session = 'other'; report.mode = 'AUDIT'; delete report.stage; report.reviewed_commit = 'abc'; report.coverage[0].evidence = 'F9';
+    report.evidence_minimums = { E1: 'met', E2: 'met', E3: 'met', E4: 'not_required', E5: 'met', E6: 'met' };
+    report.mutations = []; report.builder_mutants = []; report.scripts = []; report.findings[0].reproduction = null;
+    report.findings[0].status = 'fixed'; report.findings[0].confidence = 'reproduced';
+    report.findings.push({ ...report.findings[0], id: 'F2', confidence: 'suspected', status: 'open', reproduction: 'node x' });
+  });
+  assert.deepEqual(await linesOf(many), [
+    'session_mismatch: report.session', 'mode_mismatch: report.mode', 'key_missing: report.stage', 'sha_form: report.reviewed_commit',
+    'finding_ref_missing: report.coverage[0].evidence', 'E1_met_without_corpora: report.evidence_minimums.E1', 'E2_met_without_mutants: report.evidence_minimums.E2',
+    'E3_met_reproduction_null: report.findings[0].reproduction', 'E4_not_required: report.evidence_minimums.E4', 'E6_met_without_scripts: report.evidence_minimums.E6',
+    'E6_met_reproduction_null: report.findings[0].reproduction', 'finding_status_not_open: report.findings[0].status', 'suspected_outside_audit_spec: report.findings[1].confidence',
+  ]);
+});
+
+// A9 and brief revision 3 item 3 (D-25): the five synthetic fixtures of the rejected report shapes, each with the exact problems.
+t('report-check fixture r4: ticket written in place of session', async () => {
+  assert.deepEqual(await linesOf(fixture('r4'), 'fx-S1-R-SPEC-r4'), ['session_mismatch: report.session']);
+});
+t('report-check fixture r10: strings where objects belong, ticket for session, verdict PASS', async () => {
+  assert.deepEqual(await linesOf(fixture('r10'), 'fx-S2-R-CODE-r10'), [
+    'session_mismatch: report.session', 'value_not_allowed: report.verdict', 'type_mismatch: report.versions', 'type_mismatch: report.evidence_minimums', 'type_mismatch: report.validator',
+  ]);
+});
+t('report-check fixture r11: nested errors', async () => {
+  assert.deepEqual(await linesOf(fixture('r11'), 'fx-S2-R-CODE-r11'), [
+    'type_mismatch: report.coverage[0]', 'type_mismatch: report.findings[0].line', 'type_mismatch: report.versions.tests_run', 'E4_met_without_commands: report.evidence_minimums.E4',
+  ]);
+});
+t('report-check fixture r12: right shape, a missing finding referenced, E1 met with no corpus, E4 not_required with commands', async () => {
+  assert.deepEqual(await linesOf(fixture('r12'), 'fx-S2-R-CODE-r12'), [
+    'finding_ref_missing: report.coverage[0].evidence', 'E1_met_without_corpora: report.evidence_minimums.E1', 'E4_not_required: report.evidence_minimums.E4',
+  ]);
+});
+t('report-check fixture r40: missing keys, wrong types and values, E1 met with no corpus, E6 not_required with a reproduced defect', async () => {
+  assert.deepEqual(await linesOf(fixture('r40'), 'fx-S7-R-CODE-r40'), [
+    'key_missing: report.stage', 'key_missing: report.reviewed_commit', 'value_not_allowed: report.findings[0].type', 'value_not_allowed: report.findings[0].status',
+    'key_missing: report.measurements', 'type_mismatch: report.builder_mutants', 'key_missing: report.corpora', 'key_missing: report.scripts', 'type_mismatch: report.versions.tests_run',
+    'key_missing: report.isolation_note', 'key_missing: report.riskiest_points', 'key_missing: report.not_checked', 'value_not_allowed: report.verification_tooling',
+    'key_missing: report.repository_unchanged', 'key_missing: report.status', 'E1_met_without_corpora: report.evidence_minimums.E1', 'E4_met_without_commands: report.evidence_minimums.E4',
+    'E6_not_required_with_reproduced_defect: report.evidence_minimums.E6', 'finding_status_not_open: report.findings[0].status',
+  ]);
+});
+t('report-check: the fixtures carry no path, name or content of the runs they are derived from', () => {
+  for (const name of ['r4', 'r10', 'r11', 'r12', 'r40', 'valid-CODE']) {
+    const text = fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8');
+    assert.ok(!/kipes|\/Users\/|\/home\/|agent-mailbox/i.test(text), name);
+  }
+});
+
+// K1 to K3: the command line, its output and its exit codes.
+t('report-check CLI: exit 0 with one ok line; exit 1 with one line per problem; warnings on standard error only', () => withTemp(dir => {
+  const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
+  assert.deepEqual(cli(['--report', good, '--tag', TAG, '--role', ROLE]), { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
+  assert.deepEqual(cli(['--report', good, '--role', ROLE], { env: { ACODER_TAG: TAG } }), { code: 0, stdout: 'report-check: no problems\n', stderr: '' }, 'the tag from ACODER_TAG');
+  const bad = writeJson(dir, 'bad.json', variant(report => { report.verdict = 'PASS'; report.coverage[0].evidence = 'F9'; delete report.run; }));
+  const out = cli(['--report', bad, '--tag', TAG, '--role', ROLE]);
+  assert.equal(out.code, 1, out.stderr);
+  const printed = out.stdout.trimEnd().split('\n');
+  assert.deepEqual(printed.map(line => line.split(': ').slice(0, 2).join(': ')), ['value_not_allowed: report.verdict', 'finding_ref_missing: report.coverage[0].evidence']);
+  for (const line of printed) assert.match(line, /^[A-Za-z0-9_]+: report[^:]*: \S.*$/, line);
+  assert.equal(out.stderr, 'warning: run_missing: run\n');
+  const warned = writeJson(dir, 'warned.json', variant(report => { report.run.model = null; }));
+  assert.deepEqual(cli(['--report', warned, '--tag', TAG, '--role', ROLE]), { code: 0, stdout: 'report-check: no problems\n', stderr: 'warning: run_missing: run.model\n' }, 'a warning never changes the exit code');
+  const notJson = writeJson(dir, 'not.json', '{"session"');
+  const parsed = cli(['--report', notJson, '--tag', TAG, '--role', ROLE]);
+  assert.equal(parsed.code, 1);
+  assert.match(parsed.stdout, /^not_json: report: \S.*\n$/);
+  assert.deepEqual(cli(['--report', good, '--tag', 'another-R-CODE-r1', '--role', ROLE]).code, 1, '--tag wins over the report');
+  assert.equal(cli(['--report', good, '--tag', 'another-R-CODE-r1', '--role', ROLE], { env: { ACODER_TAG: TAG } }).code, 1, '--tag wins over ACODER_TAG');
+}));
+
+t('report-check CLI: usage errors exit 2 (no --report, unknown or repeated argument, unreadable file, no tag, role without a usable block)', () => withTemp(dir => {
+  const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
+  const noBlock = writeJson(dir, 'role-none.md', 'a role text\n');
+  const badBlock = writeJson(dir, 'role-bad.md', 'report-<tag>.json: ONE valid JSON object\n```json\n{ not json\n```\n');
+  const cases = [
+    [['--tag', TAG, '--role', ROLE], {}], [['--report', good, '--role', ROLE], {}], [['--report', path.join(dir, 'absent.json'), '--tag', TAG, '--role', ROLE], {}],
+    [['--report', dir, '--tag', TAG, '--role', ROLE], {}], [['--report', good, '--tag', TAG, '--role', noBlock], {}], [['--report', good, '--tag', TAG, '--role', badBlock], {}],
+    [['--report', good, '--tag', TAG, '--role', path.join(dir, 'absent.md')], {}], [['--report', good, '--tag', TAG, '--role', ROLE, '--fill'], {}],
+    [['--report', good, '--report', good, '--tag', TAG, '--role', ROLE], {}], [['--report'], { ACODER_TAG: TAG }], [['--report', good, '--tag', '', '--role', ROLE], {}],
+  ];
+  for (const [args, env] of cases) {
+    const out = cli(args, { env });
+    assert.equal(out.code, 2, `${args.join(' ')}: ${out.stdout}${out.stderr}`);
+    assert.equal(out.stdout, '', 'a usage error prints no problem line');
+    assert.notEqual(out.stderr, '', 'and says why on standard error');
+  }
+}));
+
+t('report-check CLI (A14): without --role the template is the reviewer role beside the checker in a checkout', () => withTemp(dir => {
+  const root = path.join(dir, 'checkout');
+  fs.mkdirSync(path.join(root, 'launcher', 'container'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'skills', 'acoder-reviewer', 'references'), { recursive: true });
+  const copy = path.join(root, 'launcher', 'container', 'report-check.mjs');
+  fs.copyFileSync(CHECKER, copy);
+  const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
+  assert.equal(cli(['--report', good, '--tag', TAG], { checker: copy }).code, 2, 'no role text beside the checker and none in /acoder/skill');
+  fs.copyFileSync(ROLE, path.join(root, 'skills', 'acoder-reviewer', 'references', 'role.md'));
+  assert.deepEqual(cli(['--report', good, '--tag', TAG], { checker: copy }), { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
+  const bad = writeJson(dir, 'bad.json', variant(report => { report.verdict = 'PASS'; }));
+  assert.equal(cli(['--report', bad, '--tag', TAG], { checker: copy }).code, 1);
+}));
+
+t('report-check: the checker imports only node built-ins, so it runs alone in the container payload', () => {
+  const source = fs.readFileSync(CHECKER, 'utf8');
+  const imports = [...source.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)].map(match => match[1]);
+  assert.ok(imports.length > 0 && imports.every(name => name.startsWith('node:')), imports.join(', '));
+});

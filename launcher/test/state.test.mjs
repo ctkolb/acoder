@@ -21,7 +21,7 @@ const ORDER = [
   'secret_scan_incomplete', 'egress_protocol_error', 'egress_sidecar_exited', 'runtime_failure', 'input_snapshot_changed', 'usage_unreported',
   'interrupted',
   'budget',
-  'agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid',
+  'agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid', 'report_session_mismatch',
 ];
 const decide = input => must(() => decideExit({ flags: [], budgetKinds: [], tokensLowerBound: false, ...input }));
 
@@ -33,7 +33,7 @@ t('spec09-state: the states, the outcomes, the exit codes and the order of A6.5'
     ['secret_scan_incomplete', 'egress_protocol_error', 'egress_sidecar_exited', 'runtime_failure', 'input_snapshot_changed', 'usage_unreported'],
     ['interrupted'],
     ['budget'],
-    ['agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid'],
+    ['agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid', 'report_session_mismatch'],
   ]);
   assert.deepEqual(Object.fromEntries(OUTCOMES.map(outcome => [outcome, must(() => exitCodeOf(outcome))])), { refused: 2, 'not-started': 1, done: 0, budget: 3, error: 1 });
   assert.ok(thrownOf(() => exitCodeOf('finished')) !== null, 'an unknown outcome is an error');
@@ -214,7 +214,7 @@ t('spec16-outcome: the done rule of A6.5 over adapter outcome, exit code, the la
   assert.equal(detail({ reports: reports({}, { exists: false }) }), 'report_missing');
   assert.equal(detail({ reports: reports({}, { bytes: 0 }) }), 'report_missing');
   assert.equal(detail({ reports: reports({}, { parses: false, session_matches: false }) }), 'report_invalid');
-  assert.equal(detail({ reports: reports({}, { parses: true, session_matches: false }) }), 'report_invalid');
+  assert.equal(detail({ reports: reports({}, { parses: true, session_matches: false }) }), 'report_session_mismatch', 'a report that parses with another or no session is the distinct condition (L2, A8)');
   assert.equal(detail({ reports: reports({}, { parses: false, session_matches: true }) }), 'report_invalid');
   assert.equal(detail({ reports: reports({ exists: false }, { parses: false }) }), 'report_missing', 'missing is reported before invalid');
   assert.equal(detail({ reports: reports({}, { exists: false, parses: false }) }), 'report_missing', 'a missing JSON report is missing, not invalid');
@@ -243,6 +243,23 @@ t('spec16-outcome: agentConditions lists the step 5 conditions in order and noth
   assert.deepEqual(conditions({ agent: { code: 1, signal: null, outcome: 'error' }, egress_log: [], reports: reports({ bytes: 0 }, {}) }), ['agent_exit_nonzero', 'no_model_request', 'report_missing']);
   assert.deepEqual(conditions({ agent: { code: 0, signal: null, outcome: 'error' }, egress_log: [forwarded(1, 5, 500)], reports: reports({}, { parses: false }) }), ['agent_failed', 'last_model_request_failed', 'report_invalid']);
   assert.deepEqual(conditions({ agent: null }), []);
+});
+
+// L2 (A8, D-32): the identity-only failure is its own condition, after report_invalid; it holds only when the report parses, and an earlier
+// condition of the precedence takes error_detail while both are listed.
+t('L2 report_session_mismatch: parses with a session that is not the tag; ordered after report_missing and report_invalid; error_detail only when nothing earlier holds', () => {
+  const conditions = over => must(() => agentConditions({ ...GOOD, ...over }));
+  assert.deepEqual(conditions({ reports: reports({}, { parses: true, session_matches: false }) }), ['report_session_mismatch']);
+  assert.deepEqual(conditions({ reports: reports({}, { parses: false, session_matches: false }) }), ['report_invalid'], 'a report that does not parse is invalid, not a mismatch');
+  assert.deepEqual(conditions({ reports: reports({}, { parses: true, session_matches: true }) }), [], 'the matching session is no condition');
+  assert.deepEqual(conditions({ reports: reports({ bytes: 0 }, { parses: true, session_matches: false }) }), ['report_missing'], 'missing first, and alone');
+  const run = evaluate({ egress_log: [], reports: reports({}, { parses: true, session_matches: false }) });
+  assert.deepEqual([run.exit_reason, run.error_detail, run.conditions], ['error', 'no_model_request', ['no_model_request', 'report_session_mismatch']]);
+  const alone = evaluate({ reports: reports({}, { parses: true, session_matches: false }) });
+  assert.deepEqual([alone.exit_reason, alone.error_detail, alone.conditions, alone.exit_code], ['error', 'report_session_mismatch', ['report_session_mismatch'], 1], 'the identity check stays strict: error, never done');
+  const order = decide({ flags: ['report_session_mismatch', 'report_invalid', 'report_missing'] });
+  assert.deepEqual([order.error_detail, order.conditions], ['report_missing', ['report_missing', 'report_invalid', 'report_session_mismatch']]);
+  assert.equal(decide({ flags: ['report_session_mismatch', 'report_invalid'] }).error_detail, 'report_invalid', 'report_invalid comes before report_session_mismatch');
 });
 
 t('spec13-lastline: the last line of A1.6 for refused, not-started, done, budget and error', () => {

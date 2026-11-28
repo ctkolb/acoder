@@ -9,7 +9,7 @@
 //   never             make model requests one after the other forever (also after refusals and aborts); never exit by itself
 //   flood             many parallel requests straight to the request socket, printing nothing; never exit by itself
 //   report-then-fail  write both reports, make two requests (the stub endpoint fails the second), exit 0
-//   partial-then-loop write a partial report (status incomplete, session = the tag) at the start, then make model requests forever like `never`
+//   partial-then-loop write a partial report (status incomplete, session = the tag, a stage) at the start, then make model requests forever like `never`
 //   dump              write into scratch everything it can read (A8.7), then exit 0
 //   script            run the steps of /acoder/skill/stub-steps.json (open, abort, request, write, probe, ...)
 // Nothing here ends by itself after a socket abort: a scenario that stays alive stays alive until the supervisor or the runtime kills it.
@@ -159,7 +159,9 @@ async function flood(parallel) {
 // script steps: request {host, suffix, socket}, open {id}, abort {id, afterMs}, wait-head {id}, reports {md, json, jsonPad} (text, or null for none; jsonPad: a padded JSON report), write {name, bytes},
 // grow {name, bytes, everyMs}, link {name, target}, churn {ms} (files created and removed at once), mkfifo {name}, mkdir {name, mode},
 // tree {name, entries}, print {value, or parts joined at run time}, git-dirs (.git and sub/.GIT), probe {nonce, actions}, sleep {ms}, never, flood {parallel},
-// exit {code}, forever. Probe actions: read, list, environ-names {pid}, append, truncate, rename, unlink, create, write, resolve, connect,
+// exit {code}, forever, seen {name} (copy the JSON report's text to scratch seen-<name>.txt), edit {set} (merge the keys of `set` into the JSON
+// report and write it in place), check {name} (run /acoder/container/report-check.mjs on the JSON report; its exit code, standard output and
+// error go to scratch check-<name>.json). Probe actions: read, list, environ-names {pid}, append, truncate, rename, unlink, create, write, resolve, connect,
 // dns, http.
 async function script() {
   const open = {};
@@ -201,6 +203,13 @@ async function script() {
     else if (step.do === 'flood') await flood(step.parallel ?? 16);
     else if (step.do === 'exit') process.exit(step.code ?? 0);
     else if (step.do === 'forever') await forever();
+    else if (step.do === 'seen') fs.writeFileSync(path.join(dir, `seen-${step.name}.txt`), fs.readFileSync(reports.json));
+    else if (step.do === 'edit') fs.writeFileSync(reports.json, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(reports.json, 'utf8')), ...step.set }, null, 2)}\n`);
+    else if (step.do === 'check') {
+      const result = spawnSync(process.execPath, ['/acoder/container/report-check.mjs', '--report', reports.json], { encoding: 'utf8' });
+      fs.writeFileSync(path.join(dir, `check-${step.name}.json`), JSON.stringify({ code: result.status, stdout: result.stdout, stderr: result.stderr }));
+      print({ stub: 'check', name: step.name, code: result.status });
+    }
   }
 }
 
@@ -213,7 +222,7 @@ else if (good !== null) {
   process.exit(0);
 } else if (scenario === 'never') await never();
 else if (scenario === 'partial-then-loop') {
-  writeReports({ json: `${JSON.stringify({ session: tag, status: 'incomplete' })}\n` });
+  writeReports({ json: `${JSON.stringify({ session: tag, status: 'incomplete', stage: 'partial' })}\n` });
   await never();
 }
 else if (scenario === 'flood') await flood(16);

@@ -24,6 +24,7 @@ async function failingRun(t, after, check) {
     assert.equal(record.budget_kind, null);
     for (const file of [fx.writable.reportMd, fx.writable.reportJson]) assert.ok(fs.statSync(file).size > 0, `${file} was written before the failure`);
     assert.equal(JSON.parse(fs.readFileSync(fx.writable.reportJson, 'utf8')).session, fx.tag);
+    assert.notEqual(fs.readFileSync(fx.writable.reportJson, 'utf8'), `{"session":"${fx.tag}","status":"incomplete"}\n`, 'the JSON report is the reviewer\'s, not the launcher\'s seed (L2)');
     assert.deepEqual(requests.slice(0, GOOD).map(entry => entry.mode), Array(GOOD).fill('script'));
     assert.ok(requests.length > GOOD && requests.slice(GOOD).every(entry => entry.mode === after), `every later request was answered by ${after}`);
     const forwarded = record.egress_log.filter(entry => entry.phase === 'agent' && entry.decision === 'forwarded');

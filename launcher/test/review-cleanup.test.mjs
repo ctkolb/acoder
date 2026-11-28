@@ -142,7 +142,7 @@ t('review cleanup: a staging directory without its marker and a resource that st
 t('review cleanup: without a started file it removes the attempt\'s labelled resources and prints the owner action for staging, scratch and reports', () => withFixture({}, async fx => {
   fs.mkdirSync(fx.writable.scratch);
   fs.writeFileSync(fx.writable.reportMd, '');
-  fs.writeFileSync(fx.writable.reportJson, '');
+  fs.writeFileSync(fx.writable.reportJson, `{"session":"${fx.tag}","status":"incomplete"}\n`);
   fs.writeFileSync(path.join(fx.stage, `run-${fx.tag}.notstarted-${RUN}.log`), 'log\n');
   const runtime = memoryRuntime([...runResources(RUN), ...runResources(OTHER)]);
   const result = await cleanup(fx, runtime);

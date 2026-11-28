@@ -22,6 +22,7 @@ t('dod1-stub-run: one command with flags only runs a reviewer ticket to done wit
     for (const file of [fx.writable.reportMd, fx.writable.reportJson]) assert.ok(fs.statSync(file).size > 0, `${file} is not empty`);
     assert.ok(fx.ticketText.includes(fx.writable.reportMd) && fx.ticketText.includes(fx.writable.reportJson), 'the reports are at the ticket\'s paths');
     assert.equal(JSON.parse(fs.readFileSync(fx.writable.reportJson, 'utf8')).session, fx.tag);
+    assert.notEqual(fs.readFileSync(fx.writable.reportJson, 'utf8'), `{"session":"${fx.tag}","status":"incomplete"}\n`, 'the JSON report is the reviewer\'s, not the launcher\'s seed (L2)');
     const record = JSON.parse(fs.readFileSync(fx.writable.runRecord, 'utf8'));
     assert.deepEqual([record.exit_reason, record.agent.name, record.limits.wall_seconds], ['done', 'stub', 300], 'the limits come from the flags (--budget-minutes 5)');
   });
