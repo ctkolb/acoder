@@ -50,9 +50,15 @@ Claude Fable 5.2 reviewed every ticket except the whole-release review r22, and 
 
 The SPEC review r13 (stage L2) ran in the same session as the bundle A code review r11, not in a fresh one. The reviewer therefore carried the context of the earlier review. The r13 verdict (NOT_READY, 1 HIGH, 10 MEDIUM, 5 LOW) was applied as amendments, and the L2 code was later reviewed in a fresh session (r19).
 
-## L-13: two container tests can fail under heavy host load (v0.2.2)
+## L-13: one container test can fail under heavy host load (v0.2.2, narrowed in v0.3.0, D-47)
 
-`l2-report-check` and the `dod5` timing tests (for example `dod5-tokens`) depend on timing, and under heavy load on the host (a load average of about 30 to 100) one or two of them can leave a staging directory or miss a deadline. The same files pass when run alone and the gate passed 129 of 129 when the host was quiet. The `l2-report-check` test fails the same way on the commit before the L2 fixes, so it is not caused by them. A failure under heavy load is reported and not fixed.
+In v0.2.2 two groups of container tests, `l2-report-check` and the `dod5` timing tests, failed when the host was busy (a load average of about 30 to 100). In v0.3.0 the whole gate was run three times under the synthetic load of `launcher/test/helpers/synthetic-load.mjs` (60 busy threads; the host load was 134 to 194 during those runs). On the tests of the v0.2.2 line 70 of 129 failed, 69 of them in the tests' own cleanup, which gave Docker Desktop 30 s to release a mount point of the snapshot. The cleanup now waits for the removal to succeed (a backstop of 200 s), the tests' own timeouts are four times as long at a load of 20 or more, and one assertion of `l2-report-check` that contradicted the tolerance of S4-AC18 is removed. After that the last of three loaded gates passed 128 of 129.
+
+What remains is one test. `dod5-launcher-killed` runs `acoder review cleanup`, a launcher command that retries the removal of the staging directory for 60 s (`CLEANUP_STAGING_ATTEMPTS`, 120 attempts of 500 ms, in `launcher/lib/run.mjs`). In all three loaded gates Docker Desktop held the mount longer, the command exited 1 naming the staging directory as a leftover and wrote its crashed record, so a second run is refused. The test passes on a quiet host and when its file runs alone at a load of 60 or more. Fixing it needs a change to the launcher, which the owner did not authorize in v0.3.0; a failure of this test under heavy load is reported and not fixed.
+
+Two tests outside `l2-report-check` and the `dod5` files each failed once in the three loaded gates and passed in the other two: `dod3-network` (its own 240 s timeout) and `r5-readback` ("a tree of 200001 entries", the scan stopped at 193977 entries). They were not changed.
+
+The time bounds that the launcher's contract states (`dod5-disk` 2000 ms, `dod5-wall` 5000 + 2000 ms and 4000 + 2000 ms, `dod5-release-deadline` 200 ms) are not widened. None of them was missed in any run; if one is missed while the host load is 20 or more, node reports it as a `todo` with the diagnostic `LOAD_SENSITIVE`, and below 20 it fails (docs/ci.md, "Container tests under host load").
 
 ## L-14: the example validator accepts only 40-character commits (v0.3.0, D-43)
 

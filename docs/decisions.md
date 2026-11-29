@@ -597,3 +597,14 @@ Owner decision (2026-11-29): fix F10 (LOW) in fix round 2, the last allowed for 
 
 Effect: the tag-role check of `scripts/validate.mjs` (F3, D-45) reads the role letter of the tag's last `<B|R>-<MODE>-r<N>` group, as the review-mode pattern reads the last group, and no longer the first group. A tag such as `a-B-X-r1-R-CODE-r9` is a reviewer tag and `a-R-X-r1-B-BUILD-r9` a builder tag. Three tests pin the cases.
 Amends or supersedes: refines the F3 rule of D-45.
+
+## D-47 (2026-11-29): container tests under host load (stage S2, from #46)
+
+Owner decisions (2026-11-29), Q2.1 to Q2.3:
+
+- Q2.1: a time bound that the launcher's contract states and that is missed while the host load is 20 or more is reported as a node:test `todo` with the diagnostic `LOAD_SENSITIVE <test> measured=<x> bound=<y> load=<z>`, and not as a failure (option (i)). The bound itself is never widened.
+- Q2.2: the builder may remove line 91 of `launcher/test/l2-report-check.container.test.mjs` (the assertion that the cleanup field of the record is complete and empty), only if the failure is reproduced at the base commit and that line is shown to be its cause.
+- Q2.3: the load threshold is 20, the PROJECT block's own bound. "Above 20" and "20 or more" in the plan sheet mean the same test, `load >= 20`, and the code and this entry write `>= 20`.
+
+Effect: `launcher/test/helpers/synthetic-load.mjs` holds the synthetic load (60 busy threads) and the classification; `docs/ci.md` says how to run the gate under load. The tests' own cleanup waits for the event, their own timeouts scale by load, `l2-report-check` no longer asserts the cleanup field at line 91 (reproduced: the record said incomplete with the staging directory named, which the same test accepts through S4-AC18), and the contract bounds of `dod5-disk`, `dod5-wall` and `dod5-release-deadline` report a load-sensitive miss as a `todo`. Accepted limit L-13 is narrowed to `dod5-launcher-killed` (its cleanup is the launcher's own, outside the tests) and names two tests outside this stage that failed once each under load.
+Amends or supersedes: none.
