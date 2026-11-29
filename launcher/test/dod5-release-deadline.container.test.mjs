@@ -3,10 +3,11 @@ import nodeTest from 'node:test';
 import { SKIP } from './helpers/container-env.mjs';
 import { assertNotStarted, assertStagingGone, withContainerRun } from './helpers/container-run.mjs';
 import { CLOCK_REPLY, maskWrapper, useWrapper } from './helpers/supervisor-wrappers.mjs';
+import { loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime or
 // ACODER_TEST_IMAGE (S4-AC17). Each container test asserts on the record and files its own run produced.
-const t = (name, fn, timeout = 240000) => nodeTest(name, { timeout, skip: SKIP }, fn);
+const t = (name, fn, timeout = loadScaled(240000)) => nodeTest(name, { timeout, skip: SKIP }, fn);
 const SIDECAR_CLOCK = "emit({ event: 'clock', clock_epoch_ms: now() });";
 const UPSTREAM = "        if (!stopped) emit({ event: 'upstream', host: endpointHost, handshake: result, address });";
 

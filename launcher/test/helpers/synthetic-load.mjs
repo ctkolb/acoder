@@ -21,6 +21,12 @@ const MAX_WORKERS = 256;
 // The 1-minute load average of the host.
 export const hostLoad = () => os.loadavg()[0];
 
+// A time limit of the test itself (its own timeout, a wait in a helper), never a bound of the launcher's contract: LOAD_SCALE times as long
+// when the host load is at the limit or above when it is read (at the registration of the test for a test's own timeout), unchanged on a
+// quiet host. The whole gate under a load of 60 or more took the tests more than the 240 s they had (#46, class (a)).
+export const LOAD_SCALE = 4;
+export const loadScaled = (ms, load = hostLoad()) => (load >= HOST_LOAD_LIMIT ? ms * LOAD_SCALE : ms);
+
 // What a time bound that the launcher's contract states becomes: `pass` when it held; `todo` when it failed while the host load, at the
 // start of the test or when the bound was checked, was at the limit or above (the host was not quiet); `fail` otherwise.
 export function classifyBound({ passed, loadStart, loadEnd, limit = HOST_LOAD_LIMIT }) {

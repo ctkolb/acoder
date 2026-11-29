@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import nodeTest from 'node:test';
 import { SKIP } from './helpers/container-env.mjs';
 import { assertStagingGone, assertStopOrder, withContainerRun } from './helpers/container-run.mjs';
+import { loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime or
 // ACODER_TEST_IMAGE (S4-AC17). Each container test asserts on the record and files its own run produced.
-const t = (name, fn, timeout = 240000) => nodeTest(name, { timeout, skip: SKIP }, fn);
+const t = (name, fn, timeout = loadScaled(240000)) => nodeTest(name, { timeout, skip: SKIP }, fn);
 const USAGE = 18;
 
 // S4-AC13 (DoD 5) dod5-tokens: reported usage (11 + 7 per answer) reaches the token limit; the next request is refused; budget tokens;

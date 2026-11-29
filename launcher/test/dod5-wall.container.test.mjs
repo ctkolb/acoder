@@ -4,10 +4,11 @@ import nodeTest from 'node:test';
 import { SKIP } from './helpers/container-env.mjs';
 import { assertStagingGone, assertStopOrder, withContainerRun } from './helpers/container-run.mjs';
 import { lateDeadline } from './helpers/supervisor-wrappers.mjs';
+import { loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime or
 // ACODER_TEST_IMAGE (S4-AC17). Each container test asserts on the record and files its own run produced.
-const t = (name, fn, timeout = 240000) => nodeTest(name, { timeout, skip: SKIP }, fn);
+const t = (name, fn, timeout = loadScaled(240000)) => nodeTest(name, { timeout, skip: SKIP }, fn);
 
 // S4-AC13 (DoD 5) dod5-wall: a stub agent that never finishes is stopped at the wall-clock limit plus at most 20 s: budget, wall_clock.
 t('dod5-wall: an agent that requests forever is stopped at the wall-clock limit plus at most 20 s (budget, wall_clock)', async () => {

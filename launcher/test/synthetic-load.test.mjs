@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { classifyBound, DEFAULT_WORKERS, HOST_LOAD_LIMIT, SAMPLE_MS } from './helpers/synthetic-load.mjs';
+import { classifyBound, DEFAULT_WORKERS, HOST_LOAD_LIMIT, LOAD_SCALE, loadScaled, SAMPLE_MS } from './helpers/synthetic-load.mjs';
 
 // #46, C2.3 and C2.6 (D-47): the classification of a failed time bound of the launcher's contract by the host load, the report of a load
 // sensitive bound as a node:test `todo` while every other assertion of the same test still fails, and the synthetic load program. No
@@ -29,6 +29,13 @@ test('synthetic-load: a failed bound is a fail below load 20 and a todo at 20 or
   assert.equal(failed(5, 20), 'todo', 'the load at the end counts');
   assert.equal(failed(60, 61), 'todo');
   assert.equal(classifyBound({ passed: false, loadStart: 30, loadEnd: 30, limit: 40 }), 'fail', 'the limit is a parameter');
+});
+
+test('synthetic-load: a time limit of a test is unchanged below load 20 and four times as long at 20 or above', () => {
+  assert.equal(loadScaled(240000, 19.9), 240000);
+  assert.equal(loadScaled(240000, 20), 960000);
+  assert.equal(loadScaled(300000, 60), 1200000);
+  assert.equal(LOAD_SCALE, 4);
 });
 
 // Runs `body` as a node:test file in its own process (its assertBound reads the loads given here) and returns the TAP summary.
