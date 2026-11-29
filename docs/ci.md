@@ -62,18 +62,21 @@ review remain separate.
 
 ## Releasing
 
-`main` is protected by a ruleset: a pull request is required, it is merged by
-squash or rebase, and the `Repository checks` job must pass. A direct push to
-`main` is refused. The agents never push, merge or tag; the owner does these
-steps, in this order:
+`main` is protected by an active ruleset: a pull request is required and can
+be merged only by squash or rebase, the `Repository checks` status check must
+pass, and the branch must be up to date with `main` before it is merged (if
+`main` moved, update the branch and let the checks run again). `main` cannot be
+deleted or force-pushed, and a direct push to it is refused. The agents never
+push, merge or tag; the owner does these steps, in this order:
 
 - R1 push the release branch: `git push -u origin <release branch>`.
 - R2 open a pull request into main: from the release branch, with the version's
   section of `docs/release-notes.md` as its description.
 - R3 wait for Repository checks to pass: the pull request cannot be merged before.
 - R4 squash-merge the pull request: this makes one new commit on `main`, the squash commit.
-- R5 compare the two trees: `git rev-parse <tested commit>^{tree}` and
-  `git rev-parse <squash commit>^{tree}` must print the same value. If they differ, stop
+- R5 compare the two trees: `git fetch origin main`, because the squash commit is made
+  on GitHub; then `git rev-parse '<tested commit>^{tree}'` and
+  `git rev-parse '<squash commit>^{tree}'` must print the same value. If they differ, stop
   and do not tag.
 - R6 tag the squash commit: `git tag -a v<X> <squash commit> -m "<release title>"`.
 - R7 push the tag: `git push origin v<X>`.
