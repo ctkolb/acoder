@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { checkReport, reportTemplate } from '../launcher/container/report-check.mjs';
 import { checkExamples, checkLinks, checkSkills, validate } from './validate.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -186,4 +187,106 @@ test('the command line exits 1 and names the report when a completion marker is 
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /report-demo-S1-B-BUILD-r2\.md: missing completion marker/);
   assert.doesNotMatch(result.stdout, /Validated/);
+});
+
+// #44 (C1.1, C1.2, C1.8): the verdicts a reviewer report may carry depend on the mode in the ticket's tag, and the statuses depend on the role.
+const reviewerRole = path.join(root, 'skills/acoder-reviewer/references/role.md');
+const builderRole = path.join(root, 'skills/acoder-builder/references/role.md');
+const reviewerTemplate = async () => reportTemplate(await readFile(reviewerRole, 'utf8'));
+const MODES = ['SPEC', 'CODE', 'AUDIT', 'CONFIRM_FIX', 'DIGEST'];
+const REAL_VERDICTS = ['READY', 'READY_WITH_CHANGES', 'NOT_READY'];
+// `undefined` stands for a missing key. A space or case change is a different value.
+const OTHER_VERDICTS = ['ready', '', null, undefined, 5, 'READY '];
+const allowedVerdict = (mode, verdict) => REAL_VERDICTS.includes(verdict) && !(mode === 'DIGEST' && verdict === 'READY_WITH_CHANGES');
+
+async function examplesFixture(t) {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'acoder-verdict-test-'));
+  t.after(() => rm(temporary, { recursive: true, force: true }));
+  await cp(path.join(root, 'examples'), path.join(temporary, 'examples'), { recursive: true });
+  return temporary;
+}
+
+// A second reviewer ticket in a copy of the examples, cloned from the walkthrough's CODE review, with the given mode in its tag.
+async function addReviewer(directory, mode) {
+  const examples = path.join(directory, 'examples');
+  const source = 'demo-S1-R-CODE-r3';
+  const tag = `demo-S1-R-${mode}-r9`;
+  const retag = text => text.replaceAll(source, tag).replaceAll('Mode: CODE', `Mode: ${mode}`);
+  await writeFile(path.join(examples, `ticket-${tag}.md`), retag(await readFile(path.join(examples, `ticket-${source}.md`), 'utf8')));
+  await writeFile(path.join(examples, `report-${tag}.md`), retag(await readFile(path.join(examples, `report-${source}.md`), 'utf8')));
+  const report = JSON.parse(retag(await readFile(path.join(examples, `report-${source}.json`), 'utf8')));
+  report.mode = mode;
+  await editJson(directory, 'tickets.json', value => value.tickets.push({
+    tag, role: 'REVIEWER', ticket: `<mailbox>/S1/ticket-${tag}.md`, state: 'pending', revision: 0,
+    report: `<mailbox>/S1/report-${tag}.json`, superseded_by: null, reason: 'synthetic verdict case',
+  }));
+  await writeFile(path.join(examples, 'ticket-events.jsonl'), `${await readFile(path.join(examples, 'ticket-events.jsonl'), 'utf8')}${JSON.stringify({ tag, state: 'pending', revision: 0, reason: 'synthetic verdict case' })}\n`);
+  const set = async verdict => {
+    const copy = structuredClone(report);
+    if (verdict === undefined) delete copy.verdict; else copy.verdict = verdict;
+    await writeFile(path.join(examples, `report-${tag}.json`), JSON.stringify(copy));
+    return copy;
+  };
+  return { tag, file: `report-${tag}.json`, set };
+}
+
+// The checker's answer for the same cell: a problem at report.verdict from the value, type, null, key or DIGEST rule.
+const VERDICT_RULES = new Set(['value_not_allowed', 'digest_verdict', 'type_mismatch', 'null_not_allowed', 'key_missing']);
+async function checkerRefuses(mode, verdict) {
+  const base = JSON.parse(await readFile(path.join(root, 'launcher/test/fixtures/report-check/valid-CODE.json'), 'utf8'));
+  const tag = `fx-S1-R-${mode}-r1`;
+  const report = { ...base, session: tag, mode };
+  if (verdict === undefined) delete report.verdict; else report.verdict = verdict;
+  const { problems } = checkReport(report, { tag, template: await reviewerTemplate() });
+  return problems.some(entry => entry.path === 'report.verdict' && VERDICT_RULES.has(entry.rule));
+}
+
+test('the reviewer template names the three verdicts and the three statuses the validator is held to', async () => {
+  const template = await reviewerTemplate();
+  assert.equal(template.verdict, REAL_VERDICTS.join('|'));
+  assert.equal(template.status, 'complete|incomplete|blocked');
+  assert.equal(reportTemplate(await readFile(builderRole, 'utf8')).status, 'ready|blocked');
+});
+
+for (const mode of MODES) {
+  test(`${mode}: the validator accepts and refuses the same verdicts as the report checker`, async t => {
+    const directory = await examplesFixture(t);
+    const { tag, file, set } = await addReviewer(directory, mode);
+    for (const verdict of [...REAL_VERDICTS, ...OTHER_VERDICTS]) {
+      const label = `${mode} ${verdict === undefined ? 'missing' : JSON.stringify(verdict)}`;
+      await set(verdict);
+      const accepted = allowedVerdict(mode, verdict);
+      if (accepted) await checkExamples(directory);
+      else {
+        await assert.rejects(checkExamples(directory), error => error.message.includes(file) && error.message.includes('verdict') && error.message.includes(mode), label);
+      }
+      assert.equal(await checkerRefuses(mode, verdict), !accepted, `${label}: the checker answers differently`);
+    }
+    assert.ok(tag.includes(`-${mode}-`));
+  });
+}
+
+test('a reviewer tag with no review mode is refused, whatever the verdict', async t => {
+  const directory = await examplesFixture(t);
+  const { file, set } = await addReviewer(directory, 'FOO');
+  await set('READY');
+  await assert.rejects(checkExamples(directory), error => error.message.includes(file) && error.message.includes('mode'));
+});
+
+test('a builder report allows ready and blocked; a reviewer report allows complete, incomplete and blocked', async t => {
+  const directory = await fixture(t);
+  const builder = 'report-demo-S1-B-BUILD-r2.json';
+  const reviewer = 'report-demo-S1-R-CODE-r3.json';
+  const status = async (name, value) => editJson(directory, name, report => { report.status = value; });
+  for (const value of ['ready', 'blocked']) { await status(builder, value); await checkExamples(directory); }
+  for (const value of ['complete', 'incomplete', 'Ready', null]) {
+    await status(builder, value);
+    await assert.rejects(checkExamples(directory), new RegExp(`${builder}: invalid status`), `builder ${value}`);
+  }
+  await status(builder, 'ready');
+  for (const value of ['complete', 'incomplete', 'blocked']) { await status(reviewer, value); await checkExamples(directory); }
+  for (const value of ['ready', 'Complete', null]) {
+    await status(reviewer, value);
+    await assert.rejects(checkExamples(directory), new RegExp(`${reviewer}: invalid status`), `reviewer ${value}`);
+  }
 });
