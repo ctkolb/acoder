@@ -98,6 +98,14 @@
   "riskiest_points": [],
   "not_checked": [],
   "verification_tooling": "unchanged",
+  "run": {
+    "harness": "<owner-selected harness B>",
+    "session_id": "<synthetic-session-3>",
+    "model": "<owner-selected model B>",
+    "effort": "high",
+    "started_at": "2026-01-02T13:00:00Z",
+    "finished_at": "2026-01-02T13:10:00Z"
+  },
   "report_path": "<mailbox>/S1/report-demo-S1-R-CODE-r3-w1.md",
   "repository_unchanged": true,
   "status": "complete"

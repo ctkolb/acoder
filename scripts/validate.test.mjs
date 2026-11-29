@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -98,4 +99,91 @@ test('corrected evidence cannot lose its commands', async t => {
   const directory = await fixture(t);
   await editJson(directory, 'report-demo-S1-R-CODE-r3-w1.json', value => { value.commands = []; });
   await assert.rejects(checkExamples(directory), /must supply commands/);
+});
+
+// The completion marker: the last non-empty line of a report's Markdown is exactly `END OF REPORT <tag> <revision>`.
+const markerPattern = /^END OF REPORT .*$/;
+async function setMarker(root, name, line) {
+  const file = path.join(root, 'examples', name);
+  const lines = (await readFile(file, 'utf8')).replace(/\s+$/, '').split('\n');
+  if (markerPattern.test(lines.at(-1))) lines.pop();
+  if (line !== null) lines.push(line);
+  await writeFile(file, lines.join('\n') + '\n');
+}
+
+test('a report Markdown without the completion marker fails and names the marker', async t => {
+  const directory = await fixture(t);
+  await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', null);
+  await assert.rejects(checkExamples(directory), /report-demo-S1-B-BUILD-r2\.md: missing completion marker/);
+  await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', 'END OF REPORT demo-S1-B-BUILD-r2 0');
+  await setMarker(directory, 'report-demo-S1-R-CODE-r3-w1.md', null);
+  await assert.rejects(checkExamples(directory), /report-demo-S1-R-CODE-r3-w1\.md: missing completion marker/);
+});
+
+test('a marker for another tag or revision fails', async t => {
+  const directory = await fixture(t);
+  for (const marker of ['END OF REPORT demo-S1-B-BUILD-r9 0', 'END OF REPORT demo-S1-B-BUILD-r2 1', 'END OF REPORT demo-S1-B-BUILD-r2 0 ']) {
+    await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', marker);
+    await assert.rejects(checkExamples(directory), /report-demo-S1-B-BUILD-r2\.md: completion marker mismatch/, marker);
+  }
+  await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', 'END OF REPORT demo-S1-B-BUILD-r2 0');
+  // A rework revision carries its own number.
+  await setMarker(directory, 'report-demo-S1-R-CODE-r3-w1.md', 'END OF REPORT demo-S1-R-CODE-r3 0');
+  await assert.rejects(checkExamples(directory), /report-demo-S1-R-CODE-r3-w1\.md: completion marker mismatch/);
+});
+
+test('an earlier correct marker does not count when the last line is a marker for another tag', async t => {
+  const directory = await fixture(t);
+  const name = 'report-demo-S1-B-BUILD-r2.md';
+  await setMarker(directory, name, 'END OF REPORT demo-S1-B-BUILD-r2 0');
+  const file = path.join(directory, 'examples', name);
+  await writeFile(file, `${(await readFile(file, 'utf8')).replace(/\s+$/, '')}\n\nEND OF REPORT demo-S1-B-BUILD-r9 0\n`);
+  await assert.rejects(checkExamples(directory), /report-demo-S1-B-BUILD-r2\.md: completion marker mismatch/);
+});
+
+test('a marker is not enough when the JSON does not parse', async t => {
+  const directory = await fixture(t);
+  await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', 'END OF REPORT demo-S1-B-BUILD-r2 0');
+  await writeFile(path.join(directory, 'examples/report-demo-S1-B-BUILD-r2.json'), '{"session": "demo-S1-B-BUILD-r2"');
+  await assert.rejects(checkExamples(directory), /report-demo-S1-B-BUILD-r2\.json: report JSON does not parse/);
+});
+
+test('missing run fields give a warning, never a failure', async t => {
+  const directory = await fixture(t);
+  const report = 'report-demo-S1-B-BUILD-r2.json';
+  for (const name of ['report-demo-S1-B-BUILD-r2.md', 'report-demo-S1-B-PREPARE-r1.md', 'report-demo-S1-R-CODE-r3.md']) {
+    await setMarker(directory, name, `END OF REPORT ${name.replace(/^report-|\.md$/g, '')} 0`);
+  }
+  await setMarker(directory, 'report-demo-S1-R-CODE-r3-w1.md', 'END OF REPORT demo-S1-R-CODE-r3 1');
+  const fields = ['harness', 'session_id', 'model', 'effort', 'started_at', 'finished_at'];
+  const run = { harness: 'demo', session_id: 's-1', model: 'm', effort: 'high', started_at: '2026-01-01T00:00:00Z', finished_at: '2026-01-01T00:10:00Z' };
+  await editJson(directory, report, value => { value.run = run; });
+  const forBuild = warnings => warnings.filter(w => w.includes(report));
+  assert.deepEqual(forBuild(await checkExamples(directory)), [], 'a complete run object gives no warning');
+  await editJson(directory, report, value => { delete value.run; });
+  assert.deepEqual(forBuild(await checkExamples(directory)), [`run_missing: ${report}: run`]);
+  for (const field of fields) {
+    await editJson(directory, report, value => { value.run = { ...run, [field]: null }; });
+    assert.deepEqual(forBuild(await checkExamples(directory)), [`run_missing: ${report}: run.${field}`], field);
+    await editJson(directory, report, value => { delete value.run[field]; });
+    assert.deepEqual(forBuild(await checkExamples(directory)), [`run_missing: ${report}: run.${field}`], field);
+  }
+  await editJson(directory, report, value => { value.run = { ...run, model: '' }; });
+  assert.deepEqual(forBuild(await checkExamples(directory)), [`run_missing: ${report}: run.model`]);
+});
+
+test('the command line prints the run warning on stderr and still exits zero', async t => {
+  const directory = await fixture(t);
+  const result = spawnSync(process.execPath, [path.join(root, 'scripts/validate.mjs'), directory], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /^warning: run_missing: report-demo-S1-R-CODE-r3\.json: run$/m);
+});
+
+test('the command line exits 1 and names the report when a completion marker is missing', async t => {
+  const directory = await fixture(t);
+  await setMarker(directory, 'report-demo-S1-B-BUILD-r2.md', null);
+  const result = spawnSync(process.execPath, [path.join(root, 'scripts/validate.mjs'), directory], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /report-demo-S1-B-BUILD-r2\.md: missing completion marker/);
+  assert.doesNotMatch(result.stdout, /Validated/);
 });

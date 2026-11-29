@@ -4,6 +4,10 @@ import { Refusal, safe } from './refusal.mjs';
 
 export const DEFAULT_SCRATCH_MAX_BYTES = 4294967296;
 export const DEFAULT_SNAPSHOT_MAX_BYTES = 4294967296;
+// D-20: the value of a budget flag that was omitted (30 minutes, 150 calls, 20,000,000 tokens); D-19: the run record names the budgets that took one.
+export const DEFAULT_BUDGET_MINUTES = 30;
+export const DEFAULT_BUDGET_CALLS = 150;
+export const DEFAULT_BUDGET_TOKENS = 20000000;
 const ROLE = /^[a-z0-9-]+$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const NAME = /^[a-z0-9-]+$/;
@@ -79,7 +83,8 @@ const REVIEW_FLAGS = {
   '--staging-dir': { key: 'stagingDir', parse: absolute }, '--snapshot-max-bytes': { key: 'snapshotMaxBytes', parse: positiveInteger },
   '--dry-run': { key: 'dryRun', boolean: true },
 };
-const REQUIRED = ['--ticket', '--ticket-sha256', '--mailbox', '--image', '--budget-minutes', '--budget-calls', '--budget-tokens'];
+const REQUIRED = ['--ticket', '--ticket-sha256', '--mailbox', '--image'];
+const BUDGETS = [['minutes', '--budget-minutes', DEFAULT_BUDGET_MINUTES], ['calls', '--budget-calls', DEFAULT_BUDGET_CALLS], ['tokens', '--budget-tokens', DEFAULT_BUDGET_TOKENS]];
 
 function rolePair(value, label, parseRest) {
   const at = value.indexOf('=');
@@ -140,7 +145,8 @@ export function parseReviewRun(argv) {
     ticket: one('--ticket'), ticketSha256: one('--ticket-sha256'), mailbox: one('--mailbox'), exports, noExport: found.has('--no-export'), manifests, manifestSha256,
     excludes: found.get('--exclude') ?? [], image: one('--image'), allowImageEnv: found.get('--allow-image-env') ?? [], modelEndpoint: one('--model-endpoint'),
     provider: one('--provider'), model: one('--model'), effort: one('--effort'), agent: one('--agent'),
-    budgetMinutes: one('--budget-minutes'), budgetCalls: one('--budget-calls'), budgetTokens: one('--budget-tokens'), maxInFlight: one('--max-in-flight'),
+    budgetMinutes: one('--budget-minutes') ?? DEFAULT_BUDGET_MINUTES, budgetCalls: one('--budget-calls') ?? DEFAULT_BUDGET_CALLS, budgetTokens: one('--budget-tokens') ?? DEFAULT_BUDGET_TOKENS,
+    budgetDefaulted: BUDGETS.filter(([, flag]) => !found.has(flag)).map(([name]) => name), maxInFlight: one('--max-in-flight'),
     apiKeyEnv: one('--api-key-env') ?? 'ACODER_MODEL_API_KEY', config: one('--config'), runtime: one('--runtime'), extraCaCert: one('--extra-ca-cert'),
     scratchSize: one('--scratch-size') ?? '2g', scratchMaxBytes: one('--scratch-max-bytes') ?? DEFAULT_SCRATCH_MAX_BYTES,
     reviewerSkill: one('--reviewer-skill'), stagingDir: one('--staging-dir'), snapshotMaxBytes: one('--snapshot-max-bytes') ?? DEFAULT_SNAPSHOT_MAX_BYTES, dryRun: found.has('--dry-run'),

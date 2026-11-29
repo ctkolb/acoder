@@ -12,7 +12,8 @@ export function reportTemplate(roleText) {
 }
 
 // The allowed values a template string names, or null when it names any string.
-export const allowedValues = template => (/^[A-Za-z0-9_]+(\|[A-Za-z0-9_]+)+$/.test(template) ? template.split('|') : null);
+// A12: the same test as the report checker's (launcher/container/report-check.mjs): pieces without white space joined by `|`.
+export const allowedValues = template => (/^[^|\s]+(\|[^|\s]+)+$/.test(template) ? template.split('|') : null);
 
 const kind = value => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
 

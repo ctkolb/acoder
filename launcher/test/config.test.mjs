@@ -23,21 +23,34 @@ t('dod1-config: defaults.json has exactly the content of A4 item 2', () => {
 
 t('dod1-config: with no flag and no file the defaults apply and the endpoint comes from the flag', () => withFixture({}, async fx => {
   const settings = attempt(() => resolveSettings({ options: optionsFor(fx), owner: {}, defaults: DEFAULTS, ...registry }));
-  assert.deepEqual({ ...settings, limits: undefined }, { agent: 'opencode', provider: 'openai', model: 'gpt-6-luna', effort: 'high', maxInFlight: 4, endpoint: 'https://models.example.org/v1', limits: undefined });
+  assert.deepEqual({ ...settings, limits: undefined }, { agent: 'opencode', provider: 'openai', model: 'gpt-6-luna', effort: 'high', maxInFlight: 4, endpoint: 'https://models.example.org/v1', defaulted: [], limits: undefined });
 }));
 
 t('dod1-config: the owner file overrides the defaults and the flags override the file', () => withFixture({}, async fx => {
   const owner = { agent: 'narrow', provider: 'other', model: 'file-model', effort: 'medium', endpoint: 'https://file.example.org/v1', max_in_flight: 6 };
   const fromFile = attempt(() => resolveSettings({ options: parseReviewRun(fx.argv({ drop: ['--model-endpoint'] }).slice(2)), owner, defaults: DEFAULTS, ...registry }));
-  assert.deepEqual({ ...fromFile, limits: undefined }, { agent: 'narrow', provider: 'other', model: 'file-model', effort: 'medium', maxInFlight: 6, endpoint: 'https://file.example.org/v1', limits: undefined });
+  assert.deepEqual({ ...fromFile, limits: undefined }, { agent: 'narrow', provider: 'other', model: 'file-model', effort: 'medium', maxInFlight: 6, endpoint: 'https://file.example.org/v1', defaulted: [], limits: undefined });
   const flags = ['--agent', 'opencode', '--provider', 'openai', '--model', 'flag-model', '--effort', 'low', '--max-in-flight', '2'];
   const fromFlags = attempt(() => resolveSettings({ options: optionsFor(fx, [flags.slice(0, 2), flags.slice(2, 4), flags.slice(4, 6), flags.slice(6, 8), flags.slice(8)]), owner, defaults: DEFAULTS, ...registry }));
-  assert.deepEqual({ ...fromFlags, limits: undefined }, { agent: 'opencode', provider: 'openai', model: 'flag-model', effort: 'low', maxInFlight: 2, endpoint: 'https://models.example.org/v1', limits: undefined });
+  assert.deepEqual({ ...fromFlags, limits: undefined }, { agent: 'opencode', provider: 'openai', model: 'flag-model', effort: 'low', maxInFlight: 2, endpoint: 'https://models.example.org/v1', defaulted: [], limits: undefined });
 }));
 
 t('dod1-config: limits are wall_seconds, calls, tokens, max_in_flight and scratch_max_bytes', () => withFixture({}, async fx => {
   const settings = attempt(() => resolveSettings({ options: optionsFor(fx, [['--scratch-max-bytes', '99']]), owner: {}, defaults: DEFAULTS, ...registry }));
   assert.deepEqual(settings.limits, { wall_seconds: 300, calls: 10, tokens: 1000, max_in_flight: 4, scratch_max_bytes: 99 });
+}));
+
+// L1 (D-19, D-20): the budgets that took a default travel in settings.defaulted, beside settings.limits and never inside it (run.json carries the limits).
+t('budget defaults: omitted budgets give the default limits and settings.defaulted names them, outside limits', () => withFixture({}, async fx => {
+  const resolve = drop => attempt(() => resolveSettings({ options: parseReviewRun(fx.argv({ drop }).slice(2)), owner: {}, defaults: DEFAULTS, ...registry }));
+  const all = resolve(['--budget-minutes', '--budget-calls', '--budget-tokens']);
+  assert.deepEqual(all.limits, { wall_seconds: 1800, calls: 150, tokens: 20000000, max_in_flight: 4, scratch_max_bytes: 4294967296 });
+  assert.deepEqual(all.defaulted, ['minutes', 'calls', 'tokens']);
+  const some = resolve(['--budget-calls']);
+  assert.deepEqual(some.limits, { wall_seconds: 300, calls: 150, tokens: 1000, max_in_flight: 4, scratch_max_bytes: 4294967296 });
+  assert.deepEqual(some.defaulted, ['calls']);
+  assert.deepEqual(Object.keys(some.limits), ['wall_seconds', 'calls', 'tokens', 'max_in_flight', 'scratch_max_bytes'], 'limits keeps its keys; defaulted is not one of them');
+  assert.deepEqual(resolve([]).defaulted, []);
 }));
 
 t('dod1-config: refusals of the resolution (unknown agent or provider, adapter without the provider, unknown key, missing endpoint)', () => withFixture({}, async fx => {

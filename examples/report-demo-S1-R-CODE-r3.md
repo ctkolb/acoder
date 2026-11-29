@@ -7,3 +7,5 @@ mutation is killed by the negative assertion. No findings within the three attac
 Manual evidence check: E1 not required; E2, E3 and E5 met; E6 not required.
 E4 NOT MET: commands and exit codes were omitted from the report. The report must
 be reworked before acceptance. This report and its JSON remain immutable.
+
+END OF REPORT demo-S1-R-CODE-r3 0

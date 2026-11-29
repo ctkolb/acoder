@@ -47,10 +47,10 @@ project details. Use synthetic fixtures when proposing public examples.
 
 You carry work between sessions. Nothing launches by itself: in container mode (below) the orchestrator prepares a reviewer's launch command and you run it.
 
-1. The orchestrator tells you the next action, naming the receiving session and a  **tag** (for example `demo-S1-B-BUILD-r1`), and gives a pointer line: `TICKET <tag> at <absolute path>`.
+1. The orchestrator tells you the next action: one action, the receiving session, a **tag** (for example `demo-S1-B-BUILD-r1`), the pointer line `TICKET <tag> at <absolute path>` in a code block, and the words `say ready and the card shows <tag>`. A link to the ticket file alone is not enough to start a session.
 2. Go to that session and either say **ready** (it finds its ticket, shows a card with the tag, mode, expected commit and limits, and waits for your **yes**), or paste the pointer line (starts at once). Check that the tag matches.
 3. The role does the work, writes `report-<tag>.md` and `.json` into the mailbox, and stops.
-4. Tell the orchestrator `REPORT <tag> ready`. It reads the report, runs the mechanical checks itself, and decides the next step: a fix round, a review, a question to you, or stage close.
+4. Tell the orchestrator `REPORT <tag> ready`. It reads the report, runs the mechanical checks itself, and decides the next step: a fix round, a review, a question to you, or stage close. When you say a role is finished, it does intake and prepares the next ticket in the same turn, leaving it for you to dispatch; "what's next?" makes it advance, not describe. At a stage close it writes the handoff and prepares no ticket (see Stage close).
 5. Repeat. Review runs on read-only exports (made with `git archive`, no `.git`) that the orchestrator prepares. If a review report fails the validator, the orchestrator writes a rework note and you send `REWORK <tag> at <path>` to the same reviewer session.
 
 Rules of thumb: one pending ticket per role at a time; fix rounds stay in the same builder session; a closed stage ends the sessions (below).
@@ -65,7 +65,7 @@ Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container
 - The branch name and base, when the orchestrator proposes one (your yes creates that one local branch).
 - Disputed findings, scope changes, and accepted limits.
 - Every push, merge and tag. The agents never do these.
-- For a container launch: the budget, image and model of each reviewer ticket. You run the launch command.
+- For a container launch: the image and the model of each reviewer ticket, offered as "same as" the previous one when unchanged, and the limits only when a ticket needs something other than the PROJECT block's `Container limits:` line or the launcher defaults. You run the launch command, first with `--dry-run`.
 
 ## Fixed safety rules
 
@@ -124,15 +124,15 @@ Triage choices for each candidate are FIX, DEFER, ACCEPT or REJECT. A suspected 
 ## Changing course
 
 - **Scope or definition of done changes mid-run:** just tell the orchestrator. It restates the difference, waits for your yes, has the builder record a new brief revision, and issues new tickets. Issued tickets are never edited.
-- **A different, unrelated job:** tell the orchestrator to park the run. It writes its handoff and says `STAGE PAUSED`. Start a fresh orchestrator session with a separate saved PROJECT configuration. Give each run its own handoff file name so the parked one resumes later.
-- **Context getting long:** the orchestrator finishes the check in progress, writes the handoff and says `STAGE PAUSED`.
+- **A different, unrelated job:** tell the orchestrator to park the run. It writes its handoff and says `STAGE PAUSED`. Start a fresh orchestrator session with a separate saved PROJECT configuration. Give each run its own handoff file name so the parked one resumes later. It recommends the fresh session only after the handoff was written, re-read and checked against the ledger and Git, and it gives the full absolute handoff path.
+- **Context getting long:** the orchestrator finishes the check in progress, writes the handoff, re-reads it and checks it against the ledger and Git, then says `STAGE PAUSED` with the full absolute handoff path. It recommends a fresh orchestrator only after that check.
 
 ## Stage close
 
-When a stage meets the closure conditions the orchestrator writes the handoff and prints a `STAGE CLOSED` block with the decisions it needs from you. Then:
+When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration when that file is inside the mailbox (and tells you which; for a file outside the mailbox it edits nothing and prints the lines for you to change), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
 
-- Start a **fresh orchestrator session** and invoke the `acoder-orchestrator` skill with the saved configuration path. It loads the required instructions, resumes from the handoff and checks it against Git; Git wins on any difference.
-- Start a **fresh builder session** for the next stage, and a new reviewer session per review. Invoke each role skill with the saved configuration path again.
+- Start a **fresh orchestrator session** with the line in the block (if you started the run by pasting the PROJECT block, paste it again, then the handoff path). It loads the required instructions, resumes from the handoff and checks it against Git; Git wins on any difference.
+- When the fresh orchestrator gives you a ticket, start a **fresh builder session** for the next stage, and a new reviewer session per review. Invoke each role skill with the saved configuration path again.
 - The old orchestrator session issues no more tickets unless you say `continue`.
 
 At the end the orchestrator writes a wrap-up in plain language: for ROADMAP runs a decision review before you tag; for DIRECTED runs a run summary of what was asked, done, deferred and not examined.

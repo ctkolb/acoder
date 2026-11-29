@@ -24,7 +24,7 @@ export function formatLastLine({ tag, outcome, record }) {
   return `ACODER LAUNCH ${tag} ${outcome} ${record}`;
 }
 
-export const LAUNCHER_VERSION = '0.2.1';
+export const LAUNCHER_VERSION = '0.2.2';
 const GUARD = 'this build of the launcher is incomplete; container launch is disabled';
 const TICKET_NAME = /^ticket-([A-Za-z0-9._-]{1,120})\.md$/;
 
@@ -63,7 +63,7 @@ function launchPlan(options, settings, prepared, deps) {
 function dryRunPlan(options, settings, prepared, deps) {
   return {
     schema: 'acoder-launch-plan/0', dry_run: true, tag: tagOf(options.ticket),
-    agent: settings.agent, provider: settings.provider, model: settings.model, effort: settings.effort, endpoint: settings.endpoint, limits: settings.limits,
+    agent: settings.agent, provider: settings.provider, model: settings.model, effort: settings.effort, endpoint: settings.endpoint, limits: settings.limits, limits_defaulted: settings.defaulted,
     image: { ref: options.image, check: 'not_run' }, runtime: { name: options.runtime ?? 'auto', check: 'not_run' },
     key: { env: options.apiKeyEnv, checked: true },
     ticket: prepared.ticket, mailbox: options.mailbox, allow_image_env: options.allowImageEnv, excluded: prepared.excluded,

@@ -84,5 +84,18 @@ t('S2-AC21: the launcher imports only node: modules and its own files, and no fi
     }
   }
   const tracked = walk(LAUNCHER).map(file => path.relative(LAUNCHER, file));
-  for (const name of tracked) assert.ok(!/(^|\/)(mailbox|scratch|checkouts|\.aws|\.ssh)(\/|$)|(^|\/)(ticket-|report-|rework-|handoff)|tickets\.json|ticket-events\.jsonl/.test(name), `${name} breaks G3`);
+  // D-37, D-38: the report checker's approved names (Q13, D-33) start with `report-`; exactly these paths are exempt, before the G3 pattern:
+  // the checker, its test and each of the six fixture files by its full name.
+  const fixtures = ['r4.json', 'r10.json', 'r11.json', 'r12.json', 'r40.json', 'valid-CODE.json'].map(name => `test/fixtures/report-check/${name}`);
+  const allowed = name => name === 'container/report-check.mjs' || name === 'test/report-check.test.mjs' || fixtures.includes(name);
+  const breaksG3 = name => !allowed(name) && /(^|\/)(mailbox|scratch|checkouts|\.aws|\.ssh)(\/|$)|(^|\/)(ticket-|report-|rework-|handoff)|tickets\.json|ticket-events\.jsonl/.test(name);
+  for (const name of tracked) assert.ok(!breaksG3(name), `${name} breaks G3`);
+  for (const name of ['lib/report-x.mjs', 'test/report-<tag>.json', 'test/report-check.mjs', 'container/report-check.json', 'test/fixtures/report-checks/a.json', 'test/fixtures/report-check.json']) {
+    assert.ok(breaksG3(name), `${name} is still rejected: the exemption is exact`);
+  }
+  // r19 F-4 (D-38): under the fixtures folder only the six fixture files are exempt; a seventh name there is rejected, artifact-like or not.
+  for (const name of ['r4.json', 'r10.json', 'r11.json', 'r12.json', 'r40.json', 'valid-CODE.json']) assert.ok(!breaksG3(`test/fixtures/report-check/${name}`), `${name} is exempt`);
+  for (const name of ['report-demo-S1-R-CODE-r3.json', 'ticket-demo-S1-R-CODE-r3.md', 'tickets.json', 'ticket-events.jsonl', 'scratch/ticket-x.md', 'r13.json', 'valid-CODE.json/x']) {
+    assert.ok(breaksG3(`test/fixtures/report-check/${name}`), `${name} under the fixtures folder is rejected`);
+  }
 });

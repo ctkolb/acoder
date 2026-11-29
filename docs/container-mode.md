@@ -36,8 +36,9 @@ What the launcher sets up:
   another limit (for example tool calls) is not enforced by the launcher. The second
   container counts every model request and refuses requests beyond the call limit; no
   request beyond the limit reaches the endpoint. The token limit uses the usage the
-  provider reports, counting cached input and reasoning tokens, and can be exceeded by
-  the requests already in flight when it is reached. The launcher stops the session at
+  provider reports and counts all input, including cached input, and reasoning
+  tokens; it can be exceeded by the requests already in flight when it is reached.
+  The launcher does not enforce a tool-call limit that a ticket states. The launcher stops the session at
   the wall-clock limit and records why it ended.
 - Integrity: it hashes the ticket and each export manifest, checks each export
   against its manifest, including modes, and refuses to start on a mismatch.
@@ -74,7 +75,8 @@ Limits to keep in mind:
 - The model endpoint remains an exfiltration channel; see
   [What stays true](#what-stays-true). The sidecar does not inspect request bodies.
   The token limit and call limit bound usage, but do not bound monetary cost or
-  prevent the session from selecting a different model in a request. The sidecar
+  prevent the session from selecting a different model in a request. A spending limit
+  on the model provider's key is the real cost control. The sidecar
   records each response model string for owner comparison.
 - The second container re-frames every answer it relays, so the agent sees chunked
   framing where the endpoint sent a content length. It cuts a stream that is idle for
@@ -109,7 +111,7 @@ Limits to keep in mind:
   wrote either record, cleanup has no run id: it removes no labelled resource and
   still exits 0. The owner then lists the resources labelled `acoder.run` with the
   container runtime and removes those of that attempt, together with the staging,
-  scratch and empty reports, by hand. Without a started file, cleanup prints the
+  the scratch, the empty Markdown report and the seeded JSON report, by hand. Without a started file, cleanup prints the
   scratch and report paths it finds as owner actions. A started ticket is not
   launched again. Cleanup writes the crashed record whenever the runtime's listing
   succeeds, also when it removed nothing, so a second `review cleanup` of the same
@@ -123,7 +125,7 @@ Limits to keep in mind:
 with Node.js 22 or newer:
 
 ```text
-node launcher/bin/acoder.mjs review run --ticket <ticket> --ticket-sha256 <hash> --mailbox <mailbox> --export tip=<export> --manifest tip=<manifest> --manifest-sha256 tip=<hash> --image <name>@sha256:<digest> --model-endpoint <https-url> --budget-minutes <n> --budget-calls <n> --budget-tokens <n>
+node launcher/bin/acoder.mjs review run --ticket <ticket> --ticket-sha256 <hash> --mailbox <mailbox> --export tip=<export> --manifest tip=<manifest> --manifest-sha256 tip=<hash> --image <name>@sha256:<digest> --model-endpoint <https-url> [--budget-minutes <n>] [--budget-calls <n>] [--budget-tokens <n>]
 ```
 
 Flags of `acoder review run`. Paths are absolute. An unknown flag, a repeated
@@ -138,7 +140,7 @@ single-value flag, a missing required flag or a malformed value is refused.
 | `--manifest <role>=<file>` | one per export | The export's manifest; it lies inside the mailbox and outside every export. |
 | `--manifest-sha256 <role>=<hash>` | one per export | Expected SHA-256 of that manifest file. |
 | `--no-export` | instead of `--export` | States that the ticket has no export. |
-| `--exclude <relative path>` | no, repeatable | Leaves a subtree of the mailbox out of the copy. |
+| `--exclude <relative path>` | no, repeatable | Leaves a subtree of the mailbox out of the copy. A path relative to the mailbox that exists, with no empty, `.` or `..` part. The launcher refuses a path that is or contains the ticket, the ledger (`orchestrator/tickets.json`), a manifest or an export, or that lies inside an export; see [Preparing a launch](#preparing-a-launch). |
 | `--image <ref>` | yes | `<name>@sha256:<digest>` or `sha256:<digest>`; a tag is refused. |
 | `--allow-image-env <NAME>` | no, repeatable | Accepts one environment variable the image defines outside the launcher's short list. |
 | `--model-endpoint <https URL>` | yes, unless the configuration file has `endpoint` | Base URL of the model API: `https`, a DNS host name, no port other than 443, no user info, query or fragment. |
@@ -146,9 +148,9 @@ single-value flag, a missing required flag or a malformed value is refused.
 | `--model <id>` | no | Overrides the configured model; default from the configuration. `<id>` is one or more `/`-separated segments of `[A-Za-z0-9._:-]`, with no `..` and no `.` segment, at most 64 characters (the width at which the sidecar records the response model). It is sent to the provider as given, for example the OpenRouter id `z-ai/glm-5.3`: a `/` is part of the id, nothing is stripped and no segment is compared with `--provider` (`openai/gpt-x` is the id `openai/gpt-x`). |
 | `--effort <level>` | no | Overrides the configured effort; default from the configuration. Lower-case letters only. |
 | `--agent <name>` | no | Agent adapter; default from the configuration. A name of `[a-z0-9-]+` that must be a registered adapter (today `opencode`). |
-| `--budget-minutes <n>` | yes | Wall-clock limit in minutes. |
-| `--budget-calls <n>` | yes | Limit on model requests the second container forwards. |
-| `--budget-tokens <n>` | yes | Token limit. |
+| `--budget-minutes <n>` | no | Wall-clock limit in minutes; default 30. |
+| `--budget-calls <n>` | no | Limit on model requests the second container forwards; default 150. |
+| `--budget-tokens <n>` | no | Token limit; default 20,000,000. |
 | `--max-in-flight <n>` | no | Model requests open at once, 1 to 16; default 4. |
 | `--api-key-env <NAME>` | no | The host environment variable that holds the key; default `ACODER_MODEL_API_KEY`. No option takes a key. |
 | `--config <file>` | no | Owner configuration file (JSON, outside the repository) with any of `agent`, `provider`, `model`, `effort`, `endpoint`, `max_in_flight`. |
@@ -160,6 +162,8 @@ single-value flag, a missing required flag or a malformed value is refused.
 | `--staging-dir <dir>` | no | Existing directory for the per-run staging directory; default the system temporary directory. |
 | `--snapshot-max-bytes <n>` | no | Bound on the copy of mailbox and exports; default 4294967296. |
 | `--dry-run` | no | Runs the checks that need no container, prints the plan as JSON and leaves nothing behind. |
+
+A budget flag that is omitted takes its default, and the plan from `--dry-run` (`limits_defaulted`) and the run record (`limits.defaulted`) name each budget that took one, from `minutes`, `calls` and `tokens`. A flag that is given is validated as before.
 
 Agent, provider, model, effort and max-in-flight come from the flag, then the owner
 configuration file, then `launcher/defaults.json`. The same value rules apply to these
@@ -197,22 +201,39 @@ are `0444` (`100644`) or `0555` (`100755`) and directories `0555`. The launcher
 refuses to start when a manifest file's hash, or any path, type, mode, file hash or
 symlink target, differs, or when a symlink leaves the export.
 
+For a container-dispatched ticket the orchestrator produces every manifest with this
+command and never writes one by hand, whichever tool made the export. The command
+refuses an `--out` that already exists, so each manifest gets a new file name, and the
+orchestrator validates a manifest by running the command again over the same export and
+commit to another new name and comparing the two hashes before it records one. The
+`--dry-run` that you run checks the manifest hash and the copy against the manifest
+without starting a container.
+
 The launcher writes only into the ticket's stage folder, beside the report:
-`scratch-<tag>/`, `report-<tag>.md` and `report-<tag>.json` (created empty for the
-reviewer), and its records, outside the container. A started run has
+`scratch-<tag>/`, `report-<tag>.md` (created empty for the reviewer) and
+`report-<tag>.json` (created holding the seed `{"session":"<tag>","status":"incomplete"}`),
+and its records, outside the container. A started run has
 `run-<tag>.started.json`, then the run record `run-<tag>.json` and `run-<tag>.log`.
 An attempt that ended before the reviewer started has only
 `run-<tag>.notstarted-<run_id>.json` and `run-<tag>.notstarted-<run_id>.log`, and the
 ticket can be launched again.
 
-Run record fields: `format`, `run_id`, `tag`, `launcher`, `agent`, `provider`,
+Run record fields (`format` is `acoder-run-record/3`; `limits` holds `wall_seconds`, `calls`, `tokens`, `scratch_max_bytes` and `defaulted`, the budgets that took a default): `format`, `run_id`, `tag`, `launcher`, `agent`, `provider`,
 `ticket`, `inputs`, `exports`, `image`, `runtime`, `mounts`, `mount_summary`,
 `network`, `isolation_checks`, `egress_log`, `egress_log_truncated`, `egress_totals`,
 `limits`, `usage`, `times`, `agent_started`, `exit_reason`, `budget_kind`,
 `error_detail`, `conditions`, `agent_exit`, `reports`, `secret_scan`,
 `scratch_symlinks_outside`, `cleanup` and `log_path`. `exit_reason` is `done` (the
 agent ended by itself, its last model request succeeded and both report files are
-present and well formed), `budget` (stopped at a limit) or `error`. `usage` holds the
+present and well formed), `budget` (stopped at a limit) or `error`. A JSON report
+that is still the untouched seed is removed after the run and counts as missing
+(`report_missing`), unless the file has another hard link: such a file is never
+removed and is read as it is; one that parses but whose `session` is absent or not the tag
+gives `report_session_mismatch`, and one that is not a JSON object gives
+`report_invalid`. Both end the run as `error`; the identity check is strict. The
+agent payload includes the report checker `/acoder/container/report-check.mjs`,
+which the reviewer runs on its JSON report before it finishes (see
+`project-block.md`, Report validator). `usage` holds the
 second container's own request and token counts; the agent's counts are advisory.
 The orchestrator compares the record with what it dispatched before it reads the
 report.
@@ -223,6 +244,82 @@ started file (or, without one, of the ticket's not-started records) and the stag
 directory named by the started file, and writes `run-<tag>.crashed.json`. Without a
 started file it names the scratch and report paths for the owner to inspect and
 delete manually. Exit codes: 0 nothing left over, 1 leftovers or an error, 2 refused.
+
+## Preparing a launch
+
+The orchestrator prepares each launch and you run it. Two optional lines of the PROJECT
+block (described in `project-block.md`) shorten the preparation:
+
+- `Container limits: <minutes> minutes, <calls> calls, <tokens> tokens`. With the line,
+  the orchestrator uses these values for every container ticket without asking. Without
+  it (or with the value `none`), it omits the three budget flags, the launcher applies its defaults (30 minutes,
+  150 calls, 20,000,000 tokens), the launch file says "limits: launcher defaults", and it
+  asks you only when a ticket needs something different. Its recommendation draws on the
+  run records of earlier container tickets and is never below 1,000,000 tokens. The
+  token cap counts all input, including cached input (see Limits above).
+- `Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort>`, where
+  `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ", `<model>` follows the
+  rule of `--model`, `<effort>` is lower-case letters, and each tier appears at most once;
+  for example `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
+  The orchestrator puts the mapped value in the launch command and its next-action text
+  and still asks you once per ticket, with that value as its recommendation. A tier
+  with no entry, or a missing line (or the value `none`), changes nothing. The line maps a tier to one
+  reviewer; it cannot express a different choice per mode or a paired second review.
+
+For each container ticket the orchestrator asks for its decisions in one message. A
+decision unchanged from the previous container ticket is offered as `same as <tag>`;
+only a change needs a full answer. It then writes
+`<mailbox>/<stage>/launch-<tag>.md` from one fixed template:
+
+```text
+LAUNCH <tag>
+Ticket: <path>  sha256 <hash>
+Decision (each line is the value, or "same as <tag>"):
+  limits: from Container limits | launcher defaults | <minutes> minutes, <calls> calls, <tokens> tokens
+  scratch bytes: <n> | default
+  image: <name>@sha256:<digest>
+  model and effort: <model> <effort> | launcher default
+  endpoint: <https URL>   provider: <name>
+  API key variable: <NAME>
+Mailbox: <absolute path>
+Exports:
+  <role>: <directory>  manifest <path>  sha256 <hash>
+Exclusions:
+  builder material: <n> paths
+  earlier reviewer attempts: <n> paths
+  other: <path> - <reason>
+Command: <fenced code block, one flag per line, each line but the last ending in \>
+Cleanup: <fenced code block with the acoder review cleanup command>
+```
+
+The exclusions are named by class with a count: "builder material" is every builder
+ticket, report, sheet and scratch folder of other tags; "earlier reviewer attempts" is
+every run record, run log, launch file and scratch folder of other or superseded
+reviewer tags; any other path is listed alone with a reason. The launcher has no class
+or pattern form, so the command still carries one `--exclude` per path, one flag per
+line, so a copy cannot cut a path in the middle. The number of `--exclude` flags equals
+the sum of the counts. The ticket hash, the manifest hashes, the exclusion coverage and
+the checks of the run record are as before.
+
+An `--exclude` may not name the ticket, the ledger (`orchestrator/tickets.json`), a
+manifest, an export, or anything that contains one of them or lies inside an export; the
+launcher refuses the run. So the ticket's own stage folder, the `orchestrator` folder and
+any folder that holds a manifest or an export cannot be excluded whole; their other files
+are excluded one by one.
+
+You run the command first with `--dry-run` added, in a shell where the API key variable is
+set, and paste the output. The orchestrator reads it only for the
+plan's `limits`, `model` and `excluded`, and checks them against the launch file. A dry
+run that passes prints the plan as one JSON document and no `ACODER LAUNCH` line; a
+refused one gives its reason on standard error and ends with `ACODER LAUNCH <tag> refused -`
+(`-` in place of the tag for a flag error). If they match you run the command
+without `--dry-run`. When you have told the orchestrator to watch for the run, it does not
+ask for the launcher's last line: the run record is `run-<tag>.json` in the ticket's stage
+folder whose `run_id` equals the one in `run-<tag>.started.json` and whose ticket hash is
+the one it recorded. It asks for the last line only when that fails (no record, a mismatch
+or more than one candidate) and says which. For a container run the run record, not the
+report marker, is the completion signal, and the stage-close listing comes from the run
+record; the reviewer's `run` object is optional.
 
 ## Requirements
 

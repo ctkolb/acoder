@@ -64,9 +64,9 @@ t('exit reason report_missing: the agent wrote no report', async () => {
   });
 });
 
-t('exit reason report_invalid: the JSON report names another session', async () => {
+t('exit reason report_session_mismatch: the JSON report names another session (L2, D-32)', async () => {
   await withContainerRun({ scenario: 'script', steps: [{ do: 'request' }, { do: 'reports', json: '{"session":"another-tag"}\n' }, { do: 'exit', code: 0 }] }, async run => {
-    assertOutcome(run, ['error', 'report_invalid']);
+    assertOutcome(run, ['error', 'report_session_mismatch']);
     assert.deepEqual([run.record.reports.json.parses, run.record.reports.json.session_matches], [true, false]);
   });
 });

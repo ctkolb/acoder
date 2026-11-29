@@ -54,7 +54,7 @@ sequenceDiagram
   Note over L: V: flags, configuration, paths, key variable, runtime, image
   Note over L: S: copy mailbox and exports to staging, verify ticket, ledger, manifests
   Note over L,M: A refusal in V or S exits 2 with no record and nothing left
-  L->>M: E2: scratch-#lt;tag#gt;/, empty report files, log
+  L->>M: E2: scratch-#lt;tag#gt;/, report files (JSON seeded), log
   L->>RT: E3: volume, network, sidecar container
   Note over L,RT: H3 and H4 check the sidecar, volume and network
   L->>SC: start in probe phase

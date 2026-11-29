@@ -9,7 +9,7 @@ export const PRECEDENCE = [
   ['secret_scan_incomplete', 'egress_protocol_error', 'egress_sidecar_exited', 'runtime_failure', 'input_snapshot_changed', 'usage_unreported'],
   ['interrupted'],
   ['budget'],
-  ['agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid'],
+  ['agent_failed', 'agent_exit_nonzero', 'no_model_request', 'last_model_request_failed', 'report_missing', 'report_invalid', 'report_session_mismatch'],
 ];
 const ORDER = PRECEDENCE.flat();
 const BUDGET_KINDS = ['wall_clock', 'calls', 'tokens', 'disk'];
@@ -85,7 +85,9 @@ export function agentConditions({ agent, egress_log: log, reports }) {
   }
   const present = report => report.exists && report.bytes > 0;
   if (!present(reports.md) || !present(reports.json)) found.push('report_missing');
-  else if (!reports.json.parses || !reports.json.session_matches) found.push('report_invalid');
+  else if (!reports.json.parses) found.push('report_invalid');
+  // D-32: a report that parses but names another session (or none) is its own condition; the identity check stays strict.
+  else if (!reports.json.session_matches) found.push('report_session_mismatch');
   return found;
 }
 

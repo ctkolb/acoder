@@ -10,7 +10,8 @@ Coverage excludes other input types and CLI integration; no whole-project claim.
 Highest tag: r3. Keep the stage evidence and ledger in the mailbox.
 Process: Plan-first yes; bundled review no; mechanical confirmation yes.
 
-STAGE CLOSED: S1 at 3333333. Handoff written.
+STAGE CLOSED: S1 at 3333333. Handoff written: /synthetic/mailbox/orchestrator/handoff-negative-limit.md (re-read and checked against the ledger and Git at 3333333).
+START FRESH ORCHESTRATOR: none, the run is complete.
 DECISIONS NEEDED: none. A later objective starts with a fresh PROJECT block.
 
 This handoff is fictional and is not evidence of an actual completed run.
