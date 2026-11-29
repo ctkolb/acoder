@@ -371,3 +371,27 @@ test('F4: a tag that the full pattern refuses and a shortened one accepts names 
     assert.ok(problems.some(entry => entry.rule === 'mode_unknown'), `${tag}: the checker answers differently`);
   }
 });
+
+// Review r5 of S1: F10. The role letter of a tag is the one of its last <B|R>-<MODE>-r<N> group, as the review mode is.
+const MIXED_REVIEWER_TAG = 'a-B-X-r1-R-CODE-r9'; // the project name holds a builder-looking group
+const MIXED_BUILDER_TAG = 'a-R-X-r1-B-BUILD-r9'; // the project name holds a reviewer-looking group
+
+test('F10 (a): a reviewer tag whose project name holds a builder-looking group is accepted under REVIEWER, as the checker accepts its mode', async t => {
+  const directory = await examplesFixture(t);
+  const { tag, set } = await addReviewer(directory, 'CODE', MIXED_REVIEWER_TAG);
+  await set('READY');
+  await checkExamples(directory);
+  assert.ok(!(await checkerProblems(tag, 'CODE', () => {})).some(entry => ['mode_unknown', 'mode_mismatch'].includes(entry.rule)), 'the checker answers differently');
+});
+
+test('F10 (b): the same tag under the ledger role BUILDER with a builder report is refused', async t => {
+  const directory = await examplesFixture(t);
+  await (await addTicket(directory, { source: 'demo-S1-B-BUILD-r2', tag: MIXED_REVIEWER_TAG, role: 'BUILDER', mode: 'CODE' })).write();
+  await assert.rejects(checkExamples(directory), error => error.message.includes(MIXED_REVIEWER_TAG) && error.message.includes('ledger role'));
+});
+
+test('F10 (c): a builder tag whose project name holds a reviewer-looking group is accepted under BUILDER', async t => {
+  const directory = await examplesFixture(t);
+  await (await addTicket(directory, { source: 'demo-S1-B-BUILD-r2', tag: MIXED_BUILDER_TAG, role: 'BUILDER', mode: 'BUILD' })).write();
+  await checkExamples(directory);
+});
