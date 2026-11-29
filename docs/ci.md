@@ -100,6 +100,31 @@ prints `NOT_CHECKED` with the reason and fails when the runtime or the image is
 missing. CI does not run the container tests, because the hosted runner would need an
 image pull; Linux and Podman are therefore not covered by this project's tests.
 
+### Container tests under host load
+
+Run the gate on a quiet host: the 1-minute load average (`uptime`) below 20. To check
+that it also holds on a busy host, start a synthetic load in a second terminal, wait
+until its samples show 60 or more (the 1-minute average needs a few minutes to rise),
+and run the gate in the first terminal:
+
+```sh
+node launcher/test/helpers/synthetic-load.mjs          # 60 busy worker threads; a sample every 5 s
+npm run check:container
+```
+
+`--workers N` changes the number of workers. Stop the load with Ctrl-C (SIGINT) or
+SIGTERM; the workers are threads of that one process, so none is left behind
+(`pgrep -fl synthetic-load` prints nothing). The program is not part of any npm script.
+
+A few container tests check a time bound that the launcher's contract states, and
+that bound is never widened. When such a bound is missed while the load, read at the
+start of the test or when the bound is checked, is 20 or more, node reports it as a
+`todo` with the diagnostic `LOAD_SENSITIVE <test> measured=<x> bound=<y> load=<z>`: the
+node summary counts it separately from pass, fail and skip, it does not fail the run,
+and every other assertion of the same test still fails the test. Below a load of 20 the
+same miss fails the test. node also lists a `todo` that failed among the failing tests
+of its output; the summary line `fail` is the count that decides the exit code.
+
 ## Mutation runner
 
 `npm run mutants -- --mutants <file> --out <file>` runs mutation testing for suites
