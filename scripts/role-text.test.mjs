@@ -42,3 +42,31 @@ test('the docs and the hand-off both say that the tested and the tagged commit d
   assert.ok(squash(await releasing()).includes(SENTENCE), 'docs/ci.md');
   assert.ok(squash(await handoff()).includes(SENTENCE), 'the orchestrator role text');
 });
+
+// Review r3 of S1: the commands of each step are the same in both places (F5), R5 fetches the squash commit and quotes its arguments (F8),
+// and the role text does not state the ruleset of this repository as a fact (F9).
+const stepBodies = text => {
+  const marks = [...text.matchAll(/^\s*- (R[1-8]) /gm)];
+  return new Map(marks.map((mark, index) => [mark[1], text.slice(mark.index, marks[index + 1]?.index)]));
+};
+const commandsIn = body => [...body.replace(/`/g, '').replace(/\s+/g, ' ').matchAll(/\b(?:git|gh) [^.;,]*?(?= and | must |\.(?: |$)|;|,|$)/g)].map(match => match[0].trim());
+const commandsByStep = async text => new Map([...stepBodies(text)].map(([id, body]) => [id, commandsIn(body)]));
+
+test('every step has the same git and gh commands in docs/ci.md and in the final hand-off', async () => {
+  const docs = await commandsByStep(await releasing());
+  const role = await commandsByStep(await handoff());
+  assert.ok([...docs.values()].flat().length >= 6, 'the commands of the docs were found');
+  for (const id of ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8']) assert.deepEqual(role.get(id), docs.get(id), `${id}: the commands differ`);
+});
+
+test('R5 fetches the squash commit first and quotes the tree arguments, in both places', async () => {
+  const wanted = ['git fetch origin main', "git rev-parse '<tested commit>^{tree}'", "git rev-parse '<squash commit>^{tree}'"];
+  assert.deepEqual((await commandsByStep(await releasing())).get('R5'), wanted, 'docs/ci.md');
+  assert.deepEqual((await commandsByStep(await handoff())).get('R5'), wanted, 'the orchestrator role text');
+});
+
+test('the final hand-off does not state the ruleset of this repository; it points to the project\'s release steps', async () => {
+  const text = squash(await handoff());
+  assert.doesNotMatch(text, /ruleset/i);
+  assert.ok(text.includes("the project's release steps (for acoder: docs/ci.md, Releasing)"));
+});

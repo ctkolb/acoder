@@ -206,38 +206,53 @@ async function examplesFixture(t) {
   return temporary;
 }
 
-// A second reviewer ticket in a copy of the examples, cloned from the walkthrough's CODE review, with the given mode in its tag.
-async function addReviewer(directory, mode) {
+// A second ticket in a copy of the examples, cloned from one of the walkthrough's tickets, under the given tag, role and mode. `write` edits
+// a copy of the cloned report and writes it.
+async function addTicket(directory, { source, tag, role, mode }) {
   const examples = path.join(directory, 'examples');
-  const source = 'demo-S1-R-CODE-r3';
-  const tag = `demo-S1-R-${mode}-r9`;
-  const retag = text => text.replaceAll(source, tag).replaceAll('Mode: CODE', `Mode: ${mode}`);
-  await writeFile(path.join(examples, `ticket-${tag}.md`), retag(await readFile(path.join(examples, `ticket-${source}.md`), 'utf8')));
+  const retag = text => text.replaceAll(source, tag);
+  const header = text => retag(text).replace(/^To: \w+/m, `To: ${role}`).replace(/Mode: \w+/, `Mode: ${mode}`);
+  await writeFile(path.join(examples, `ticket-${tag}.md`), header(await readFile(path.join(examples, `ticket-${source}.md`), 'utf8')));
   await writeFile(path.join(examples, `report-${tag}.md`), retag(await readFile(path.join(examples, `report-${source}.md`), 'utf8')));
   const report = JSON.parse(retag(await readFile(path.join(examples, `report-${source}.json`), 'utf8')));
-  report.mode = mode;
   await editJson(directory, 'tickets.json', value => value.tickets.push({
-    tag, role: 'REVIEWER', ticket: `<mailbox>/S1/ticket-${tag}.md`, state: 'pending', revision: 0,
+    tag, role, ticket: `<mailbox>/S1/ticket-${tag}.md`, state: 'pending', revision: 0,
     report: `<mailbox>/S1/report-${tag}.json`, superseded_by: null, reason: 'synthetic verdict case',
   }));
   await writeFile(path.join(examples, 'ticket-events.jsonl'), `${await readFile(path.join(examples, 'ticket-events.jsonl'), 'utf8')}${JSON.stringify({ tag, state: 'pending', revision: 0, reason: 'synthetic verdict case' })}\n`);
-  const set = async verdict => {
+  const write = async (edit = () => {}) => {
     const copy = structuredClone(report);
-    if (verdict === undefined) delete copy.verdict; else copy.verdict = verdict;
+    copy.mode = mode;
+    edit(copy);
     await writeFile(path.join(examples, `report-${tag}.json`), JSON.stringify(copy));
     return copy;
   };
-  return { tag, file: `report-${tag}.json`, set };
+  return { tag, file: `report-${tag}.json`, write };
 }
 
-// The checker's answer for the same cell: a problem at report.verdict from the value, type, null, key or DIGEST rule.
-const VERDICT_RULES = new Set(['value_not_allowed', 'digest_verdict', 'type_mismatch', 'null_not_allowed', 'key_missing']);
-async function checkerRefuses(mode, verdict) {
+// A reviewer ticket cloned from the walkthrough's CODE review, with the given mode in its tag (or the given tag).
+async function addReviewer(directory, mode, tag = `demo-S1-R-${mode}-r9`) {
+  const { file, write } = await addTicket(directory, { source: 'demo-S1-R-CODE-r3', tag, role: 'REVIEWER', mode });
+  const set = (verdict, edit = () => {}) => write(copy => {
+    if (verdict === undefined) delete copy.verdict; else copy.verdict = verdict;
+    edit(copy);
+  });
+  return { tag, file, set };
+}
+
+// The checker's answer for the same cell: a problem at report.verdict from the value, type, null, key, DIGEST or AUDIT rule.
+const VERDICT_RULES = new Set(['value_not_allowed', 'digest_verdict', 'type_mismatch', 'null_not_allowed', 'key_missing', 'audit_ready_with_reproduced_defect']);
+async function checkerProblems(tag, mode, edit) {
   const base = JSON.parse(await readFile(path.join(root, 'launcher/test/fixtures/report-check/valid-CODE.json'), 'utf8'));
-  const tag = `fx-S1-R-${mode}-r1`;
-  const report = { ...base, session: tag, mode };
-  if (verdict === undefined) delete report.verdict; else report.verdict = verdict;
-  const { problems } = checkReport(report, { tag, template: await reviewerTemplate() });
+  const report = { ...base, session: tag, mode, findings: [] };
+  edit(report);
+  return checkReport(report, { tag, template: await reviewerTemplate() }).problems;
+}
+async function checkerRefuses(mode, verdict, findings = []) {
+  const problems = await checkerProblems(`fx-S1-R-${mode}-r1`, mode, report => {
+    report.findings = findings;
+    if (verdict === undefined) delete report.verdict; else report.verdict = verdict;
+  });
   return problems.some(entry => entry.path === 'report.verdict' && VERDICT_RULES.has(entry.rule));
 }
 
@@ -288,5 +303,71 @@ test('a builder report allows ready and blocked; a reviewer report allows comple
   for (const value of ['ready', 'Complete', null]) {
     await status(reviewer, value);
     await assert.rejects(checkExamples(directory), new RegExp(`${reviewer}: invalid status`), `reviewer ${value}`);
+  }
+});
+
+// Review r3 of S1: F1 to F4.
+const defect = { id: 'F1', type: 'defect', confidence: 'reproduced', contract: 'c', severity: 'LOW', status: 'open', file: 'a', line: 1, expected: 'e', actual: 'a', reproduction: 'node x.mjs', reproduction_output: 'o', base_commit_result: 'same', proposed_test: 't', proposed_fix: 'f' };
+
+test('F1: a reviewer report whose mode is not the mode of its tag is refused, as the checker refuses it', async t => {
+  const directory = await examplesFixture(t);
+  const { tag, file, set } = await addReviewer(directory, 'CODE');
+  // `R` and `S1` are pieces of the tag; the others are other spellings or modes.
+  for (const mode of ['R', 'S1', 'CODE ', 'code', 'AUDIT']) {
+    await set('READY', copy => { copy.mode = mode; });
+    await assert.rejects(checkExamples(directory), error => error.message.includes(file) && error.message.includes('mode mismatch'), mode);
+    const problems = await checkerProblems(tag, 'CODE', report => { report.mode = mode; });
+    assert.ok(problems.some(entry => entry.rule === 'mode_mismatch'), `${mode}: the checker answers differently`);
+  }
+  await set('READY');
+  await checkExamples(directory);
+});
+
+test('F2: AUDIT with READY and a reproduced defect is refused by both tools; the neighbouring cells are accepted by both', async t => {
+  const directory = await examplesFixture(t);
+  const { file, set } = await addReviewer(directory, 'AUDIT');
+  const cells = [
+    ['READY', [defect], false],
+    ['READY', [], true],
+    ['READY', [{ ...defect, confidence: 'suspected' }], true],
+    ['READY', [{ ...defect, type: 'decision_issue' }], true],
+    ['NOT_READY', [defect], true],
+    ['READY_WITH_CHANGES', [defect], true],
+  ];
+  for (const [verdict, findings, accepted] of cells) {
+    const label = `AUDIT ${verdict} with ${JSON.stringify(findings.map(finding => [finding.type, finding.confidence]))}`;
+    await set(verdict, copy => { copy.findings = findings; });
+    if (accepted) await checkExamples(directory);
+    else await assert.rejects(checkExamples(directory), error => error.message.includes(file) && error.message.includes('AUDIT') && error.message.includes('READY'), label);
+    assert.equal(await checkerRefuses('AUDIT', verdict, findings), !accepted, `${label}: the checker answers differently`);
+  }
+  // The rule belongs to AUDIT: a code review may be READY with a reproduced defect among its findings (the checker has no rule for it).
+  const code = await examplesFixture(t);
+  await (await addReviewer(code, 'CODE')).set('READY', copy => { copy.findings = [defect]; });
+  await checkExamples(code);
+  assert.equal(await checkerRefuses('CODE', 'READY', [defect]), false);
+});
+
+test('F3: a ticket whose tag names one role and whose ledger names the other is refused', async t => {
+  const crossed = [
+    ['demo-S1-R-CODE-r9', 'BUILDER', 'demo-S1-B-BUILD-r2', 'CODE'],
+    ['demo-S1-B-BUILD-r9', 'REVIEWER', 'demo-S1-R-CODE-r3', 'BUILD'],
+  ];
+  for (const [tag, role, source, mode] of crossed) {
+    const directory = await examplesFixture(t);
+    const ticket = await addTicket(directory, { source, tag, role, mode });
+    await ticket.write();
+    await assert.rejects(checkExamples(directory), error => error.message.includes(tag) && error.message.includes('ledger role'), `${tag} with ${role}`);
+  }
+});
+
+test('F4: a tag that the full pattern refuses and a shortened one accepts names no review mode, in both tools', async t => {
+  for (const tag of ['demo-S1-R-CODE-r9x', 'demo-S1-R-CODE-r9-x']) {
+    const directory = await examplesFixture(t);
+    const { file, set } = await addReviewer(directory, 'CODE', tag);
+    await set('READY');
+    await assert.rejects(checkExamples(directory), error => error.message.includes(file) && error.message.includes('review mode'), tag);
+    const problems = await checkerProblems(tag, 'CODE', () => {});
+    assert.ok(problems.some(entry => entry.rule === 'mode_unknown'), `${tag}: the checker answers differently`);
   }
 });
