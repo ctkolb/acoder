@@ -95,9 +95,9 @@ function startProgram(args, withPath = false) {
   child.stderr.on('data', chunk => err.push(chunk));
   const done = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') })));
   const until = (pattern, ms) => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`no ${pattern} in: ${Buffer.concat(out).toString('utf8')}`)), ms);
+    const timer = setTimeout(() => reject(new assert.AssertionError({ message: `no ${pattern} in: ${Buffer.concat(out).toString('utf8')}` })), ms);
     seen = () => { if (pattern.test(Buffer.concat(out).toString('utf8'))) { clearTimeout(timer); resolve(); } };
-    void done.then(ended => { clearTimeout(timer); reject(new Error(`the program ended (${ended.code}) before ${pattern}: ${JSON.stringify(ended.stdout)}`)); });
+    void done.then(ended => { clearTimeout(timer); reject(new assert.AssertionError({ message: `the program ended (${ended.code}) before ${pattern}: ${JSON.stringify(ended.stdout)}` })); });
     seen();
   });
   return { child, done, until };
