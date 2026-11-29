@@ -9,6 +9,7 @@
 // As a module: the limit above which a failed time bound of the launcher's own contract is reported as a node:test `todo` (the PROJECT
 // block's quiet-host bound, load >= 20), the reading of the load, and assertBound for the class (b) bounds of the container tests.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -39,6 +40,8 @@ export function classifyBound({ passed, loadStart, loadEnd, limit = HOST_LOAD_LI
 // separately from pass, fail and skip and it does not fail the run, while every other assertion of the test still fails the test. On a quiet
 // host the failed bound fails the test as an assertion would. loadStart is the load read when the test began.
 export async function assertBound(tc, { test, measured, bound, passed, loadStart, loadEnd = hostLoad(), message }) {
+  // Only a measured time can be load sensitive: a missing or non-numeric measurement (a NaN) is a plain failure at any load.
+  if (!passed && !Number.isFinite(Number.parseFloat(measured))) assert.fail(`${message}: no measurement (${measured})`);
   const outcome = classifyBound({ passed, loadStart, loadEnd });
   if (outcome === 'pass') return;
   if (outcome === 'fail') assert.fail(message);
@@ -96,4 +99,6 @@ async function main() {
   process.on('uncaughtException', error => { process.stderr.write(`synthetic-load: ${error.message}\n`); void load.stop().then(() => process.exit(1)); });
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// Started as a program: the real paths are compared, since the path given to node may contain a symbolic link while import.meta.url holds the real one.
+const startedAsProgram = () => { try { return process.argv[1] !== undefined && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return false; } };
+if (startedAsProgram()) await main();
