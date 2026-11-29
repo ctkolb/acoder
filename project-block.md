@@ -73,7 +73,7 @@ Tooling and process settings (defaults shown):
     where `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ",
     `<model>` follows the launcher's model-id rule, `<effort>` is lower-case
     letters, and each tier appears at most once. For example:
-    `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
+    `Reviewer models: LOW and STANDARD: gpt-6.2-sol medium; HIGH: gpt-6.2-sol high`.
     The orchestrator uses the mapped value in launch commands and next-action text
     and still asks you once per ticket, with the mapped value as its
     recommendation. A tier with no entry, or a missing line (or the value `none`), changes nothing. The

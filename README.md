@@ -75,34 +75,70 @@ The model endpoint remains an exfiltration channel: anything in an export or mai
 
 ## Model Recommendations
 
-Ranked by pipeline strength first, cost second.
+Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and a handful of real releases (see [How these were measured](#how-these-were-measured)). The samples are small (1 to 6 runs per cell), so treat them as the current best evidence, and expect the table to change as more runs are measured.
+
+| # | Use | Orchestrator | Builder | Reviewer | Notes |
+|---|---|---|---|---|---|
+| **1** | **HIGH-tier or security-sensitive code** | Sonnet 5.5 or Opus 5.5, medium | Sonnet 5.5, high (Opus 5.5 high is optional; no gain measured) | **GPT-6.2 Sol, high**. If you want a second review, make it another deep review (Sol, or GPT-6 Astra high), not a Luna pass | Sol had the best measured recall and was the only reviewer to catch a plan-level defect every time it finished. Write review tickets in plain defect-report wording (see [Availability](#availability)). |
+| **2** | **Daily driver** (LOW and STANDARD tiers) | Sonnet 5.5, medium | Sonnet 5.5, high | GPT-6.2 Sol, high (medium if quota is tight) | Sonnet built as well as Opus in the replay at about half the cost. |
+| **3** | **Only one vendor available** | Sonnet 5.5, medium | Sonnet 5.5, high | Claude Fable 5.2, **medium**, in a fresh session; never the model that built the code | Fable was the strongest same-vendor reviewer, at about half of Sol's recall, and no same-vendor review caught the plan-level defect. Plan a cross-vendor audit of HIGH-tier work when another vendor is available. |
+| **4** | Planning a security-sensitive feature | — (you) | Claude Fable 5.2 | GPT-6 Astra | Not measured. Use it for planning only, and tell Fable that the builder will be Sonnet: ask for explicitness, not simplification. |
+| **5** | Experimental: Codex builder | Sonnet 5.5, medium | GPT-6.2 Sol, high | Claude Fable 5.2, medium | In the replay, two Sol builds had 1 and 3 known defects, against 5 to 8 for every Claude build. Only known defects could be scored, so this is promising but unconfirmed. The reviewer is still from a different vendor. |
+
+**Not recommended as code reviewers.** GPT-6 Luna, GLM-5.3 and DeepSeek V4.1 Flash each found under 1 of 10 to 11 known defects per review in the replay. That held for Luna even with a ticket requiring new inputs for every check. Luna also passed as READY a build with three reproduced HIGH defects, and two Luna reviews together found no more than one. GLM-5.3 also finished only about half of its runs on a real release, because of token budgets and errors.
+
+### How these were measured
+
+- **The replay.** One HIGH-tier ticket was rebuilt and re-reviewed many times from the same frozen base and ticket. A list of known defects in the two original builds came from black-box probes run on both builds and on the base. A judge model, blind to which reviewer it was scoring, mapped each review's findings onto that list. In all: 73 reviews and 9 builds, with 1 to 6 runs per model and effort.
+- **Reviewer recall** (known new defects found per review, out of 10 to 11):
+
+  | Reviewer | Found per review |
+  |---|---|
+  | GPT-6.2 Sol, high | about 7 |
+  | GPT-6 Astra, high (n=2) | 5 |
+  | GPT-6.2 Sol, medium | 4 to 5 |
+  | Claude Fable 5.2, high or medium | 3 to 3.5 |
+  | Opus 5.5, high | 1.3 to 2.7 |
+  | Sonnet 5.5, high | 1.3 |
+  | GPT-6 Luna, high | 0.3 to 0.7 |
+  | GLM-5.3 and DeepSeek V4.1 Flash, high | 0 to 0.3 |
+
+- **The case for a different vendor.** The planning model introduced one defect into both original builds. No same-vendor (Claude) review of the Claude-built code caught it: 0 of 20. Every Sol-high and Astra review that ran to completion did. A Sol review plus a Luna review found no more than the Sol review alone.
+- **Builders.** Opus 5.5 high and Sonnet 5.5 high each left 5 to 8 new defects per build (3 builds each), and Sonnet cost about half as much. The defect present in every build came from a gap in the spec. With 3 builds per arm this means "no difference seen", not "no difference".
 
 ### Cost model
 
-- **Cycle** = Orchestrator (dispatch) → Builder → Reviewer → Orchestrator (interpret/route) — approximately 3 orchestrator calls, 1 builder pass, 1 reviewer pass, each ~30K input / 4K output at list rates.
-- **Per-feature cost** = (cycles-to-green × per-cycle cost) + one-time 1a spend (if applicable) + escalation surcharges.
-- Figures are order-of-magnitude arithmetic, not quotes. Real runs vary with diff size (a 200K-context review costs ~3× the nominal figure).
+Typical list-price cost of one pass, as an order of magnitude. Most input is cached context, often millions of tokens per pass, so the cost tracks how long a session runs more than the size of the diff.
 
-| #     | Orchestrator                   | Builder              | Reviewer                                                                | Best for                                                                                                    | ~$/cycle                     | Notes / Warnings                                                                                                                                      |
-| ----- | ------------------------------ | -------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1** | — (you)                        | Fable 5.2            | GPT-6 Astra                                                             | Security-sensitive features — but only for the planning stage. *Not worthwhile beyond planning.*            | One-time: ~$5–10 per feature | Tell Fable the builder will be Sonnet — but ask for *explicitness, not simplification*                                                                |
-| **2** | Sonnet 5.5                     | Opus 5.5             | GPT-6.1 Sol                                                             | Execution of a security-sensitive spec OR Escalation after 2-3 review rejections from with a Sonnet builder | ~$0.60                       | Opus and Sonnet tie often in benchmarks; could be relatively expensive for the improvement; Optional Astra final exploit pass if stakes warrant |
-| **3** | Sonnet 5.5                     | Sonnet 5.5           | GLM-5.3 *or* GPT-6.1 Sol                                                | Sensitive-but-not-frontline runs                                                                            | ~$0.46                       |                                                                                                                                                       |
-| **4** | **Sonnet 5.5**                 | **Sonnet 5.5**       | **GPT-6 Luna**; escalating to **GLM-5.3** for security sensitive stages | **Daily driver emphasizing Claude**                                                                         | **~$0.41**                   | GLM is a better reviewer when in a stage particularly risky for security                                                                              |
-| **5** | **GPT-6 Luna**                 | **GPT-6.1 Sol @med** | **GLM-5.3**                                                             | **Daily Driver emphasizing Codex**                                                                          | **~$0.30**                   | ~1-notch step-down in planning and general coding vs. Sonnet — expect slightly more cycles per ticket                                                 |
-| **6** | GPT-6 Luna                     | GLM-5.3              | GPT-6 Luna                                                              | Pay-per-token weeks, unknown work                                                                           | ~$0.08                       | Cheap, with the "strength" at the builder seat                                                                                                        |
-| **7** | Sonnet 5.5 or GPT-6 Luna       | DeepSeek V4.1 Flash  | GLM-5.3                                                                 | Bulk work, doc work, low stakes                                                                             | ~$0.07                       |                                                                                                                                                       |
+| Pass | List-price cost |
+|---|---|
+| Sonnet 5.5 build, high | about $3 |
+| Opus 5.5 build, high | about $6 |
+| GPT-6.2 Sol review, high | $1 to $2 |
+| GPT-6 Luna review | under $0.50 |
+| Claude Fable 5.2 review | about $6 at medium; $10 or more at high |
+
+Per feature, the cost is (cycles to green × cost per cycle) plus any escalation. On a subscription, the real limit is quota, not dollars.
 
 ### Effort settings
 
-- Orchestrator: `medium` default; `high` only when making escalation decisions or interpreting repeated rejections.
-- Builder: Sonnet/Opus: `high` , Sol `med`
-- Reviewer: `high` always (deliberation pays in review); Sol peaks at `high` — xhigh/max score *lower* while costing more.
+- **Orchestrator:** `medium`.
+- **Builder:** Sonnet and Opus at `high`. Claude Code runs Opus at medium unless you set the effort, so set it when you dispatch. Sessions misreport their own effort, so check it in the session logs.
+- **Reviewer:** depends on the model.
+  - GPT-6.2 Sol: `high`, which beat `medium`.
+  - Claude Fable 5.2: `medium`. `high` found no more defects and cost about twice as much.
+  - Other models: not measured.
 
 ### Escalation triggers
 
-- 2–3 reviewer rejections on one ticket → escalate the builder (Sonnet → Opus) and the reviewer (Luna → Sol) *together*. A ticket hard enough for Opus is too hard for a $0.50/M reviewer — the most expensive code must never get the cheapest review.
-- Security-flagged diff (auth, secrets, network) → reviewer escalates regardless of cycle count.
+- **After 2 or 3 rejections on one ticket, check the spec and the ticket first.** The defects shared by every build in the replay came from gaps in the spec, and changing the model didn't remove them. Then escalate the reviewer to Sol high, or add a second deep review. Moving the builder from Sonnet to Opus showed no measured gain.
+- **A security-flagged diff** (auth, secrets, network) gets a Sol-high review whatever the cycle count.
+
+### Availability
+
+- **The GPT-6.2 Sol content filter.** It sometimes stops a review of ordinary code: about a third of attempts in the replay. Plain defect-report wording in the ticket helps, and the reviewer should write its progress notes as it goes, so a stopped review loses little.
+- **Codex usage limits.** These can interrupt long runs.
+- **GPT-6 Astra quota.** One Astra review used a large share of a five-hour usage window.
 
 ## DIRECTED run options (Template B)
 
