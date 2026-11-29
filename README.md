@@ -12,7 +12,7 @@ Three AI sessions work on one code repository, and you sit in the middle as the 
 | Builder | Explores, writes code, tests and docs, makes every commit (locally, on a non-default branch). | [acoder-builder](skills/acoder-builder/SKILL.md) |
 | Reviewer | Preferably a different model family from the builder. Challenges the work, reproduces defects, tests the tests. Reviews exports; writes scratch evidence and reports. | [acoder-reviewer](skills/acoder-reviewer/SKILL.md) |
 
-The point is independence: the reviewer does not take the builder's word for  anything, and the orchestrator does not take either one's word for anything it can run itself. Nobody pushes, merges or publishes. You do that.
+The point is independence: the reviewer does not take the builder's word for  anything, and the orchestrator does not take either one's word for anything it can run itself. No agent pushes, merges, tags a release or publishes a package. The builder commits only locally, on a non-default branch. You do the rest.
 
 It works two ways, chosen by the `Run type` line in the PROJECT block:
 
@@ -64,7 +64,7 @@ Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container
 - Triage dispositions (DIRECTED discovery runs).
 - The branch name and base, when the orchestrator proposes one (your yes creates that one local branch).
 - Disputed findings, scope changes, and accepted limits.
-- Every push, merge and tag. The agents never do these.
+- Every push, merge, tag and release. The agents never do these.
 - For a container launch: the image and the model of each reviewer ticket, offered as "same as" the previous one when unchanged, and the limits only when a ticket needs something other than the PROJECT block's `Container limits:` line or the launcher defaults. You run the launch command, first with `--dry-run`.
 
 ## Fixed safety rules
@@ -79,10 +79,11 @@ Ranked by pipeline strength first, cost second. These recommendations come from 
 
 | # | Use | Orchestrator | Builder | Reviewer | Notes |
 |---|---|---|---|---|---|
-| **1** | **HIGH-tier or security-sensitive code** | Sonnet 5.5 or Opus 5.5, medium | Sonnet 5.5, high (Opus 5.5 high is optional; no gain measured) | **GPT-6.2 Sol, high**. If you want a second review, make it another deep review (Sol, or GPT-6 Astra high), not a Luna pass | Sol had the best measured recall and caught the plan-level defect in every review it finished. Write review tickets in plain defect-report wording (see [Availability](#availability)). |
-| **2** | **Daily driver** (LOW and STANDARD tiers) | Sonnet 5.5, medium | Sonnet 5.5, high | GPT-6.2 Sol, high (medium if quota is tight) | Sonnet built as well as Opus in the replay at about half the cost. |
-| **3** | **Only one vendor available** | Sonnet 5.5, medium | Sonnet 5.5, high | Claude Fable 5.2, **medium**, in a fresh session; never the model that built the code | Fable was the strongest same-vendor reviewer, at about half of Sol's recall, and no same-vendor review caught the plan-level defect. Plan a cross-vendor audit of HIGH-tier work when another vendor is available. |
-| **4** | Experimental: Codex builder | Sonnet 5.5, medium | GPT-6.2 Sol, high | Claude Fable 5.2, medium | In the replay, two Sol builds had 1 and 3 known defects, against 5 to 8 for every Claude build. Only known defects could be scored, so this is promising but unconfirmed. The reviewer is still from a different vendor. |
+| **1** | **Highest stakes**: security-critical or hard to reverse | Sonnet 5.5 or Opus 5.5, medium | Sonnet 5.5, high (Opus 5.5 high is optional; no gain measured) | **Two independent GPT-6.2 Sol high reviews**, in separate fresh sessions, neither seeing the other's report | The second review added 0.3 to 2 known defects in the replay (4 pairs). GPT-6 Astra high as the second reviewer is plausible but not measured. About double the review cost and quota, and twice the exposure to the content filter (see [Availability](#availability)). |
+| **2** | **HIGH-tier or security-sensitive code** | Sonnet 5.5 or Opus 5.5, medium | Sonnet 5.5, high (Opus 5.5 high is optional; no gain measured) | **GPT-6.2 Sol, high** | Sol had the best measured recall and caught the plan-level defect in every review it finished. Write review tickets in plain defect-report wording (see [Availability](#availability)). |
+| **3** | **Daily driver** (LOW and STANDARD tiers) | Sonnet 5.5, medium | Sonnet 5.5, high | GPT-6.2 Sol, high (medium if quota is tight) | Sonnet built as well as Opus in the replay at about half the cost. |
+| **4** | **Only one vendor available** | Sonnet 5.5, medium | Sonnet 5.5, high | Claude Fable 5.2, **medium**, in a fresh session; never the model that built the code | Fable was the strongest same-vendor reviewer, at about half of Sol's recall, and no same-vendor review caught the plan-level defect. Plan a cross-vendor audit of HIGH-tier work when another vendor is available. |
+| **5** | Experimental: Codex builder | Sonnet 5.5, medium | GPT-6.2 Sol, high | Claude Fable 5.2, medium | In the replay, two Sol builds had 1 and 3 known defects, against 5 to 8 for every Claude build. Only known defects could be scored, so this is promising but unconfirmed. The reviewer is still from a different vendor. |
 
 **Not yet measured: a planning and spec pairing.** Claude Fable 5.2 writing the plan or spec, with GPT-6 Astra reviewing it, may be a strong combination for security-sensitive features. Astra found 5 known defects per code review and caught the plan-level defect both times, but in only two reviews, and Fable has not been measured as a planner. If you try it, tell Fable the builder will be Sonnet and ask for explicitness, not simplification.
 
@@ -104,7 +105,7 @@ Ranked by pipeline strength first, cost second. These recommendations come from 
   | GPT-6 Luna, high | 0.3 to 0.7 |
   | GLM-5.3 and DeepSeek V4.1 Flash, high | 0 to 0.3 |
 
-- **The case for a different vendor.** The planning model introduced one defect into both original builds. No same-vendor (Claude) review of the Claude-built code caught it: 0 of 20. Every Sol-high and Astra review that ran to completion did. A Sol review plus a Luna review found no more than the Sol review alone.
+- **The case for a different vendor.** The planning model introduced one defect into both original builds. No same-vendor (Claude) review of the Claude-built code caught it: 0 of 20. Every Sol-high and Astra review that ran to completion did. Two Sol reviews together found 7.3 to 9; a Sol review plus a Fable review found 7.3 to 7.8; a Sol review plus a Luna review found no more than the Sol review alone.
 - **Builders.** Opus 5.5 high and Sonnet 5.5 high each left 5 to 8 new defects per build (3 builds each), and Sonnet cost about half as much. The defect present in every build came from a gap in the spec. With 3 builds per arm this means "no difference seen", not "no difference".
 
 ### Cost model
