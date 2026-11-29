@@ -104,7 +104,7 @@ Risk tiers: <per stage or item: LOW | STANDARD | HIGH, and what raises a tier>
 Bundles: <stages that may share one review, for example "R17 + R19 + R23 (same files)"> | none
   (never include a HIGH stage; the orchestrator announces each bundle when the plan is approved)
 
-Builder: <model and effort>. Reviewer: <model, a different family from the builder>.
+Builder: <model and effort>. Reviewer: <model, preferably a different family from the builder>.
 Tooling: <verification and mutation tools the orchestrator runs; changes to them are builder tickets>
 Verification entry point (run once per builder report, from the repository root):
   <command with its arguments>
@@ -165,7 +165,7 @@ Risk tier: LOW | STANDARD | HIGH | propose
 Measurement: <command that prints the metric, from the repository root> | none | needs a tooling ticket
   (only for speed, size, memory or coverage goals; say the baseline and what counts as noise if you know them)
 
-Builder: <model and effort>. Reviewer: <model, a different family from the builder>.
+Builder: <model and effort>. Reviewer: <model, preferably a different family from the builder>.
 Tooling: <verification and mutation tools the orchestrator runs; changes to them are builder tickets>
 Verification entry point (run once per builder report, from the repository root):
   <command with its arguments>
