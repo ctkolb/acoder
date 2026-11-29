@@ -608,3 +608,10 @@ Owner decisions (2026-11-29), Q2.1 to Q2.3:
 
 Effect: `launcher/test/helpers/synthetic-load.mjs` holds the synthetic load (60 busy threads) and the classification; `docs/ci.md` says how to run the gate under load. The tests' own cleanup waits for the event, their own timeouts scale by load, `l2-report-check` no longer asserts the cleanup field at line 91 (reproduced: the record said incomplete with the staging directory named, which the same test accepts through S4-AC18), and the contract bounds of `dod5-disk`, `dod5-wall` and `dod5-release-deadline` report a load-sensitive miss as a `todo`. Accepted limit L-13 is narrowed to `dod5-launcher-killed` (its cleanup is the launcher's own, outside the tests) and names two tests outside this stage that failed once each under load.
 Amends or supersedes: none.
+
+## D-48 (2026-11-29): dod5-launcher-killed is accepted as a limit in v0.3.0 (stage S2, from the stop of #46)
+
+Owner decision (2026-11-29), Q2.4: of the three options for the one container test that still failed under heavy load, the owner chose option (2). `dod5-launcher-killed` is accepted as a limit in v0.3.0 and the launcher is not changed. Option (1), a longer staging retry in `launcher/lib/run.mjs`, and option (3), no crashed record when staging remains, were declined for this release.
+
+Effect: DoD 3 is met by narrowing accepted limit L-13 to this test and to the two tests outside the stage that failed once each under load (`dod3-network`, `r5-readback`), as C2.5 allows. The sentence of L-13 that said the owner did not authorize the change now says that the owner accepted the limit (D-48) and that a later release can lengthen the staging retry or let the command be rerun after a kept staging directory.
+Amends or supersedes: refines L-13 as narrowed in D-47.
