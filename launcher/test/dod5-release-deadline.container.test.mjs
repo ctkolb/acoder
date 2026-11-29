@@ -49,9 +49,12 @@ t('dod5-release-deadline: a delayed gate does not consume budget; sidecar, super
     const release = timeline.find(entry => entry.kind === 'control' && entry.line.startsWith('RELEASE '));
     const deadline = Number(release.line.split(' ')[2]);
     assert.equal(Number(phase.line.split(' ')[2]), deadline, 'the sidecar and the supervisor get the same deadline');
-    // The 200 ms is the launcher's contract (A6.5): never widened; a miss on a busy host is a todo (#46, C2.3).
-    const off = Math.abs(deadline - release.t - 4000);
-    await assertBound(tc, { test: 'dod5-release-deadline: deadline within 200 ms of release plus wall_seconds', measured: `${off}ms`, bound: '200ms', passed: off <= 200, loadStart, message: `the deadline is release plus wall_seconds (${deadline - release.t} ms)` });
+    // The 200 ms is the launcher's contract (A6.5), on both sides, and is never widened. Host load can only write the RELEASE line late, which
+    // makes the deadline earlier than release plus wall_seconds: that side may be a todo (#46, C2.3; D-49). A deadline later than
+    // release plus wall_seconds by more than 200 ms is no load effect and fails at any load, as does a deadline that is missing (NaN).
+    const skew = deadline - release.t - 4000;
+    assert.ok(skew <= 200, `the deadline is not later than release plus wall_seconds (${deadline - release.t} ms)`);
+    await assertBound(tc, { test: 'dod5-release-deadline: deadline not earlier than release plus wall_seconds by more than 200 ms', measured: `${skew}ms`, bound: '-200ms', passed: skew >= -200, loadStart, message: `the deadline is release plus wall_seconds (${deadline - release.t} ms)` });
     assert.ok(release.t - Date.parse(record.times.launched) >= 8000, 'the gate was delayed');
     assert.equal(record.budget_kind, 'wall_clock');
     assert.match(String(record.conditions), /budget/);
