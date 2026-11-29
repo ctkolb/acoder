@@ -23,7 +23,7 @@ Diagrams of the flow between the roles and of the container reviewer are in [arc
 
 ## Quickstart and prerequisites
 
-This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher. Supply a project with Git history, usable checks, provisioned dependencies and sessions with local file/tool access. An opt-in container launcher for reviewer tickets is included (see [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets)); it is the only execution boundary shipped here, and there is no bundled report validator. A mutation runner for Node.js test suites is included as repository tooling (see [mutation runner](docs/ci.md#mutation-runner)).
+This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher. Supply a project with Git history, usable checks, provisioned dependencies and sessions with local file/tool access. An opt-in container launcher for reviewer tickets is included (see [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets)); it is the only execution boundary shipped here. Its reviewer report checker is `launcher/container/report-check.mjs`; no validator for builder reports is shipped. A mutation runner for Node.js test suites is included as repository tooling (see [mutation runner](docs/ci.md#mutation-runner)).
 The commands and evidence below are project-specific inputs, not tools shipped here.
 
 For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow Setup and The loop above; the quickstart uses the same protocol and approval rules.
@@ -64,7 +64,7 @@ Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container
 - Triage dispositions (DIRECTED discovery runs).
 - The branch name and base, when the orchestrator proposes one (your yes creates that one local branch).
 - Disputed findings, scope changes, and accepted limits.
-- Every push, merge and tag. The agents never do these.
+- Every push, merge and tag. The agents never do these. The steps, in order, are in [Releasing](docs/ci.md#releasing).
 - For a container launch: the image and the model of each reviewer ticket, offered as "same as" the previous one when unchanged, and the limits only when a ticket needs something other than the PROJECT block's `Container limits:` line or the launcher defaults. You run the launch command, first with `--dry-run`.
 
 ## Fixed safety rules

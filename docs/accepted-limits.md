@@ -42,9 +42,9 @@ If the seed write stops part way, the file is neither empty nor the seed. The no
 
 The checker prints one line for each problem. For a deeply nested report the line holding the key path can be very long (about 25 MB at the 16 MiB report bound). It is still one line and nothing grows beyond the size of the input, so no bound was added.
 
-## L-11: every review in v0.2.2 was done by a model of the builders' vendor (v0.2.2, D-23, D-26)
+## L-11: every review in v0.2.2 except r22 was done by a model of the builders' vendor; the session of r22 was not verified (v0.2.2, D-23, D-26)
 
-No non-Anthropic model was available for this run, so Claude Fable 5.2 reviewed every ticket, and the builders were Claude models too. The rule "a reviewer of a different family from the builder" was not met. The owner accepted this for the run. Independence rests on other rules: a fresh review session given only the read-only export, the ticket and the issues; no builder report, plan sheet or scratch folder; a reviewer that never built the code under review; and, for #28, the reviewer's own malformed-report cases written before it read the builder's tests. One reviewer reviewed each ticket, with no paired second review.
+Claude Fable 5.2 reviewed every ticket except the whole-release review r22, and the builders were Claude models too, so the rule "a reviewer of a different family from the builder" was not met for those reviews. The owner accepted this for the run. The review r22 was done by GPT-6.2 Sol. Its session had no host session record, so its model, effort and freshness are not verified. Independence rests on other rules: a fresh review session given only the read-only export, the ticket and the issues; no builder report, plan sheet or scratch folder; a reviewer that never built the code under review; and, for #28, the reviewer's own malformed-report cases written before it read the builder's tests. One reviewer reviewed each ticket, with no paired second review.
 
 ## L-12: the L2 SPEC review shared a session with an earlier review (v0.2.2)
 

@@ -54,9 +54,33 @@ command for the container tests (see below).
 
 The example checker is specific to the shipped S1 walkthrough. It never executes
 commands from reports or resolves hypothetical mailbox/scratch evidence. It is
-not a production report validator; this project ships none,
-and passing CI does not establish that evidence is true or prompts behave as
-intended. Agent behavior evaluations and semantic protocol review remain separate.
+not a production report validator. The reviewer report checker this project ships
+is `launcher/container/report-check.mjs`; CI tests it against fixtures and does
+not run it on real reports. Passing CI does not establish that evidence is true
+or prompts behave as intended. Agent behavior evaluations and semantic protocol
+review remain separate.
+
+## Releasing
+
+`main` is protected by a ruleset: a pull request is required, it is merged by
+squash or rebase, and the `Repository checks` job must pass. A direct push to
+`main` is refused. The agents never push, merge or tag; the owner does these
+steps, in this order:
+
+- R1 push the release branch: `git push -u origin <release branch>`.
+- R2 open a pull request into main: from the release branch, with the version's
+  section of `docs/release-notes.md` as its description.
+- R3 wait for Repository checks to pass: the pull request cannot be merged before.
+- R4 squash-merge the pull request: this makes one new commit on `main`, the squash commit.
+- R5 compare the two trees: `git rev-parse <tested commit>^{tree}` and
+  `git rev-parse <squash commit>^{tree}` must print the same value. If they differ, stop
+  and do not tag.
+- R6 tag the squash commit: `git tag -a v<X> <squash commit> -m "<release title>"`.
+- R7 push the tag: `git push origin v<X>`.
+- R8 create the GitHub release: `gh release create v<X> --verify-tag --notes-file <file>`,
+  where the file holds that version's section of `docs/release-notes.md`.
+
+After a squash-merge the tested commit and the tagged commit differ. Tag the squash commit, never the branch commit.
 
 ## Container tests
 

@@ -19,7 +19,7 @@ A fixes and reliability release after v0.2.1.
 
 Not in this release: #25 (the skill diet). The owner dropped it from this release; the milestone issue stays open for a later release.
 
-Review: every review in this release was done by Claude Fable 5.2, a model of the same vendor as the builders, and not by a model of another family. The plan was a fresh session for each review, given only the read-only export, the ticket and the issues, and no builder report. One review, the L2 SPEC review (r13), ran in the same session as the earlier bundle A code review (r11). Both facts are recorded as accepted limits; see [accepted limits](accepted-limits.md).
+Review: every review in this release except the whole-release review r22 was done by Claude Fable 5.2, a model of the same vendor as the builders. The review r22 was done by GPT-6.2 Sol. Its session had no host session record, so its model, effort and freshness are not verified. The plan was a fresh session for each review, given only the read-only export, the ticket and the issues, and no builder report. One review, the L2 SPEC review (r13), ran in the same session as the earlier bundle A code review (r11). These facts are recorded as accepted limits; see [accepted limits](accepted-limits.md).
 
 ## v0.2.1
 

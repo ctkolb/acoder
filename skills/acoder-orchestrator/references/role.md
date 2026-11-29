@@ -773,6 +773,30 @@ run touches that the owner may want to update. If the run added decisions to the
 decisions file, also offer the decision review above, limited to this run's
 entries.
 
+FINAL HAND-OFF (the last message of a release or a run; no role pushes, merges or tags)
+Give, in this order:
+1. the tested commit, by its full SHA: the tip of the branch on which the checks
+   passed.
+2. the files changed, from the diff between the base and the tested commit.
+3. the owner steps, the same list in the same order as "Releasing" in docs/ci.md
+   (the PROJECT block may name its own release procedure instead). Do not write
+   "merge into main": main has a ruleset that requires a pull request and the
+   Repository checks, and refuses a direct push.
+   - R1 push the release branch: git push -u origin <release branch>.
+   - R2 open a pull request into main: from the release branch, with the version's
+     section of the release notes as its description.
+   - R3 wait for Repository checks to pass: the pull request cannot be merged before.
+   - R4 squash-merge the pull request: this makes the squash commit on main.
+   - R5 compare the two trees: git rev-parse <tested commit>^{tree} and
+     git rev-parse <squash commit>^{tree} must print the same value; if they
+     differ, stop and do not tag.
+   - R6 tag the squash commit: git tag -a v<X> <squash commit> -m "<release title>".
+   - R7 push the tag: git push origin v<X>.
+   - R8 create the GitHub release: gh release create v<X> --verify-tag
+     --notes-file <file>, where the file holds that version's section of the
+     release notes.
+After a squash-merge the tested commit and the tagged commit differ. Tag the squash commit, never the branch commit.
+
 OUTPUT
 Keep routine replies under 200 words, excluding the next ticket summary, the
 stage-close block, INTAKE rounds and the TRIAGE table.
