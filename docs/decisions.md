@@ -590,3 +590,10 @@ Effect: F1: a reviewer report's mode must equal the mode of its tag. F2: AUDIT w
 
 Ruleset check: one read-only call of the GitHub API for the ruleset of `main` returned an active ruleset on the default branch with no bypass actors and four rules: `deletion`, `non_fast_forward`, `pull_request` (merge methods `squash` and `rebase`, no required approving review, review threads must be resolved) and `required_status_checks` (the context `Repository checks`, with the strict policy that the branch is up to date). This agrees with #45, and the "Releasing" paragraph of `docs/ci.md` now says so.
 Amends or supersedes: D-43 (Q1.4): the ruleset facts are now confirmed.
+
+## D-46 (2026-11-29): finding F10 of the confirmation review r5 is fixed in fix round 2 (stage S1)
+
+Owner decision (2026-11-29): fix F10 (LOW) in fix round 2, the last allowed for a LOW stage, and waive a second confirmation review for this one-line fix; the orchestrator confirms it mechanically with the reviewer's reproduction, the surviving mutant r5-m8 and `npm run check`.
+
+Effect: the tag-role check of `scripts/validate.mjs` (F3, D-45) reads the role letter of the tag's last `<B|R>-<MODE>-r<N>` group, as the review-mode pattern reads the last group, and no longer the first group. A tag such as `a-B-X-r1-R-CODE-r9` is a reviewer tag and `a-R-X-r1-B-BUILD-r9` a builder tag. Three tests pin the cases.
+Amends or supersedes: refines the F3 rule of D-45.
