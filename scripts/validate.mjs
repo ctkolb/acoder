@@ -11,6 +11,17 @@ const markdown = new MarkdownIt();
 const requireThat = (condition, message) => assert.ok(condition, message);
 const json = async file => JSON.parse(await readFile(file, 'utf8'));
 const runFields = ['harness', 'session_id', 'model', 'effort', 'started_at', 'finished_at'];
+// #44 (C1.1): the mode comes from the reviewer ticket's tag, with the pattern of launcher/container/report-check.mjs. The verdicts are the
+// reviewer template's; only DIGEST leaves out READY_WITH_CHANGES (the reviewer role text, REPORT and the DIGEST paragraph).
+const reviewMode = /^.+-R-(SPEC|CODE|AUDIT|CONFIRM_FIX|DIGEST)-r[0-9]+$/;
+const verdictsByMode = {
+  SPEC: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'], CODE: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'],
+  AUDIT: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'], CONFIRM_FIX: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'],
+  DIGEST: ['READY', 'NOT_READY'],
+};
+// #44 (C1.8): the status values of each role's report template.
+const statusesByRole = { BUILDER: ['ready', 'blocked'], REVIEWER: ['complete', 'incomplete', 'blocked'] };
+const shown = value => (value === undefined ? 'missing' : JSON.stringify(value));
 
 async function filesUnder(root) {
   const entries = await readdir(root, { withFileTypes: true });
@@ -164,14 +175,16 @@ export async function checkExamples(root) {
     for (const field of builder ? ['base_commit', 'head_commit'] : ['reviewed_commit']) {
       requireThat(typeof report[field] === 'string' && /^[a-f\d]{40}$/.test(report[field]), `${filename}: invalid ${field}`);
     }
-    requireThat(['ready', 'complete', 'blocked', 'incomplete'].includes(report.status), `${filename}: invalid status`);
+    requireThat(statusesByRole[ticket.role].includes(report.status), `${filename}: invalid status ${shown(report.status)} for a ${ticket.role} report`);
     requireThat(typeof report.mode === 'string' && ticket.tag.includes(`-${report.mode}-`), `${filename}: mode mismatch`);
     if (builder) {
       requireThat(typeof report.plan_first === 'boolean', 'plan_first must be boolean');
       for (const field of ['calls_used', 'calls_limit']) requireThat(Number.isInteger(report[field]) && report[field] >= 0, `Invalid ${field}`);
     } else {
       assert.equal(report.repository_unchanged, true);
-      requireThat(['READY', 'NOT_READY'].includes(report.verdict), 'Invalid verdict');
+      const mode = reviewMode.exec(ticket.tag)?.[1];
+      requireThat(mode !== undefined, `${filename}: the tag ${ticket.tag} names no review mode`);
+      requireThat(verdictsByMode[mode].includes(report.verdict), `${filename}: verdict ${shown(report.verdict)} is not allowed in ${mode}`);
       for (let i = 1; i <= 6; i++) requireThat(['met', 'not_met', 'not_required'].includes(report.evidence_minimums?.[`E${i}`]), `Invalid E${i}`);
       assert.deepEqual(report.validator, { status: 'not_available', command: null, exit_code: null, output: null });
       for (const command of report.commands) {
