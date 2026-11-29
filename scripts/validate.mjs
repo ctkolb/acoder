@@ -142,6 +142,9 @@ export async function checkExamples(root) {
     const text = await readFile(path.join(examples, path.basename(ticket.ticket)), 'utf8');
     requireThat(text.startsWith(`TICKET ${ticket.tag}\n`), 'Ticket header mismatch');
     requireThat(text.includes(`To: ${ticket.role}`), 'Ticket role mismatch');
+    // #44 review r3 (F3): the role letter of the tag (-B- or -R-) is the ledger's role.
+    const tagRole = { B: 'BUILDER', R: 'REVIEWER' }[/-(B|R)-[A-Z_]+-r[0-9]+/.exec(ticket.tag)?.[1]];
+    requireThat(tagRole === ticket.role, `${ticket.tag}: the tag names ${tagRole === undefined ? 'no role' : `a ${tagRole} ticket`} but the ledger role is ${ticket.role}`);
     const suffix = ticket.revision ? `-w${ticket.revision}` : '';
     assert.equal(ticket.report, `<mailbox>/S1/report-${ticket.tag}${suffix}.json`);
     requireThat(objects.has(path.basename(ticket.report)), 'Selected report does not exist');
@@ -184,7 +187,12 @@ export async function checkExamples(root) {
       assert.equal(report.repository_unchanged, true);
       const mode = reviewMode.exec(ticket.tag)?.[1];
       requireThat(mode !== undefined, `${filename}: the tag ${ticket.tag} names no review mode`);
+      // F1: a reviewer report's mode is the mode of the tag, not a piece of it.
+      requireThat(report.mode === mode, `${filename}: mode mismatch`);
       requireThat(verdictsByMode[mode].includes(report.verdict), `${filename}: verdict ${shown(report.verdict)} is not allowed in ${mode}`);
+      // F2: as the report checker's rule audit_ready_with_reproduced_defect: READY in AUDIT means no defect was reproduced.
+      requireThat(!(mode === 'AUDIT' && report.verdict === 'READY' && report.findings.some(finding => finding?.type === 'defect' && finding?.confidence === 'reproduced')),
+        `${filename}: verdict "READY" is not allowed in AUDIT with a reproduced defect`);
       for (let i = 1; i <= 6; i++) requireThat(['met', 'not_met', 'not_required'].includes(report.evidence_minimums?.[`E${i}`]), `Invalid E${i}`);
       assert.deepEqual(report.validator, { status: 'not_available', command: null, exit_code: null, output: null });
       for (const command of report.commands) {
