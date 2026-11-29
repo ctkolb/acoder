@@ -446,3 +446,138 @@ Owner decision: "fix as recommended" (2026-11-28, findings F1 to F6 and F8 of th
 
 Effect: the R1 scan (A5) skips the top-level `run` key as it skips `findings`. Amendment A3 and D-34 make `run` warning-only, so a host string in it (a model name or a session id of the form `F9`) must not fail a report, and an invalid `run` no longer prints both a warning and a blocking problem. A reference-shaped token anywhere else outside `findings` is still `finding_ref_missing`. Governs `launcher/container/report-check.mjs`.
 Amends or supersedes: narrows A5 (every string value outside `findings`) to every string value outside `findings` and `run`; D-34 otherwise stands.
+
+## D-40 (2026-11-29): objective brief revision 1 for v0.3.0
+
+Quoted from the owner-confirmed PROJECT brief for release v0.3.0 (the Repository, Branch, Mailbox and Handoff lines and the sections after Measurement are omitted). This entry does not replace D-1 or D-4, which stay in force for v0.2.1 and v0.2.2.
+
+> Objective: Prepare release v0.3.0 of acoder. The theme is the owner's time: a session tells the owner
+> when it needs them, the orchestrator can start a builder or reviewer itself, a budget is checked
+> before dispatch and never interrupts work, and a review blocked by a provider's filter is recovered
+> without the owner. Scope is the GitHub milestone v0.3.0: issues #44, #45, #46, #38, #39, #43, #41,
+> and #24 (item 3 only). Read each issue and its comments on GitHub (gh issue view &lt;n&gt; --comments)
+> for the full text; the comments on #38 and #39 add requirements.
+>
+> Brief: COMPLETE
+>
+> Open-ended: NO
+>
+> Deliverable: code changes
+>
+> Definition of done:
+>
+> 1. #44: `scripts/validate.mjs` accepts the verdicts the reviewer template allows, per mode, and
+> agrees with `launcher/container/report-check.mjs` for every mode. The stub agent's default
+> status is checked against the allowed status values and corrected if it is not one. Evidence:
+> one test per mode for allowed and refused verdicts, `npm run check`.
+> 2. #45: the docs have a "Releasing" section (the ruleset on main, pull request, squash-merge, tree
+> comparison, annotated tag on the squash commit, `gh release create --verify-tag`); the
+> orchestrator's final hand-off text lists the same steps; the v0.2.2 Review paragraph in
+> docs/release-notes.md and accepted limit L-11 say that review r22 was done by GPT-6.2 Sol and
+> that its session was not verified. Evidence: the changed text, `npm run check`, reviewer reading.
+> 3. #46: the `l2-report-check` and `dod5` container tests pass with the host under a synthetic load
+> of 60, or the part that cannot be made independent of load is reported separately from a real
+> failure. Accepted limit L-13 is removed or narrowed. The change is in the tests and their
+> helpers; if it would reach the sidecar's request handling or the isolation checks, STOP and
+> ask. Evidence: `npm run check:container` 129 of 129 under load and without it.
+> 4. #38: a session sends a Pushover message when it needs the owner, by the `Notify:` line of the
+> PROJECT block with per-role overrides; no line means no notification. The message is
+> `<project> | <role> | <ticket tag> | <the one action needed>` and carries no report content,
+> finding text, path or code. Every message has the same priority; the tier does not change it.
+> The token and user key come from environment variables on the host, are stored nowhere and are
+> printed by no role; a missing variable is reported once and never blocks work. The dispatch
+> message carries the line that names the session after its tag. Evidence: tests against a stub
+> endpoint (message shape, no secret in any output or file, missing variables), one live message sent by
+> the builder and confirmed by the owner, project-block.md
+> text, reviewer reading.
+> 5. #39, first phase: with `Dispatch: ask` the orchestrator asks once per ticket and, on a yes,
+> starts the role as a separate process with `claude` or `codex`; with `Dispatch: manual` or no
+> line nothing changes. The process gets the role text and the ticket pointer and nothing else.
+> Before any code, the builder records for each tool, from that tool's own documentation and a
+> run on this Mac: how model and effort are set, how the model gate reads them back, how the
+> role text is loaded, and what the tool's sandbox and permission settings enforce for a
+> reviewer (read-only checkout, mailbox folders it may not read, network). That record goes to
+> the owner for a decision before the BUILD ticket is written. The run table records the exact
+> command, the tool version, and the model, effort and session id. A process that exits without
+> the end marker leaves the ticket blocked with the exit code, and the owner is told. No standing
+> approval in this release. Evidence: tests with a stub tool that records its input, the
+> per-tool record, a test or a plain statement for "a reviewer process cannot write the
+> repository", reviewer reading.
+> 6. #43: no role text and no ticket template names a time limit; no budget ends a session once its
+> ticket is dispatched; the ticket header carries an `Estimate:` line; with a `Budget:` line in
+> the PROJECT block the orchestrator compares the estimate with what is left before each dispatch
+> and asks the owner when it does not fit or the remainder is unknown; without the line dispatch
+> is unchanged. A session far past its estimate causes a notification (item 4) and is not ended.
+> Fix-round caps are unchanged. Excluded: the container's `--budget-minutes` and the call and
+> token caps in the sidecar (on hold with the container work). Evidence: role and template text,
+> contract checks, `npm run check`, reviewer reading.
+> 7. #41: when a review is blocked by a provider's filter, the orchestrator detects it in the
+> step-down order of the issue, issues one superseding fallback ticket without asking, lists the
+> removed checks, issues one small follow-up ticket per removed area to the `Follow-up reviewer:`
+> model (in this run: the owner names it when it comes up), and applies the closure rules of the issue (LOW and STANDARD count with the gap
+> recorded; a HIGH ticket that touches the sidecar, the isolation checks or the credential path
+> needs every removed check covered or the owner's acceptance). One fallback per review; two
+> blocks in a row stop and ask. Evidence: role text, a contract check for the fixed fallback
+> block, a test of detection against recorded refusal output where item 5 provides it, reviewer
+> reading.
+> 8. #24, item 3 only: at a stage close the orchestrator records a usage reading (the owner-pasted
+> output of the tool's usage command, or the figures a dispatched process reported). Identifiers
+> and counts only, no conversation text. This is the reading item 6 uses for "what is left".
+> Excluded: OpenCode and OpenRouter tooling. Evidence: format text, a test, reviewer reading.
+> 9. docs/release-notes.md gets a v0.3.0 section; docs/decisions.md records this brief and each
+> decision; docs/accepted-limits.md records any accepted limit; the launcher reports version
+> 0.3.0. `npm run check` passes. `npm run check:container` passes on this Mac with both image
+> variables set, or the report states which test could not run and why.
+> 10. A final hand-off lists the commit to tag, the files changed and the owner steps, in the order
+> item 2 writes down. Nothing is pushed, merged or tagged by any role.
+>
+> Order: items 1 and 2 first (small). Then 3. Then 4, 5, 6, 7 in that order, because 6 and 7 use 4
+> and 5. Then 8.
+>
+> Scope and exclusions: the three skills and their references, project-block.md, README, docs,
+> scripts, the launcher's tests, and new code for notification and dispatch. Excluded: every
+> container feature (#30 to #34), new agent adapters inside the container, sidecar request handling,
+> the isolation checks, endpoint or TLS changes, provider validation, dependency upgrades, standing
+> approval for dispatch (phase 2 of #39), the skill diet (#25, moved to v0.3.1), Discord or any notifier other than Pushover, and unrelated
+> cleanup. If an item cannot be done without touching an excluded area, STOP and ask.
+>
+> Autonomy: fix review findings that are CRITICAL or HIGH and in scope without asking. Ask me about
+> the rest; about any wording that moves an owner approval gate or the write boundary; about
+> anything that touches the sidecar, the isolation checks or the credential path; about the
+> permission and sandbox flags a dispatched process is started with; and about how the Pushover
+> token and user key are read.
+>
+> Risk tier: item 5 (#39) is HIGH. Item 4 (#38) is HIGH for the code that reads the secrets and sends,
+> STANDARD for the rest. Items 1 and 2 are LOW. The other items are STANDARD; the orchestrator
+> confirms each stage's tier at PREPARE. Raise a stage to HIGH if it reaches the sidecar, the
+> isolation checks, the credential path, or the flags a dispatched process is started with.
+>
+> Measurement: none
+
+## D-41 (2026-11-29): intake answers for v0.3.0
+
+Owner answers at intake: the release branch is `feat/v0.3.0-owner-time`, created from `main` at `d5b0dae`. The failure priorities are ranked (1) to (5) as the PREPARE ticket lists them: (4) is the validator and checker agreeing and no loosened bound, (5) is documentation that matches the code. Item 4 (#38) is one HIGH stage. The whole-run PREPARE runs on Claude Opus 5.5 at effort high and does not count on the HIGH BUILD counter. The stages are S1 to S8 of the plan sheet, with one REVIEWER/SPEC review of items 4 to 8 before S3.
+Amends or supersedes: none.
+
+## D-42 (2026-11-29): plan and tiers for v0.3.0
+
+Owner decision: the stage plan and tiers are approved: S1 LOW, S2 STANDARD, S3 HIGH, S4 HIGH, S5 to S8 STANDARD. S8 is raised from LOW to STANDARD because it changes the launcher version constants in `launcher/lib`. The questions of S2 to S7 are decided in later rounds, before the SPEC review.
+Amends or supersedes: none.
+
+## D-43 (2026-11-29): the owner's answers to the S1 plan (stage S1, from Q1.1 to Q1.4)
+
+- Q1.1: the release procedure goes in `docs/ci.md` as a `## Releasing` section, with a link from the README.
+- Q1.2: C1.8 is included: one status list per role in `scripts/validate.mjs` (builder `ready` and `blocked`; reviewer `complete`, `incomplete` and `blocked`).
+- Q1.3: D-13 holds: no mutant file for `scripts/validate.mjs`; the report shows by hand that each new case fails when its anchor is removed.
+- Q1.4: one read-only `gh api repos/ctkolb/acoder/rulesets` call is allowed to check the ruleset facts.
+- AF-1 is included: `README.md` and the "What is checked" paragraph of `docs/ci.md` name `launcher/container/report-check.mjs` as the shipped reviewer report checker.
+- AF-3 is deferred: `scripts/validate.mjs` accepts only 40-character commits and `launcher/container/report-check.mjs` accepts 40 or 64. It is recorded as accepted limit L-14, and `scripts/validate.mjs` is not changed for it.
+
+Amends or supersedes: none.
+
+## D-44 (2026-11-29): the v0.2.2 review sentence and L-11 are corrected (stage S1, from #45)
+
+Owner decision: the v0.2.2 Review paragraph of `docs/release-notes.md` and accepted limit L-11 said that Claude Fable 5.2 did every review. The whole-release review r22 was done by GPT-6.2 Sol, and its session had no host session record, so its model, effort and freshness are not verified.
+
+Effect: both texts now say so, and the L-11 heading is shortened to match (no link points at its anchor). D-23 and D-26 are not edited; they recorded the plan, and this entry records what happened.
+Amends or supersedes: corrects the statement in D-23 and D-26 that no other model reviewed, for review r22 only.

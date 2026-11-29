@@ -53,3 +53,7 @@ The SPEC review r13 (stage L2) ran in the same session as the bundle A code revi
 ## L-13: two container tests can fail under heavy host load (v0.2.2)
 
 `l2-report-check` and the `dod5` timing tests (for example `dod5-tokens`) depend on timing, and under heavy load on the host (a load average of about 30 to 100) one or two of them can leave a staging directory or miss a deadline. The same files pass when run alone and the gate passed 129 of 129 when the host was quiet. The `l2-report-check` test fails the same way on the commit before the L2 fixes, so it is not caused by them. A failure under heavy load is reported and not fixed.
+
+## L-14: the example validator accepts only 40-character commits (v0.3.0, D-43)
+
+`scripts/validate.mjs` requires a 40-character hexadecimal commit in a report (`base_commit` and `head_commit` of a builder report, `reviewed_commit` of a reviewer report; the `/^[a-f\d]{40}$/` test in `checkExamples`, line 176 when this entry was written, line 165 at the v0.2.2 tag), and `launcher/container/report-check.mjs` also accepts 64 characters (its `SHA` pattern, line 16). A report from a SHA-256 repository would be refused by the first and accepted by the second. The validator only checks the synthetic walkthrough in `examples/`, so no real report is affected. The owner deferred the change (LOW); it is not made in v0.3.0.
