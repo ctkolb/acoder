@@ -121,8 +121,11 @@ that bound is never widened. When such a bound is missed while the load, read at
 start of the test or when the bound is checked, is 20 or more, node reports it as a
 `todo` with the diagnostic `LOAD_SENSITIVE <test> measured=<x> bound=<y> load=<z>`: the
 node summary counts it separately from pass, fail and skip, it does not fail the run,
-and every other assertion of the same test still fails the test. Below a load of 20 the
-same miss fails the test. node also lists a `todo` that failed among the failing tests
+and every other assertion of the same test still fails the test. A `todo` adds one test to
+node's count, so a gate run that reports one has a `tests` line one higher than 129. Below a
+load of 20 the same miss fails the test. At a load of 20 or more, read when the test is
+registered, the tests' own timeouts are four times as long in the eight files that call
+`loadScaled` (`l2-report-check` and seven `dod5` files); the others keep their fixed limits. node also lists a `todo` that failed among the failing tests
 of its output; the summary line `fail` is the count that decides the exit code.
 
 ## Mutation runner
