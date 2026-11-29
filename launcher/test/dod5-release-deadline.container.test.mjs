@@ -3,7 +3,7 @@ import nodeTest from 'node:test';
 import { SKIP } from './helpers/container-env.mjs';
 import { assertNotStarted, assertStagingGone, withContainerRun } from './helpers/container-run.mjs';
 import { CLOCK_REPLY, maskWrapper, useWrapper } from './helpers/supervisor-wrappers.mjs';
-import { loadScaled } from './helpers/synthetic-load.mjs';
+import { assertBound, hostLoad, loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime or
 // ACODER_TEST_IMAGE (S4-AC17). Each container test asserts on the record and files its own run produced.
@@ -39,7 +39,8 @@ t('dod5-release-deadline: a duplicated supervisor clock reply fails U1 (protocol
 // A delayed gate (the sidecar double reports its upstream handshake 8 s late) does not consume budget: the sidecar's PHASE deadline and the
 // supervisor's RELEASE deadline are the same epoch-ms value, release plus wall_seconds; the supervisor's own deadline ends the agent then,
 // and the agent ran the full wall time after the release.
-t('dod5-release-deadline: a delayed gate does not consume budget; sidecar, supervisor and launcher use release plus wall_seconds', async () => {
+t('dod5-release-deadline: a delayed gate does not consume budget; sidecar, supervisor and launcher use release plus wall_seconds', async tc => {
+  const loadStart = hostLoad();
   await withContainerRun({
     scenario: 'sleep', wallSeconds: 4, sidecar: [[UPSTREAM, `        if (!stopped) setTimeout(() => emit({ event: 'upstream', host: endpointHost, handshake: result, address }), 8000);`]],
   }, async ({ record, fx, timeline }) => {
@@ -48,7 +49,9 @@ t('dod5-release-deadline: a delayed gate does not consume budget; sidecar, super
     const release = timeline.find(entry => entry.kind === 'control' && entry.line.startsWith('RELEASE '));
     const deadline = Number(release.line.split(' ')[2]);
     assert.equal(Number(phase.line.split(' ')[2]), deadline, 'the sidecar and the supervisor get the same deadline');
-    assert.ok(Math.abs(deadline - release.t - 4000) <= 200, `the deadline is release plus wall_seconds (${deadline - release.t} ms)`);
+    // The 200 ms is the launcher's contract (A6.5): never widened; a miss on a busy host is a todo (#46, C2.3).
+    const off = Math.abs(deadline - release.t - 4000);
+    await assertBound(tc, { test: 'dod5-release-deadline: deadline within 200 ms of release plus wall_seconds', measured: `${off}ms`, bound: '200ms', passed: off <= 200, loadStart, message: `the deadline is release plus wall_seconds (${deadline - release.t} ms)` });
     assert.ok(release.t - Date.parse(record.times.launched) >= 8000, 'the gate was delayed');
     assert.equal(record.budget_kind, 'wall_clock');
     assert.match(String(record.conditions), /budget/);

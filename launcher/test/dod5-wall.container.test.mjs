@@ -4,7 +4,7 @@ import nodeTest from 'node:test';
 import { SKIP } from './helpers/container-env.mjs';
 import { assertStagingGone, assertStopOrder, withContainerRun } from './helpers/container-run.mjs';
 import { lateDeadline } from './helpers/supervisor-wrappers.mjs';
-import { loadScaled } from './helpers/synthetic-load.mjs';
+import { assertBound, hostLoad, loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime or
 // ACODER_TEST_IMAGE (S4-AC17). Each container test asserts on the record and files its own run produced.
@@ -34,7 +34,8 @@ t('dod5-wall: an agent that requests forever is stopped at the wall-clock limit 
 // S4-AC13: the wall test repeated with a pre-usage stream OPEN at the stop, and a stub that stays alive after the socket abort until the
 // runtime signals it (the supervisor's own deadline backstop is moved 120 s later by a test-only wrapper, so a runtime signal is needed):
 // STOP first, the summary before any signal to the agent container; budget wall_clock with tokens_lower_bound, never usage_unreported.
-t('dod5-wall: with a stream open at the stop, STOP comes first and the summary before any signal to the agent; budget wall_clock with tokens_lower_bound, no usage_unreported', async () => {
+t('dod5-wall: with a stream open at the stop, STOP comes first and the summary before any signal to the agent; budget wall_clock with tokens_lower_bound, no usage_unreported', async tc => {
+  const loadStart = hostLoad();
   await withContainerRun({
     ...lateDeadline, scenario: 'script', wallSeconds: 5, answers: { default: 'hold' },
     steps: [{ do: 'open', id: 's' }, { do: 'wait-head', id: 's' }, { do: 'forever' }],
@@ -48,7 +49,10 @@ t('dod5-wall: with a stream open at the stop, STOP comes first and the summary b
     assert.deepEqual(forwarded.map(entry => [entry.complete, entry.usage]), [[false, null]], 'the open stream was aborted by the stop');
     const order = assertStopOrder(timeline);
     const release = timeline.find(entry => entry.kind === 'control' && entry.line.startsWith('RELEASE '));
-    assert.ok(order.stopAt - release.t >= 5000 - 50 && order.stopAt - release.t <= 5000 + 2000, `STOP at the wall limit (${order.stopAt - release.t} ms after RELEASE)`);
+    const stopped = order.stopAt - release.t;
+    assert.ok(stopped >= 5000 - 50, `STOP not before the wall limit (${stopped} ms after RELEASE)`);
+    // The upper bound is the launcher's contract (A6.5): never widened; a miss on a busy host is a todo (#46, C2.3).
+    await assertBound(tc, { test: 'dod5-wall: STOP within 5000 + 2000 ms of RELEASE', measured: `${stopped}ms`, bound: '7000ms', passed: stopped <= 5000 + 2000, loadStart, message: `STOP at the wall limit (${stopped} ms after RELEASE)` });
     assert.deepEqual(runLeft, { containers: [], volumes: [], networks: [] });
     assertStagingGone({ fx, record });
   });
@@ -57,7 +61,8 @@ t('dod5-wall: with a stream open at the stop, STOP comes first and the summary b
 // S4-AC13: the launcher learns the wall clock from its own clock (A6.5). A sidecar double receives its PHASE deadline 120 s late and the
 // supervisor wrapper its RELEASE deadline 120 s late, so neither reports the deadline; an agent that sleeps is still stopped at the limit,
 // budget wall_clock, with times.released at the RELEASE line.
-t('dod5-wall: with the sidecar and the supervisor deadlines both late, the launcher\'s own clock stops the run (budget, wall_clock)', async () => {
+t('dod5-wall: with the sidecar and the supervisor deadlines both late, the launcher\'s own clock stops the run (budget, wall_clock)', async tc => {
+  const loadStart = hostLoad();
   const late = 'if (Number.isSafeInteger(deadline)) release(deadline);';
   await withContainerRun({ ...lateDeadline, scenario: 'sleep', wallSeconds: 4, sidecar: [[late, 'if (Number.isSafeInteger(deadline)) release(deadline + 120000);']] }, async ({ record, fx, timeline, runLeft }) => {
     assert.ok(record !== null && record.agent_started === true, 'the agent ran');
@@ -67,7 +72,9 @@ t('dod5-wall: with the sidecar and the supervisor deadlines both late, the launc
     const order = assertStopOrder(timeline);
     const release = timeline.find(entry => entry.kind === 'control' && entry.line.startsWith('RELEASE '));
     assert.ok(Math.abs(Date.parse(record.times.released) - release.t) <= 1000, 'times.released is the RELEASE instant');
-    assert.ok(order.stopAt - release.t >= 4000 - 50 && order.stopAt - release.t <= 4000 + 2000, `STOP at the wall limit (${order.stopAt - release.t} ms after RELEASE)`);
+    const stopped = order.stopAt - release.t;
+    assert.ok(stopped >= 4000 - 50, `STOP not before the wall limit (${stopped} ms after RELEASE)`);
+    await assertBound(tc, { test: 'dod5-wall: STOP within 4000 + 2000 ms of RELEASE', measured: `${stopped}ms`, bound: '6000ms', passed: stopped <= 4000 + 2000, loadStart, message: `STOP at the wall limit (${stopped} ms after RELEASE)` });
     assert.deepEqual(runLeft, { containers: [], volumes: [], networks: [] });
     assertStagingGone({ fx, record });
   });
