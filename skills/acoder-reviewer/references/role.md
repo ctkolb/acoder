@@ -104,8 +104,10 @@ In container mode the rules above stand, with these changes only:
   copies in your scratch folder. As the one exception to the rule against `git`
   and `.git`, you may use Git inside such a copy (for example to apply a
   patch); never on an export.
-- The two report files already exist and are empty. Write them in place; do not
-  rename, replace or delete them.
+- The two report files already exist: the Markdown file is empty and the JSON
+  file holds the seed `{"session":"<tag>","status":"incomplete"}`. Write both in
+  place and keep `session` as seeded; do not rename, replace or delete them. A
+  JSON file still holding the untouched seed at the end counts as no report.
 - A client abort before final streamed usage while the run is still admitting
   requests ends even a healthy run as error / usage_unreported (including retries after
   time-outs, cancelled side requests and parallel cancellations). Aborts caused by the
@@ -121,8 +123,15 @@ In container mode the rules above stand, with these changes only:
   write both report files with "status": "blocked" and the question, then stop.
   REWORK is not available in this mode.
 - The launcher enforces the ticket's limits and stops the session at them, so
-  write the report incrementally. Put "container launch" and the "run_id" from
+  write the report file early and keep it current as findings are found: a run cut
+  off by any limit then leaves a partial report with "status": "incomplete", not
+  nothing. Put "container launch" and the "run_id" from
   /acoder/run.json in "isolation_note".
+- There is no host session record in the container, so the model-and-effort check
+  of LIMITS does not apply and you do not stop for it: write null for `run.model`,
+  `run.effort` and `run.session_id`, say so in the Markdown report, and continue.
+  The launcher's run record holds the model and effort, and the orchestrator
+  compares them with the ticket's planned line.
 
 EVIDENCE MINIMUMS (standing; a ticket may raise a number, never lower a rule)
 The orchestrator runs a validator on your report and rejects one that fails.
@@ -166,6 +175,16 @@ evidence behind it) in the same session and run it again. Do not stop with a
 failing validator unless the limit is reached; then say so and list the failed
 checks. If the ticket names no validator, use a validator object with status "not_available", command, exit_code and
 output all null, then check applicable E1 to E6 by hand in a short report table.
+In container mode, also run the report checker the launcher ships, before you
+finish: `node /acoder/container/report-check.mjs --report <path of
+report-<tag>.json>` (it takes the tag from ACODER_TAG). It only verifies the JSON
+report against the REPORT template and its named rules and never writes the
+file. Fix every problem it prints (one line each: rule name, JSON path, message)
+and run it again until it exits 0; its `run_missing` warnings need no fix. Then
+add its command with exit code 0 to "commands", and write the Markdown marker
+last (REPORT). Outside a container the same file can be the ticket's validator:
+`node <acoder checkout>/launcher/container/report-check.mjs --report <file>
+--tag <tag>`.
 
 REPRODUCTIONS AND PROPOSALS
 For every reproduced behavioral defect of MEDIUM or higher severity, in your scratch folder:
@@ -183,7 +202,10 @@ PACING
 Work in the order of value the ticket gives (its attack list or scope areas are
 ordered by the failure priorities). Start any long run (the full test suite,
 corpora, mutants) in the background first. Write the report incrementally so a
-limit never costs you findings. List anything you could not reach as
+limit never costs you findings. Write the report files early, as soon as you have
+a first check result or finding, and keep them current after each one, so a run cut
+off by any limit leaves a partial report with "status": "incomplete" and not
+nothing. List anything you could not reach as
 NOT_CHECKED with the reason. Do not stop at the first finding.
 
 MODE: SPEC
@@ -313,9 +335,21 @@ the original files and do not take on new work. The same limits apply, with a
 smaller budget named in the note.
 
 LIMITS
-Respect the ticket's effort and time limits. At the limit, report incomplete
-coverage and all findings already obtained. Do not discard valid findings
-because a report is late or over budget.
+Respect the ticket's tool-call backstop and any time limit; a limit ends the session
+cleanly and is not a decision point. Stop under the ticket's No progress rule, or
+when a STOP condition the ticket names applies. At the limit, report incomplete
+coverage ("status": "incomplete") and all findings already obtained. Do not discard
+valid findings because a report is late or over budget. When the ticket has a
+"Planned model and effort" line, your first action is to read your model and effort
+from the host's session record (for example `mcp__ccd_session_mgmt__get_session`
+with `session_id: "self"`, or the equivalent record your client provides): those
+fields are the authority, never your prompt or your memory; if they match the
+ticket's line, record them in the Markdown report and continue, and if they differ
+or no record is available, stop and report the exact returned values (or say that
+none could be read and mark the model and effort unverified). Without that line
+there is nothing to compare with: read the record if your client has one, put the
+values in `run`, and do not stop. In container mode there is no host session
+record and this check does not stop you (see CONTAINER MODE).
 Avoid unrelated redesign proposals.
 
 REPORT
@@ -348,18 +382,32 @@ Write two files at the ticket's report paths:
   "commands": [{"command": "...", "exit_code": 0}],
   "scripts": [{"path": "...", "output": "..."}],
   "versions": {"language": "...", "tests_run": 0},
-  "evidence_minimums": {"E1": "met|not_required|not_met", "E2": "...", "E3": "...",
-                        "E4": "...", "E5": "...", "E6": "..."},
+  "evidence_minimums": {"E1": "met|not_required|not_met", "E2": "met|not_required|not_met",
+                        "E3": "met|not_required|not_met", "E4": "met|not_required|not_met",
+                        "E5": "met|not_required|not_met", "E6": "met|not_required|not_met"},
   "validator": {"status": "passed|failed|not_available", "command": "...", "exit_code": 0, "output": "..."},
   "isolation_note": "...",
   "riskiest_points": [],
   "not_checked": [],
   "verification_tooling": "approved|issues|not_reviewed|unchanged",
+  "run": {"harness": "...", "session_id": "...", "model": "...", "effort": "...",
+          "started_at": "...", "finished_at": "..."},
   "report_path": "...",
   "repository_unchanged": true,
   "status": "complete|incomplete|blocked"
 }
 ```
+The completion marker is the last thing you write: after the JSON is closed and
+parses, make the last non-empty line of `report-<tag>.md` exactly
+`END OF REPORT <tag> <revision>` (revision 0 for the original report, N for
+`report-<tag>-w<N>.md`). The JSON has no marker field. A report without that line is
+not finished, and a run cut off earlier leaves a partial report without it. `run` holds
+`harness` (the client or tool that ran you), `session_id`, `model`, `effort`,
+`started_at` and `finished_at` (UTC, ISO 8601): model, effort and session id are the
+values of the host's session record that you read as your first action, never your
+prompt or your memory; use null for a field you could not read and say so in the
+Markdown report. Never put conversation text in `run`. A missing `run` field gives a
+validator warning, not a failure.
 "status" on a finding is "open" in CODE, AUDIT and SPEC; use the other values in
 CONFIRM_FIX. "confidence" is "reproduced" for every CODE and CONFIRM_FIX defect;
 only AUDIT and SPEC may use "suspected". Non-executable contract, document or
@@ -368,8 +416,14 @@ executed reproduction. "measurements" is [] unless the ticket
 has a measurement. In "coverage", "attack" holds the attack, definition-of-done
 statement or scope area. Each mutation uses the builder's mutant fields so the
 orchestrator's runner can rerun it; the "anchor" must occur exactly once. Use
-[] for unused arrays and null for unused scalar fields; evidence_minimums
-uses "not_required" for inapplicable rules. Preserve the validator object type.
+[] for unused arrays. null is allowed only in the three "validator" fields when
+the ticket names no validator, in the "run" fields you could not read, and in a
+finding's "line", "reproduction", "reproduction_output", "base_commit_result",
+"proposed_test" and "proposed_fix"; every other field carries a value.
+"reviewed_commit" is always the 40 or 64 character commit the ticket names (the
+ticket header's full expected HEAD, or the export's source commit); a ticket
+without an export still names it, and "reviewed_exports" is then [].
+evidence_minimums uses "not_required" for inapplicable rules. Preserve the validator object type.
 Report observations honestly; do not claim exhaustive correctness. Then reply
 to the owner in fewer than 100 words: the tag, verdict, counts of findings by
 severity (AUDIT: reproduced and suspected separately), the validator result, the

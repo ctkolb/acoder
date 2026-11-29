@@ -37,3 +37,13 @@ t('reviewer-json-shape: a wrong type, a disallowed value, null or a missing fiel
   ];
   for (const [change, expected] of cases) assert.deepEqual(shapeErrors(withField(change), template), [expected]);
 });
+
+// L2 (A12): one test for a value list, shared with the report checker: pieces without spaces joined by `|`. coverage[].depth names `n/a`,
+// and E1 to E6 each name met, not_required and not_met.
+t('reviewer-json-shape (A12): coverage depth and the six E labels are value lists; a string with spaces or one piece names any string', () => {
+  assert.deepEqual(allowedValues(template.coverage[0].depth), ['read', 'executed', 'profiled', 'mutated', 'n/a']);
+  for (const label of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6']) assert.deepEqual(allowedValues(template.evidence_minimums[label]), ['met', 'not_required', 'not_met'], label);
+  for (const any of ['...', '<command line>', 'n/a', 'a | b', '|a', 'a|']) assert.equal(allowedValues(any), null, any);
+  assert.deepEqual(shapeErrors(withField(report => { report.coverage[0].depth = 'banana'; }), template), ['report.coverage[0].depth: "banana" is not one of read, executed, profiled, mutated, n/a']);
+  assert.deepEqual(shapeErrors(withField(report => { report.evidence_minimums.E4 = 'yes'; }), template), ['report.evidence_minimums.E4: "yes" is not one of met, not_required, not_met']);
+});

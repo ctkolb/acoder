@@ -39,7 +39,7 @@ export function recordValues(over = {}) {
     }],
     egress_log_truncated: false,
     egress_totals: { forwarded: 1, refused_probe: 0, refused_agent: 1, refused_by_reason: { acoder_path_not_allowed: 1 }, bytes_up: 10, bytes_down: 20, key_reflections: 0 },
-    limits: { wall_seconds: 300, calls: 10, tokens: 1000, scratch_max_bytes: 4294967296 },
+    limits: { wall_seconds: 300, calls: 10, tokens: 1000, scratch_max_bytes: 4294967296, defaulted: [] },
     usage: {
       calls_forwarded: 1, tokens: { input: 1, output: 2, reasoning: 0, cached_input: 0, total: 3 }, usage_missing: 0, admitted_after_token_limit: 0, in_flight_at_limit: null,
       counted_by: 'egress', advisory: { calls: 1, tokens: { input: 1 }, counted_by: 'adapter:opencode' },

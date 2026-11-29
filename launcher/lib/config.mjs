@@ -63,7 +63,8 @@ export function resolveSettings({ options, owner, defaults, adapters, providers 
   const maxInFlight = options.maxInFlight ?? owner.max_in_flight ?? defaults.max_in_flight;
   const limits = { wall_seconds: options.budgetMinutes * 60, calls: options.budgetCalls, tokens: options.budgetTokens, max_in_flight: maxInFlight, scratch_max_bytes: options.scratchMaxBytes };
   positiveInteger(String(limits.wall_seconds), '--budget-minutes');
-  return { agent, provider, model, effort: pick(options.effort, 'effort'), maxInFlight, endpoint, limits };
+  // D-19: the budgets that took a default travel beside the limits, never inside them (run.json carries the limits).
+  return { agent, provider, model, effort: pick(options.effort, 'effort'), maxInFlight, endpoint, limits, defaulted: options.budgetDefaulted };
 }
 
 // A8.2: the key is read only from the named host variable; the message never holds the value.

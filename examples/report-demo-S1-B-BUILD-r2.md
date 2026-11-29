@@ -11,3 +11,5 @@ The existing baseline runs three tests successfully before mutation.
 
 Full logs would live at <scratch>/verification.txt and <scratch>/mutations.txt.
 No such execution occurred for this example. No changes outside scope are claimed.
+
+END OF REPORT demo-S1-B-BUILD-r2 0

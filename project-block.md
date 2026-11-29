@@ -2,8 +2,10 @@ PROJECT BLOCK TEMPLATES
 
 Save one filled PROJECT block from the templates below as a Markdown file outside
 the target repository, for example `<mailbox>/project-config.md`. Keep one file
-per run when objectives differ. This is plain text configuration, not executable
-code. Do not save all three templates as one configuration.
+per run when objectives differ. Save it inside the mailbox if you want the
+orchestrator to refresh its CURRENT STATE lines for you; a file outside the mailbox
+is never edited by it. This is plain text configuration, not executable code. Do
+not save all three templates as one configuration.
 
 Start the orchestrator with:
   $acoder-orchestrator use /absolute/path/to/project-config.md
@@ -17,7 +19,12 @@ The orchestrator loads the DIRECTED module itself when needed. Its preflight
 checks the saved block and asks for missing fields. A fresh session uses the same
 configuration path and reconciles the named handoff against Git. Update the saved
 configuration when you approve a durable change; chat corrections take precedence
-in the current session. Never save credentials in it.
+in the current session. When the saved file is inside the mailbox, the CURRENT
+STATE block is the one part of it the orchestrator refreshes itself, and only at a
+stage close; every other line stays as you wrote it, and a saved file without the
+block gets it appended once. When the saved file is outside the mailbox, the
+orchestrator edits nothing in it and prints the CURRENT STATE lines for you to
+change. Never save credentials in it.
 
 Builder and reviewer can use the same configuration path to learn the mailbox,
 but their tickets define scope and authorization. They do not load the other
@@ -33,7 +40,16 @@ Tooling and process settings (defaults shown):
   Report validator: the command that checks a reviewer report against the evidence
     minimums. The reviewer runs it on its own report before finishing, and the
     orchestrator runs it again. "none" means reports are checked by hand and a
-    tooling ticket should create one.
+    tooling ticket should create one. `npm run validate` in this repository checks
+    only the example reports that ship with the skills (the completion marker and a
+    `run` warning); it is not a report validator for your project, so name your own
+    command or "none". The container payload ships a checker for the reviewer's JSON
+    report, `launcher/container/report-check.mjs`, which a container reviewer runs
+    before it finishes. It checks the report against the reviewer role's REPORT
+    template and named rules (keys, types, allowed values, null and SHA form,
+    finding references, the E1 to E6 labels that other sections decide) and judges
+    nothing that depends on the ticket. It can be named here as
+    `node <acoder checkout>/launcher/container/report-check.mjs --report <file> --tag <tag>`.
   Review exports: how the orchestrator makes them. Default is `git archive` (never a
     git worktree); a project export tool that wraps it may be named here.
   Process options: Plan-first, Bundled review, Mechanical confirmation, each yes or
@@ -43,6 +59,26 @@ Tooling and process settings (defaults shown):
   Reviewer dispatch: manual (the default) or container. For container, also give
     "Container launcher: <command>", the model endpoint and the provider. The
     orchestrator then prepares one launch command per reviewer ticket and you run it.
+  Container limits: optional, `<minutes> minutes, <calls> calls, <tokens> tokens`
+    (positive whole numbers), for container dispatch only. With the line, the
+    orchestrator uses these values for every container ticket without a question.
+    Without it (or with the value `none`), it omits the three budget flags (the launcher applies its defaults:
+    30 minutes, 150 calls, 20,000,000 tokens), says "limits: launcher defaults" in
+    the launch file, and asks you only when a ticket needs something different; its
+    recommendation draws on earlier run records and never falls below 1,000,000
+    tokens. Limits are a backstop, not an approval point. The scratch limit, image
+    and model and effort stay launch decisions, offered as "same as <tag>" when
+    unchanged from the previous container ticket.
+  Reviewer models: optional, `<tiers>: <model> <effort>; <tiers>: <model> <effort>`,
+    where `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ",
+    `<model>` follows the launcher's model-id rule, `<effort>` is lower-case
+    letters, and each tier appears at most once. For example:
+    `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
+    The orchestrator uses the mapped value in launch commands and next-action text
+    and still asks you once per ticket, with the mapped value as its
+    recommendation. A tier with no entry, or a missing line (or the value `none`), changes nothing. The
+    line maps a tier to one reviewer: it cannot express a different choice per mode
+    or a paired second review.
 
 -----------------------------------------------------------------------------
 TEMPLATE A: ROADMAP RUN (continue or start a release)
@@ -76,10 +112,21 @@ Report validator (the reviewer and the orchestrator run it on a review report):
   <command with its arguments> | none
 Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
+Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
+Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Where the rules live: <run sheet, plan and decisions locations; review cadence>
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
 Release statistics: <file the orchestrator appends to at wrap-up> | none
+
+CURRENT STATE (the orchestrator refreshes only these lines at a stage close; leave them as they are)
+  Handoff path: <full absolute path of the handoff file, or "none yet">
+  Branch: <branch, or "none yet">
+  HEAD and tree state: <full HEAD, clean | dirty>, or "none yet"
+  Last completed stage: <stage> | none
+  Next stage: <stage> | none
+  Next ticket source: <plan section or triage IDs> | none
+  Highest ticket tag: <tag> | none
 
 Give me one next action at a time and name the tag the receiving session should show on its card.
 ```
@@ -125,8 +172,19 @@ Verification entry point (run once per builder report, from the repository root)
 Report validator: <command with its arguments> | none
 Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
+Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
+Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
+
+CURRENT STATE (the orchestrator refreshes only these lines at a stage close; leave them as they are)
+  Handoff path: <full absolute path of the handoff file, or "none yet">
+  Branch: <branch, or "none yet">
+  HEAD and tree state: <full HEAD, clean | dirty>, or "none yet"
+  Last completed stage: <stage> | none
+  Next stage: <stage> | none
+  Next ticket source: <plan section or triage IDs> | none
+  Highest ticket tag: <tag> | none
 
 Give me one next action at a time and name the tag the receiving session should show on its card.
 (During intake and triage you may put numbered questions or items to me in one message.)

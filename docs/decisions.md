@@ -47,3 +47,402 @@ A model id is one or more `/`-separated segments of `[A-Za-z0-9._:-]` (pattern `
 ## D-3 (2026-11-24): a model id has at most 64 characters (amends D-2)
 
 Owner decision after review r3 (finding R-02, "Accept recommendations"): the length limit of D-2 is lowered from 128 to 64 characters, the width at which the sidecar records the response model, so the exact comparison of the response model with the configured `agent.model` can always succeed. Everything else in D-2 is unchanged.
+
+## D-4 (2026-11-26): objective brief revision 1 for v0.2.2
+
+Quoted from the confirmed PROJECT brief for release v0.2.2 (the Repository, Mailbox and Handoff lines are omitted). This entry does not replace D-1, which stays in force for v0.2.1. Item 5 (#28) is HIGH by the owner's decision.
+
+> Objective: Prepare release v0.2.2 of acoder, a fixes and reliability release after v0.2.1 (the first
+> release of the reviewer container launcher). Scope is the GitHub milestone v0.2.2: issues #10, #18,
+> #23, #24 (report "run" fields and stage-close listing only), #27, #28, #29, #35 and #36 (launch preparation, item 9), plus #25 (skill diet)
+> only as a stretch, done last. Read each issue on GitHub (gh issue view &lt;n&gt;) for its full text.
+>
+> Definition of done:
+>
+> 1. #10: the orchestrator protocol says a turn ends only when blocked on an owner action; the reply
+> template's Next action must name one owner action, or state why the run is complete. Evidence:
+> the changed protocol text, `npm run check`, and the reviewer's reading of it against the issue's
+> acceptance criteria. The text also says: after the owner reports a role finished ("builder done",
+> "reviewer done") the orchestrator performs intake and then prepares the next authorized ticket,
+> leaving it pending, in the same turn, and names the one owner action (dispatch); "what's next?"
+> during an active run means advance the workflow and not describe it; preparing a ticket is not
+> dispatching it, and dispatch stays with the owner. Every message that asks the owner to dispatch a ticket contains the
+> pointer line `TICKET <tag> at <absolute path>` in a fenced code block, together with "say ready
+> and the card shows &lt;tag&gt;"; a link to the ticket file alone is not a dispatch instruction. The
+> text says that a stage is closed before the next stage's ticket is issued. Kipes evidence: a Luna orchestrator stopped
+> after "builder done" and again after "what's next?" with nothing asked, and later said it had
+> treated preparing the next ticket as dispatching it; later it gave only a link to the S6 ticket file,
+> the builder refused it, and it had issued the S6 ticket before S5 was closed.
+> 2. #18: stage close refreshes both the handoff and the saved PROJECT block's current-state fields
+> only (handoff path, branch, HEAD and tree state, completed and next stage, next ticket source,
+> latest tag); objective, decisions, models and process options are preserved; WRITE BOUNDARY gets
+> that one explicit exception; the orchestrator verifies the fields against Git and the mailbox.
+> The STAGE CLOSED block also gives the exact line to start the fresh orchestrator session (the
+> skill invocation with this run's saved configuration path filled in, resuming from the handoff)
+> and says the fresh orchestrator, not this session, issues the next stage's ticket; the closing
+> reply contains no ticket pointer and no ticket for the next stage exists before the fresh
+> session writes it. Kipes evidence: the S5 close gave a TICKET pointer for the already written S6
+> builder ticket and told the owner to start a fresh orchestrator "with a build ticket specified";
+> the owner objected, and the orchestrator cancelled the ticket and revised the handoff.
+> The STAGE CLOSED block and any other recommendation to start a fresh orchestrator session (a
+> stage pause, a context warning) give the full absolute path of the handoff file, and are made
+> only after the handoff has been written or refreshed, re-read, and checked against the ledger
+> and Git: its last closed stage, pending decisions and next ticket source equal the current
+> state. The block template today names no path. Kipes evidence: after the r36 ticket completed,
+> a Luna orchestrator recommended a new orchestrator while the handoff still named S5 as the last
+> closed stage and listed S6 decisions as pending, and gave no path; it said it had put the
+> completed-ticket ledger ahead of the handoff and assumed the next orchestrator could reconcile.
+> Evidence: protocol text, `npm run check`, reviewer reading.
+> 3. #23: limits are a backstop, not a routine approval point, in the builder, reviewer and
+> orchestrator role texts and the ticket header template; the "no progress" stop is defined in one
+> place and referenced from the others; nothing about permissions, scope, gates or closure changes.
+> Container runs (the owner's decision after kipes r24, which spent 6,072,601 tokens, hit a
+> 6,000,000 token cap at 95 of 150 calls and produced no report): the orchestrator does not ask
+> the owner for limits per ticket. The PROJECT block gets an optional `Container limits:` line
+> (minutes, calls, tokens), used for every container ticket without a question; the orchestrator
+> asks only when a ticket needs something different, and a recommendation draws on earlier run
+> records and never falls below 1,000,000 tokens. The launcher keeps all three budget flags, but
+> when one is omitted it applies a default (30 minutes, 150 calls, 20,000,000 tokens) and records
+> it; this change is in argument handling only, and if it would reach the sidecar's request
+> handling, STOP and ask. The reviewer role says to write the report file early and keep it
+> current as findings are found, so that a run cut off by any limit leaves a partial report
+> (`status` incomplete) and not nothing; the orchestrator takes a budget exit with a partial
+> report through intake as incomplete, as it does today. docs/container-mode.md says that the token
+> cap counts all input including cached input, and recommends a spending limit on the model
+> provider's key as the real cost control. Kipes evidence: spec reviews used 387k to 1.31M tokens,
+> a 24,000 cap stopped a code review after 5 calls, and code reviews used 485k to 1.23M tokens.
+> Evidence: protocol text, `npm run check`, a launcher test that the defaults are applied and
+> recorded, a container test with a scripted reviewer cut off by the token limit that left a
+> partial report, reviewer reading.
+> 4. #27: a report-completion marker is defined in the builder and reviewer report formats; the
+> orchestrator waits for it before intake and, where the client supports monitors, sets one; a report
+> without the marker is "not finished". For container runs the run record is the completion signal.
+> When the owner has told the orchestrator to watch for a container run, it does not ask for the
+> launcher's last line: the authoritative record is `run-<tag>.json` in the ticket's stage folder
+> whose `run_id` equals the one in `run-<tag>.started.json`, with the ticket hash it recorded; a
+> started tag cannot be launched again, so no other record can match. It asks for the last line
+> only when that identification fails (no record, a mismatch, or more than one candidate), and
+> says which. The rule "never the newest-looking file" stays. Kipes evidence: the orchestrator
+> asked for the exact final line of r42 although it had been told to watch, and the record was
+> fully identifiable from the tag and run_id. Evidence: protocol and format text, a test or validator case for a report without the marker,
+> `npm run check`.
+> 5. #28: the launcher seeds the report JSON file with the ticket's session identity; a report checker
+> ships inside the container payload (parse, session equals the tag, required keys, allowed enum
+> values, field types such as array versus object and number versus array, no null SHAs); the reviewer role tells the reviewer to run it before finishing; a report
+> that parses but fails only the identity check is recorded as a distinct condition. The identity
+> check itself stays strict. The checker also applies cross-field rules, each one first checked
+> against the reviewer role text and dropped if the text does not support it, and each reported by
+> name so the reviewer can fix the file before it finishes: every finding id mentioned anywhere in
+> the report (for example "F1") exists in `findings`; E1 is `met` only when `corpora` is non-empty;
+> E4 is never `not_required` (it applies to every report) and needs a non-empty `commands`; a READY
+> verdict has no blocking finding. Where an `evidence_minimums` label can be derived from the other
+> sections (corpora, mutations, commands, scripts), the checker verifies or fills it, so the model
+> is not asked to compute it. It judges no semantics that depend on the ticket's text. Kipes
+> evidence: r4 `ticket` for `session`; r10 wrong shape and `PASS`; r11 nested errors; r12 right
+> shape but a finding referenced that does not exist, E1 `met` with no corpus, E4 `not_required`
+> with commands listed; r40 missing top-level keys, wrong types and enum values, and E1 and E6 labels
+> inconsistent with the ticket. Evidence: unit tests, a container test with a scripted reviewer that omits
+> `session`, one that references a missing finding and one that mislabels E1 and E4, builder
+> mutants for the checker and the seeding, `npm run check:container`.
+> 6. #24, partly: builder and reviewer report JSON gain a `run` object (harness, session_id, model,
+> effort, started_at, finished_at); the orchestrator's stage-close block lists ticket, session id and
+> actual model and flags a difference from the planned model; missing `run` fields give a warning, not
+> a failure; container runs take the values from the run record. No conversation text is stored.
+> Excluded: the usage-reading tooling. Evidence: format text, tests for the warning, reviewer reading.
+> 7. #29: the PROJECT block accepts an optional `Reviewer models:` line mapping risk tiers to a model
+> and effort; the orchestrator uses it in launch commands and next-action text, still asks the owner
+> once per ticket with the mapped value as its recommendation; a missing line changes nothing.
+> Evidence: project-block.md and docs/container-mode.md text, an orchestrator contract check if one
+> exists, reviewer reading.
+> 8. #35: the orchestrator protocol says that for a container-dispatched reviewer ticket every export
+> manifest is produced by `acoder export manifest` and never written by hand, in the general EXPORTS
+> rule as well as CONTAINER DISPATCH; the launch-record step validates or regenerates the manifest
+> with that command before recording its hash. If `review run --dry-run` can name the field that
+> fails manifest validation without touching the isolation checks, include it; otherwise record it
+> as a deferred item. Evidence: role.md text, a contract check if one exists, reviewer reading.
+> 9. #36: launch preparation is shorter, in the orchestrator role text and the launch-file format only (no
+> launcher change): the launch file follows one fixed template; exclusions are named by class (for
+> example all builder tickets, reports, sheets and scratch; all earlier run records and launch files
+> for superseded tags) and only an unusual path is listed alone; a decision that is unchanged from
+> the previous container ticket is offered as "same as &lt;tag&gt;" and only a change needs a full
+> answer; `--dry-run` is the confirmation step that the command is well-formed, and the orchestrator
+> does not re-read every field after it. The decision record, hashes, exclusion coverage and run
+> record checks required today are unchanged. The role text and docs/container-mode.md also say
+> which paths an `--exclude` may not name: the ticket, the ledger (`orchestrator/tickets.json`),
+> a manifest, an export, or anything containing or inside them (the launcher refuses these;
+> today neither text says so). Reference: kipes r10 launch file (94 lines); kipes r25 refused
+> for a command cut off mid-path, and r29 refused for `--exclude orchestrator/tickets.json`.
+> Evidence: role.md text, a launch file written from the template, reviewer reading.
+> 10. Stretch, only after 1 to 9 are closed: #25 baseline and the removal of rules duplicated across the
+> three skills, with no change to evidence requirements and with the existing contract tests passing.
+> 11. docs/release-notes.md gets a v0.2.2 section; docs/decisions.md records this brief and each decision
+> taken; docs/accepted-limits.md records any accepted limit. `npm run check` passes. `npm run
+> check:container` passes on this Mac, or the report states exactly which container test could not
+> run and why.
+> 12. A final hand-off lists the commit to tag, the files changed, and the owner steps (push, merge, tag
+> v0.2.2). Nothing is pushed or tagged by any role.
+>
+> Scope and exclusions: the three skills and their references, project-block.md, README, docs, the
+> launcher's report handling, payload and tests for the items above. Excluded: new agent adapters
+> (Codex, Claude), the orchestrator launching the reviewer, a containerized builder, sidecar request
+> handling, endpoint or TLS changes, provider validation, the isolation checks themselves, dependency
+> upgrades, usage-reading tooling, and unrelated cleanup. If an item cannot be done without touching an
+> excluded area, STOP and ask.
+>
+> Autonomy: fix review findings that are CRITICAL or HIGH and in scope without asking; ask me about the
+> rest, about any wording change that moves an owner approval gate or the write boundary, and about
+> anything that touches the sidecar, the isolation checks or the credential path.
+>
+> Risk tier: STANDARD per item; the orchestrator proposes each stage's tier at PREPARE. Raise a stage to
+> HIGH if it reaches the sidecar, the isolation checks, the credential path or the container payload's
+> mounts. Item 5 (#28) is HIGH, decided by the owner; the other items are rated at PREPARE.
+
+## D-5 (2026-11-26): plan, tiers and the owner's answers for v0.2.2
+
+Plan and tiers for v0.2.2: stages R0 (folded into T1), T1 to T4, L1 (bundle A), L2 (HIGH), S10 (stretch), C11; the owner's answers to Q1 to Q25 of the PREPARE sheet: all recommendations accepted, with the Q2 clarification quoted in the r2 ticket:
+
+> on 3 I want to be clear that we are not doing container dispatches. We are running reviews in manually controlled sessions unless you need me to dispatch them for the purpose of the development and testing that we are doing as part of this release.
+
+Owner answers to the S1 plan sheet (the owner said "I accept all recommendations", with the changes noted for Q3 and Q5):
+
+- Q1: approved. The WRITE BOUNDARY text in the S1 sheet, section 3, verbatim.
+- Q2: keep the "continue" override in SESSION HYGIENE 3 unchanged.
+- Q3 (changed): add one sentence to the exception: if the saved file is outside the mailbox, do not edit it; print the lines for the owner to change.
+- Q4: approved. The start line `$acoder-orchestrator use <path> and resume from <handoff path>`, plus "or the equivalent invocation of your client".
+- Q5 (differs from the sheet's recommendation): do not rely only on the general rule. Also edit the three places that recommend a fresh orchestrator (SESSION HYGIENE item 4; the orchestrator role's unrelated-objective stage pause; README "Changing course") so each gives the full absolute handoff path and says the recommendation comes only after the handoff was written or refreshed, re-read, and checked against the ledger and Git. One or two sentences each. Keep the general rule in item 1.
+- Q6, Q7 and Q8: approved as in the sheet. The run table goes in the handoff when the PROJECT block keeps one; the CURRENT STATE lines are the refreshed facts and Git wins on any disagreement; the planned model and effort go in dispatch messages when the PROJECT block gives them.
+
+## D-6 (2026-11-26): brief revision 2, definition-of-done statement 13
+
+Owner: "yes, add it". Statement 13: the ticket template, and the builder and reviewer role texts, tell a session to read its model and effort from the host's session record (for example `mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the equivalent record the client provides) and treat those fields as the authority, never inferring them from its own prompt or from memory; if they match the ticket's "Planned model and effort" line, record them in the report and continue; if they differ, or no record is available, stop and report the exact returned values (or say that none could be read and mark the model and effort unverified). Evidence: the changed text, `npm run check`, reviewer reading. Built in stage T2. Origin: a builder session misjudged its own effort setting from its prompt. Added; nothing removed.
+
+## D-7 (2026-11-26): one definition of "no progress", held in the ticket header text (stage T2, from Q5)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the orchestrator's STAGE TICKET text holds the one definition and copies it into every ticket header as a `No progress:` line: "Stop and report after two attempts at the same step that leave its check failing, where an attempt is a distinct change or command aimed at that step." The builder and reviewer role texts refer to the ticket's No progress rule, or a STOP condition the ticket names. Governs the three role texts' limits paragraphs.
+Amends or supersedes: none.
+
+## D-8 (2026-11-26): no wall-clock limit by default for manual tickets (stage T2, from Q6)
+
+Owner decision: "I accept all recommendations".
+
+Effect: for a manual ticket the header's `Limits:` line asks for a tool-call backstop (about twice the estimate) and may list long-running commands that do not count against it; there is no wall-clock limit by default. Container tickets keep minutes because the launcher requires a wall-clock budget (that text belongs to stage T4). Limits are a backstop that ends a session cleanly, not a routine approval point.
+Amends or supersedes: none.
+
+## D-9 (2026-11-26): optional `Planned model and effort:` header line (stage T2, from Q15)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the STAGE TICKET header template gains an optional `Planned model and effort:` line whose text is the first-action sentence of D-6, generalized with "or the equivalent session record your client provides". Stage close compares it with the report's `run.model` and, for container runs, with the run record (the comparison itself belongs to later stages). Governs the orchestrator's ticket header and, with D-6, the builder and reviewer first action.
+Amends or supersedes: none.
+
+## D-10 (2026-11-26): report-completion marker (stage T3, from Q9)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the completion marker is the last non-empty line of `report-<tag>.md` (and of `report-<tag>-w<N>.md`): exactly `END OF REPORT <tag> <revision>`, revision 0 for the original and N for `-w<N>`. It is written last, after the JSON is closed and parses. The JSON stays one object with no marker field. The orchestrator treats a report as finished only when the `.md` ends with the marker and the `.json` parses; a report without the marker is "not finished": it is not taken through intake, and the orchestrator waits (and, where the client supports monitors, sets one on that condition). A launcher exit does not depend on the marker; the container rule belongs to stage T4. Governs the builder, reviewer and orchestrator report texts and `scripts/validate.mjs`.
+Amends or supersedes: none.
+
+## D-11 (2026-11-26): `run` in container mode (stage T3, from Q14)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the `run` object is optional in container mode; for container runs the orchestrator reads values from the run record (wording in a later stage). The launcher does not write `run` into any seed.
+Amends or supersedes: none.
+
+## D-12 (2026-11-26): `run` object in report JSON, warning, and the SESSIONS line (stage T3, from Q15 and brief statement 6)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the builder and reviewer report JSON templates gain a `run` object with exactly `harness`, `session_id`, `model`, `effort`, `started_at` and `finished_at`. A missing `run` or `run` field gives a warning from `scripts/validate.mjs` (`run_missing`), not a failure; no conversation text is stored in `run`. The orchestrator's STAGE CLOSED block gains one line, `SESSIONS: <ticket, session id, actual model and effort> per ticket, and any difference from the planned model flagged`. Usage-reading tooling stays excluded.
+Amends or supersedes: none.
+
+## D-13 (2026-11-26): no mutation rows for `scripts/validate.mjs` (stage T3, from Q20)
+
+Owner decision: "I accept all recommendations".
+
+Effect: no mutant file for `scripts/validate.mjs`; instead the report shows once, by hand, that each new validate case fails when its anchor is removed.
+Amends or supersedes: none.
+
+## D-14 (2026-11-27): `Container limits:` line and the default when it is absent (stage T4, from Q8)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the PROJECT block gets an optional `Container limits:` line (minutes, calls, tokens). With the line, its values are used for every container ticket without a question. Without it, the orchestrator omits the three budget flags (the launcher defaults of 30 minutes, 150 calls and 20,000,000 tokens apply; stage L1 builds that), says "limits: launcher defaults" in the launch file, and asks the owner only when a ticket needs something different; a recommendation draws on earlier run records and never falls below 1,000,000 tokens. The scratch limit, image, and model and effort remain launch decisions, offered in the `same as <tag>` form (D-17). The run-record check becomes: limits equal `Container limits:`, or the launcher defaults when the line is absent. Governs the orchestrator's CONTAINER DISPATCH steps 1 and 5, `project-block.md` and `docs/container-mode.md`.
+Amends or supersedes: none.
+
+## D-15 (2026-11-27): `Reviewer models:` grammar (stage T4, from Q16)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the optional PROJECT line is `Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort>`, where `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ", `<model>` follows the launcher's model-id rule, `<effort>` is lower-case letters, and each tier appears at most once (example: `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`). The orchestrator uses the mapped value in launch commands and next-action text, still asks the owner once per ticket with the mapped value as its recommendation, and a missing line changes nothing. The feature maps a tier to one reviewer; it cannot express per-mode choices or a paired second review, and `project-block.md` and `docs/container-mode.md` say so. Governs CONTAINER DISPATCH step 1, `project-block.md` and `docs/container-mode.md`.
+Amends or supersedes: none.
+
+## D-16 (2026-11-27): manifests come from `acoder export manifest` (stage T4, from Q17)
+
+Owner decision: "I accept all recommendations".
+
+Effect: for a container-dispatched reviewer ticket every export manifest is produced by `acoder export manifest` and never written by hand. The rule is written in the EXECUTION BOUNDARY export paragraph, in BUILD LOOP step 4 and in CONTAINER DISPATCH step 2 (the orchestrator role has no section named EXPORTS). The launch-record step validates or regenerates the manifest with that command before recording its hash. `--dry-run` is run by the owner as the validation step. Deferred, not built: naming the missing or extra key in the field-set refusal of `launcher/lib/integrity.mjs`; it is recorded as a candidate accepted limit for stage C11.
+Amends or supersedes: none.
+
+## D-17 (2026-11-27): launch file template, exclusions by class, `same as <tag>`, dry-run reading (stage T4, from Q18 and brief statement 9)
+
+Owner decision: "I accept all recommendations".
+
+Effect: the launch file follows one fixed template. Exclusions are named by class with a count: (1) "builder material": every builder ticket, report, sheet and scratch folder of other tags; (2) "earlier reviewer attempts": every run record, run log, launch file and scratch folder of other or superseded reviewer tags; (3) any other path listed alone with a reason. The command still carries one `--exclude` per path, one flag per line with `\` continuations, so a copy cannot cut a path mid-way. A decision unchanged from the previous container ticket is offered as `same as <tag>`; only a change needs a full answer. The owner runs `--dry-run`; the orchestrator reads the pasted output only for the line `ACODER LAUNCH <tag> ...` and the printed limits, model and excluded, and does not re-read other fields. The decision record, hashes, exclusion coverage and run-record checks required before are unchanged. The role text and `docs/container-mode.md` say which paths an `--exclude` may not name: the ticket, the ledger (`orchestrator/tickets.json`), a manifest, an export, or anything containing or inside them (the launcher refuses these). The template is written in `docs/container-mode.md`.
+Amends or supersedes: none.
+
+## D-18 (2026-11-27): run record identification and completion for container runs (stage T4, from brief statement 4 and Q14)
+
+Owner decision: "I accept all recommendations".
+
+Effect: when the owner has told the orchestrator to watch for a container run, it does not ask for the launcher's last line. The authoritative record is `run-<tag>.json` in the ticket's stage folder whose `run_id` equals the one in `run-<tag>.started.json` and which carries the ticket hash the orchestrator recorded; a started tag cannot be launched again, so no other record can match. It asks for the last line only when identification fails (no record, a mismatch, or more than one candidate) and says which. The rule "never the newest-looking file" stays. For container runs the run record is the completion signal and the report marker is not required; a `budget` exit with a partial report is still taken through intake as incomplete. For container runs the stage-close listing is built from the run record (`run_id`, agent name, model, effort, provider, times); the reviewer's `run` object is optional and its absence is not a defect. This agrees with the manual-ticket marker rule of D-10.
+Amends or supersedes: none; completes D-10 and D-11 for container runs.
+
+## D-19 (2026-11-27): the run record names the budgets that took a default; format bumped to `/3` once (stage L1, from Q7)
+
+Owner decision: "I accept all recommendations"
+
+Effect: when a budget flag is omitted and the launcher applies its default, the run record lists the budget names that took a default (`minutes`, `calls`, `tokens`) in `limits.defaulted`; an empty list means every budget was given. The record format is bumped from `acoder-run-record/2` to `acoder-run-record/3`, once, in stage L1; stage L2 extends `/3` and bumps no further. The dry-run plan also shows which limits are defaults. Governs `launcher/lib/record.mjs`, `launcher/lib/cli.mjs`, `launcher/lib/config.mjs` and `docs/container-mode.md`. The keys and types that `run.json` and `egress.json` carry for limits do not change: `defaulted` travels beside `settings.limits`, never inside it.
+Amends or supersedes: none.
+
+## D-20 (2026-11-27): launcher defaults for the three budget flags (stage L1, from definition-of-done statement 3 (e))
+
+Owner decision: "I accept all recommendations"
+
+Effect: the launcher keeps `--budget-minutes`, `--budget-calls` and `--budget-tokens`, but a flag that is omitted takes a default of 30 minutes, 150 calls and 20,000,000 tokens (constants `DEFAULT_BUDGET_MINUTES`, `DEFAULT_BUDGET_CALLS` and `DEFAULT_BUDGET_TOKENS`, beside `DEFAULT_SCRATCH_MAX_BYTES` in `launcher/lib/args.mjs`), and the default is recorded (D-19). This is argument handling only: a flag that is given is validated exactly as before, and the sidecar, its counting and latching of limits, and the isolation checks are untouched. Agrees with D-14 (the orchestrator omits the flags when the PROJECT block has no `Container limits:` line).
+Amends or supersedes: none.
+
+## D-21 (2026-11-27): one line in `launcher/lib/run.mjs` and the test edits for stage L1 (stage L1, from the owner's Q1 and the orchestrator's Q2 and Q3)
+
+Owner decision: "Q1 yes". Q2 and Q3 were settled by the orchestrator inside the brief.
+
+Effect: `recordValuesOf` in `launcher/lib/run.mjs` gains one line, `defaulted: settings.defaulted` in the record's `limits` object; nothing else in `run.mjs` changes, and `run.json` and `egress.json` stay unchanged. Tests inside the brief's scope may change: `launcher/test/guard.test.mjs` (drops another required flag, keeping its intent), the budget cases of `launcher/test/args.test.mjs`, `launcher/test/helpers/record-values.mjs` (the fixture gains `defaulted`), and, only for the format string `acoder-run-record/3` and the `defaulted` field, any other record or run-record or container record test that fails on them. The tier stays STANDARD; a need beyond the one `run.mjs` line, or a STOP-AND-ASK item, stops the stage as blocked.
+Amends or supersedes: none.
+
+## D-22 (2026-11-27): the test-edit rule for stage L1 becomes a rule, not a list (stage L1, from the orchestrator's decision on the blocked ticket r8)
+
+Owner decision: none needed. The orchestrator decided this inside the brief's scope ("launcher's report handling, payload and tests for the items above"); no owner gate moves.
+
+Effect: the three budget flags are now optional (D-20) and the run record is `acoder-run-record/3` with `limits.defaulted` (D-19), which changes the preconditions of existing tests. Any existing test or test helper under `launcher/test/` that fails only because (a) the three budget flags are optional, or (b) the record format is `acoder-run-record/3` or the record's `limits` has the `defaulted` field, may be edited, minimally and for that reason only, keeping each test's intent (for example, dropping `--image` where a test dropped `--budget-calls` to provoke a refusal). Every such edit is listed in the stage report with file, line, the failing reason and the diff. Any other test edit, weakened assertion, deleted test or skip is not allowed: stop and report. Known case: `launcher/test/state.test.mjs`, the `spec13-lastline` test.
+Amends or supersedes: widens the test list of D-21; D-21 otherwise stands.
+
+## D-23 (2026-11-27): reviewer amendment: Claude Fable 5.2 reviews every ticket, one review, a fresh session (stage S6, from the owner's reviewer amendment)
+
+Owner decision: "Claude Fable 5.2 effort high reviews every ticket; no paired second review; fresh session that reads no builder report, sheet or scratch folder; the reviewer is never the model that built the code; for item 5 the reviewer writes its own malformed-report cases before reading the builder's tests." The GPT-6 Luna session for acoder-S6-R-CODE-r10 produced no report and r10 was cancelled.
+
+Effect: every review ticket of this release is one Claude Fable 5.2 effort high session, with no paired second review. The reviewer starts fresh and reads no builder report, plan sheet or scratch folder. The reviewer is never the model that built the code under review. For item 5 (statement 5, #28) the reviewer writes its own malformed-report cases before it reads the builder's tests. Governs the review tickets the orchestrator issues, not any file of the repository.
+Amends or supersedes: the GPT-6 Luna and GPT-6.2 Sol reviewer plan and the paired second review for HIGH CODE, replaced as the PROJECT block's MODEL PLAN Reviewer section states (brief revision 3, item 1).
+
+## D-24 (2026-11-27): statement 10 (#25, skill diet) is dropped from this release (stage S6, from brief revision 3, item 2)
+
+Owner decision: "Brief revision 3, item 2: statement 10 (#25, skill diet) is DROPPED from this release."
+
+Effect: definition-of-done statement 10 (#25, the skill diet) is no longer part of v0.2.2; no stage builds or reviews it. Governs the brief and the closure checklist only.
+Amends or supersedes: statement 10 of the confirmed brief (revision 3 of the brief records the removal).
+
+## D-25 (2026-11-27): statement 5 (#28) evidence adds a checker test against synthetic fixtures from the rejected kipes reports (stage S6, from brief revision 3, item 3)
+
+Owner decision: "Brief revision 3, item 3: statement 5 (#28) evidence adds a test of the checker against synthetic fixtures derived from the rejected kipes reports r4, r10, r11, r12 and r40 (carrying no kipes paths, names or project content)."
+
+Effect: the evidence for statement 5 (#28) includes a test of the report checker against synthetic fixtures derived from the five rejected reports named. The fixtures carry no path, name or project content of the project they came from. Governs the stage that builds statement 5 and its review.
+Amends or supersedes: none.
+
+## D-26 (2026-11-27): the same-vendor reviewer is an accepted limit named in the release notes (stage S6, from brief revision 3, item 4)
+
+Owner decision: "Brief revision 3, item 4: at closure the same-vendor reviewer is recorded as an accepted limit in docs/accepted-limits.md and named in the v0.2.2 release notes (stage C11 writes both; here only the decision is recorded)."
+
+Effect: stage C11 writes the accepted-limits entry and the release-notes sentence. This entry records the decision only; `docs/accepted-limits.md` and the release notes are not touched by the S6 fix ticket.
+Amends or supersedes: none.
+
+## D-27 (2026-11-27): the S6 FIX round repairs all ten findings F1 to F10 (stage S6, from the review acoder-S6-R-CODE-r11)
+
+Owner decision: "ok" (to the orchestrator's recommendation to fix all ten findings).
+
+Effect: the FIX ticket acoder-S6-B-FIX-r12 repairs findings F1 to F10 of the review acoder-S6-R-CODE-r11: F1 to F8 are protocol-text changes in the role texts, `project-block.md` and `docs/container-mode.md` (only the sentences that must agree), F9 and F10 are two added tests in `scripts/validate.test.mjs`. `scripts/validate.mjs`, the launcher and the package files are not changed.
+Amends or supersedes: none.
+
+## D-28 (2026-11-27): a container reviewer without a host session record continues; a manual session without one still stops (stage S6, from finding F1)
+
+Owner decision: "ok" (to the orchestrator's recommendation on F1).
+
+Effect: a manual session whose client has no session record still stops and reports (statement 13 unchanged). A container-dispatched reviewer has no host session record and does not stop: it writes null for `run.model`, `run.effort` and `run.session_id`, says so in its report, and continues; the orchestrator compares the run record's model and effort with the ticket's planned line (CONTAINER DISPATCH step 6). The orchestrator header line says what the owner does next when a manual session stops for a missing record: the owner confirms the model and effort in chat and the session continues, or issues a new ticket. Governs the three role texts.
+Amends or supersedes: completes D-9 and D-11.
+
+## D-29 (2026-11-27): the value `none` of `Container limits:` and `Reviewer models:` is the same as no line (stage S6, from finding F8)
+
+Owner decision: "ok" (to the orchestrator's recommendation to choose the shorter fix on F8).
+
+Effect: a `Container limits:` or `Reviewer models:` line whose value is `none` means the same as leaving the line out. The grammar is defined where it is stated: orchestrator role CONTAINER DISPATCH step 1, and `docs/container-mode.md` if it states the grammar. Governs `skills/acoder-orchestrator/references/role.md`, `project-block.md` and `docs/container-mode.md`.
+Amends or supersedes: completes D-14 and D-15.
+
+## D-30 (2026-11-27): the report checker's cross-field rules R1 to R7 and `mode_mismatch` (stage L2, from Q10 and the amendments A1, A2, A5, A9)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q10); "Accept recommendations" (2026-11-27, amendments r2).
+
+Effect: the report checker applies these cross-field rules, each reported by name: `finding_ref_missing` (R1: every reference `F-?[0-9]+`, found by splitting each string value outside the top-level `findings` on characters other than `[A-Za-z0-9_-]`, names an existing `findings[].id`); `E1_met_without_corpora` (R2); `E4_not_required`, `E4_met_without_commands` and `E4_not_met_with_commands` (R3); `audit_ready_with_reproduced_defect` (R4, narrowed to AUDIT); `finding_status_not_open` (R5: CODE, AUDIT and SPEC); `suspected_outside_audit_spec` (R6, see D-36); `digest_verdict` (R7); `mode_mismatch` and `mode_unknown` (the mode is taken from the tag `<...>-R-<MODE>-r<N>`); `E2_met_without_mutants` (E2 `met` needs `mutations` or `builder_mutants` non-empty); `E3_met_reproduction_null`; `E6_met_without_scripts`, `E6_met_reproduction_null` and `E6_not_required_with_reproduced_defect`. No CODE-mode "blocking" rule is added, and the two unplanned rules (an all-null validator object, the corpus line count) stay out. Governs `launcher/container/report-check.mjs` and its tests.
+Amends or supersedes: none.
+
+## D-31 (2026-11-27): null and SHA policy of reviewer reports (stage L2, from Q11 and amendment A4)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q11); "Accept recommendations" (2026-11-27, amendments r2, A4).
+
+Effect: the reviewer role's sentence "use [] for unused arrays and null for unused scalar fields" is replaced: [] for unused arrays; null only in the three `validator` fields when no validator is named, the `run` fields that could not be read, and a finding's `line`, `reproduction`, `reproduction_output`, `base_commit_result`, `proposed_test` and `proposed_fix`; every other field carries a value. `reviewed_commit` is always the 40 or 64 character commit the ticket names, and `reviewed_exports` is [] for a ticket without an export. The checker's null table is exactly this list; it checks the form of `reviewed_commit` and `reviewed_exports[].sha` (rule `sha_form`) and never compares them with the ticket. Governs `skills/acoder-reviewer/references/role.md` and the checker.
+Amends or supersedes: none.
+
+## D-32 (2026-11-27): the seeded JSON report, an untouched seed is a missing report, and the distinct condition `report_session_mismatch` (stage L2, from Q12 and amendments A7, A8)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q12); "Accept recommendations" (2026-11-27, amendments r2, A7).
+
+Effect: the launcher creates `report-<tag>.json` holding exactly `{"session":"<tag>","status":"incomplete"}` and a newline; `report-<tag>.md` stays empty. No record field is added: the cleanup of both the not-started attempt and the started run removes a JSON report whose bytes equal the seed (as it removes an empty file), so an untouched seed is recorded as `exists: false` and gives `report_missing`. A report that parses but whose `session` is absent, not a string or not the tag gives the new condition `report_session_mismatch`, after `report_invalid` in the precedence; both end the run as `error`, the identity check stays strict, there is no repair step, and the record names no key. The record format stays `acoder-run-record/3`. Governs `launcher/lib/run.mjs`, `launcher/lib/state.mjs`, `launcher/lib/record.mjs` and `docs/container-mode.md`.
+Amends or supersedes: extends D-19 (a new condition value inside `/3`, no bump).
+
+## D-33 (2026-11-27): the checker is `launcher/container/report-check.mjs` (stage L2, from Q13 and amendments A13, A14)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q13).
+
+Effect: the checker is `launcher/container/report-check.mjs`, shipped in the agent payload and run inside the container as `node /acoder/container/report-check.mjs --report <file>` (tag from `ACODER_TAG`, or `--tag`); it reads the report template from the reviewer role text (`--role`, else `/acoder/skill/references/role.md`, else the repository's reviewer role). Exit codes 0 (no problem), 1 (a problem), 2 (usage error). It is not an `acoder` subcommand and can be named as the PROJECT block's `Report validator:`. The reviewer template names the values of E1 to E6. Governs the checker, `launcher/lib/run.mjs` (`AGENT_PROGRAMS`), the reviewer role and `project-block.md`.
+Amends or supersedes: none.
+
+## D-34 (2026-11-27): the report's `run` object in container runs is optional (stage L2, from Q14 and amendment A3)
+
+Owner decision: "I accept all recommendations" (S0 sheet, Q14).
+
+Effect: the orchestrator reads the container values (`run_id`, agent, provider, times) from `run-<tag>.json`; the report's `run` object is optional in container mode and its absence is not a defect. The checker never fails on `run`: it prints `warning: run_missing: run` or `warning: run_missing: run.<field>` on standard error, with the exit code unchanged. The launcher writes no `run` into the seed. Governs the checker and agrees with D-18.
+Amends or supersedes: none.
+
+## D-35 (2026-11-27): the checker only verifies; no `--fill` in v0.2.2 (stage L2, from amendment A10)
+
+Owner decision: "Accept recommendations" (2026-11-27, amendments r2, A10).
+
+Effect: the checker verifies the derivable `evidence_minimums` labels and never writes the report; statement 5's "verifies or fills" is met by "verifies". The reviewer's command is `node /acoder/container/report-check.mjs --report <path>`. Governs the checker and the reviewer role.
+Amends or supersedes: none.
+
+## D-36 (2026-11-27): rule R6 says only what the role text supports, and applies to CODE (stage L2, from amendment A11 and the approved plan sheet)
+
+Owner decision: "Accept recommendations" (2026-11-27, amendments r2, A11); "approve the sheet" (2026-11-27, Q2: R6 is CODE only).
+
+Effect: in CODE no finding has `confidence: "suspected"` (rule `suspected_outside_audit_spec`). CONFIRM_FIX is not checked, because its findings are carried over from the earlier review and the report does not mark which; no DIGEST clause on finding types is built. A CODE document defect typed `defect` with `source_supported` is not rejected. Governs the checker.
+Amends or supersedes: narrows R6 of the L2 spec.
+
+## D-37 (2026-11-27): the hygiene rule G3 exempts exactly the report checker's three paths (stage L2, from the orchestrator's decision on the blocked ticket r17)
+
+Owner decision: none needed. The orchestrator decided this inside the brief's scope; no owner approval gate, sidecar, isolation check or credential path moves, and the owner's Q13 name for the checker stays.
+
+Effect: the hygiene test S2-AC21 (rule G3: no tracked launcher path may look like a mailbox artifact) rejects any path component that starts with `report-`, and the owner's name for the checker (D-33) contains that prefix. The test gets an explicit allow list, applied before the G3 pattern, of exactly `launcher/container/report-check.mjs`, `launcher/test/report-check.test.mjs` and the files under `launcher/test/fixtures/report-check/`. The pattern, every other name it rejects and the import rule stay unchanged, and the same test asserts that paths such as `launcher/lib/report-x.mjs` and `launcher/test/report-<tag>.json` are still rejected. Governs `launcher/test/image.test.mjs` only.
+Amends or supersedes: none.
+
+## D-38 (2026-11-28): the G3 exemption of the checker's fixtures names each fixture file (stage L2, from finding F-4 of the review r19)
+
+Owner decision: "Fix all seven" (2026-11-28, findings F-1 to F-7 of the review r19).
+
+Effect: the allow list of the hygiene test S2-AC21 (rule G3) holds exactly `launcher/container/report-check.mjs`, `launcher/test/report-check.test.mjs` and the six fixture files `r4.json`, `r10.json`, `r11.json`, `r12.json`, `r40.json` and `valid-CODE.json` under `launcher/test/fixtures/report-check/`, each by its full name; the folder itself is no longer a prefix that exempts what lies in it. Any other path under that folder, also one not named like a mailbox artifact, is rejected by G3 until its name is added to the list in the same commit that adds the file. The pattern, every other name it rejects and the import rule stay unchanged. Governs `launcher/test/image.test.mjs` only.
+Amends or supersedes: amends D-37 (its "the files under `launcher/test/fixtures/report-check/`" becomes the six files named here); D-37 otherwise stands.
+
+## D-39 (2026-11-28): the report checker's finding-reference scan skips the top-level `run` (stage S12, from finding F4 of the review r22)
+
+Owner decision: "fix as recommended" (2026-11-28, findings F1 to F6 and F8 of the review r22).
+
+Effect: the R1 scan (A5) skips the top-level `run` key as it skips `findings`. Amendment A3 and D-34 make `run` warning-only, so a host string in it (a model name or a session id of the form `F9`) must not fail a report, and an invalid `run` no longer prints both a warning and a blocking problem. A reference-shaped token anywhere else outside `findings` is still `finding_ref_missing`. Governs `launcher/container/report-check.mjs`.
+Amends or supersedes: narrows A5 (every string value outside `findings`) to every string value outside `findings` and `run`; D-34 otherwise stands.

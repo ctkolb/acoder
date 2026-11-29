@@ -58,8 +58,8 @@ const source = relative => fs.readFileSync(path.join(LAUNCHER, relative));
 t('S4-AC3: the agent payload holds exactly the supervisor, probe and relay programs, the skill copy, run.json, the agent command file and the two /etc files', async () => {
   await withStaged({}, async ({ fx, plan, prepared }) => {
     const agent = files(path.join(prepared.staging.dir, 'agent-payload'));
-    assert.deepEqual(Object.keys(agent), ['agent-command.json', 'container/entry.mjs', 'container/probe.mjs', 'container/relay.mjs', 'etc/hosts', 'etc/resolv.conf', 'run.json', 'skill/SKILL.md', 'skill/references/role.md']);
-    for (const name of ['entry', 'probe', 'relay']) assert.ok(agent[`container/${name}.mjs`].equals(source(`container/${name}.mjs`)), `${name}.mjs is the launcher's own file`);
+    assert.deepEqual(Object.keys(agent), ['agent-command.json', 'container/entry.mjs', 'container/probe.mjs', 'container/relay.mjs', 'container/report-check.mjs', 'etc/hosts', 'etc/resolv.conf', 'run.json', 'skill/SKILL.md', 'skill/references/role.md']);
+    for (const name of ['entry', 'probe', 'relay', 'report-check']) assert.ok(agent[`container/${name}.mjs`].equals(source(`container/${name}.mjs`)), `${name}.mjs is the launcher's own file`);
     for (const [name, text] of Object.entries(plan.payload_files.agent)) assert.equal(agent[name].toString('utf8'), text, `${name} is the plan's text`);
     assert.equal(agent['etc/hosts'].toString('utf8'), '127.0.0.1 localhost\n127.0.0.1 models.example.org\n');
     assert.equal(JSON.parse(agent['run.json']).tag, fx.tag);

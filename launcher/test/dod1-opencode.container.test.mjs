@@ -20,6 +20,7 @@ async function runAndCheck(t, label, { extraArgs = [], model, effort, turns, too
     for (const file of [fx.writable.reportMd, fx.writable.reportJson]) assert.ok(fs.statSync(file).size > 0, `${file} is written in place`);
     assert.ok(fx.ticketText.includes(fx.writable.reportMd) && fx.ticketText.includes(fx.writable.reportJson), 'the reports are at the ticket\'s paths');
     assert.equal(JSON.parse(fs.readFileSync(fx.writable.reportJson, 'utf8')).session, fx.tag);
+    assert.notEqual(fs.readFileSync(fx.writable.reportJson, 'utf8'), `{"session":"${fx.tag}","status":"incomplete"}\n`, 'the JSON report is the reviewer\'s, not the launcher\'s seed (L2)');
     assert.ok(bodies.length >= 4 && bodies.length === requests.length, `the endpoint recorded every request (${bodies.length})`);
     assert.deepEqual([...new Set(requests.map(entry => entry.url))], ['/v1/responses'], 'F17: opencode sent the Responses request kind only');
     // Every request names the model and the effort of the run, the conversation requests (those that offer opencode's tools) and opencode's
