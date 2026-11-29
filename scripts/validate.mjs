@@ -142,8 +142,9 @@ export async function checkExamples(root) {
     const text = await readFile(path.join(examples, path.basename(ticket.ticket)), 'utf8');
     requireThat(text.startsWith(`TICKET ${ticket.tag}\n`), 'Ticket header mismatch');
     requireThat(text.includes(`To: ${ticket.role}`), 'Ticket role mismatch');
-    // #44 review r3 (F3): the role letter of the tag (-B- or -R-) is the ledger's role.
-    const tagRole = { B: 'BUILDER', R: 'REVIEWER' }[/-(B|R)-[A-Z_]+-r[0-9]+/.exec(ticket.tag)?.[1]];
+    // #44 review r3 (F3), r5 (F10): the role letter of the tag (-B- or -R-) is the ledger's role. It is the letter of the tag's last
+    // <B|R>-<MODE>-r<N> group (the greedy `^.*`), as the review-mode pattern reads the last one. The end stays open: that is the mode pattern's.
+    const tagRole = { B: 'BUILDER', R: 'REVIEWER' }[/^.*-(B|R)-[A-Z_]+-r[0-9]+/.exec(ticket.tag)?.[1]];
     requireThat(tagRole === ticket.role, `${ticket.tag}: the tag names ${tagRole === undefined ? 'no role' : `a ${tagRole} ticket`} but the ledger role is ${ticket.role}`);
     const suffix = ticket.revision ? `-w${ticket.revision}` : '';
     assert.equal(ticket.report, `<mailbox>/S1/report-${ticket.tag}${suffix}.json`);
