@@ -556,7 +556,7 @@ Quoted from the owner-confirmed PROJECT brief for release v0.3.0 (the Repository
 
 ## D-41 (2026-11-29): intake answers for v0.3.0
 
-Owner answers at intake: the release branch is `feat/v0.3.0-owner-time`, created from `main` at `d5b0dae`. The failure priorities are ranked (1) to (5) as the PREPARE ticket lists them: (4) is the validator and checker agreeing and no loosened bound, (5) is documentation that matches the code. Item 4 (#38) is one HIGH stage. The whole-run PREPARE runs on Claude Opus 5.5 at effort high and does not count on the HIGH BUILD counter. The stages are S1 to S8 of the plan sheet, with one REVIEWER/SPEC review of items 4 to 8 before S3.
+Owner answers at intake: the release branch is `feat/v0.3.0-owner-time`, created from `main` at `d5b0dae`. The failure priorities are ranked: (1) the Pushover token or user key reaches any output, file or message; (2) a dispatched process gets more than the role text and the ticket pointer, or a reviewer process can write the repository or read excluded mailbox folders; (3) wording that moves an owner approval gate or the write boundary, or a budget that ends a running session; (4) a check (validator, contract check, fallback detection) that accepts or refuses the wrong input; (5) documentation and release text that drift from the code. Item 4 (#38) is one HIGH stage. The whole-run PREPARE runs on Claude Opus 5.5 at effort high and does not count on the HIGH BUILD counter. The stages are S1 to S8 of the plan sheet, with one REVIEWER/SPEC review of items 4 to 8 before S3.
 Amends or supersedes: none.
 
 ## D-42 (2026-11-29): plan and tiers for v0.3.0
@@ -579,5 +579,14 @@ Amends or supersedes: none.
 
 Owner decision: the v0.2.2 Review paragraph of `docs/release-notes.md` and accepted limit L-11 said that Claude Fable 5.2 did every review. The whole-release review r22 was done by GPT-6.2 Sol, and its session had no host session record, so its model, effort and freshness are not verified.
 
-Effect: both texts now say so, and the L-11 heading is shortened to match (no link points at its anchor). D-23 and D-26 are not edited; they recorded the plan, and this entry records what happened.
+Effect: both texts now say so, and the L-11 heading is changed to match (it became longer; no link points at its anchor). D-23 and D-26 are not edited; they recorded the plan, and this entry records what happened.
 Amends or supersedes: corrects the statement in D-23 and D-26 that no other model reviewed, for review r22 only.
+
+## D-45 (2026-11-29): the dispositions of review r3 of S1, and the ruleset check (stage S1, fix round 1)
+
+Owner decision (2026-11-29): fix each of the nine findings F1 to F9 of the S1 code review, all LOW. For F9 the owner chose option (a): the orchestrator role text does not state this repository's ruleset as a fact; it says "the project's release steps (for acoder: docs/ci.md, Releasing)" and the ruleset sentence is dropped, while the steps stay in the hand-off.
+
+Effect: F1: a reviewer report's mode must equal the mode of its tag. F2: AUDIT with READY and a reproduced defect is refused, as the report checker refuses it. F3: the role letter of the tag must equal the ledger role. F4 and F5: tests close two gaps that mutants showed (the end of the tag pattern, and the commands of the release steps). F6 and F7: D-44 and D-41 are corrected. F8: R5 begins with `git fetch origin main` and quotes the tree arguments. F9: as above.
+
+Ruleset check: one read-only call of the GitHub API for the ruleset of `main` returned an active ruleset on the default branch with no bypass actors and four rules: `deletion`, `non_fast_forward`, `pull_request` (merge methods `squash` and `rebase`, no required approving review, review threads must be resolved) and `required_status_checks` (the context `Repository checks`, with the strict policy that the branch is up to date). This agrees with #45, and the "Releasing" paragraph of `docs/ci.md` now says so.
+Amends or supersedes: D-43 (Q1.4): the ruleset facts are now confirmed.
