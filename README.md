@@ -1,6 +1,6 @@
 # acoder: Adversarial Coding Loop
 
-This project is a collection of skills for coordinating AI coding and independent review across multiple model vendors. The motivation is to dodge tunnel vision: a single model or even different models from the same vendor can miss problems because of patterns in its training, and models from the same vendor may share some of those blind spots. Using different vendors is my preferred way to bring more varied perspectives to the work.
+This project is a collection of skills for coordinating AI coding and independent review, preferably across model vendors. The motivation is to dodge tunnel vision: a single model, or even different models from the same vendor, can miss problems because of patterns in its training, and models from the same vendor may share some of those blind spots. Using different vendors is my preferred way to bring more varied perspectives to the work. Measurement backs this up: in a controlled replay, same-vendor reviews missed a defect that the plan had introduced every time, while the strongest reviewers from another vendor caught it (see [Model Recommendations](#model-recommendations)). A same-vendor setup still works when another vendor isn't available, with a fresh review session that never built the code, and it is recorded as a limit of the run.
 
 I looked at prompts and skills others had built, but none quite matched the workflow I wanted. So I started iterating on my own. This collection grew out of several iterations against a real project, refining how the agents plan, build, challenge and verify each other's work while keeping the owner in control.
 
@@ -10,9 +10,9 @@ Three AI sessions work on one code repository, and you sit in the middle as the 
 |---|---|---|
 | Orchestrator | Plans the run, writes tickets, runs the mechanical checks, routes findings, asks you for decisions. Never edits the repository. | [acoder-orchestrator](skills/acoder-orchestrator/SKILL.md) |
 | Builder | Explores, writes code, tests and docs, makes every commit (locally, on a non-default branch). | [acoder-builder](skills/acoder-builder/SKILL.md) |
-| Reviewer | A different model family from the builder. Challenges the work, reproduces defects, tests the tests. Reviews exports; writes scratch evidence and reports. | [acoder-reviewer](skills/acoder-reviewer/SKILL.md) |
+| Reviewer | Preferably a different model family from the builder. Challenges the work, reproduces defects, tests the tests. Reviews exports; writes scratch evidence and reports. | [acoder-reviewer](skills/acoder-reviewer/SKILL.md) |
 
-The point is independence: the reviewer does not take the builder's word for  anything, and the orchestrator does not take either one's word for anything it can run itself. Nobody pushes, merges or publishes. You do that.
+The point is independence: the reviewer does not take the builder's word for  anything, and the orchestrator does not take either one's word for anything it can run itself. No agent pushes, merges, tags a release or publishes a package. The builder commits only locally, on a non-default branch. You do the rest.
 
 It works two ways, chosen by the `Run type` line in the PROJECT block:
 
@@ -23,12 +23,12 @@ Diagrams of the flow between the roles and of the container reviewer are in [arc
 
 ## Quickstart and prerequisites
 
-This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher. Supply a project with Git history, usable checks, provisioned dependencies and sessions with local file/tool access. An opt-in container launcher for reviewer tickets is included (see [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets)); it is the only execution boundary shipped here, and there is no bundled report validator. A mutation runner for Node.js test suites is included as repository tooling (see [mutation runner](docs/ci.md#mutation-runner)).
+This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher. Supply a project with Git history, usable checks, provisioned dependencies and sessions with local file/tool access. An opt-in container launcher for reviewer tickets is included (see [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets)); it is the only execution boundary shipped here. A report checker ships in the container payload for container runs; there is no general report validator for manual dispatch. A mutation runner for Node.js test suites is included as repository tooling (see [mutation runner](docs/ci.md#mutation-runner)).
 The commands and evidence below are project-specific inputs, not tools shipped here.
 
 For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow Setup and The loop above; the quickstart uses the same protocol and approval rules.
 
-Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. This release has not been validated by an end-to-end agent run or benchmarked against a single-agent workflow.
+Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, but it has not been benchmarked against a single-agent workflow.
 
 Use the host’s execution controls and report their limits accurately. Additional isolation infrastructure is required only when the owner explicitly selects it for the run; missing explicitly required controls block the affected execution. Reviewer export, scratch, credential and network restrictions still apply. Prompt rules and read-only exports do not enforce a security boundary.
 
@@ -39,7 +39,7 @@ project details. Use synthetic fixtures when proposing public examples.
 
 1. Pick a mailbox directory **outside** the target repository, for example `~/agent-mailbox/<project>/`. Tickets, reports and handoffs live there.
 2. Fill **one** PROJECT block from [project-block.md](project-block.md) and save it as `<mailbox>/project-config.md`. Use Template A for ROADMAP, B for DIRECTED, or C for ASK. Use separate configuration and handoff files for separate runs.
-3. Open three sessions, one per role. Choose a different vendor/model family for the reviewer than for the builder. Install the appropriate skill in each client; each skill contains its own protocol and needs no sibling skill.
+3. Open three sessions, one per role. Choose a different vendor or model family for the reviewer than for the builder when you can. If only one vendor is available, use a reviewer model other than the builder's and a fresh review session, and record it as an accepted limit of the run. Install the appropriate skill in each client; each skill contains its own protocol and needs no sibling skill.
 4. Start the orchestrator session with its role and your absolute configuration path: `Use the acoder-orchestrator skill with /absolute/path/to/project-config.md`. Invoke each skill in its corresponding session using your client's syntax, or ask the client to read the skill's `SKILL.md` by absolute path and use the named configuration. The orchestrator reads the saved PROJECT block and loads the DIRECTED module when needed. Builder and reviewer read only initialization instructions and the named configuration, then reply `READY: <role> — waiting for a ticket`. Initialization authorizes no ticket work.
 5. Keep durable owner-approved configuration changes in the saved file so fresh sessions receive them. The file is plain text; do not include credentials.
 
@@ -49,13 +49,13 @@ You carry work between sessions. Nothing launches by itself: in container mode (
 
 1. The orchestrator tells you the next action: one action, the receiving session, a **tag** (for example `demo-S1-B-BUILD-r1`), the pointer line `TICKET <tag> at <absolute path>` in a code block, and the words `say ready and the card shows <tag>`. A link to the ticket file alone is not enough to start a session.
 2. Go to that session and either say **ready** (it finds its ticket, shows a card with the tag, mode, expected commit and limits, and waits for your **yes**), or paste the pointer line (starts at once). Check that the tag matches.
-3. The role does the work, writes `report-<tag>.md` and `.json` into the mailbox, and stops.
-4. Tell the orchestrator `REPORT <tag> ready`. It reads the report, runs the mechanical checks itself, and decides the next step: a fix round, a review, a question to you, or stage close. When you say a role is finished, it does intake and prepares the next ticket in the same turn, leaving it for you to dispatch; "what's next?" makes it advance, not describe. At a stage close it writes the handoff and prepares no ticket (see Stage close).
+3. The role first checks its model and effort against the ticket, using the host's session record, and stops if they differ. It then does the work, writes `report-<tag>.md` and `.json` into the mailbox (the JSON carries a `run` object with the session id, model and effort), ends the report with a completion marker, and stops.
+4. Tell the orchestrator `REPORT <tag> ready`. It waits for the completion marker, reads the report, runs the mechanical checks itself, and decides the next step: a fix round, a review, a question to you, or stage close. When you say a role is finished, it does intake and prepares the next ticket in the same turn, leaving it for you to dispatch; "what's next?" makes it advance, not describe. At a stage close it writes the handoff and prepares no ticket (see Stage close).
 5. Repeat. Review runs on read-only exports (made with `git archive`, no `.git`) that the orchestrator prepares. If a review report fails the validator, the orchestrator writes a rework note and you send `REWORK <tag> at <path>` to the same reviewer session.
 
 Rules of thumb: one pending ticket per role at a time; fix rounds stay in the same builder session; a closed stage ends the sessions (below).
 
-Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container` in the PROJECT block and the orchestrator prepares one launch command per reviewer ticket, which you run. The reviewer then works in a container whose only way out is a second container that holds the API key, forwards requests only to the model endpoint, and counts and limits them; the launcher writes a run record beside the report. Manual dispatch is unchanged and remains the default. Usage, requirements and platform limits are in [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets) and [container launcher](docs/container-mode.md#container-launcher). The launcher passes a model id as given, so provider-routed ids such as OpenRouter's `z-ai/glm-5.3` work with `--model` and the owner configuration file; see the [release notes](docs/release-notes.md).
+Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container` in the PROJECT block and the orchestrator prepares one launch command per reviewer ticket, which you run. The reviewer then works in a container whose only way out is a second container that holds the API key, forwards requests only to the model endpoint, and counts and limits them; the launcher writes a run record beside the report, and the reviewer checks its report with the bundled report checker before finishing. The PROJECT block's optional `Container limits:` line sets the run's budgets (the launcher applies defaults otherwise), and the optional `Reviewer models:` line maps each risk tier to a recommended reviewer model and effort. Manual dispatch is unchanged and remains the default. Usage, requirements and platform limits are in [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets) and [container launcher](docs/container-mode.md#container-launcher). The launcher passes a model id as given, so provider-routed ids such as OpenRouter's `z-ai/glm-5.3` work with `--model` and the owner configuration file; see the [release notes](docs/release-notes.md).
 
 ## What you decide
 
@@ -64,7 +64,7 @@ Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container
 - Triage dispositions (DIRECTED discovery runs).
 - The branch name and base, when the orchestrator proposes one (your yes creates that one local branch).
 - Disputed findings, scope changes, and accepted limits.
-- Every push, merge and tag. The agents never do these.
+- Every push, merge, tag and release. The agents never do these.
 - For a container launch: the image and the model of each reviewer ticket, offered as "same as" the previous one when unchanged, and the limits only when a ticket needs something other than the PROJECT block's `Container limits:` line or the launcher defaults. You run the launch command, first with `--dry-run`.
 
 ## Fixed safety rules
@@ -75,34 +75,74 @@ The model endpoint remains an exfiltration channel: anything in an export or mai
 
 ## Model Recommendations
 
-Ranked by pipeline strength first, cost second.
+Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and a handful of real releases (see [How these were measured](#how-these-were-measured)). The samples are small (1 to 6 runs per cell), so treat them as the current best evidence, and expect the table to change as more runs are measured.
+
+| # | Use | Orchestrator | Builder | Reviewer | Notes |
+|---|---|---|---|---|---|
+| **1** | **Highest stakes**: security-critical or hard to reverse | Sonnet 5.5, medium (Opus 5.5 for hard-to-specify work) | Sonnet 5.5, high (Opus 5.5 high is optional; no gain measured) | **Two independent GPT-6.2 Sol high reviews**, in separate fresh sessions, neither seeing the other's report | The second review added 0.3 to 2 known defects in the replay (4 pairs). GPT-6 Astra high as the second reviewer is plausible but not measured. About double the review cost and quota, and twice the exposure to the content filter (see [Availability](#availability)). |
+| **2** | **HIGH-tier or security-sensitive code** | Sonnet 5.5, medium (Opus 5.5 for hard-to-specify work) | Sonnet 5.5, high (Opus 5.5 high is optional; no gain measured) | **GPT-6.2 Sol, high** | Sol had the best measured recall and caught the plan-level defect in every review it finished. Write review tickets in plain defect-report wording (see [Availability](#availability)). |
+| **3** | **Daily driver** (LOW and STANDARD tiers) | Sonnet 5.5, medium | Sonnet 5.5, high | GPT-6.2 Sol, high (medium if quota is tight) | Sonnet built as well as Opus in the replay at about half the cost. |
+| **4** | **Only one vendor available** | Sonnet 5.5, medium | Sonnet 5.5, high | Claude Fable 5.2, **medium**, in a fresh session; never the model that built the code | Fable was the strongest same-vendor reviewer, at about half of Sol's recall, and no same-vendor review caught the plan-level defect. Plan a cross-vendor audit of HIGH-tier work when another vendor is available. |
+| **5** | Experimental: Codex builder | Sonnet 5.5, medium | GPT-6.2 Sol, high | Claude Fable 5.2, medium | In the replay, two Sol builds had 1 and 3 known defects, against 5 to 8 for every Claude build. Only known defects could be scored, so this is promising but unconfirmed. The reviewer is still from a different vendor. |
+
+**Choosing the orchestrator.** Sonnet 5.5 at medium is the default. Consider Opus 5.5 at medium for HIGH-tier or hard-to-specify work, where a gap in the plan is costly: in one release with an Opus orchestrator, no builder ticket was blocked by a plan gap, against five with Sonnet on a comparable release. That is one release each, so it is not yet measured. The Opus orchestrator cost about 3–4 times as much per ticket. A plan written by the same vendor as the reviewer is a blind spot either way (see the plan-level defect in [How these were measured](#how-these-were-measured)), so the reviewer choice matters more than the orchestrator choice.
+
+**Not yet measured: a planning and spec pairing.** Claude Fable 5.2 writing the plan or spec, with GPT-6 Astra reviewing it, may be a strong combination for security-sensitive features. Astra found 5 known defects per code review and caught the plan-level defect both times, but in only two reviews, and Fable has not been measured as a planner. If you try it, tell Fable the builder will be Sonnet and ask for explicitness, not simplification.
+
+**Not recommended as code reviewers.** GPT-6 Luna, GLM-5.3 and DeepSeek V4.1 Flash each found under 1 of 10 to 11 known defects per review in the replay. That held for Luna even with a ticket requiring new inputs for every check. Luna also passed as READY a build with three reproduced HIGH defects, and two Luna reviews together found no more than one.
+
+### How these were measured
+
+- **The replay.** One HIGH-tier ticket was rebuilt and re-reviewed many times from the same frozen base and ticket. A list of known defects in the two original builds came from black-box probes run on both builds and on the base. A judge model, blind to which reviewer it was scoring, mapped each review's findings onto that list. In all: 73 reviews and 9 builds, with 1 to 6 runs per model and effort.
+- **Reviewer recall** (known new defects found per review, out of 10 to 11):
+
+  | Reviewer | Found per review |
+  |---|---|
+  | GPT-6.2 Sol, high | about 7 |
+  | GPT-6 Astra, high (n=2) | 5 |
+  | GPT-6.2 Sol, medium | 4 to 5 |
+  | Claude Fable 5.2, high or medium | 3 to 3.5 |
+  | Opus 5.5, high | 1.3 to 2.7 |
+  | Sonnet 5.5, high | 1.3 |
+  | GPT-6 Luna, high | 0.3 to 0.7 |
+  | GLM-5.3 and DeepSeek V4.1 Flash, high | 0 to 0.3 |
+
+- **The case for a different vendor.** The planning model introduced one defect into both original builds. No same-vendor (Claude) review of the Claude-built code caught it: 0 of 20. Every Sol-high and Astra review that ran to completion did. Two Sol reviews together found 7.3 to 9; a Sol review plus a Fable review found 7.3 to 7.8; a Sol review plus a Luna review found no more than the Sol review alone.
+- **Builders.** Opus 5.5 high and Sonnet 5.5 high each left 5 to 8 new defects per build (3 builds each), and Sonnet cost about half as much. The defect present in every build came from a gap in the spec. With 3 builds per arm this means "no difference seen", not "no difference".
 
 ### Cost model
 
-- **Cycle** = Orchestrator (dispatch) → Builder → Reviewer → Orchestrator (interpret/route) — approximately 3 orchestrator calls, 1 builder pass, 1 reviewer pass, each ~30K input / 4K output at list rates.
-- **Per-feature cost** = (cycles-to-green × per-cycle cost) + one-time 1a spend (if applicable) + escalation surcharges.
-- Figures are order-of-magnitude arithmetic, not quotes. Real runs vary with diff size (a 200K-context review costs ~3× the nominal figure).
+Typical list-price cost of one pass, as an order of magnitude. Most input is cached context, often millions of tokens per pass, so the cost tracks how long a session runs more than the size of the diff.
 
-| #     | Orchestrator                   | Builder              | Reviewer                                                                | Best for                                                                                                    | ~$/cycle                     | Notes / Warnings                                                                                                                                      |
-| ----- | ------------------------------ | -------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1** | — (you)                        | Fable 5.2            | GPT-6 Astra                                                             | Security-sensitive features — but only for the planning stage. *Not worthwhile beyond planning.*            | One-time: ~$5–10 per feature | Tell Fable the builder will be Sonnet — but ask for *explicitness, not simplification*                                                                |
-| **2** | Sonnet 5.5                     | Opus 5.5             | GPT-6.1 Sol                                                             | Execution of a security-sensitive spec OR Escalation after 2-3 review rejections from with a Sonnet builder | ~$0.60                       | Opus and Sonnet tie often in benchmarks; could be relatively expensive for the improvement; Optional Astra final exploit pass if stakes warrant |
-| **3** | Sonnet 5.5                     | Sonnet 5.5           | GLM-5.3 *or* GPT-6.1 Sol                                                | Sensitive-but-not-frontline runs                                                                            | ~$0.46                       |                                                                                                                                                       |
-| **4** | **Sonnet 5.5**                 | **Sonnet 5.5**       | **GPT-6 Luna**; escalating to **GLM-5.3** for security sensitive stages | **Daily driver emphasizing Claude**                                                                         | **~$0.41**                   | GLM is a better reviewer when in a stage particularly risky for security                                                                              |
-| **5** | **GPT-6 Luna**                 | **GPT-6.1 Sol @med** | **GLM-5.3**                                                             | **Daily Driver emphasizing Codex**                                                                          | **~$0.30**                   | ~1-notch step-down in planning and general coding vs. Sonnet — expect slightly more cycles per ticket                                                 |
-| **6** | GPT-6 Luna                     | GLM-5.3              | GPT-6 Luna                                                              | Pay-per-token weeks, unknown work                                                                           | ~$0.08                       | Cheap, with the "strength" at the builder seat                                                                                                        |
-| **7** | Sonnet 5.5 or GPT-6 Luna       | DeepSeek V4.1 Flash  | GLM-5.3                                                                 | Bulk work, doc work, low stakes                                                                             | ~$0.07                       |                                                                                                                                                       |
+| Pass | List-price cost |
+|---|---|
+| Sonnet 5.5 build, high | about $3 |
+| Opus 5.5 build, high | about $6 |
+| GPT-6.2 Sol review, high | $1 to $2 |
+| GPT-6 Luna review | under $0.50 |
+| Claude Fable 5.2 review | about $6 at medium; $10 or more at high |
+
+Per feature, the cost is (cycles to green × cost per cycle) plus any escalation. On a subscription, the real limit is quota, not dollars.
 
 ### Effort settings
 
-- Orchestrator: `medium` default; `high` only when making escalation decisions or interpreting repeated rejections.
-- Builder: Sonnet/Opus: `high` , Sol `med`
-- Reviewer: `high` always (deliberation pays in review); Sol peaks at `high` — xhigh/max score *lower* while costing more.
+- **Orchestrator:** `medium`.
+- **Builder:** Sonnet and Opus at `high`. Claude Code runs Opus at medium unless you set the effort, so set it when you dispatch. Sessions misreport their own effort, so check it in the session logs.
+- **Reviewer:** depends on the model.
+  - GPT-6.2 Sol: `high`, which beat `medium`.
+  - Claude Fable 5.2: `medium`. `high` found no more defects and cost about twice as much.
+  - Other models: not measured.
 
 ### Escalation triggers
 
-- 2–3 reviewer rejections on one ticket → escalate the builder (Sonnet → Opus) and the reviewer (Luna → Sol) *together*. A ticket hard enough for Opus is too hard for a $0.50/M reviewer — the most expensive code must never get the cheapest review.
-- Security-flagged diff (auth, secrets, network) → reviewer escalates regardless of cycle count.
+- **After 2 or 3 rejections on one ticket, check the spec and the ticket first.** The defects shared by every build in the replay came from gaps in the spec, and changing the model didn't remove them. Then escalate the reviewer to Sol high, or add a second deep review. Moving the builder from Sonnet to Opus showed no measured gain.
+- **A security-flagged diff** (auth, secrets, network) gets a Sol-high review whatever the cycle count.
+
+### Availability
+
+- **The GPT-6.2 Sol content filter.** It sometimes stops a review of ordinary code: about a third of attempts in the replay. Plain defect-report wording in the ticket helps, and the reviewer should write its progress notes as it goes, so a stopped review loses little.
+- **Codex usage limits.** These can interrupt long runs.
+- **GPT-6 Astra quota.** One Astra review used a large share of a five-hour usage window.
 
 ## DIRECTED run options (Template B)
 
@@ -129,7 +169,7 @@ Triage choices for each candidate are FIX, DEFER, ACCEPT or REJECT. A suspected 
 
 ## Stage close
 
-When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration when that file is inside the mailbox (and tells you which; for a file outside the mailbox it edits nothing and prints the lines for you to change), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
+When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration when that file is inside the mailbox (and tells you which; for a file outside the mailbox it edits nothing and prints the lines for you to change), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table (with each ticket's session id and actual model, flagging any difference from the plan) and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
 
 - Start a **fresh orchestrator session** with the line in the block (if you started the run by pasting the PROJECT block, paste it again, then the handoff path). It loads the required instructions, resumes from the handoff and checks it against Git; Git wins on any difference.
 - When the fresh orchestrator gives you a ticket, start a **fresh builder session** for the next stage, and a new reviewer session per review. Invoke each role skill with the saved configuration path again.

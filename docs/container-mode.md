@@ -260,7 +260,7 @@ block (described in `project-block.md`) shorten the preparation:
 - `Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort>`, where
   `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ", `<model>` follows the
   rule of `--model`, `<effort>` is lower-case letters, and each tier appears at most once;
-  for example `Reviewer models: LOW and STANDARD: gpt-6-luna high; HIGH: gpt-6.2-sol medium`.
+  for example `Reviewer models: LOW and STANDARD: gpt-6.2-sol medium; HIGH: gpt-6.2-sol high`.
   The orchestrator puts the mapped value in the launch command and its next-action text
   and still asks you once per ticket, with that value as its recommendation. A tier
   with no entry, or a missing line (or the value `none`), changes nothing. The line maps a tier to one
