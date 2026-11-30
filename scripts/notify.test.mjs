@@ -1,4 +1,4 @@
-// Tests of the notify helper (S3, #38: C3.1 to C3.10 as amended by A1 to A11). Every send goes to a stub server on 127.0.0.1
+// Tests of the notify helper (S3, #38: C3.1 to C3.10 as amended by A1 to A12, D-53). Every send goes to a stub server on 127.0.0.1
 // passed as the endpoint; the token and the user key are generated at run time, so no fixed secret is in the repository. The
 // environment of every call is an object of the test's own, never `process.env`, and the command-line runs get an environment
 // built from scratch, so the owner's real variables can never reach a send.
@@ -12,11 +12,12 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ACTIONS, ENDPOINT, REASONS, SEND_LIMIT_MS, errorLabel, parseNotifyLine, run } from '../skills/acoder-builder/scripts/notify.mjs';
+import * as helper from '../skills/acoder-builder/scripts/notify.mjs';
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-builder/scripts/notify.mjs', import.meta.url));
 const TOKEN_NAME = 'ACODER_PUSHOVER_TOKEN';
 const USER_NAME = 'ACODER_PUSHOVER_USER';
-const USAGE = 'usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> (--ticket <path> | --config <path>)\n';
+const USAGE = 'usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)\n';
 const SENT = { exitCode: 0, stdout: 'notify: sent\n' };
 const QUIET = { exitCode: 0, stdout: '' };
 const REFUSED = { exitCode: 2, stdout: USAGE };
@@ -33,20 +34,35 @@ const leaks = texts => texts.filter(text => String(text).includes(TOKEN) || Stri
 const ROLES = ['ORCHESTRATOR', 'BUILDER', 'REVIEWER'];
 const SETTINGS = ['off', 'needs-owner', 'needs-owner+done'];
 const WORKERS = ['BUILDER', 'REVIEWER'];
-// A4 and Q5: the closed action table, with the roles that may use each id, its event class and its fixed phrase.
+// A4 and D-53 (A12): the closed action table, with the roles that may use each id, its event class, its fixed phrase, the
+// noun of its count for each role (null: the id takes no count for that role) and whether it takes a cause.
+const ITEMS = { singular: 'item', plural: 'items' };
+const QUESTIONS = { singular: 'question', plural: 'questions' };
+const FINDINGS = { singular: 'finding', plural: 'findings' };
+const only = noun => ({ ORCHESTRATOR: noun });
+const workers = (builder, reviewer = builder) => ({ BUILDER: builder, REVIEWER: reviewer });
 const EXPECTED_ACTIONS = {
-  decision: { phrase: 'decision needed', roles: ['ORCHESTRATOR'], event: 'needs-owner' },
-  dispatch: { phrase: 'dispatch a ticket', roles: ['ORCHESTRATOR'], event: 'needs-owner' },
-  'stage-closed': { phrase: 'stage closed', roles: ['ORCHESTRATOR'], event: 'needs-owner' },
-  'run-complete': { phrase: 'run complete', roles: ['ORCHESTRATOR'], event: 'needs-owner' },
-  answer: { phrase: 'answer a question', roles: ['ORCHESTRATOR'], event: 'needs-owner' },
-  'process-ended': { phrase: 'process ended without report', roles: ['ORCHESTRATOR'], event: 'needs-owner' },
-  'model-gate': { phrase: 'model gate stop', roles: WORKERS, event: 'needs-owner' },
-  blocked: { phrase: 'blocked', roles: WORKERS, event: 'needs-owner' },
-  sheet: { phrase: 'plan sheet ready', roles: WORKERS, event: 'needs-owner' },
-  'no-progress': { phrase: 'no progress', roles: WORKERS, event: 'needs-owner' },
-  'past-estimate': { phrase: 'past estimate', roles: WORKERS, event: 'needs-owner' },
-  'report-ready': { phrase: 'report ready', roles: WORKERS, event: 'done' },
+  decision: { phrase: 'decision needed', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(ITEMS), cause: false },
+  dispatch: { phrase: 'dispatch a ticket', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(null), cause: false },
+  'stage-closed': { phrase: 'stage closed', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(null), cause: false },
+  'run-complete': { phrase: 'run complete', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(null), cause: false },
+  answer: { phrase: 'answer needed', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(QUESTIONS), cause: false },
+  'process-ended': { phrase: 'process ended without report', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(null), cause: false },
+  'model-gate': { phrase: 'blocked: model gate', roles: WORKERS, event: 'needs-owner', count: workers(null), cause: false },
+  blocked: { phrase: 'blocked', roles: WORKERS, event: 'needs-owner', count: workers(null), cause: true },
+  sheet: { phrase: 'plan sheet ready', roles: WORKERS, event: 'needs-owner', count: workers(QUESTIONS), cause: false },
+  'no-progress': { phrase: 'blocked: no progress', roles: WORKERS, event: 'needs-owner', count: workers(null), cause: false },
+  'past-estimate': { phrase: 'past estimate', roles: WORKERS, event: 'needs-owner', count: workers(null), cause: false },
+  'report-ready': { phrase: 'report ready', roles: WORKERS, event: 'done', count: workers(null, FINDINGS), cause: false },
+};
+// D-53: the closed list of causes of `blocked`, in this order, each with its fixed phrase (C2: no `limit`).
+const EXPECTED_CAUSES = { question: 'question', 'stop-rule': 'stop condition', scope: 'scope expansion', other: 'other' };
+// The flags a call of an id needs: a count where the id counts for the role (or, for a role outside the table, for its first
+// role), a cause for `blocked`; so a test that is about something else passes them.
+const flagsFor = (action, role) => {
+  const { count, cause, roles } = EXPECTED_ACTIONS[action];
+  const noun = Object.hasOwn(count, role) ? count[role] : count[roles[0]];
+  return [...(noun === null ? [] : ['--count', '2']), ...(cause ? ['--cause', 'other'] : [])];
 };
 const EXPECTED_REASONS = ['duplicate-line', 'empty-value', 'unknown-base', 'overrides-after-off', 'empty-part', 'missing-setting',
   'unknown-role', 'unknown-setting', 'duplicate-role'];
@@ -192,8 +208,9 @@ async function call(argv, { env = SECRETS, respond = answer(200), limitMs = 1000
     await server.close();
   }
 }
-const worker = (role, action, ticketPath) => ['--role', role, '--action', action, '--ticket', ticketPath];
-const orchestrator = (action, configPath, role = 'ORCHESTRATOR') => ['--role', role, '--action', action, '--config', configPath];
+const worker = (role, action, ticketPath, flags = flagsFor(action, role)) => ['--role', role, '--action', action, ...flags, '--ticket', ticketPath];
+const orchestrator = (action, configPath, role = 'ORCHESTRATOR', flags = flagsFor(action, role)) =>
+  ['--role', role, '--action', action, ...flags, '--config', configPath];
 
 // ---- Constants and the module's shape (C3.4, A6) --------------------------------------------------------------------
 
@@ -202,8 +219,12 @@ test('the endpoint is the constant Pushover URL and the send limit is 10 s', () 
   assert.equal(SEND_LIMIT_MS, 10000);
 });
 
-test('the action table is the closed table of A4 with the fixed phrases of Q5', () => {
+test('the action table is the closed table of A4 with the phrases, counts and causes of D-53', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(ACTIONS ?? null)), EXPECTED_ACTIONS);
+});
+
+test('the causes of `blocked` are the closed list of D-53, in order, with their fixed phrases', () => {
+  assert.deepEqual(Object.entries(helper.CAUSES ?? {}), Object.entries(EXPECTED_CAUSES));
 });
 
 test('the decline reasons are the closed list of A2, in the order they are checked', () => {
@@ -285,7 +306,7 @@ test('every declined form gives its reason from the closed list, checked in the 
   for (const [lines, reason] of rows) assert.deepEqual(parse(lines), { reason }, JSON.stringify(lines));
 });
 
-// ---- C3.3: the message and the whole request (A6) -------------------------------------------------------------------
+// ---- C3.3 and A12: the message `<detail> | <project> | <ROLE> | <tag>` and the whole request (A6) ---------------------
 
 const requestOf = request => {
   const form = new URLSearchParams(request.body);
@@ -294,9 +315,9 @@ const requestOf = request => {
 
 test('the request is one POST to the path, with exactly the four form keys, for a LOW and a HIGH ticket with the same priority', async () => {
   const cases = [
-    [BUILD_TAG, 'BUILDER', 'report-ready', 'LOW', 'demo.run-1 | BUILDER | demo.run-1-S3-B-BUILD-r4 | report ready'],
-    [CODE_TAG, 'REVIEWER', 'blocked', 'HIGH', 'demo.run-1 | REVIEWER | demo.run-1-S3-R-CODE-r7 | blocked'],
-    ['x-S12-B-FIX-r30', 'BUILDER', 'model-gate', 'HIGH', 'x | BUILDER | x-S12-B-FIX-r30 | model gate stop'],
+    [BUILD_TAG, 'BUILDER', 'report-ready', 'LOW', 'report ready | demo.run-1 | BUILDER | demo.run-1-S3-B-BUILD-r4'],
+    [CODE_TAG, 'REVIEWER', 'blocked', 'HIGH', 'blocked: other | demo.run-1 | REVIEWER | demo.run-1-S3-R-CODE-r7'],
+    ['x-S12-B-FIX-r30', 'BUILDER', 'model-gate', 'HIGH', 'blocked: model gate | x | BUILDER | x-S12-B-FIX-r30'],
   ];
   for (const [tag, role, action, tier, message] of cases) {
     const path_ = await ticket({ tag, tier, notify: `Notify: pushover; ${role}: needs-owner+done` });
@@ -315,19 +336,132 @@ test('the orchestrator\'s message names the folder of the saved configuration an
   const { result, requests } = await call(orchestrator('decision', path_));
   assert.deepEqual(result, SENT);
   assert.equal(requests.length, 1);
-  assert.deepEqual(requestOf(requests[0]).form, { token: TOKEN, user: USER, message: 'acoder-demo_2 | ORCHESTRATOR | - | decision needed', priority: '0' });
+  assert.deepEqual(requestOf(requests[0]).form, { token: TOKEN, user: USER, message: 'decision needed: 2 items | acoder-demo_2 | ORCHESTRATOR | -', priority: '0' });
 });
 
-test('every fixed phrase reaches the message for its id', async () => {
-  for (const [action, { phrase, roles }] of Object.entries(EXPECTED_ACTIONS)) {
-    const role = roles[0];
-    const argv = role === 'ORCHESTRATOR'
-      ? orchestrator(action, await config({ notify: 'Notify: pushover; ORCHESTRATOR: needs-owner+done' }))
-      : worker(role, action, await ticket({ notify: 'Notify: pushover; BUILDER: needs-owner+done' }));
-    const { result, requests } = await call(argv);
-    assert.deepEqual(result, SENT, action);
-    const expected = role === 'ORCHESTRATOR' ? `acoder-demo_2 | ORCHESTRATOR | - | ${phrase}` : `demo.run-1 | BUILDER | ${BUILD_TAG} | ${phrase}`;
-    assert.deepEqual(requests.map(request => new URLSearchParams(request.body).get('message')), [expected], action);
+// The table of D-53 row by row: every id for every role that may use it, with the flags its stop passes, and its whole detail.
+const DETAIL_ROWS = [
+  ['ORCHESTRATOR', 'decision', ['--count', '5'], 'decision needed: 5 items'],
+  ['ORCHESTRATOR', 'answer', ['--count', '3'], 'answer needed: 3 questions'],
+  ['ORCHESTRATOR', 'dispatch', [], 'dispatch a ticket'],
+  ['ORCHESTRATOR', 'stage-closed', [], 'stage closed'],
+  ['ORCHESTRATOR', 'run-complete', [], 'run complete'],
+  ['ORCHESTRATOR', 'process-ended', [], 'process ended without report'],
+  ...WORKERS.flatMap(role => [
+    [role, 'model-gate', [], 'blocked: model gate'],
+    [role, 'blocked', ['--cause', 'question'], 'blocked: question'],
+    [role, 'blocked', ['--cause', 'stop-rule'], 'blocked: stop condition'],
+    [role, 'blocked', ['--cause', 'scope'], 'blocked: scope expansion'],
+    [role, 'blocked', ['--cause', 'other'], 'blocked: other'],
+    [role, 'sheet', ['--count', '4'], 'plan sheet ready: 4 questions'],
+    [role, 'no-progress', [], 'blocked: no progress'],
+    [role, 'past-estimate', [], 'past estimate'],
+  ]),
+  ['BUILDER', 'report-ready', [], 'report ready'],
+  ['REVIEWER', 'report-ready', ['--count', '3'], 'report ready: 3 findings'],
+];
+const ALL_DUE = 'Notify: pushover; ORCHESTRATOR: needs-owner+done; BUILDER: needs-owner+done; REVIEWER: needs-owner+done';
+const TAG_OF = { BUILDER: BUILD_TAG, REVIEWER: CODE_TAG };
+// One call for `role` and `action` with `flags` against a line that makes every event due; the messages the stub received.
+async function messagesFor(role, action, flags, { notify = ALL_DUE } = {}) {
+  const argv = role === 'ORCHESTRATOR'
+    ? orchestrator(action, await config({ notify }), role, flags)
+    : worker(role, action, await ticket({ tag: TAG_OF[role], notify }), flags);
+  const outcome = await call(argv);
+  return { ...outcome, messages: outcome.requests.map(request => new URLSearchParams(request.body).get('message')) };
+}
+const messageOf = (role, detail) => (role === 'ORCHESTRATOR' ? `${detail} | acoder-demo_2 | ORCHESTRATOR | -` : `${detail} | demo.run-1 | ${role} | ${TAG_OF[role]}`);
+
+test('every id of every role gives its whole message, detail first, from the table of D-53', async () => {
+  const pairs = Object.entries(EXPECTED_ACTIONS).flatMap(([action, { roles }]) => roles.map(role => `${role} ${action}`));
+  assert.deepEqual([...new Set(DETAIL_ROWS.map(([role, action]) => `${role} ${action}`))].sort(), pairs.sort(), 'the rows cover every pair');
+  for (const [role, action, flags, detail] of DETAIL_ROWS) {
+    const { result, messages } = await messagesFor(role, action, flags);
+    assert.deepEqual(result, SENT, `${role} ${action} ${flags}`);
+    assert.deepEqual(messages, [messageOf(role, detail)], `${role} ${action} ${flags}`);
+    assert.equal(messages[0].split(' | ')[0], detail, 'the detail is the first field');
+  }
+});
+
+test('a count from 0 to 999 is placed in the phrase, with the singular noun at 1 only', async () => {
+  const counting = [['ORCHESTRATOR', 'decision', 'decision needed', ITEMS], ['ORCHESTRATOR', 'answer', 'answer needed', QUESTIONS],
+    ['BUILDER', 'sheet', 'plan sheet ready', QUESTIONS], ['REVIEWER', 'sheet', 'plan sheet ready', QUESTIONS],
+    ['REVIEWER', 'report-ready', 'report ready', FINDINGS]];
+  for (const [role, action, phrase, { singular, plural }] of counting) {
+    for (const [count, noun] of [['0', plural], ['1', singular], ['2', plural], ['10', plural], ['999', plural]]) {
+      const { result, messages } = await messagesFor(role, action, ['--count', count]);
+      assert.deepEqual(result, SENT, `${role} ${action} ${count}`);
+      assert.deepEqual(messages, [messageOf(role, `${phrase}: ${count} ${noun}`)], `${role} ${action} ${count}`);
+    }
+  }
+});
+
+// A refusal of step 1: exit 2 with the usage line, no request, no variable read.
+async function assertRefused(role, action, flags, notify = ALL_DUE) {
+  const label = `${role} ${action} ${JSON.stringify(flags)} ${notify}`;
+  const { result, requests, reads } = await messagesFor(role, action, flags, { notify });
+  assert.deepEqual(result, REFUSED, label);
+  assert.equal(requests.length, 0, label);
+  assert.deepEqual(reads, [], label);
+}
+
+test('a count that is not 0 to 999 in plain decimal digits is a usage error', async () => {
+  for (const count of ['1000', '9999', '-1', '-0', '01', '00', '007', '1.5', '1.', '1e1', '', '+1', ' 1', '1 ', '0x1', '1,0', 'one', '\u0661']) {
+    await assertRefused('ORCHESTRATOR', 'decision', ['--count', count]);
+    await assertRefused('REVIEWER', 'report-ready', ['--count', count]);
+  }
+});
+
+test('a cause is one of the closed list; any other word is a usage error and never reaches the message', async () => {
+  for (const cause of ['limit', 'Question', 'stop condition', 'stop', 'model-gate', 'sheet', 'no-progress', 'scope expansion', '',
+    'toString', '__proto__', 'a free text message']) {
+    await assertRefused('BUILDER', 'blocked', ['--cause', cause]);
+    await assertRefused('REVIEWER', 'blocked', ['--cause', cause]);
+  }
+});
+
+test('a flag on an id or role that does not take it, or a missing one where the id needs it, is a usage error', async () => {
+  for (const [action, { roles, count, cause }] of Object.entries(EXPECTED_ACTIONS)) {
+    for (const role of roles) {
+      const own = flagsFor(action, role);
+      if (!cause) await assertRefused(role, action, [...own, '--cause', 'other']);
+      if (count[role] === null) await assertRefused(role, action, [...own, '--count', '1']);
+      if (count[role] === null) await assertRefused(role, action, [...own, '--count', '0']);
+      if (own.length > 0) await assertRefused(role, action, []);
+    }
+  }
+  // Each flag at most once, and with a value.
+  await assertRefused('ORCHESTRATOR', 'decision', ['--count', '1', '--count', '1']);
+  await assertRefused('BUILDER', 'blocked', ['--cause', 'other', '--cause', 'other']);
+  await assertRefused('BUILDER', 'blocked', ['--cause', 'other', '--count']);
+});
+
+test('the flags are checked in step 1: a bad count or cause is a usage error even under a declined or an off line', async () => {
+  for (const notify of ['Notify: pushover; BUILDER: done', 'Notify: pushover', 'Notify: off', []]) {
+    await assertRefused('ORCHESTRATOR', 'decision', ['--count', '1000'], notify);
+    await assertRefused('ORCHESTRATOR', 'dispatch', ['--count', '1'], notify);
+    await assertRefused('BUILDER', 'blocked', ['--cause', 'limit'], notify);
+    await assertRefused('BUILDER', 'blocked', [], notify);
+    await assertRefused('REVIEWER', 'report-ready', [], notify);
+    await assertRefused('BUILDER', 'report-ready', ['--count', '1'], notify);
+  }
+});
+
+test('a message of 200 characters is sent; one of 201 is a usage error that sends nothing (generated long tag)', async () => {
+  // `plan sheet ready: N question(s) | <project> | BUILDER | <project>-S3-B-BUILD-r1` is 58 + 2 * 71 = 200 characters at N = 1.
+  const project = `${'p'.repeat(35)}.${'q'.repeat(35)}`;
+  const tag = `${project}-S3-B-BUILD-r1`;
+  const path_ = await ticket({ tag, notify: ALL_DUE });
+  const sent = await call(worker('BUILDER', 'sheet', path_, ['--count', '1']));
+  assert.deepEqual(sent.result, SENT);
+  const message = new URLSearchParams(sent.requests[0].body).get('message');
+  assert.equal(message, `plan sheet ready: 1 question | ${project} | BUILDER | ${tag}`);
+  assert.equal(message.length, 200);
+  for (const count of ['2', '10', '999']) {
+    const { result, requests, reads } = await call(worker('BUILDER', 'sheet', path_, ['--count', count]));
+    assert.deepEqual(result, REFUSED, count);
+    assert.equal(requests.length, 0, count);
+    assert.deepEqual(reads, [], count);
   }
 });
 
@@ -427,25 +561,27 @@ test('every malformed command line is a usage error that sends nothing and reads
   const cases = [
     [],
     ['--role', 'BUILDER'],
-    ['--role', 'BUILDER', '--action', 'blocked'],
-    ['--role', 'BUILDER', '--action', 'blocked', '--ticket'],
-    ['--role', 'BUILDER', '--action', 'blocked', '--ticket', good, '--ticket', good],
-    ['--role', 'BUILDER', '--role', 'BUILDER', '--action', 'blocked', '--ticket', good],
-    ['--role', 'BUILDER', '--action', 'blocked', '--action', 'blocked', '--ticket', good],
-    ['--role', 'BUILDER', '--action', 'blocked', '--ticket', good, '--config', goodConfig],
-    ['--role', 'BUILDER', '--action', 'blocked', '--ticket', good, '--extra', 'x'],
-    ['--role', 'BUILDER', '--action', 'blocked', '--ticket', good, 'stray'],
-    ['--role', 'BUILDER', '--action', 'blocked', '--notify', 'pushover'],
-    ['--role', 'builder', '--action', 'blocked', '--ticket', good],
-    ['--role', 'TESTER', '--action', 'blocked', '--ticket', good],
+    ['--role', 'BUILDER', '--action', 'model-gate'],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--ticket'],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--ticket', good, '--ticket', good],
+    ['--role', 'BUILDER', '--role', 'BUILDER', '--action', 'model-gate', '--ticket', good],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--action', 'model-gate', '--ticket', good],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--ticket', good, '--config', goodConfig],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--ticket', good, '--extra', 'x'],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--ticket', good, 'stray'],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--notify', 'pushover'],
+    ['--role', 'builder', '--action', 'model-gate', '--ticket', good],
+    ['--role', 'TESTER', '--action', 'model-gate', '--ticket', good],
     ['--role', 'BUILDER', '--action', 'Blocked', '--ticket', good],
     ['--role', 'BUILDER', '--action', 'report ready', '--ticket', good],
     ['--role', 'BUILDER', '--action', 'a free text message', '--ticket', good],
     ['--role', 'BUILDER', '--action', 'toString', '--ticket', good],
     ['--role', 'BUILDER', '--action', '__proto__', '--ticket', good],
-    ['--role', 'BUILDER', '--action', 'blocked', '--ticket', path.join(MAILBOX, 'missing.md')],
-    ['--role', 'BUILDER', '--action', 'blocked', '--ticket', MAILBOX],
-    ['--role', 'ORCHESTRATOR', '--action', 'decision', '--config', path.join(MAILBOX, PROJECT_FOLDER, 'missing.md')],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--ticket', path.join(MAILBOX, 'missing.md')],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--ticket', MAILBOX],
+    ['--role', 'ORCHESTRATOR', '--action', 'dispatch', '--config', path.join(MAILBOX, PROJECT_FOLDER, 'missing.md')],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--count', '1', '--ticket', good, 'stray'],
+    ['--role', 'BUILDER', '--action', 'model-gate', '--Count', '1', '--ticket', good],
   ];
   for (const argv of cases) {
     const { result, requests, reads } = await call(argv);
@@ -472,9 +608,10 @@ test('every action and role pair outside the table is a usage error', async () =
 
 test('the ticket form: line 1 is `TICKET <tag>`, the tag fits the pattern and the length, and its role letter is the role', async () => {
   const line = 'Notify: pushover; BUILDER: needs-owner+done; REVIEWER: needs-owner+done';
-  const long = tag => `${'x'.repeat(100 - tag.length)}${tag}`;
+  // A tag of `length` characters with a short project, so that the message stays under 200 characters (C4).
+  const long = length => `p-${'S'.repeat(length - 13)}-B-BUILD-r1`;
   const accepted = [
-    ['BUILDER', { tag: long('-S3-B-BUILD-r1') }],
+    ['BUILDER', { tag: long(100) }],
     ['BUILDER', { tag: 'a-1-B-PREPARE-r9' }],
     ['REVIEWER', { tag: 'proj.x_y-S2-R-CONFIRM_FIX-r12' }],
     ['REVIEWER', { tag: 'p-S1-R-DIGEST-r1' }],
@@ -483,9 +620,10 @@ test('the ticket form: line 1 is `TICKET <tag>`, the tag fits the pattern and th
   for (const [role, fields] of accepted) {
     const { result } = await call(worker(role, 'report-ready', await ticket({ ...fields, notify: line })));
     assert.deepEqual(result, SENT, fields.tag);
+    assert.ok(fields.tag.length <= 100, fields.tag);
   }
   const refused = [
-    ['BUILDER', { tag: `x${long('-S3-B-BUILD-r1')}` }],
+    ['BUILDER', { tag: long(101) }],
     ['BUILDER', { tag: 'acoder/x-S3-B-BUILD-r1' }],
     ['BUILDER', { tag: 'acoder x-S3-B-BUILD-r1' }],
     ['BUILDER', { tag: 'acoder-S3-B-BUILD-r0' }],
@@ -515,7 +653,8 @@ test('the no-ticket form is the orchestrator\'s only; a ticket is never the orch
   const buildTicket = await ticket({ notify: line });
   const goodConfig = await config({ notify: line });
   for (const argv of [orchestrator('blocked', goodConfig, 'BUILDER'), orchestrator('report-ready', goodConfig, 'REVIEWER'),
-    ['--role', 'ORCHESTRATOR', '--action', 'decision', '--ticket', buildTicket]]) {
+    ['--role', 'ORCHESTRATOR', '--action', 'decision', '--count', '2', '--ticket', buildTicket],
+    ['--role', 'ORCHESTRATOR', '--action', 'stage-closed', '--ticket', buildTicket, '--config', goodConfig]]) {
     const { result, requests } = await call(argv);
     assert.deepEqual(result, REFUSED, JSON.stringify(argv));
     assert.equal(requests.length, 0);
@@ -523,7 +662,7 @@ test('the no-ticket form is the orchestrator\'s only; a ticket is never the orch
   for (const [folder, expected] of [['p', SENT], ['a'.repeat(64), SENT], ['A.b_c-9', SENT], ['a'.repeat(65), REFUSED], ['bad name', REFUSED], ['bad+name', REFUSED], ['naïve', REFUSED]]) {
     const { result, requests } = await call(orchestrator('decision', await config({ notify: line, folder })));
     assert.deepEqual(result, expected, folder);
-    if (expected === SENT) assert.equal(new URLSearchParams(requests[0].body).get('message'), `${folder} | ORCHESTRATOR | - | decision needed`);
+    if (expected === SENT) assert.equal(new URLSearchParams(requests[0].body).get('message'), `decision needed: 2 items | ${folder} | ORCHESTRATOR | -`);
   }
 });
 
@@ -674,6 +813,8 @@ test('the command line: usage, a declined line, nothing due and missing variable
   const cases = [
     [[], env, HELPER, { code: 2, stdout: USAGE, stderr: '' }],
     [worker('BUILDER', 'decision', dueTicket), env, HELPER, { code: 2, stdout: USAGE, stderr: '' }],
+    [worker('BUILDER', 'sheet', dueTicket, ['--count', '01']), env, HELPER, { code: 2, stdout: USAGE, stderr: '' }],
+    [worker('BUILDER', 'blocked', declinedTicket, ['--cause', 'limit']), env, HELPER, { code: 2, stdout: USAGE, stderr: '' }],
     [worker('BUILDER', 'blocked', declinedTicket), env, HELPER, { code: 0, stdout: 'notify: line not used: unknown-setting\n', stderr: '' }],
     [worker('BUILDER', 'report-ready', quietTicket), env, HELPER, { code: 0, stdout: '', stderr: '' }],
     [worker('BUILDER', 'report-ready', dueTicket), env, HELPER, { code: 3, stdout: `notify: not sent: ${TOKEN_NAME}, ${USER_NAME} not set\n`, stderr: '' }],
