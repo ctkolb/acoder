@@ -128,7 +128,7 @@ async function stub(respond) {
     for (const socket of sockets) socket.destroy();
     server.close(() => resolve());
   });
-  return { url, requests, close };
+  return { url, requests, close, open: () => sockets.size };
 }
 const answer = (status, { message, headers = {}, body = '' } = {}) => (request, response) => {
   response.writeHead(status, message, headers);
@@ -604,6 +604,35 @@ test('the call without an endpoint never falls back to the real one', async () =
   const path_ = await ticket({ notify: 'Notify: pushover' });
   const { result } = await attempt(worker('BUILDER', 'blocked', path_), { ...SECRETS }, { limitMs: 200 });
   assert.deepEqual(result, failed('ERR_INVALID_URL'));
+});
+
+// The protocol's checklist: every resource the send acquires is released on every exit path.
+const settle = async (condition, ms = 1500) => {
+  const end = Date.now() + ms;
+  while (!condition() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 20));
+  return condition();
+};
+const timers = () => process.getActiveResourcesInfo().filter(name => name === 'Timeout').length;
+
+test('a send leaves no timer and no open connection behind: after an answer, after a large error body and at the send limit', async () => {
+  const path_ = await ticket({ notify: 'Notify: pushover' });
+  const cases = [
+    ['sent', answer(200), 10000, SENT],
+    ['a large error body', answer(400, { body: 'x'.repeat(8 * 1024 * 1024) }), 10000, failed('HTTP 400')],
+    ['the send limit', never, 200, failed('TIMEOUT')],
+  ];
+  for (const [label, respond, limitMs, expected] of cases) {
+    const server = await stub(respond);
+    try {
+      const before = timers();
+      const { result } = await attempt(worker('BUILDER', 'blocked', path_), { ...SECRETS }, { endpoint: server.url, limitMs });
+      assert.deepEqual(result, expected, label);
+      assert.ok(await settle(() => server.open() === 0), `${label}: the connection is closed`);
+      assert.ok(timers() <= before, `${label}: no timer is left`);
+    } finally {
+      await server.close();
+    }
+  }
 });
 
 test('errorLabel keeps a code of the pattern and turns anything else into ERROR', () => {
