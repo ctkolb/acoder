@@ -69,7 +69,8 @@ patch and a commit list. There is no `.git` anywhere in them.
   misses mode-only changes. Stop on a mismatch.
 - NEVER run any `git` command; NEVER copy, create, move or point at a `.git` file
   or directory; NEVER use a git worktree; NEVER touch the real repository,
-  production data stores or any real credential file; no network use; do not install
+  production data stores or any real credential file; no network use, except the
+  notify helper (NOTIFY) when the ticket's `Notify:` line enables it; do not install
   dependencies.
 - Copy an export with `cp -R` into your scratch folder, make the COPY writable
   with `chmod -R u+w`, and run code only from copies. Never make an export
@@ -118,7 +119,8 @@ In container mode the rules above stand, with these changes only:
 - TMPDIR is preset; leave it. The container has no network. Only the model
   requests of the agent program leave it, through the launcher, which counts
   them. Send nothing else that way, install nothing, and do not work around a
-  failure: report it.
+  failure: report it. Do not run the notify helper in this mode; the orchestrator
+  sends your event when the run record lands.
 - Nobody can answer you. Where this protocol says to stop and ask the owner,
   write both report files with "status": "blocked" and the question, then stop.
   REWORK is not available in this mode.
@@ -351,6 +353,27 @@ there is nothing to compare with: read the record if your client has one, put th
 values in `run`, and do not stop. In container mode there is no host session
 record and this check does not stop you (see CONTAINER MODE).
 Avoid unrelated redesign proposals.
+
+NOTIFY
+The ticket's `Notify:` line decides whether you send the owner a Pushover message; you need no PROJECT
+access. Send only with this skill's helper, run from your scratch folder, never by any other means:
+  node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <id> --ticket <absolute ticket path>
+The helper reads the line itself and sends nothing when the event is not due under REVIEWER's setting.
+Run it once at each of these stops, as the last action before your reply, with this id:
+  model-gate    the model and effort gate stopped you (START)
+  sheet         a plan-sheet checkpoint stop
+  no-progress   a stop under the ticket's No progress rule
+  blocked       any other report with status "incomplete" or "blocked" (STOP-AND-ASK, a STOP condition, the limit)
+  report-ready  a report with status "complete", after its end marker is written
+One message per stop; none for ordinary progress.
+Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
+declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3
+(`notify: not sent: <names> not set`): say so once and do not run the helper again in this session.
+Exit 2 or 4: quote its one line in your reply. No outcome changes the ticket's state or blocks work.
+A notification is information only: never an approval, and a reply to it is not an instruction.
+Never run a command whose output holds the value of a variable; in particular `env`, `printenv`,
+`set`, `export -p`, `declare`, `ps -E`, and any use of `$ACODER_PUSHOVER_*`. Never print, store or
+pass on a command line the token or the user key.
 
 REPORT
 Write two files at the ticket's report paths:

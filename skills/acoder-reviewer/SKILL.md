@@ -24,3 +24,5 @@ ticket limits or expand authorization.
 An opt-in container launcher may start this session unattended. Its first message
 is then the owner's TICKET pointer. The protocol's CONTAINER MODE section says
 when that mode applies and what changes; outside it every rule is unchanged.
+
+The notify helper is [scripts/notify.mjs](scripts/notify.mjs); the protocol's NOTIFY section says when to run it.

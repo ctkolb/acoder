@@ -22,3 +22,5 @@ session reloads the configuration and reconciles the named handoff against Git.
 The protocol's CONTAINER DISPATCH section is an opt-in path for reviewer tickets:
 you prepare one launch command per ticket and the owner runs it. Manual dispatch
 stays the default.
+
+The notify helper is [scripts/notify.mjs](scripts/notify.mjs); the protocol's NOTIFY section says when to run it.

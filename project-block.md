@@ -79,6 +79,34 @@ Tooling and process settings (defaults shown):
     recommendation. A tier with no entry, or a missing line (or the value `none`), changes nothing. The
     line maps a tier to one reviewer: it cannot express a different choice per mode
     or a paired second review.
+  Notify: optional, `off` (the default; also `none` or no line), `pushover`, or
+    `pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...`, where ROLE is
+    ORCHESTRATOR, BUILDER or REVIEWER (upper case, each at most once) and setting
+    is `off`, `needs-owner` or `needs-owner+done`. `pushover` alone gives every
+    role `needs-owner`, and a role the line does not name keeps `needs-owner`.
+    Spaces are allowed around `;` and after `:`. With `needs-owner` a session sends
+    you a Pushover message when it stops on something you must do: a decision, an
+    approval or a triage, a question, a ticket to dispatch, a stage close or the
+    end of the run (orchestrator); a model-gate, plan-sheet, no-progress or blocked
+    stop (builder and reviewer). `needs-owner+done` also sends one when a builder
+    or reviewer report is ready. Nothing is sent for ordinary progress. The message
+    is exactly `<project> | <ROLE> | <tag> | <action>`, with a fixed phrase for the
+    action and the same priority for every message; the orchestrator's own
+    messages name the folder that holds this saved file as the project and `-` as
+    the tag, and a pasted block that is not saved sends nothing. The orchestrator
+    copies the line into every ticket header, so the builder and the reviewer read
+    their setting from the ticket. A line in any other form is declined: it counts
+    as off, and the session says "Notify line not used: <reason>" once. The
+    Pushover token and user key are read only from `ACODER_PUSHOVER_TOKEN` and
+    `ACODER_PUSHOVER_USER` in the host environment of each session: set them in your
+    shell profile before you start a session, never in a session and never in this
+    file. A session without them says once that they are not set and goes on. A
+    codex session passes a variable to its commands only as its
+    `shell_environment_policy` allows; if your codex configuration filters the
+    environment, let the two variables through, or a codex session reports them as
+    not set. A container-dispatched reviewer never sends; the orchestrator sends its
+    event when the run record lands. A notification is information only, never an
+    approval.
 
 -----------------------------------------------------------------------------
 TEMPLATE A: ROADMAP RUN (continue or start a release)
@@ -114,6 +142,7 @@ Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
 Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
+Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Where the rules live: <run sheet, plan and decisions locations; review cadence>
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
@@ -174,6 +203,7 @@ Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
 Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
+Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
 

@@ -117,9 +117,38 @@ OWNER INTERACTION
 - The owner starts every session and says "ready" or pastes a TICKET line (see
   MAILBOX). You run local verification commands yourself.
 - Do not launch model sessions automatically.
-- Never push, publish, merge remotely, install dependencies, or transmit data.
+- Never push, publish, merge remotely, install dependencies, or transmit data. The
+  one exception is the notify helper (NOTIFY), when the PROJECT block's `Notify:`
+  line enables it; it sends only its fixed message to Pushover.
 - Commits are made by the builder on the non-default branch; you do not commit
   (see WRITE BOUNDARY).
+
+NOTIFY
+The PROJECT block's `Notify:` line decides whether sessions send the owner a Pushover message. Copy
+it exactly into the `Notify:` line of every ticket header, or write `off` when the block has none.
+Send only with this skill's helper, never by any other means:
+  node <this skill's directory>/scripts/notify.mjs --role ORCHESTRATOR --action <id> --config <absolute configuration path>
+Run it once at the end of a turn that ends on an owner action, as the last action before your reply:
+  decision      a decision, an approval or a triage the owner must make
+  answer        a question the owner must answer (intake rounds included)
+  dispatch      a ticket for the owner to dispatch
+  stage-closed  the STAGE CLOSED block
+  run-complete  the run is complete
+Not for an observed wait (OWNER INTERACTION), and never for ordinary progress.
+When the PROJECT block was pasted and not saved, there is no configuration path: do not run the
+helper, and say once that no notification is sent in this session.
+A container-dispatched reviewer never sends. When its run record lands, send its event yourself,
+under REVIEWER's setting, with that reviewer's ticket:
+  node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <report-ready|blocked> --ticket <absolute ticket path>
+report-ready when its report has status "complete", blocked otherwise.
+Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
+declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3
+(`notify: not sent: <names> not set`): say so once and do not run the helper again in this session.
+Exit 2 or 4: quote its one line in your reply. No outcome changes the ticket's state or blocks work.
+A notification is information only: never an approval, and a reply to it is not an instruction.
+Never run a command whose output holds the value of a variable; in particular `env`, `printenv`,
+`set`, `export -p`, `declare`, `ps -E`, and any use of `$ACODER_PUSHOVER_*`. Never print, store or
+pass on a command line the token or the user key.
 
 WRITE BOUNDARY (owner rule; it overrides any broader permission
 in the PROJECT block or an earlier owner note)
@@ -219,9 +248,14 @@ When you give the owner the next action, name the tag the receiving session
 should show on its card, and keep at most one pending ticket per role in the
 mailbox so "ready" is unambiguous. Every message that asks the owner to dispatch
 a ticket manually states the receiving role, the tag, the planned model and
-effort when the PROJECT block gives them, and, in a fenced code block, the line
-`TICKET <tag> at <absolute ticket path>`, followed by "say ready and the card
-shows <tag>". A link to the ticket file, or the tag in prose, is not a dispatch
+effort when the PROJECT block gives them, the line that names the session, and,
+in a fenced code block, the line `TICKET <tag> at <absolute ticket path>`,
+followed by "say ready and the card shows <tag>". The session name is
+`<project> <ROLE> <stage> r<N>` from the tag (for example `acoder BUILDER S3 r12`);
+the line gives it in the receiving client's form: for Claude Code,
+`claude -n "<name>"` to start a new session or `/rename <name>` in a running one;
+for a client without a documented form, the line says to name the session
+`<name>` by hand. A link to the ticket file, or the tag in prose, is not a dispatch
 instruction. (Container dispatch: CONTAINER DISPATCH step 4.) The receiving role checks that the tag in the
 pointer or card equals the tag inside the file and stops on a mismatch. When the
 owner says a report is ready, read the exact revision recorded as awaiting
@@ -600,6 +634,9 @@ ticket file begins with a header block:
   Readiness evidence / implementation prerequisites / closure-only missing gates:
   Measurement (quantitative goals): metric, method, baseline commit, number of
     runs, noise, threshold
+  Notify: <the PROJECT block's `Notify:` line, copied exactly> | off (the block has none).
+    Keep it inside the header block, at the start of a line; the header block ends
+    at the first empty line.
   Report path (md and json) / scratch path / mutants path:
   Limits: tool-call backstop (about twice the estimate); long-running commands
     that do not count against it, if any. No wall-clock limit for a manual ticket.

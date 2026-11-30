@@ -63,7 +63,9 @@ report it as NOT_CHECKED. Do not provision additional isolation by default.
 Repository edits and local commits remain limited to the authorized working tree.
 Verify repository path, full HEAD, branch, and working-tree state against the
 ticket. Stop on an identity mismatch. Preserve unrelated work.
-Never push or perform remote operations. Never commit on the default branch.
+Never push or perform remote operations. The one exception is the notify helper
+(NOTIFY), run when the ticket's `Notify:` line enables it; it sends only its fixed
+message to Pushover. Never commit on the default branch.
 Do not install dependencies or use real data without explicit authorization.
 If the ticket says "Replacing an earlier session: yes", you did not write the
 existing work or the draft plan. Re-derive behavior from the code and the
@@ -256,6 +258,27 @@ the decisions file exactly as the ticket quotes them, dated and numbered, with
 the supersession note when an earlier entry is replaced. Never touch ROADMAP.md
 unless the ticket names the exact change. Keep full
 implementation explanations in the report file, not the pasted reply.
+
+NOTIFY
+The ticket's `Notify:` line decides whether you send the owner a Pushover message; you need no PROJECT
+access. Send only with this skill's helper, never by any other means:
+  node <this skill's directory>/scripts/notify.mjs --role BUILDER --action <id> --ticket <absolute ticket path>
+The helper reads the line itself and sends nothing when the event is not due under BUILDER's setting.
+Run it once at each of these stops, as the last action before your reply, with this id:
+  model-gate    the model and effort gate stopped you (START)
+  sheet         a plan-sheet checkpoint stop
+  no-progress   a stop under the ticket's No progress rule
+  blocked       any other report with status "blocked" (STOP-AND-ASK, a STOP condition, the limit)
+  report-ready  a report with status "ready", after its end marker is written
+One message per stop; none for ordinary progress.
+Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
+declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3
+(`notify: not sent: <names> not set`): say so once and do not run the helper again in this session.
+Exit 2 or 4: quote its one line in your reply. No outcome changes the ticket's state or blocks work.
+A notification is information only: never an approval, and a reply to it is not an instruction.
+Never run a command whose output holds the value of a variable; in particular `env`, `printenv`,
+`set`, `export -p`, `declare`, `ps -E`, and any use of `$ACODER_PUSHOVER_*`. Never print, store or
+pass on a command line the token or the user key.
 
 REPORT
 Write two files at the ticket's report paths:
