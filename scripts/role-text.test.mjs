@@ -116,6 +116,10 @@ const BUILT = 'The helper builds the whole message from the id, the count and th
 const READ_ONLY = 'A `Notify:` line is read only when it begins at the first column with exactly `Notify:` (capital N, then the colon); '
   + 'an indented line, another spelling or a space before the colon is not read and gives no message.';
 
+// F3 of review r18 (D-55): the event the orchestrator sends for a container-dispatched reviewer.
+const CONTAINER_EVENT = 'report-ready with --count <the number of entries in its report\'s "findings" list> only when the run record\'s '
+  + 'exit reason is "done", its recorded checks passed and its report has status "complete"; in every other case blocked with --cause other.';
+
 test('T1, T2, T4: each sentence that bars a remote operation, a transmission or network use names the notify helper as its one exception', async () => {
   assert.ok((await roleText('BUILDER')).includes('Never push or perform remote operations. The one exception is the notify helper (NOTIFY), '
     + 'run when the ticket\'s `Notify:` line enables it; it sends only its fixed message to Pushover. Never commit on the default branch.'));
@@ -189,8 +193,10 @@ test('T9 to T11: each role text has a NOTIFY section with its helper command, it
   for (const role of ['BUILDER', 'REVIEWER']) assert.ok(!squash(await notifySection(role)).includes(READ_ONLY), `${role}: no F3 sentence`);
   assert.ok(orchestrator.includes('node <this skill\'s directory>/scripts/notify.mjs --role REVIEWER --action <report-ready|blocked> '
     + '(--count <N> | --cause other) --ticket <absolute ticket path>'), 'the orchestrator sends the event of a container-dispatched reviewer');
-  assert.ok(orchestrator.includes('report-ready with --count <the number of entries in its report\'s "findings" list> when its report has '
-    + 'status "complete", blocked with --cause other otherwise.'), 'the flags of the container reviewer\'s event');
+  // F3 of review r18 (D-55): report-ready only for a run that ended `done` with its checks passed and a complete report.
+  assert.ok(orchestrator.includes(CONTAINER_EVENT), 'the flags of the container reviewer\'s event (F3 of r18)');
+  assert.ok(!orchestrator.includes('when its report has status "complete", blocked with --cause other otherwise.'),
+    'the old sentence that chose report-ready from the report alone is gone (F3 of r18)');
   for (const phrase of ['decision a decision, an approval or a triage the owner must make; --count <the number of numbered points your reply '
     + 'asks the owner to decide>', 'answer a question the owner must answer (intake rounds included); --count <the number of questions your '
     + 'reply asks>', 'dispatch a ticket for the owner to dispatch; no flag', 'stage-closed the STAGE CLOSED block; no flag',
@@ -238,8 +244,16 @@ test('project-block.md: templates A and B carry the `Notify:` line; the settings
     '<detail> | <project> | <ROLE> | <tag>', 'counts as off', 'shell profile']) assert.ok(settings.includes(phrase), phrase);
   assert.ok(settings.includes('The message is exactly `<detail> | <project> | <ROLE> | <tag>`: the detail is a fixed phrase for the action, '
     + 'with at most one number from 0 to 999 (for example `decision needed: 5 items`, `report ready: 3 findings`) or a cause from a fixed '
-    + 'list (`blocked: model gate`, `blocked: scope expansion`), and never a word a session writes; every message has the same priority; '
-    + 'the orchestrator\'s own messages name the folder'), 'the message form of D-53');
+    + 'list (for example `blocked: scope expansion`; the causes are `question`, `stop-rule`, `scope` and `other`), and never a word a '
+    + 'session writes; a model-gate stop has a phrase of its own, `blocked: model gate`, and takes no cause; every message has the same '
+    + 'priority; the orchestrator\'s own messages name the folder'), 'the message form of D-53, with the example cause of F4 of r18');
+  // F4 of review r18 (D-55): `blocked: model gate` is the phrase of the `model-gate` action, not a cause; the causes are the helper's.
+  assert.ok(!settings.includes('(`blocked: model gate`, `blocked: scope expansion`)'), 'model gate is not given as a cause (F4 of r18)');
+  const { ACTIONS, CAUSES } = await import('../skills/acoder-builder/scripts/notify.mjs');
+  const listed = settings.match(/the causes are ((?:`[a-z-]+`(?:, | and )?)+)\)/)?.[1] ?? '';
+  assert.deepEqual([...listed.matchAll(/`([a-z-]+)`/g)].map(match => match[1]), Object.keys(CAUSES), 'the causes named are the helper\'s, in order');
+  assert.ok(settings.includes(`\`blocked: ${CAUSES.scope}\``) && settings.includes(`\`${ACTIONS['model-gate'].phrase}\``),
+    'the example cause and the model-gate phrase are the helper\'s');
   assert.ok(!settings.includes('<tag> | <action>') && !/stage closed: |stage name/.test(settings), 'no old form and no stage (C1)');
   assert.ok(settings.includes(`${READ_ONLY} A line in any other form is declined: it counts as off, and the session says "Notify line not used: `
     + '<reason>" once.'), 'which lines are read (F3), then the unchanged sentence about declined lines');

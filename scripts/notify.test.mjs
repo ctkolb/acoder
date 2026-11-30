@@ -561,6 +561,53 @@ test('the header block ends at the first empty line: a `Notify:` line after it d
   assert.equal(outcome.requests.length, 0);
 });
 
+// F1 of review r18 (D-55): a saved configuration is read only up to its CURRENT STATE line, a line that starts with
+// `CURRENT STATE` followed by a space, a tab, `(` or the end of the line; the whole file when there is none.
+const CURRENT_STATE = 'CURRENT STATE (the orchestrator refreshes only these lines at a stage close; leave them as they are)';
+const saved = (setting, cut, after, eol = '\n') => file(PROJECT_FOLDER, ['PROJECT', '', 'Run type: DIRECTED', ...[setting].flat(), '', cut,
+  '  Branch: example', '', 'Additional notes after the configuration:', '', '~~~text', after, '~~~', ''].join(eol));
+
+test('the orchestrator uses its PROJECT Notify line and ignores a Notify line after CURRENT STATE (F1 of r18)', async () => {
+  for (const [setting, expected] of [[[], QUIET], ['Notify: off', QUIET], ['Notify: pushover', SENT]]) {
+    const { result, requests } = await call(orchestrator('dispatch', await saved(setting, CURRENT_STATE, 'Notify: pushover')));
+    assert.deepEqual(result, expected, `PROJECT setting: ${[setting].flat()[0] ?? 'absent'}`);
+    assert.equal(requests.length, expected === SENT ? 1 : 0, `PROJECT setting: ${[setting].flat()[0] ?? 'absent'}`);
+  }
+});
+
+test('the CURRENT STATE line ends the part that is read, in each of its forms; any other line does not (F1 of r18)', async () => {
+  // A line after the cut does not count, so `Notify: off` there is not a second line and the PROJECT line sends.
+  for (const eol of ['\n', '\r\n']) {
+    for (const cut of ['CURRENT STATE', CURRENT_STATE, 'CURRENT STATE ', 'CURRENT STATE\t(refreshed at a stage close)', 'CURRENT STATE\t',
+      'CURRENT STATE(refreshed at a stage close)']) {
+      const { result, requests } = await call(orchestrator('dispatch', await saved('Notify: pushover', cut, 'Notify: off', eol)));
+      assert.deepEqual(result, SENT, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}`);
+      assert.equal(requests.length, 1, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}`);
+    }
+  }
+  // A line that is not the CURRENT STATE line ends nothing: the line after it counts, and two lines are declined.
+  for (const other of ['CURRENT STATEMENT', 'CURRENT STATES', 'CURRENT STATE:', 'CURRENT STATE-1', ' CURRENT STATE', '\tCURRENT STATE',
+    '## CURRENT STATE', 'Notes: CURRENT STATE (the orchestrator refreshes)', 'current state', 'Current State', 'CURRENT  STATE', 'CURRENT\tSTATE']) {
+    const { result, requests, reads } = await call(orchestrator('dispatch', await saved('Notify: pushover', other, 'Notify: off')));
+    assert.deepEqual(result, declined('duplicate-line'), JSON.stringify(other));
+    assert.equal(requests.length, 0, JSON.stringify(other));
+    assert.deepEqual(reads, [], JSON.stringify(other));
+  }
+  // Without a CURRENT STATE line the whole file is read: an empty line does not end it, and a line at the end counts.
+  let outcome = await call(orchestrator('dispatch', await saved([], 'Notes without the state block.', 'Notify: pushover')));
+  assert.deepEqual(outcome.result, SENT, 'no CURRENT STATE line: the whole file');
+  assert.equal(outcome.requests.length, 1);
+  // The first CURRENT STATE line ends the part that is read; a second one changes nothing.
+  outcome = await call(orchestrator('dispatch', await file(PROJECT_FOLDER,
+    ['PROJECT', 'Notify: pushover', CURRENT_STATE, 'Notify: off', CURRENT_STATE, 'Notes.', ''].join('\n'))));
+  assert.deepEqual(outcome.result, SENT, 'the first CURRENT STATE line is the cut');
+  // A ticket is not cut at a CURRENT STATE line: its header block ends at the first empty line only.
+  const header = await file('S3', [`TICKET ${BUILD_TAG}`, 'To: BUILDER', CURRENT_STATE, 'Notify: pushover; BUILDER: needs-owner+done', '',
+    'Body.', ''].join('\n'));
+  outcome = await call(worker('BUILDER', 'report-ready', header));
+  assert.deepEqual(outcome.result, SENT, 'a ticket header is read to its first empty line');
+});
+
 test('a line that does not begin at the first column with exactly `Notify:` is not read and gives no message (D-52 Q1, F3 of r16)', async () => {
   for (const notify of [' Notify: pushover', 'notify: pushover', 'Notify : pushover', 'NOTIFY: pushover', '\tNotify: pushover']) {
     const { result, requests, reads } = await call(orchestrator('dispatch', await config({ notify })));
