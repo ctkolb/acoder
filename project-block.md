@@ -90,8 +90,11 @@ Tooling and process settings (defaults shown):
     end of the run (orchestrator); a model-gate, plan-sheet, no-progress or blocked
     stop (builder and reviewer). `needs-owner+done` also sends one when a builder
     or reviewer report is ready. Nothing is sent for ordinary progress. The message
-    is exactly `<project> | <ROLE> | <tag> | <action>`, with a fixed phrase for the
-    action and the same priority for every message; the orchestrator's own
+    is exactly `<detail> | <project> | <ROLE> | <tag>`: the detail is a fixed phrase
+    for the action, with at most one number from 0 to 999 (for example
+    `decision needed: 5 items`, `report ready: 3 findings`) or a cause from a fixed
+    list (`blocked: model gate`, `blocked: scope expansion`), and never a word a
+    session writes; every message has the same priority; the orchestrator's own
     messages name the folder that holds this saved file as the project and `-` as
     the tag, and a pasted block that is not saved sends nothing. The orchestrator
     copies the line into every ticket header, so the builder and the reviewer read

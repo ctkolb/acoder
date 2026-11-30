@@ -357,14 +357,18 @@ Avoid unrelated redesign proposals.
 NOTIFY
 The ticket's `Notify:` line decides whether you send the owner a Pushover message; you need no PROJECT
 access. Send only with this skill's helper, run from your scratch folder, never by any other means:
-  node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <id> --ticket <absolute ticket path>
+  node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <id> [--count <N> | --cause <cause>] --ticket <absolute ticket path>
 The helper reads the line itself and sends nothing when the event is not due under REVIEWER's setting.
-Run it once at each of these stops, as the last action before your reply, with this id:
-  model-gate    the model and effort gate stopped you (START)
-  sheet         a plan-sheet checkpoint stop
-  no-progress   a stop under the ticket's No progress rule
-  blocked       any other report with status "incomplete" or "blocked" (STOP-AND-ASK, a STOP condition, the limit)
-  report-ready  a report with status "complete", after its end marker is written
+Run it once at each of these stops, as the last action before your reply, with this id and flag:
+  model-gate    the model and effort gate stopped you (START); no flag
+  sheet         a plan-sheet checkpoint stop; --count <the number of numbered questions in the sheet>
+  no-progress   a stop under the ticket's No progress rule; no flag
+  blocked       any other report with status "incomplete" or "blocked"; --cause <cause>, one of:
+                  question (STOP-AND-ASK), stop-rule (a STOP condition the ticket names),
+                  scope (a needed scope expansion), other (anything else)
+  report-ready  a report with status "complete", after its end marker is written;
+                  --count <the number of entries in the report's "findings" list>
+The helper builds the whole message from the id, the count and the cause; pass no other value.
 One message per stop; none for ordinary progress.
 Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
 declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3

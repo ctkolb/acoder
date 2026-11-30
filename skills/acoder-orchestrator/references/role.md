@@ -127,20 +127,23 @@ NOTIFY
 The PROJECT block's `Notify:` line decides whether sessions send the owner a Pushover message. Copy
 it exactly into the `Notify:` line of every ticket header, or write `off` when the block has none.
 Send only with this skill's helper, never by any other means:
-  node <this skill's directory>/scripts/notify.mjs --role ORCHESTRATOR --action <id> --config <absolute configuration path>
+  node <this skill's directory>/scripts/notify.mjs --role ORCHESTRATOR --action <id> [--count <N>] --config <absolute configuration path>
 Run it once at the end of a turn that ends on an owner action, as the last action before your reply:
-  decision      a decision, an approval or a triage the owner must make
-  answer        a question the owner must answer (intake rounds included)
-  dispatch      a ticket for the owner to dispatch
-  stage-closed  the STAGE CLOSED block
-  run-complete  the run is complete
+  decision      a decision, an approval or a triage the owner must make;
+                  --count <the number of numbered points your reply asks the owner to decide>
+  answer        a question the owner must answer (intake rounds included);
+                  --count <the number of questions your reply asks>
+  dispatch      a ticket for the owner to dispatch; no flag
+  stage-closed  the STAGE CLOSED block; no flag
+  run-complete  the run is complete; no flag
+The helper builds the whole message from the id, the count and the cause; pass no other value.
 Not for an observed wait (OWNER INTERACTION), and never for ordinary progress.
 When the PROJECT block was pasted and not saved, there is no configuration path: do not run the
 helper, and say once that no notification is sent in this session.
 A container-dispatched reviewer never sends. When its run record lands, send its event yourself,
 under REVIEWER's setting, with that reviewer's ticket:
-  node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <report-ready|blocked> --ticket <absolute ticket path>
-report-ready when its report has status "complete", blocked otherwise.
+  node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <report-ready|blocked> (--count <N> | --cause other) --ticket <absolute ticket path>
+report-ready with --count <the number of entries in its report's "findings" list> when its report has status "complete", blocked with --cause other otherwise.
 Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
 declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3
 (`notify: not sent: <names> not set`): say so once and do not run the helper again in this session.
