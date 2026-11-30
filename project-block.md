@@ -93,8 +93,10 @@ Tooling and process settings (defaults shown):
     is exactly `<detail> | <project> | <ROLE> | <tag>`: the detail is a fixed phrase
     for the action, with at most one number from 0 to 999 (for example
     `decision needed: 5 items`, `report ready: 3 findings`) or a cause from a fixed
-    list (`blocked: model gate`, `blocked: scope expansion`), and never a word a
-    session writes; every message has the same priority; the orchestrator's own
+    list (for example `blocked: scope expansion`; the causes are `question`,
+    `stop-rule`, `scope` and `other`), and never a word a session writes; a
+    model-gate stop has a phrase of its own, `blocked: model gate`, and takes no
+    cause; every message has the same priority; the orchestrator's own
     messages name the folder that holds this saved file as the project and `-` as
     the tag, and a pasted block that is not saved sends nothing. The orchestrator
     copies the line into every ticket header, so the builder and the reviewer read
