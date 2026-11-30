@@ -112,6 +112,9 @@ const idLines = raw => {
 };
 const flagsNamed = text => ['--count', '--cause'].filter(flag => text.includes(flag));
 const BUILT = 'The helper builds the whole message from the id, the count and the cause; pass no other value.';
+// F3 of review r16 (D-54): which lines the helper reads, in project-block.md and in the orchestrator's NOTIFY section.
+const READ_ONLY = 'A `Notify:` line is read only when it begins at the first column with exactly `Notify:` (capital N, then the colon); '
+  + 'an indented line, another spelling or a space before the colon is not read and gives no message.';
 
 test('T1, T2, T4: each sentence that bars a remote operation, a transmission or network use names the notify helper as its one exception', async () => {
   assert.ok((await roleText('BUILDER')).includes('Never push or perform remote operations. The one exception is the notify helper (NOTIFY), '
@@ -182,6 +185,8 @@ test('T9 to T11: each role text has a NOTIFY section with its helper command, it
     + '--count <the number of entries in the report\'s "findings" list>'));
   const orchestrator = squash(await notifySection('ORCHESTRATOR'));
   assert.ok(orchestrator.includes('Copy it exactly into the `Notify:` line of every ticket header, or write `off` when the block has none.'));
+  assert.ok(orchestrator.includes(READ_ONLY), 'the orchestrator: which lines are read (F3)');
+  for (const role of ['BUILDER', 'REVIEWER']) assert.ok(!squash(await notifySection(role)).includes(READ_ONLY), `${role}: no F3 sentence`);
   assert.ok(orchestrator.includes('node <this skill\'s directory>/scripts/notify.mjs --role REVIEWER --action <report-ready|blocked> '
     + '(--count <N> | --cause other) --ticket <absolute ticket path>'), 'the orchestrator sends the event of a container-dispatched reviewer');
   assert.ok(orchestrator.includes('report-ready with --count <the number of entries in its report\'s "findings" list> when its report has '
@@ -236,6 +241,8 @@ test('project-block.md: templates A and B carry the `Notify:` line; the settings
     + 'list (`blocked: model gate`, `blocked: scope expansion`), and never a word a session writes; every message has the same priority; '
     + 'the orchestrator\'s own messages name the folder'), 'the message form of D-53');
   assert.ok(!settings.includes('<tag> | <action>') && !/stage closed: |stage name/.test(settings), 'no old form and no stage (C1)');
+  assert.ok(settings.includes(`${READ_ONLY} A line in any other form is declined: it counts as off, and the session says "Notify line not used: `
+    + '<reason>" once.'), 'which lines are read (F3), then the unchanged sentence about declined lines');
   assert.doesNotMatch(section(text, '\n  Notify:', '\n-----'), /\/Users\/|\/home\/|~\/|[A-Za-z]:\\/, 'no machine path in the settings text');
 });
 

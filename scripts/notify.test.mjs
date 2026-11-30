@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -201,8 +202,9 @@ async function call(argv, { env = SECRETS, respond = answer(200), limitMs = 1000
     const recorded = recording(env);
     const { result, printed } = await attempt(argv, recorded.env, { endpoint: endpoint ?? server.url, limitMs });
     const messages = server.requests.map(request => new URLSearchParams(request.body).get('message') ?? '');
-    assert.equal(leaks([JSON.stringify(result), ...printed, ...await contents(MAILBOX), ...messages]), 0,
-      'a secret value reached the result, a printed line, a mailbox file or the message');
+    const heads = server.requests.map(request => `${request.url} ${JSON.stringify(request.headers)}`);
+    assert.equal(leaks([JSON.stringify(result), ...printed, ...await contents(MAILBOX), ...messages, ...heads]), 0,
+      'a secret value reached the result, a printed line, a mailbox file, the message, the request path or a header');
     return { result, reads: recorded.reads, requests: server.requests, printed };
   } finally {
     await server.close();
@@ -406,7 +408,8 @@ async function assertRefused(role, action, flags, notify = ALL_DUE) {
 }
 
 test('a count that is not 0 to 999 in plain decimal digits is a usage error', async () => {
-  for (const count of ['1000', '9999', '-1', '-0', '01', '00', '007', '1.5', '1.', '1e1', '', '+1', ' 1', '1 ', '0x1', '1,0', 'one', '\u0661']) {
+  for (const count of ['1000', '9999', '-1', '-0', '01', '00', '007', '1.5', '1.', '1e1', '', '+1', ' 1', '1 ', '0x1', '1,0', 'one', '\u0661',
+    '1\n', '1\nfree text', '1\r\n2', 'free text\n1']) {
     await assertRefused('ORCHESTRATOR', 'decision', ['--count', count]);
     await assertRefused('REVIEWER', 'report-ready', ['--count', count]);
   }
@@ -551,6 +554,20 @@ test('the header block ends at the first empty line: a `Notify:` line after it d
   const crlf = await ticket({ notify: 'Notify: pushover; BUILDER: needs-owner+done', eol: '\r\n' });
   outcome = await call(worker('BUILDER', 'report-ready', crlf));
   assert.deepEqual(outcome.result, SENT, 'CRLF line ends');
+  // CRLF line ends: the header block still ends at the first empty line, so a body line does not count.
+  const crlfBody = await ticket({ notify: 'Notify: off', eol: '\r\n', rest: ['Notify: pushover; BUILDER: needs-owner+done'] });
+  outcome = await call(worker('BUILDER', 'report-ready', crlfBody));
+  assert.deepEqual(outcome.result, QUIET, 'CRLF line ends: a body line after the empty line does not count');
+  assert.equal(outcome.requests.length, 0);
+});
+
+test('a line that does not begin at the first column with exactly `Notify:` is not read and gives no message (D-52 Q1, F3 of r16)', async () => {
+  for (const notify of [' Notify: pushover', 'notify: pushover', 'Notify : pushover', 'NOTIFY: pushover', '\tNotify: pushover']) {
+    const { result, requests, reads } = await call(orchestrator('dispatch', await config({ notify })));
+    assert.deepEqual(result, QUIET, notify);
+    assert.equal(requests.length, 0, notify);
+    assert.deepEqual(reads, [], notify);
+  }
 });
 
 // ---- Step 1: the arguments (A2 to A4, Q7) ---------------------------------------------------------------------------
@@ -739,6 +756,36 @@ test('a refused connection is its error code; a failure without a usable code is
   assert.deepEqual(outcome.result, failed('ERR_INVALID_URL'), 'an endpoint that is not a URL');
 });
 
+// C3.4 (F2 of review r16): an https endpoint is reached with TLS. A plain TCP listener on 127.0.0.1 records the first bytes the
+// helper sends and closes the connection: a TLS client opens with a handshake record (0x16, then 0x03), plain HTTP with `POST`.
+// No certificate or key is needed, because the handshake never completes; the send fails with an error code.
+test('an https endpoint is reached with TLS: the first bytes are a TLS handshake, never a plain HTTP request', async () => {
+  const path_ = await ticket({ notify: 'Notify: pushover' });
+  const received = [];
+  const sockets = new Set();
+  const server = net.createServer(socket => {
+    sockets.add(socket);
+    socket.once('data', chunk => { received.push(chunk); socket.destroy(); });
+    socket.on('error', () => {});
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const endpoint = `https://127.0.0.1:${server.address().port}/1/messages.json`;
+    const { result, printed } = await attempt(worker('BUILDER', 'model-gate', path_), { ...SECRETS }, { endpoint, limitMs: 2000 });
+    assert.equal(received.length, 1, 'the helper connected to the https endpoint');
+    assert.deepEqual([...received[0].subarray(0, 2)], [0x16, 0x03], 'the first bytes are a TLS handshake record');
+    assert.ok(!received[0].toString('latin1').includes('POST'), 'no plain HTTP request was sent');
+    assert.equal(result.exitCode, 4);
+    assert.match(result.stdout, /^notify: send failed: [A-Z][A-Z0-9_]*\n$/);
+    assert.notEqual(result.stdout, 'notify: send failed: ERR_INVALID_PROTOCOL\n', 'the https client is used for an https endpoint');
+    assert.equal(leaks([JSON.stringify(result), ...printed, received[0].toString('latin1')]), 0, 'no secret value was sent or printed');
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('the call without an endpoint never falls back to the real one', async () => {
   const path_ = await ticket({ notify: 'Notify: pushover' });
   const { result } = await attempt(worker('BUILDER', 'blocked', path_), { ...SECRETS }, { limitMs: 200 });
@@ -753,12 +800,15 @@ const settle = async (condition, ms = 1500) => {
 };
 const timers = () => process.getActiveResourcesInfo().filter(name => name === 'Timeout').length;
 
-test('a send leaves no timer and no open connection behind: after an answer, after a large error body and at the send limit', async () => {
+test('a send leaves no timer and no open connection behind: after an answer, a large error body, a body that never ends and at the send limit', async () => {
   const path_ = await ticket({ notify: 'Notify: pushover' });
   const cases = [
     ['sent', answer(200), 10000, SENT],
     ['a large error body', answer(400, { body: 'x'.repeat(8 * 1024 * 1024) }), 10000, failed('HTTP 400')],
     ['the send limit', never, 200, failed('TIMEOUT')],
+    // F1 of review r16: the status decides; the connection is not kept open for a body the server never ends.
+    ['a body that never ends', (request, response) => { response.writeHead(200); response.write('{"status":'); }, 10000, SENT],
+    ['an error body that never ends', (request, response) => { response.writeHead(500); response.write('{"status":'); }, 10000, failed('HTTP 500')],
   ];
   for (const [label, respond, limitMs, expected] of cases) {
     const server = await stub(respond);
