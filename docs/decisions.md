@@ -703,3 +703,9 @@ The owner's changes to the sheet of r14, one sentence each:
 The answers to Q4 (REVIEWER `report-ready` takes the count of entries of its report's `findings`; BUILDER takes none), Q5 (the changed phrases) and Q6 (otherwise as written) are the sheet's recommendations.
 
 Amends or supersedes: amends the message form of DoD 4 (brief revision 1, D-40) and of C3.3; refines D-50 (Q3.5, Q5 phrases of D-52).
+
+## D-54 (2026-11-30): the dispositions of review r16 of S3 (code review of the notify helper, verdict READY_WITH_CHANGES)
+
+Decision: the owner accepted the three findings of review acoder-S3-R-CODE-r16 (reviewer Claude Fable 5.2, effort medium) and chose mechanical confirmation for their fixes. F1 (MEDIUM): the helper ended the process only when the server ended the response body; the fix lets the helper print its line and ends the request as soon as the status has arrived (`request.destroy()` after the outcome is set), in the three copies. F2 (LOW): four mutants survived the tests (a token in a request header, a count followed by a line break, a CRLF ticket whose body holds a `Notify:` line, a helper without HTTPS); the tests now kill them, and the four mutants are rows of the mutants file. F3 (LOW): the text of `project-block.md` and of the orchestrator role text says that a `Notify:` line is read only when it begins at the first column with exactly `Notify:` and that any other line (indented, another spelling, a space before the colon) is not read and gives no message; the helper does not change (D-52, Q1).
+
+Amends or supersedes: none (refines the text of C3.1 in `project-block.md`; extends D-53).
