@@ -647,3 +647,59 @@ Amends or supersedes: amends Q4.3 of D-50 and the wording of DoD 5 of D-40.
 Decision: the owner approved the sheet as written, in these parts. (1) The wording of T1 to T6 of the sheet, which moves the network boundary: the builder's, the reviewer's and the orchestrator's sentence each gain the notify helper as the one stated exception, the reviewer's container mode gains "do not run the notify helper in this mode", the README gains one sentence, and the sentence of BOOTSTRAP about a Git remote is unchanged. (2) T7 to T12: the dispatch naming line, the `Notify:` line of the ticket header, the NOTIFY section of each role text, and the link line of each SKILL.md. (3) Q1 to Q7: the header block is line 1 up to the first empty line; the project of the orchestrator's messages is the name of the folder that holds the saved configuration file, and with no saved file the orchestrator does not send and says so once; spaces are the character U+0020 only; the session name is `<project> <ROLE> <stage> r<N>` with no codex form (a codex session is named by hand); the fixed phrases of Q5; the stop-to-id table of Q6; an unreadable ticket or configuration file is a usage error (exit 2) and sends nothing. The owner noted the departures of the sheet: the codex documentation says Codex does not remove variable names by default (opposite of the assumption of A3.1; the text of the codex step is general and the record of S4 checks it); the codex CLI has no documented command to name a session; the identity test of the three copies lives in `scripts/role-text.test.mjs`; no mutant file is tracked in the repository.
 
 Amends or supersedes: none (extends D-50).
+
+## D-53 (2026-11-29): the detail of the Pushover message, and the approved phrase table
+
+Decision: the owner chose option (b) after seeing the live message of acoder-S3-B-BUILD-r13. The message keeps a closed set of fixed phrases and gains a detail from fixed fields only (a small number, a stage name, a mode); no role writes any word of it. The DETAIL COMES FIRST, followed by the other three fields. The form becomes `<detail> | <project> | <ROLE> | <tag>` (before: `<project> | <ROLE> | <tag> | <action>`). Examples the owner saw: `decision needed: 5 questions`, `blocked: model gate`, `report ready: 3 findings`, `triage: 12 items`, `stage closed: S3`. The exact phrase table, the shape of the detail of each id and the limits of each number are for the plan sheet of the FIX and the owner's approval. Content of free text stays excluded (option (c) was declined): the message carries no report content, finding text, path or code, and the priority stays the same for every message.
+
+The phrase table approved at the checkpoint of acoder-S3-B-BUILD-r14, with the changes C1 to C4 of acoder-S3-B-BUILD-r15 applied. Message: `<detail> | <project> | <ROLE> | <tag>` (A12.1), priority `0`, no other field. `<detail>` comes only from this table.
+
+| # | id | exact detail (`N` is the count) | count: noun (singular / plural) | stage | causes | roles | class |
+|---|---|---|---|---|---|---|---|
+| 1 | decision | `decision needed: N item` / `decision needed: N items` | required: item / items | no | — | ORCHESTRATOR | needs-owner |
+| 2 | answer | `answer needed: N question` / `answer needed: N questions` | required: question / questions | no | — | ORCHESTRATOR | needs-owner |
+| 3 | dispatch | `dispatch a ticket` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 4 | stage-closed | `stage closed` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 5 | run-complete | `run complete` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 6 | process-ended | `process ended without report` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 7 | model-gate | `blocked: model gate` | refused | no | — | BUILDER, REVIEWER | needs-owner |
+| 8 | blocked | `blocked: <cause phrase>` | refused | no | required, list below | BUILDER, REVIEWER | needs-owner |
+| 9 | sheet | `plan sheet ready: N question` / `plan sheet ready: N questions` | required: question / questions | no | — | BUILDER, REVIEWER | needs-owner |
+| 10 | no-progress | `blocked: no progress` | refused | no | — | BUILDER, REVIEWER | needs-owner |
+| 11 | past-estimate | `past estimate` | refused | no | — | BUILDER, REVIEWER | needs-owner |
+| 12 | report-ready | REVIEWER: `report ready: N finding` / `report ready: N findings`; BUILDER: `report ready` | REVIEWER required: finding / findings; BUILDER refused (Q4) | no | — | BUILDER, REVIEWER | done |
+
+Causes of `blocked` (closed list, `--cause <id>`; the phrase is the table's, never the id's text):
+
+| cause id | phrase | stop it names |
+|---|---|---|
+| question | `question` | STOP-AND-ASK: a question the owner must answer |
+| stop-rule | `stop condition` | a STOP condition the ticket names |
+| scope | `scope expansion` | an in-scope fix needs a change outside the allowed files |
+| other | `other` | any other blocked or incomplete report |
+
+`model-gate`, `sheet` and `no-progress` keep their own ids (A4 lists twelve ids; no id is added or removed). Their phrases join the `blocked:` family where the stop is a block, so the owner's example `blocked: model gate` is the phrase of `model-gate`, not a cause.
+
+Rules:
+
+- R1 Flags: `--count <N>` and `--cause <id>`, each at most once, parsed in step 1 with the other flags (A12.4), before the grammar and before any environment read. The order of checks of A2 is unchanged.
+- R2 Count: the value matches `^(0|[1-9][0-9]*)$` (digits only: no sign, point, exponent, space or empty value; no leading zero except `0`) and then a separate range check `<= 999`. Accepted: 0, 1, 999. Refused: 1000, -1, 01, 1.5, 1e1, empty, `+1`, a leading space.
+- R3 Plural: the singular noun when N is 1, the plural for every other N (0 included: `0 findings`).
+- R4 Usage error (exit 2, the usage line, nothing sent, no environment read): a count on an id or (id, role) that refuses one; a missing count where the row requires one; a cause on any id but `blocked`; `blocked` without a cause; a cause not in the list; a count failing R2; a message over 200 characters (Q3).
+- R5: removed (C1).
+- R6 The usage line gains the two flags: `usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)`.
+- R7 The table is exported (`ACTIONS` gains `count` per role; a new export `CAUSES`), so the role-text test reads it.
+- R8 Length: the helper asserts `message.length <= 200` before the send (R4).
+
+Examples: `decision needed: 12 items | acoder | ORCHESTRATOR | -`, `report ready: 3 findings | acoder | REVIEWER | acoder-S3-R-CODE-r15`, `blocked: model gate | acoder | BUILDER | acoder-S3-B-FIX-r16`.
+
+The owner's changes to the sheet of r14, one sentence each:
+
+- C1 (Q1, answer b): `stage-closed` shows no stage and its detail is exactly `stage closed`; no message shows a stage, the helper reads no ticket for the orchestrator's `--config` form, and `--ticket` with an ORCHESTRATOR id stays a usage error.
+- C2 (Q6): the cause `limit` and its phrase are removed, so the causes are question, stop-rule, scope and other, in this order, and a session stopped by its tool-call limit uses `--cause other`.
+- C3 (Q2): the README sentence of T6 changes only its quoted message form, to `<detail> | <project> | <role> | <tag>`, the one approved exception to the frozen wording of T1 to T6.
+- C4 (Q3): a message over 200 characters is a usage error (exit 2, nothing sent), checked in step 1.
+
+The answers to Q4 (REVIEWER `report-ready` takes the count of entries of its report's `findings`; BUILDER takes none), Q5 (the changed phrases) and Q6 (otherwise as written) are the sheet's recommendations.
+
+Amends or supersedes: amends the message form of DoD 4 (brief revision 1, D-40) and of C3.3; refines D-50 (Q3.5, Q5 phrases of D-52).
