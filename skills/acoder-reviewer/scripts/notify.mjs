@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// The notify helper of acoder: sends the owner one Pushover message, `<project> | <ROLE> | <tag> | <action>`, when the
-// `Notify:` line enables the event for the role. The role text's NOTIFY section says when to run it. The three skills hold
-// identical copies of this file; node built-ins only.
+// The notify helper of acoder: sends the owner one Pushover message, `<detail> | <project> | <ROLE> | <tag>`, when the
+// `Notify:` line enables the event for the role. The detail is built from closed tables only: the fixed phrase of the action,
+// with a count or a cause where the action takes one. The role text's NOTIFY section says when to run it. The three skills
+// hold identical copies of this file; node built-ins only.
 //
-//   node notify.mjs --role <ROLE> --action <id> (--ticket <path> | --config <path>)
+//   node notify.mjs --role <ROLE> --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)
 //
-// Checks, in this order; the first that ends the run wins: 1 the arguments (exit 2), 2 the grammar of the `Notify:` line
-// (a declined line: exit 0), 3 the event against the role's setting (nothing due: exit 0, no network call, no environment
-// read), 4 the two variables (exit 3), 5 the send (exit 0 on HTTP 200, else exit 4). The token and the user key are read
-// only at step 4, from the environment passed to `run`, and are never printed, stored or put on a command line.
+// Checks, in this order; the first that ends the run wins: 1 the arguments, with the count, the cause and the length of the
+// message (exit 2), 2 the grammar of the `Notify:` line (a declined line: exit 0), 3 the event against the role's setting
+// (nothing due: exit 0, no network call, no environment read), 4 the two variables (exit 3), 5 the send (exit 0 on HTTP 200,
+// else exit 4). The token and the user key are read only at step 4, from the environment passed to `run`, and are never
+// printed, stored or put on a command line.
 import { readFileSync, realpathSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -24,34 +26,48 @@ const WORKERS = ['BUILDER', 'REVIEWER'];
 const TOKEN_NAME = 'ACODER_PUSHOVER_TOKEN';
 const USER_NAME = 'ACODER_PUSHOVER_USER';
 
-const action = (phrase, roles, event) => Object.freeze({ phrase, roles: Object.freeze([...roles]), event });
-// The closed action table: the roles that may use each id, its event class and its fixed phrase.
+const noun = (singular, plural) => Object.freeze({ singular, plural });
+const ITEMS = noun('item', 'items');
+const QUESTIONS = noun('question', 'questions');
+const FINDINGS = noun('finding', 'findings');
+const action = (phrase, roles, event, { count = {}, cause = false } = {}) => Object.freeze({
+  phrase, roles: Object.freeze([...roles]), event,
+  count: Object.freeze(Object.fromEntries(roles.map(role => [role, count[role] ?? null]))), cause,
+});
+// The closed action table (D-53): the roles that may use each id, its event class, its fixed phrase, for each role the noun
+// of its count (null: no count is taken) and whether it takes a cause.
 export const ACTIONS = Object.freeze({
-  decision: action('decision needed', ['ORCHESTRATOR'], 'needs-owner'),
+  decision: action('decision needed', ['ORCHESTRATOR'], 'needs-owner', { count: { ORCHESTRATOR: ITEMS } }),
   dispatch: action('dispatch a ticket', ['ORCHESTRATOR'], 'needs-owner'),
   'stage-closed': action('stage closed', ['ORCHESTRATOR'], 'needs-owner'),
   'run-complete': action('run complete', ['ORCHESTRATOR'], 'needs-owner'),
-  answer: action('answer a question', ['ORCHESTRATOR'], 'needs-owner'),
+  answer: action('answer needed', ['ORCHESTRATOR'], 'needs-owner', { count: { ORCHESTRATOR: QUESTIONS } }),
   'process-ended': action('process ended without report', ['ORCHESTRATOR'], 'needs-owner'),
-  'model-gate': action('model gate stop', WORKERS, 'needs-owner'),
-  blocked: action('blocked', WORKERS, 'needs-owner'),
-  sheet: action('plan sheet ready', WORKERS, 'needs-owner'),
-  'no-progress': action('no progress', WORKERS, 'needs-owner'),
+  'model-gate': action('blocked: model gate', WORKERS, 'needs-owner'),
+  blocked: action('blocked', WORKERS, 'needs-owner', { cause: true }),
+  sheet: action('plan sheet ready', WORKERS, 'needs-owner', { count: { BUILDER: QUESTIONS, REVIEWER: QUESTIONS } }),
+  'no-progress': action('blocked: no progress', WORKERS, 'needs-owner'),
   'past-estimate': action('past estimate', WORKERS, 'needs-owner'),
-  'report-ready': action('report ready', WORKERS, 'done'),
+  'report-ready': action('report ready', WORKERS, 'done', { count: { REVIEWER: FINDINGS } }),
 });
+
+// The closed list of causes of `blocked`, in order, each with its fixed phrase (D-53).
+export const CAUSES = Object.freeze({ question: 'question', 'stop-rule': 'stop condition', scope: 'scope expansion', other: 'other' });
 
 // The closed list of decline reasons, in the order they are checked.
 export const REASONS = Object.freeze(['duplicate-line', 'empty-value', 'unknown-base', 'overrides-after-off', 'empty-part',
   'missing-setting', 'unknown-role', 'unknown-setting', 'duplicate-role']);
 
-const USAGE = 'usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> (--ticket <path> | --config <path>)\n';
-const FLAGS = { '--role': 'role', '--action': 'action', '--ticket': 'ticket', '--config': 'config' };
+const USAGE = 'usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)\n';
+const FLAGS = { '--role': 'role', '--action': 'action', '--count': 'count', '--cause': 'cause', '--ticket': 'ticket', '--config': 'config' };
 const TAG = /^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$/;
 const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
 const PROJECT = /^[A-Za-z0-9._-]{1,64}$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const LETTER = { BUILDER: 'B', REVIEWER: 'R' };
+const COUNT = /^(0|[1-9][0-9]*)$/;
+const COUNT_LIMIT = 999;
+const MESSAGE_LIMIT = 200;
 
 const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
 const trimSpaces = text => text.replace(/^ +| +$/g, '');
@@ -110,12 +126,8 @@ const linesOf = (readFile, file) => {
   }
 };
 
-// Step 1: the arguments. Returns { role, entry, project, tag, lines } or null for a usage error.
-function resolveCall(argv, readFile) {
-  const values = parseArguments(argv);
-  if (values === null || !ROLES.includes(values.role) || !own(ACTIONS, values.action)) return null;
-  const entry = ACTIONS[values.action];
-  if (!entry.roles.includes(values.role)) return null;
+// The file the call names: { project, tag, lines } (the lines that may hold the `Notify:` line), or null.
+function resolveTarget(values, readFile) {
   if (values.ticket !== undefined) {
     if (!own(LETTER, values.role)) return null;
     const lines = linesOf(readFile, values.ticket);
@@ -125,14 +137,45 @@ function resolveCall(argv, readFile) {
     const parts = tag === undefined || !TAG_CHARACTERS.test(tag) ? null : tag.match(TAG);
     if (parts === null || parts[3] !== LETTER[values.role]) return null;
     const empty = lines.findIndex(line => line.replace(/\r$/, '') === '');
-    return { role: values.role, entry, project: parts[1], tag, lines: empty === -1 ? lines : lines.slice(0, empty) };
+    return { project: parts[1], tag, lines: empty === -1 ? lines : lines.slice(0, empty) };
   }
   if (values.role !== 'ORCHESTRATOR') return null;
   const project = path.basename(path.dirname(path.resolve(values.config)));
   if (!PROJECT.test(project)) return null;
   const lines = linesOf(readFile, values.config);
   if (lines === null) return null;
-  return { role: values.role, entry, project, tag: '-', lines };
+  return { project, tag: '-', lines };
+}
+
+// The detail of the message, from the tables only: the phrase, with the count and its noun, or the cause's phrase. A count
+// is taken exactly where the id counts for the role, a cause exactly for `blocked`; anything else is null (a usage error).
+function detailOf(entry, values) {
+  const noun = entry.count[values.role];
+  if ((noun === null) !== (values.count === undefined)) return null;
+  if (entry.cause !== (values.cause !== undefined)) return null;
+  if (noun !== null) {
+    if (!COUNT.test(values.count)) return null;
+    const count = Number(values.count);
+    if (count > COUNT_LIMIT) return null;
+    return `${entry.phrase}: ${count} ${count === 1 ? noun.singular : noun.plural}`;
+  }
+  if (entry.cause) return own(CAUSES, values.cause) ? `${entry.phrase}: ${CAUSES[values.cause]}` : null;
+  return entry.phrase;
+}
+
+// Step 1: the arguments. Returns { role, entry, project, tag, message, lines } or null for a usage error.
+function resolveCall(argv, readFile) {
+  const values = parseArguments(argv);
+  if (values === null || !ROLES.includes(values.role) || !own(ACTIONS, values.action)) return null;
+  const entry = ACTIONS[values.action];
+  if (!entry.roles.includes(values.role)) return null;
+  const target = resolveTarget(values, readFile);
+  if (target === null) return null;
+  const detail = detailOf(entry, values);
+  if (detail === null) return null;
+  const message = `${detail} | ${target.project} | ${values.role} | ${target.tag}`;
+  if (message.length > MESSAGE_LIMIT) return null;
+  return { role: values.role, entry, ...target, message };
 }
 
 const isDue = (event, setting) => (event === 'needs-owner'
@@ -184,7 +227,7 @@ export async function run(argv, env, { endpoint, limitMs = SEND_LIMIT_MS, readFi
   const user = env[USER_NAME];
   const missing = [[TOKEN_NAME, token], [USER_NAME, user]].filter(([, value]) => typeof value !== 'string' || value === '').map(([name]) => name);
   if (missing.length > 0) return { exitCode: 3, stdout: `notify: not sent: ${missing.join(', ')} not set\n` };
-  const message = `${call.project} | ${call.role} | ${call.tag} | ${call.entry.phrase}`;
+  const { message } = call;
   const label = await send(endpoint, new URLSearchParams({ token, user, message, priority: '0' }), limitMs);
   return label === 'HTTP 200' ? { exitCode: 0, stdout: 'notify: sent\n' } : { exitCode: 4, stdout: `notify: send failed: ${label}\n` };
 }
