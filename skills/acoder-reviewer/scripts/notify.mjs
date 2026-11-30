@@ -67,6 +67,8 @@ const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const LETTER = { BUILDER: 'B', REVIEWER: 'R' };
 const COUNT = /^(0|[1-9][0-9]*)$/;
 const COUNT_LIMIT = 999;
+// The first line of a saved configuration's CURRENT STATE block: only the lines before it are read (F1 of r18, D-55).
+const CURRENT_STATE = /^CURRENT STATE(?:[ \t(]|\r?$)/;
 const MESSAGE_LIMIT = 200;
 
 const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
@@ -74,7 +76,7 @@ const trimSpaces = text => text.replace(/^ +| +$/g, '');
 const lineEnd = line => line.replace(/\r$/, '').replace(/ +$/, '');
 
 // The grammar of the `Notify:` line. `lines` are the lines that may hold it (a ticket's header block, or a saved
-// configuration); only a line that starts with `Notify:` counts. Returns { settings } or { reason }.
+// configuration up to its CURRENT STATE line); only a line that starts with `Notify:` counts. Returns { settings } or { reason }.
 export function parseNotifyLine(lines) {
   const found = lines.filter(line => line.startsWith('Notify:'));
   if (found.length > 1) return { reason: 'duplicate-line' };
@@ -144,7 +146,10 @@ function resolveTarget(values, readFile) {
   if (!PROJECT.test(project)) return null;
   const lines = linesOf(readFile, values.config);
   if (lines === null) return null;
-  return { project, tag: '-', lines };
+  // The PROJECT part only: the lines before the first line that starts with `CURRENT STATE` followed by a space, a tab, `(`
+  // or the end of the line; the whole file when there is none.
+  const state = lines.findIndex(line => CURRENT_STATE.test(line));
+  return { project, tag: '-', lines: state === -1 ? lines : lines.slice(0, state) };
 }
 
 // The detail of the message, from the tables only: the phrase, with the count and its noun, or the cause's phrase. A count
