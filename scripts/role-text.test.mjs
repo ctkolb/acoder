@@ -70,3 +70,13 @@ test('the final hand-off does not state the ruleset of this repository; it point
   assert.doesNotMatch(text, /ruleset/i);
   assert.ok(text.includes("the project's release steps (for acoder: docs/ci.md, Releasing)"));
 });
+
+// S3 (#38; C3.9 and departure 7 of the plan sheet): each skill holds the notify helper, and the three copies are byte-identical.
+// The test lives here, not in scripts/notify.test.mjs, so a mutant of one copy is judged by the helper's own tests alone.
+const HELPER_COPIES = ['acoder-orchestrator', 'acoder-builder', 'acoder-reviewer'].map(name => `skills/${name}/scripts/notify.mjs`);
+
+test('the three skills hold byte-identical copies of the notify helper', async () => {
+  const copies = await Promise.all(HELPER_COPIES.map(relative => readFile(fileURLToPath(new URL(`../${relative}`, import.meta.url)))));
+  assert.ok(copies[0].length > 1000, 'the builder copy is the helper, not a skeleton');
+  for (const [index, copy] of copies.entries()) assert.ok(copy.equals(copies[1]), `${HELPER_COPIES[index]} differs from the builder copy`);
+});
