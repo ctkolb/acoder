@@ -98,7 +98,10 @@ Tooling and process settings (defaults shown):
     messages name the folder that holds this saved file as the project and `-` as
     the tag, and a pasted block that is not saved sends nothing. The orchestrator
     copies the line into every ticket header, so the builder and the reviewer read
-    their setting from the ticket. A line in any other form is declined: it counts
+    their setting from the ticket. A `Notify:` line is read only when it begins at
+    the first column with exactly `Notify:` (capital N, then the colon); an
+    indented line, another spelling or a space before the colon is not read and
+    gives no message. A line in any other form is declined: it counts
     as off, and the session says "Notify line not used: <reason>" once. The
     Pushover token and user key are read only from `ACODER_PUSHOVER_TOKEN` and
     `ACODER_PUSHOVER_USER` in the host environment of each session: set them in your

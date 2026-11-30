@@ -126,6 +126,9 @@ OWNER INTERACTION
 NOTIFY
 The PROJECT block's `Notify:` line decides whether sessions send the owner a Pushover message. Copy
 it exactly into the `Notify:` line of every ticket header, or write `off` when the block has none.
+A `Notify:` line is read only when it begins at the first column with exactly `Notify:` (capital N,
+then the colon); an indented line, another spelling or a space before the colon is not read and
+gives no message.
 Send only with this skill's helper, never by any other means:
   node <this skill's directory>/scripts/notify.mjs --role ORCHESTRATOR --action <id> [--count <N>] --config <absolute configuration path>
 Run it once at the end of a turn that ends on an owner action, as the last action before your reply:
