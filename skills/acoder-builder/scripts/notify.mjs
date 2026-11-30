@@ -201,8 +201,10 @@ function send(endpoint, form, limitMs) {
         method: 'POST', agent: false,
         headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) },
       }, response => {
-        response.resume();
+        // The status decides the outcome; the body is never read, and the connection is closed at once, so a body the
+        // server never ends cannot keep the process alive.
         finish(`HTTP ${response.statusCode}`);
+        request.destroy();
       });
       timer = setTimeout(() => {
         finish('TIMEOUT');
