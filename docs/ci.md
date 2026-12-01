@@ -99,6 +99,8 @@ the reason; it never counts as passed. `npm run check:container` requires them: 
 prints `NOT_CHECKED` with the reason and fails when the runtime or the image is
 missing. CI does not run the container tests, because the hosted runner would need an
 image pull; Linux and Podman are therefore not covered by this project's tests.
+Run the gate with `ACODER_PUSHOVER_TOKEN` and `ACODER_PUSHOVER_USER` unset in that
+shell: two launcher tests copy the host environment into a child process (accepted limit L-15).
 
 ### Container tests under host load
 

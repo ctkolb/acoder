@@ -146,7 +146,7 @@ helper, and say once that no notification is sent in this session.
 A container-dispatched reviewer never sends. When its run record lands, send its event yourself,
 under REVIEWER's setting, with that reviewer's ticket:
   node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <report-ready|blocked> (--count <N> | --cause other) --ticket <absolute ticket path>
-report-ready with --count <the number of entries in its report's "findings" list> only when the run record's exit reason is "done", its recorded checks passed and its report has status "complete"; in every other case blocked with --cause other.
+report-ready with --count <the number of entries in its report's "findings" list> only when the run record's exit reason is "done", every check of CONTAINER DISPATCH step 5 passed and its report has status "complete"; in every other case blocked with --cause other.
 Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
 declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3
 (`notify: not sent: <names> not set`): say so once and do not run the helper again in this session.
