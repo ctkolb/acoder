@@ -608,6 +608,45 @@ test('the CURRENT STATE line ends the part that is read, in each of its forms; a
   assert.deepEqual(outcome.result, SENT, 'a ticket header is read to its first empty line');
 });
 
+// N1 of review r20 (D-56): the three edges of the cut that no test held, the white space after CURRENT STATE, a CURRENT
+// STATE line on the first line of the file, and one near the end of a file with no final line break.
+test('only a space, a tab, `(` or the end of the line after CURRENT STATE makes the cut; other white space does not (N1 of r20)', async () => {
+  for (const other of ['CURRENT STATE (the orchestrator refreshes)', 'CURRENT STATE ', 'CURRENT STATE\f', 'CURRENT STATE\f(refreshed)',
+    'CURRENT STATE\v', 'CURRENT STATE (refreshed)', 'CURRENT STATE\r\r']) {
+    const { result, requests, reads } = await call(orchestrator('dispatch', await saved('Notify: pushover', other, 'Notify: off')));
+    assert.deepEqual(result, declined('duplicate-line'), JSON.stringify(other));
+    assert.equal(requests.length, 0, JSON.stringify(other));
+    assert.deepEqual(reads, [], JSON.stringify(other));
+  }
+});
+
+test('a CURRENT STATE line on the first line of the file is the cut: nothing is read (N1 of r20)', async () => {
+  for (const eol of ['\n', '\r\n']) {
+    for (const cut of ['CURRENT STATE', CURRENT_STATE]) {
+      const { result, requests, reads } = await call(orchestrator('dispatch', await file(PROJECT_FOLDER,
+        [cut, 'Notify: pushover', ''].join(eol))));
+      assert.deepEqual(result, QUIET, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}`);
+      assert.equal(requests.length, 0, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}`);
+      assert.deepEqual(reads, [], `${JSON.stringify(cut)} with ${JSON.stringify(eol)}`);
+    }
+  }
+});
+
+test('a CURRENT STATE line near the end of a file with no final line break is the cut (N1 of r20)', async () => {
+  for (const eol of ['\n', '\r\n']) {
+    for (const cut of ['CURRENT STATE', CURRENT_STATE]) {
+      // The CURRENT STATE line is the last but one line and the file does not end with a line break: the last line does not count.
+      let outcome = await call(orchestrator('dispatch', await file(PROJECT_FOLDER, ['PROJECT', 'Notify: pushover', cut, 'Notify: off'].join(eol))));
+      assert.deepEqual(outcome.result, SENT, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}, one line after it`);
+      assert.equal(outcome.requests.length, 1, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}, one line after it`);
+      // A file that is only the CURRENT STATE line and one line after it: nothing is read.
+      outcome = await call(orchestrator('dispatch', await file(PROJECT_FOLDER, [cut, 'Notify: pushover'].join(eol))));
+      assert.deepEqual(outcome.result, QUIET, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}, first and last but one`);
+      assert.equal(outcome.requests.length, 0, `${JSON.stringify(cut)} with ${JSON.stringify(eol)}, first and last but one`);
+    }
+  }
+});
+
 test('a line that does not begin at the first column with exactly `Notify:` is not read and gives no message (D-52 Q1, F3 of r16)', async () => {
   for (const notify of [' Notify: pushover', 'notify: pushover', 'Notify : pushover', 'NOTIFY: pushover', '\tNotify: pushover']) {
     const { result, requests, reads } = await call(orchestrator('dispatch', await config({ notify })));

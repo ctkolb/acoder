@@ -116,9 +116,11 @@ const BUILT = 'The helper builds the whole message from the id, the count and th
 const READ_ONLY = 'A `Notify:` line is read only when it begins at the first column with exactly `Notify:` (capital N, then the colon); '
   + 'an indented line, another spelling or a space before the colon is not read and gives no message.';
 
-// F3 of review r18 (D-55): the event the orchestrator sends for a container-dispatched reviewer.
+// F3 of review r18 (D-55): the event the orchestrator sends for a container-dispatched reviewer; N2 of review r20 (D-56):
+// the checks are those of CONTAINER DISPATCH step 5.
 const CONTAINER_EVENT = 'report-ready with --count <the number of entries in its report\'s "findings" list> only when the run record\'s '
-  + 'exit reason is "done", its recorded checks passed and its report has status "complete"; in every other case blocked with --cause other.';
+  + 'exit reason is "done", every check of CONTAINER DISPATCH step 5 passed and its report has status "complete"; in every other case '
+  + 'blocked with --cause other.';
 
 test('T1, T2, T4: each sentence that bars a remote operation, a transmission or network use names the notify helper as its one exception', async () => {
   assert.ok((await roleText('BUILDER')).includes('Never push or perform remote operations. The one exception is the notify helper (NOTIFY), '
