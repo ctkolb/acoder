@@ -11,6 +11,17 @@ const markdown = new MarkdownIt();
 const requireThat = (condition, message) => assert.ok(condition, message);
 const json = async file => JSON.parse(await readFile(file, 'utf8'));
 const runFields = ['harness', 'session_id', 'model', 'effort', 'started_at', 'finished_at'];
+// #44 (C1.1): the mode comes from the reviewer ticket's tag, with the pattern of launcher/container/report-check.mjs. The verdicts are the
+// reviewer template's; only DIGEST leaves out READY_WITH_CHANGES (the reviewer role text, REPORT and the DIGEST paragraph).
+const reviewMode = /^.+-R-(SPEC|CODE|AUDIT|CONFIRM_FIX|DIGEST)-r[0-9]+$/;
+const verdictsByMode = {
+  SPEC: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'], CODE: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'],
+  AUDIT: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'], CONFIRM_FIX: ['READY', 'READY_WITH_CHANGES', 'NOT_READY'],
+  DIGEST: ['READY', 'NOT_READY'],
+};
+// #44 (C1.8): the status values of each role's report template.
+const statusesByRole = { BUILDER: ['ready', 'blocked'], REVIEWER: ['complete', 'incomplete', 'blocked'] };
+const shown = value => (value === undefined ? 'missing' : JSON.stringify(value));
 
 async function filesUnder(root) {
   const entries = await readdir(root, { withFileTypes: true });
@@ -131,6 +142,10 @@ export async function checkExamples(root) {
     const text = await readFile(path.join(examples, path.basename(ticket.ticket)), 'utf8');
     requireThat(text.startsWith(`TICKET ${ticket.tag}\n`), 'Ticket header mismatch');
     requireThat(text.includes(`To: ${ticket.role}`), 'Ticket role mismatch');
+    // #44 review r3 (F3), r5 (F10): the role letter of the tag (-B- or -R-) is the ledger's role. It is the letter of the tag's last
+    // <B|R>-<MODE>-r<N> group (the greedy `^.*`), as the review-mode pattern reads the last one. The end stays open: that is the mode pattern's.
+    const tagRole = { B: 'BUILDER', R: 'REVIEWER' }[/^.*-(B|R)-[A-Z_]+-r[0-9]+/.exec(ticket.tag)?.[1]];
+    requireThat(tagRole === ticket.role, `${ticket.tag}: the tag names ${tagRole === undefined ? 'no role' : `a ${tagRole} ticket`} but the ledger role is ${ticket.role}`);
     const suffix = ticket.revision ? `-w${ticket.revision}` : '';
     assert.equal(ticket.report, `<mailbox>/S1/report-${ticket.tag}${suffix}.json`);
     requireThat(objects.has(path.basename(ticket.report)), 'Selected report does not exist');
@@ -164,14 +179,21 @@ export async function checkExamples(root) {
     for (const field of builder ? ['base_commit', 'head_commit'] : ['reviewed_commit']) {
       requireThat(typeof report[field] === 'string' && /^[a-f\d]{40}$/.test(report[field]), `${filename}: invalid ${field}`);
     }
-    requireThat(['ready', 'complete', 'blocked', 'incomplete'].includes(report.status), `${filename}: invalid status`);
+    requireThat(statusesByRole[ticket.role].includes(report.status), `${filename}: invalid status ${shown(report.status)} for a ${ticket.role} report`);
     requireThat(typeof report.mode === 'string' && ticket.tag.includes(`-${report.mode}-`), `${filename}: mode mismatch`);
     if (builder) {
       requireThat(typeof report.plan_first === 'boolean', 'plan_first must be boolean');
-      for (const field of ['calls_used', 'calls_limit']) requireThat(Number.isInteger(report[field]) && report[field] >= 0, `Invalid ${field}`);
+      for (const field of ['calls_used', 'calls_estimate']) requireThat(Number.isInteger(report[field]) && report[field] >= 0, `Invalid ${field}`);
     } else {
       assert.equal(report.repository_unchanged, true);
-      requireThat(['READY', 'NOT_READY'].includes(report.verdict), 'Invalid verdict');
+      const mode = reviewMode.exec(ticket.tag)?.[1];
+      requireThat(mode !== undefined, `${filename}: the tag ${ticket.tag} names no review mode`);
+      // F1: a reviewer report's mode is the mode of the tag, not a piece of it.
+      requireThat(report.mode === mode, `${filename}: mode mismatch`);
+      requireThat(verdictsByMode[mode].includes(report.verdict), `${filename}: verdict ${shown(report.verdict)} is not allowed in ${mode}`);
+      // F2: as the report checker's rule audit_ready_with_reproduced_defect: READY in AUDIT means no defect was reproduced.
+      requireThat(!(mode === 'AUDIT' && report.verdict === 'READY' && report.findings.some(finding => finding?.type === 'defect' && finding?.confidence === 'reproduced')),
+        `${filename}: verdict "READY" is not allowed in AUDIT with a reproduced defect`);
       for (let i = 1; i <= 6; i++) requireThat(['met', 'not_met', 'not_required'].includes(report.evidence_minimums?.[`E${i}`]), `Invalid E${i}`);
       assert.deepEqual(report.validator, { status: 'not_available', command: null, exit_code: null, output: null });
       for (const command of report.commands) {

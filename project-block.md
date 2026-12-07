@@ -59,6 +59,24 @@ Tooling and process settings (defaults shown):
   Reviewer dispatch: manual (the default) or container. For container, also give
     "Container launcher: <command>", the model endpoint and the provider. The
     orchestrator then prepares one launch command per reviewer ticket and you run it.
+  Dispatch: optional, `manual` (the default; also `none` or no line), `ask`, or
+    `<base>; <ROLE>: <manual|ask>[; <ROLE>: <manual|ask>]...`, where base is `manual`
+    or `ask`, and ROLE is BUILDER or REVIEWER (upper case, each at most once). With
+    `ask` the orchestrator asks you once for each ticket of that role, before it
+    writes the ticket: `Run <tag> myself with <tool> on <model>, <effort>? yes / no`.
+    A yes covers that one ticket only; there is no standing approval. A line such as
+    `standing`, `yes`, `always`, `auto`, `ask; ORCHESTRATOR: ask`, a repeated role or a
+    lower-case role is declined: it counts as manual, and the orchestrator says
+    "Dispatch line not used: <reason>" once. With `Reviewer dispatch: container` a
+    reviewer ticket is never offered for process dispatch. A process is offered only
+    for the model `Claude Sonnet 5.5` (run with `claude` `2.1.325 (Claude Code)`) and,
+    for a reviewer only, `GPT-6.2 Sol` (run with `codex-cli 0.169.0`); any other model
+    name, a tool that is not installed or a different tool version is manual. A
+    reviewer process cannot write the repository or read the folders the helper lists
+    as far as its tool enforces it, and the question names what is not enforced. A
+    `Dispatch:` line is read only when it begins at the first column with exactly
+    `Dispatch:`. A process the orchestrator starts never sends a notification; the
+    orchestrator sends its event when the process ends.
   Container limits: optional, `<minutes> minutes, <calls> calls, <tokens> tokens`
     (positive whole numbers), for container dispatch only. With the line, the
     orchestrator uses these values for every container ticket without a question.
@@ -69,6 +87,20 @@ Tooling and process settings (defaults shown):
     tokens. Limits are a backstop, not an approval point. The scratch limit, image
     and model and effort stay launch decisions, offered as "same as <tag>" when
     unchanged from the previous container ticket.
+  Budget: optional, `<scope> <amount> <unit>[; <scope> <amount> <unit>]`, where scope is
+    `project` or `stage`, amount is a positive whole number written in digits with no leading zero, and unit is
+    `tokens` or `tool calls`; each scope and unit pair appears at most once, and `Budget: none`
+    is the same as no line. With the line, the orchestrator compares each ticket's Estimate
+    with what is left of the budget before every dispatch and asks you when it does not fit or
+    the remainder is unknown; a yes covers that one ticket, and the budget ends no session.
+    Without the line, dispatch is unchanged. A `Budget:` line is read only when it begins at
+    the first column with exactly `Budget:`. A line whose first word is `Budget` in any
+    spelling or position, but that is not read (for example `budget:`, an indented line,
+    `Budget :`), is said once and counts as a Budget line that is not used (the owner is
+    asked before every dispatch until it is corrected). A read line in any other form (for example `2,000,000 tokens`, a range, a repeated pair, a second `Budget:` line, a leading zero) is
+    not used either: the orchestrator says "Budget line not used: <reason>" once and asks
+    before every dispatch until it is corrected. Until a stage close has written a usage reading, the
+    remainder is unknown, so every dispatch is asked.
   Reviewer models: optional, `<tiers>: <model> <effort>; <tiers>: <model> <effort>`,
     where `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ",
     `<model>` follows the launcher's model-id rule, `<effort>` is lower-case
@@ -79,6 +111,52 @@ Tooling and process settings (defaults shown):
     recommendation. A tier with no entry, or a missing line (or the value `none`), changes nothing. The
     line maps a tier to one reviewer: it cannot express a different choice per mode
     or a paired second review.
+  Follow-up reviewer: optional, `<model> <effort>` (the grammar of one `Reviewer models:` entry). It names the model
+    of the follow-up tickets of PROVIDER FILTER. Read only when the line begins at the first column with exactly
+    `Follow-up reviewer:`. No line, or the value `none`: the orchestrator asks once. The model follows the same family
+    rule as any reviewer.
+  Notify: optional, `off` (the default; also `none` or no line), `pushover`, or
+    `pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...`, where ROLE is
+    ORCHESTRATOR, BUILDER or REVIEWER (upper case, each at most once) and setting
+    is `off`, `needs-owner` or `needs-owner+done`. `pushover` alone gives every
+    role `needs-owner`, and a role the line does not name keeps `needs-owner`.
+    Spaces are allowed around `;` and after `:`. With `needs-owner` a session sends
+    you a Pushover message when it stops on something you must do: a decision, an
+    approval or a triage, a question, a ticket to dispatch, a stage close or the
+    end of the run (orchestrator); a model-gate, plan-sheet, no-progress or blocked
+    stop (builder and reviewer). `needs-owner+done` also sends one when a builder
+    or reviewer report is ready. Nothing is sent for ordinary progress. The message
+    is exactly `<detail> | <project> | <ROLE> | <tag>`: the detail is a fixed phrase
+    for the action, with at most one number from 0 to 999 (for example
+    `decision needed: 5 items`, `report ready: 3 findings`) or a cause from a fixed
+    list (for example `blocked: scope expansion`; the causes are `question`,
+    `stop-rule`, `scope` and `other`), and never a word a session writes; a
+    model-gate stop has a phrase of its own, `blocked: model gate`, and takes no
+    cause; every message has the same priority; the orchestrator's own
+    messages name the folder that holds this saved file as the project and `-` as
+    the tag, and a pasted block that is not saved sends nothing. The orchestrator
+    copies the line into every ticket header, so the builder and the reviewer read
+    their setting from the ticket. A `Notify:` line is read only when it begins at
+    the first column with exactly `Notify:` (capital N, then the colon); an
+    indented line, another spelling or a space before the colon is not read and
+    gives no message. A line in any other form is declined: it counts
+    as off, and the session says "Notify line not used: <reason>" once. With `--config`
+    the helper reads the saved configuration file only up to its CURRENT STATE line: the
+    first line that begins with `CURRENT STATE` followed by a space, a tab, `(` or the end
+    of the line; a `Notify:` line after it is not read, and a file with no such line is
+    read whole. The
+    Pushover token and user key are read only from `ACODER_PUSHOVER_TOKEN` and
+    `ACODER_PUSHOVER_USER` in the host environment of each session: set them in your
+    shell profile before you start a session, never in a session and never in this
+    file. A session without them says once that they are not set and goes on. In
+    codex-cli 0.169.0, the version of the record of stage S4, both variables reach a codex
+    session's commands with the default `shell_environment_policy`. They are removed only if
+    `shell_environment_policy.ignore_default_excludes=false` is switched on: then
+    `ACODER_PUSHOVER_TOKEN` is removed and `ACODER_PUSHOVER_USER` is kept, and the helper
+    reports "not set". Do not switch it on in a configuration where a codex session should
+    send. A container-dispatched reviewer never sends; the orchestrator sends its
+    event when the run record lands. A notification is information only, never an
+    approval.
 
 -----------------------------------------------------------------------------
 TEMPLATE A: ROADMAP RUN (continue or start a release)
@@ -113,7 +191,11 @@ Report validator (the reviewer and the orchestrator run it on a review report):
 Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
 Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
+Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: project, stage; unit: tokens, tool calls; see Tooling and process settings)
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
+Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
+Dispatch: manual | ask | <base>; <ROLE>: manual|ask[; ...]   (base: manual or ask; ROLE: BUILDER, REVIEWER; no line or none: manual)
+Follow-up reviewer: <model> <effort> | none   (the model of the follow-up tickets after a provider block; no line or none: the orchestrator asks)
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Where the rules live: <run sheet, plan and decisions locations; review cadence>
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
@@ -173,7 +255,11 @@ Report validator: <command with its arguments> | none
 Review exports: git archive (never a git worktree) | <export tool command>
 Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
 Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
+Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: project, stage; unit: tokens, tool calls; see Tooling and process settings)
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
+Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
+Dispatch: manual | ask | <base>; <ROLE>: manual|ask[; ...]   (base: manual or ask; ROLE: BUILDER, REVIEWER; no line or none: manual)
+Follow-up reviewer: <model> <effort> | none   (the model of the follow-up tickets after a provider block; no line or none: the orchestrator asks)
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>
 

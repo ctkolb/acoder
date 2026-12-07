@@ -446,3 +446,400 @@ Owner decision: "fix as recommended" (2026-11-28, findings F1 to F6 and F8 of th
 
 Effect: the R1 scan (A5) skips the top-level `run` key as it skips `findings`. Amendment A3 and D-34 make `run` warning-only, so a host string in it (a model name or a session id of the form `F9`) must not fail a report, and an invalid `run` no longer prints both a warning and a blocking problem. A reference-shaped token anywhere else outside `findings` is still `finding_ref_missing`. Governs `launcher/container/report-check.mjs`.
 Amends or supersedes: narrows A5 (every string value outside `findings`) to every string value outside `findings` and `run`; D-34 otherwise stands.
+
+## D-40 (2026-11-29): objective brief revision 1 for v0.3.0
+
+Quoted from the owner-confirmed PROJECT brief for release v0.3.0 (the Repository, Branch, Mailbox and Handoff lines and the sections after Measurement are omitted). This entry does not replace D-1 or D-4, which stay in force for v0.2.1 and v0.2.2.
+
+> Objective: Prepare release v0.3.0 of acoder. The theme is the owner's time: a session tells the owner
+> when it needs them, the orchestrator can start a builder or reviewer itself, a budget is checked
+> before dispatch and never interrupts work, and a review blocked by a provider's filter is recovered
+> without the owner. Scope is the GitHub milestone v0.3.0: issues #44, #45, #46, #38, #39, #43, #41,
+> and #24 (item 3 only). Read each issue and its comments on GitHub (gh issue view &lt;n&gt; --comments)
+> for the full text; the comments on #38 and #39 add requirements.
+>
+> Brief: COMPLETE
+>
+> Open-ended: NO
+>
+> Deliverable: code changes
+>
+> Definition of done:
+>
+> 1. #44: `scripts/validate.mjs` accepts the verdicts the reviewer template allows, per mode, and
+> agrees with `launcher/container/report-check.mjs` for every mode. The stub agent's default
+> status is checked against the allowed status values and corrected if it is not one. Evidence:
+> one test per mode for allowed and refused verdicts, `npm run check`.
+> 2. #45: the docs have a "Releasing" section (the ruleset on main, pull request, squash-merge, tree
+> comparison, annotated tag on the squash commit, `gh release create --verify-tag`); the
+> orchestrator's final hand-off text lists the same steps; the v0.2.2 Review paragraph in
+> docs/release-notes.md and accepted limit L-11 say that review r22 was done by GPT-6.2 Sol and
+> that its session was not verified. Evidence: the changed text, `npm run check`, reviewer reading.
+> 3. #46: the `l2-report-check` and `dod5` container tests pass with the host under a synthetic load
+> of 60, or the part that cannot be made independent of load is reported separately from a real
+> failure. Accepted limit L-13 is removed or narrowed. The change is in the tests and their
+> helpers; if it would reach the sidecar's request handling or the isolation checks, STOP and
+> ask. Evidence: `npm run check:container` 129 of 129 under load and without it.
+> 4. #38: a session sends a Pushover message when it needs the owner, by the `Notify:` line of the
+> PROJECT block with per-role overrides; no line means no notification. The message is
+> `<project> | <role> | <ticket tag> | <the one action needed>` and carries no report content,
+> finding text, path or code. Every message has the same priority; the tier does not change it.
+> The token and user key come from environment variables on the host, are stored nowhere and are
+> printed by no role; a missing variable is reported once and never blocks work. The dispatch
+> message carries the line that names the session after its tag. Evidence: tests against a stub
+> endpoint (message shape, no secret in any output or file, missing variables), one live message sent by
+> the builder and confirmed by the owner, project-block.md
+> text, reviewer reading.
+> 5. #39, first phase: with `Dispatch: ask` the orchestrator asks once per ticket and, on a yes,
+> starts the role as a separate process with `claude` or `codex`; with `Dispatch: manual` or no
+> line nothing changes. The process gets the role text and the ticket pointer and nothing else.
+> Before any code, the builder records for each tool, from that tool's own documentation and a
+> run on this Mac: how model and effort are set, how the model gate reads them back, how the
+> role text is loaded, and what the tool's sandbox and permission settings enforce for a
+> reviewer (read-only checkout, mailbox folders it may not read, network). That record goes to
+> the owner for a decision before the BUILD ticket is written. The run table records the exact
+> command, the tool version, and the model, effort and session id. A process that exits without
+> the end marker leaves the ticket blocked with the exit code, and the owner is told. No standing
+> approval in this release. Evidence: tests with a stub tool that records its input, the
+> per-tool record, a test or a plain statement for "a reviewer process cannot write the
+> repository", reviewer reading.
+> 6. #43: no role text and no ticket template names a time limit; no budget ends a session once its
+> ticket is dispatched; the ticket header carries an `Estimate:` line; with a `Budget:` line in
+> the PROJECT block the orchestrator compares the estimate with what is left before each dispatch
+> and asks the owner when it does not fit or the remainder is unknown; without the line dispatch
+> is unchanged. A session far past its estimate causes a notification (item 4) and is not ended.
+> Fix-round caps are unchanged. Excluded: the container's `--budget-minutes` and the call and
+> token caps in the sidecar (on hold with the container work). Evidence: role and template text,
+> contract checks, `npm run check`, reviewer reading.
+> 7. #41: when a review is blocked by a provider's filter, the orchestrator detects it in the
+> step-down order of the issue, issues one superseding fallback ticket without asking, lists the
+> removed checks, issues one small follow-up ticket per removed area to the `Follow-up reviewer:`
+> model (in this run: the owner names it when it comes up), and applies the closure rules of the issue (LOW and STANDARD count with the gap
+> recorded; a HIGH ticket that touches the sidecar, the isolation checks or the credential path
+> needs every removed check covered or the owner's acceptance). One fallback per review; two
+> blocks in a row stop and ask. Evidence: role text, a contract check for the fixed fallback
+> block, a test of detection against recorded refusal output where item 5 provides it, reviewer
+> reading.
+> 8. #24, item 3 only: at a stage close the orchestrator records a usage reading (the owner-pasted
+> output of the tool's usage command, or the figures a dispatched process reported). Identifiers
+> and counts only, no conversation text. This is the reading item 6 uses for "what is left".
+> Excluded: OpenCode and OpenRouter tooling. Evidence: format text, a test, reviewer reading.
+> 9. docs/release-notes.md gets a v0.3.0 section; docs/decisions.md records this brief and each
+> decision; docs/accepted-limits.md records any accepted limit; the launcher reports version
+> 0.3.0. `npm run check` passes. `npm run check:container` passes on this Mac with both image
+> variables set, or the report states which test could not run and why.
+> 10. A final hand-off lists the commit to tag, the files changed and the owner steps, in the order
+> item 2 writes down. Nothing is pushed, merged or tagged by any role.
+>
+> Order: items 1 and 2 first (small). Then 3. Then 4, 5, 6, 7 in that order, because 6 and 7 use 4
+> and 5. Then 8.
+>
+> Scope and exclusions: the three skills and their references, project-block.md, README, docs,
+> scripts, the launcher's tests, and new code for notification and dispatch. Excluded: every
+> container feature (#30 to #34), new agent adapters inside the container, sidecar request handling,
+> the isolation checks, endpoint or TLS changes, provider validation, dependency upgrades, standing
+> approval for dispatch (phase 2 of #39), the skill diet (#25, moved to v0.3.1), Discord or any notifier other than Pushover, and unrelated
+> cleanup. If an item cannot be done without touching an excluded area, STOP and ask.
+>
+> Autonomy: fix review findings that are CRITICAL or HIGH and in scope without asking. Ask me about
+> the rest; about any wording that moves an owner approval gate or the write boundary; about
+> anything that touches the sidecar, the isolation checks or the credential path; about the
+> permission and sandbox flags a dispatched process is started with; and about how the Pushover
+> token and user key are read.
+>
+> Risk tier: item 5 (#39) is HIGH. Item 4 (#38) is HIGH for the code that reads the secrets and sends,
+> STANDARD for the rest. Items 1 and 2 are LOW. The other items are STANDARD; the orchestrator
+> confirms each stage's tier at PREPARE. Raise a stage to HIGH if it reaches the sidecar, the
+> isolation checks, the credential path, or the flags a dispatched process is started with.
+>
+> Measurement: none
+
+## D-41 (2026-11-29): intake answers for v0.3.0
+
+Owner answers at intake: the release branch is `feat/v0.3.0-owner-time`, created from `main` at `d5b0dae`. The failure priorities are ranked: (1) the Pushover token or user key reaches any output, file or message; (2) a dispatched process gets more than the role text and the ticket pointer, or a reviewer process can write the repository or read excluded mailbox folders; (3) wording that moves an owner approval gate or the write boundary, or a budget that ends a running session; (4) a check (validator, contract check, fallback detection) that accepts or refuses the wrong input; (5) documentation and release text that drift from the code. Item 4 (#38) is one HIGH stage. The whole-run PREPARE runs on Claude Opus 5.5 at effort high and does not count on the HIGH BUILD counter. The stages are S1 to S8 of the plan sheet, with one REVIEWER/SPEC review of items 4 to 8 before S3.
+Amends or supersedes: none.
+
+## D-42 (2026-11-29): plan and tiers for v0.3.0
+
+Owner decision: the stage plan and tiers are approved: S1 LOW, S2 STANDARD, S3 HIGH, S4 HIGH, S5 to S8 STANDARD. S8 is raised from LOW to STANDARD because it changes the launcher version constants in `launcher/lib`. The questions of S2 to S7 are decided in later rounds, before the SPEC review.
+Amends or supersedes: none.
+
+## D-43 (2026-11-29): the owner's answers to the S1 plan (stage S1, from Q1.1 to Q1.4)
+
+- Q1.1: the release procedure goes in `docs/ci.md` as a `## Releasing` section, with a link from the README.
+- Q1.2: C1.8 is included: one status list per role in `scripts/validate.mjs` (builder `ready` and `blocked`; reviewer `complete`, `incomplete` and `blocked`).
+- Q1.3: D-13 holds: no mutant file for `scripts/validate.mjs`; the report shows by hand that each new case fails when its anchor is removed.
+- Q1.4: one read-only `gh api repos/ctkolb/acoder/rulesets` call is allowed to check the ruleset facts.
+- AF-1 is included: `README.md` and the "What is checked" paragraph of `docs/ci.md` name `launcher/container/report-check.mjs` as the shipped reviewer report checker.
+- AF-3 is deferred: `scripts/validate.mjs` accepts only 40-character commits and `launcher/container/report-check.mjs` accepts 40 or 64. It is recorded as accepted limit L-14, and `scripts/validate.mjs` is not changed for it.
+
+Amends or supersedes: none.
+
+## D-44 (2026-11-29): the v0.2.2 review sentence and L-11 are corrected (stage S1, from #45)
+
+Owner decision: the v0.2.2 Review paragraph of `docs/release-notes.md` and accepted limit L-11 said that Claude Fable 5.2 did every review. The whole-release review r22 was done by GPT-6.2 Sol, and its session had no host session record, so its model, effort and freshness are not verified.
+
+Effect: both texts now say so, and the L-11 heading is changed to match (it became longer; no link points at its anchor). D-23 and D-26 are not edited; they recorded the plan, and this entry records what happened.
+Amends or supersedes: corrects the statement in D-23 and D-26 that no other model reviewed, for review r22 only.
+
+## D-45 (2026-11-29): the dispositions of review r3 of S1, and the ruleset check (stage S1, fix round 1)
+
+Owner decision (2026-11-29): fix each of the nine findings F1 to F9 of the S1 code review, all LOW. For F9 the owner chose option (a): the orchestrator role text does not state this repository's ruleset as a fact; it says "the project's release steps (for acoder: docs/ci.md, Releasing)" and the ruleset sentence is dropped, while the steps stay in the hand-off.
+
+Effect: F1: a reviewer report's mode must equal the mode of its tag. F2: AUDIT with READY and a reproduced defect is refused, as the report checker refuses it. F3: the role letter of the tag must equal the ledger role. F4 and F5: tests close two gaps that mutants showed (the end of the tag pattern, and the commands of the release steps). F6 and F7: D-44 and D-41 are corrected. F8: R5 begins with `git fetch origin main` and quotes the tree arguments. F9: as above.
+
+Ruleset check: one read-only call of the GitHub API for the ruleset of `main` returned an active ruleset on the default branch with no bypass actors and four rules: `deletion`, `non_fast_forward`, `pull_request` (merge methods `squash` and `rebase`, no required approving review, review threads must be resolved) and `required_status_checks` (the context `Repository checks`, with the strict policy that the branch is up to date). This agrees with #45, and the "Releasing" paragraph of `docs/ci.md` now says so.
+Amends or supersedes: D-43 (Q1.4): the ruleset facts are now confirmed.
+
+## D-46 (2026-11-29): finding F10 of the confirmation review r5 is fixed in fix round 2 (stage S1)
+
+Owner decision (2026-11-29): fix F10 (LOW) in fix round 2, the last allowed for a LOW stage, and waive a second confirmation review for this one-line fix; the orchestrator confirms it mechanically with the reviewer's reproduction, the surviving mutant r5-m8 and `npm run check`.
+
+Effect: the tag-role check of `scripts/validate.mjs` (F3, D-45) reads the role letter of the tag's last `<B|R>-<MODE>-r<N>` group, as the review-mode pattern reads the last group, and no longer the first group. A tag such as `a-B-X-r1-R-CODE-r9` is a reviewer tag and `a-R-X-r1-B-BUILD-r9` a builder tag. Three tests pin the cases.
+Amends or supersedes: refines the F3 rule of D-45.
+
+## D-47 (2026-11-29): container tests under host load (stage S2, from #46)
+
+Owner decisions (2026-11-29), Q2.1 to Q2.3:
+
+- Q2.1: a time bound that the launcher's contract states and that is missed while the host load is 20 or more is reported as a node:test `todo` with the diagnostic `LOAD_SENSITIVE <test> measured=<x> bound=<y> load=<z>`, and not as a failure (option (i)). The bound itself is never widened.
+- Q2.2: the builder may remove line 91 of `launcher/test/l2-report-check.container.test.mjs` (the assertion that the cleanup field of the record is complete and empty), only if the failure is reproduced at the base commit and that line is shown to be its cause.
+- Q2.3: the load threshold is 20, the PROJECT block's own bound. "Above 20" and "20 or more" in the plan sheet mean the same test, `load >= 20`, and the code and this entry write `>= 20`.
+
+Effect: `launcher/test/helpers/synthetic-load.mjs` holds the synthetic load (60 busy threads) and the classification; `docs/ci.md` says how to run the gate under load. The tests' own cleanup waits for the event, their own timeouts scale by load, `l2-report-check` no longer asserts the cleanup field at line 91 (reproduced: the record said incomplete with the staging directory named, which the same test accepts through S4-AC18), and the contract bounds of `dod5-disk`, `dod5-wall` and `dod5-release-deadline` report a load-sensitive miss as a `todo`. Accepted limit L-13 is narrowed to `dod5-launcher-killed` (its cleanup is the launcher's own, outside the tests) and names two tests outside this stage that failed once each under load.
+Amends or supersedes: none.
+
+## D-48 (2026-11-29): dod5-launcher-killed is accepted as a limit in v0.3.0 (stage S2, from the stop of #46)
+
+Owner decision (2026-11-29), Q2.4: of the three options for the one container test that still failed under heavy load, the owner chose option (2). `dod5-launcher-killed` is accepted as a limit in v0.3.0 and the launcher is not changed. Option (1), a longer staging retry in `launcher/lib/run.mjs`, and option (3), no crashed record when staging remains, were declined for this release.
+
+Effect: DoD 3 is met by narrowing accepted limit L-13 to this test and to the two tests outside the stage that failed once each under load (`dod3-network`, `r5-readback`), as C2.5 allows. The sentence of L-13 that said the owner did not authorize the change now says that the owner accepted the limit (D-48) and that a later release can lengthen the staging retry or let the command be rerun after a kept staging directory.
+Amends or supersedes: refines L-13 as narrowed in D-47.
+
+## D-49 (2026-11-29): the dispositions of review r9 of S2 (stage S2, fix round 1)
+
+Owner decision (2026-11-29): fix F1 to F5 and F7 of review r9, all LOW, in this one fix round (builder session). For F6 the owner chose option (a): in `dod5-release-deadline` only the side that host load can cause may become a `todo`, the release written late (`deadline - release.t - 4000 >= -200`); the other side (`deadline - release.t - 4000 <= 200`) is a plain assertion that fails at any load, as `dod5-wall` does. Both bounds stay 200 ms and neither is widened. Confirmation is mechanical: the orchestrator reruns the reviewer's reproductions for F1, F2 and F5, the reviewer's mutant file, `npm run check` and the quiet container gate; there is no confirmation review.
+
+Effect: F1: `assertBound` fails a missed bound whose measurement is not a finite number (a NaN) at any load, and no longer reports it as a `todo`. F2: the synthetic load program compares real paths, so it starts when its path contains a symbolic link. F3: the tests of the helper kill the five mutants of the review that survived (the default load at the check, the program defaults, `stop()` ending the workers, the crash handler, a `todo` whose body passes). F4: the comment on the cleanup deadline and L-13 say that 200 s is the backstop of the cleanup alone and that a test's own limit covers body and cleanup together. F5: when the body of a container test failed and its cleanup fails too, the thrown error names both and carries the body's error as its `cause`. F6: as decided above. F7: the L-13 heading names more than one test; L-13 and this entry say that the tests' own timeouts are four times as long at a load of 20 or more in the eight files that call `loadScaled` (`l2-report-check` and seven `dod5` files) and that the others keep their fixed limits (the sentence of D-47 is a record and is not edited); `docs/ci.md` says the same and that a `todo` adds one test to node's count.
+Amends or supersedes: refines D-47 (Q2.1) for dod5-release-deadline only.
+
+## D-50 (2026-11-29): the owner's answers to the plan of v0.3.0 for stages S3 to S7 (rounds 1 to 5)
+
+Decision: the owner decided, on the sheet of the whole-run plan (S1, acoder-S1-B-PREPARE-r1):
+
+- Q3.1: the Pushover token and user key are read from the host environment variables `ACODER_PUSHOVER_TOKEN` and `ACODER_PUSHOVER_USER`, only at send time, after the grammar, event and argument checks. Q3.2: three identical copies of the helper, one per skill, with a byte-identity test. Q3.3: the release documents a codex `shell_environment_policy` step that lets the two variables through; the record of S4 checks it; no accepted limit unless the record shows it fails. Q3.4: the session is named `<project> <role> <stage> r<N>` (N is the run-wide tag counter); the tag stays the identity on cards and in pointer lines. Q3.5: the action of the message comes from a closed table of ids.
+- C.1 to C.5 of the sheet (wording that moves a gate or the write boundary): accepted. A yes to a dispatch covers one ticket; "yes to all" is declined. The helper is the one stated exception to "no remote operations" for the builder and the reviewer.
+- Q4.3: a dispatched process gets the orchestrator's environment; amended by D-51 (F1). Q4.4: the model gate rule for `Dispatch: process` is accepted. Q4.5: the working directory is the repository for a builder and the ticket's scratch folder for a reviewer. Q4.1 and Q4.2 wait for the record of S4.
+- Q5.1: `calls_limit` is renamed `calls_estimate`. Q5.2: `examples/` is in scope of S5. Q5.3: the Budget grammar of C5.3, the remainder is unknown until readings exist. Q5.4: the no-progress stop is kept (D-7). Q5.5: "far past" is twice the estimate.
+- Q6.1: `Reviewer mode:` is excluded. Q6.2: follow-ups run one at a time. Q6.3: a block does not count against a model. Q6.4: the exact phrase `blocked by provider filter`, otherwise the orchestrator asks. C.6: the fallback ticket is issued without asking.
+- Q7.2: one usage file per stage. Q7.3: a plan percentage counts as a count. B.5: the format of C7.2. C.7: the budget question adds a gate and moves none.
+
+Amends or supersedes: none (extends D-40 to D-49).
+
+## D-51 (2026-11-29): the dispositions of review r11 (SPEC of items 4 to 8, verdict NOT_READY, 26 findings)
+
+Decision: the owner accepted the proposed correction of every finding F1 to F26 of review acoder-S3-R-SPEC-r11 (reviewer Claude Fable 5.2, effort medium) as written in its proposed corrections, and decided not to repeat the SPEC review: each stage gets its own code review. Each correction is applied by the stage that builds the contract it names: S3 builds F13 to F17, F25 and the S3 part of F7 and F26; S4 builds F1, F2, F9 to F12, F23, F24; S5 builds F6, F8, F18; F3 and F19 and F20 are built by S5 and S7 together; S6 builds F4, F5, F21, F22. F1 (HIGH) amends Q4.3 of D-50: the helper that starts a process removes `ACODER_PUSHOVER_TOKEN` and `ACODER_PUSHOVER_USER` from the environment it passes; a dispatched process never sends; the orchestrator sends that role's events under that role's setting when the process ends; DoD 5 reads "the role text, the ticket pointer, and the orchestrator's environment without the two notification variables".
+
+Amends or supersedes: amends Q4.3 of D-50 and the wording of DoD 5 of D-40.
+
+## D-52 (2026-11-29): the owner's approval of the plan sheet of S3 (acoder-S3-B-BUILD-r12), wording and answers
+
+Decision: the owner approved the sheet as written, in these parts. (1) The wording of T1 to T6 of the sheet, which moves the network boundary: the builder's, the reviewer's and the orchestrator's sentence each gain the notify helper as the one stated exception, the reviewer's container mode gains "do not run the notify helper in this mode", the README gains one sentence, and the sentence of BOOTSTRAP about a Git remote is unchanged. (2) T7 to T12: the dispatch naming line, the `Notify:` line of the ticket header, the NOTIFY section of each role text, and the link line of each SKILL.md. (3) Q1 to Q7: the header block is line 1 up to the first empty line; the project of the orchestrator's messages is the name of the folder that holds the saved configuration file, and with no saved file the orchestrator does not send and says so once; spaces are the character U+0020 only; the session name is `<project> <ROLE> <stage> r<N>` with no codex form (a codex session is named by hand); the fixed phrases of Q5; the stop-to-id table of Q6; an unreadable ticket or configuration file is a usage error (exit 2) and sends nothing. The owner noted the departures of the sheet: the codex documentation says Codex does not remove variable names by default (opposite of the assumption of A3.1; the text of the codex step is general and the record of S4 checks it); the codex CLI has no documented command to name a session; the identity test of the three copies lives in `scripts/role-text.test.mjs`; no mutant file is tracked in the repository.
+
+Amends or supersedes: none (extends D-50).
+
+## D-53 (2026-11-29): the detail of the Pushover message, and the approved phrase table
+
+Decision: the owner chose option (b) after seeing the live message of acoder-S3-B-BUILD-r13. The message keeps a closed set of fixed phrases and gains a detail from fixed fields only (a small number, a stage name, a mode); no role writes any word of it. The DETAIL COMES FIRST, followed by the other three fields. The form becomes `<detail> | <project> | <ROLE> | <tag>` (before: `<project> | <ROLE> | <tag> | <action>`). Examples the owner saw: `decision needed: 5 questions`, `blocked: model gate`, `report ready: 3 findings`, `triage: 12 items`, `stage closed: S3`. The exact phrase table, the shape of the detail of each id and the limits of each number are for the plan sheet of the FIX and the owner's approval. Content of free text stays excluded (option (c) was declined): the message carries no report content, finding text, path or code, and the priority stays the same for every message.
+
+The phrase table approved at the checkpoint of acoder-S3-B-BUILD-r14, with the changes C1 to C4 of acoder-S3-B-BUILD-r15 applied. Message: `<detail> | <project> | <ROLE> | <tag>` (A12.1), priority `0`, no other field. `<detail>` comes only from this table.
+
+| # | id | exact detail (`N` is the count) | count: noun (singular / plural) | stage | causes | roles | class |
+|---|---|---|---|---|---|---|---|
+| 1 | decision | `decision needed: N item` / `decision needed: N items` | required: item / items | no | — | ORCHESTRATOR | needs-owner |
+| 2 | answer | `answer needed: N question` / `answer needed: N questions` | required: question / questions | no | — | ORCHESTRATOR | needs-owner |
+| 3 | dispatch | `dispatch a ticket` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 4 | stage-closed | `stage closed` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 5 | run-complete | `run complete` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 6 | process-ended | `process ended without report` | refused | no | — | ORCHESTRATOR | needs-owner |
+| 7 | model-gate | `blocked: model gate` | refused | no | — | BUILDER, REVIEWER | needs-owner |
+| 8 | blocked | `blocked: <cause phrase>` | refused | no | required, list below | BUILDER, REVIEWER | needs-owner |
+| 9 | sheet | `plan sheet ready: N question` / `plan sheet ready: N questions` | required: question / questions | no | — | BUILDER, REVIEWER | needs-owner |
+| 10 | no-progress | `blocked: no progress` | refused | no | — | BUILDER, REVIEWER | needs-owner |
+| 11 | past-estimate | `past estimate` | refused | no | — | BUILDER, REVIEWER | needs-owner |
+| 12 | report-ready | REVIEWER: `report ready: N finding` / `report ready: N findings`; BUILDER: `report ready` | REVIEWER required: finding / findings; BUILDER refused (Q4) | no | — | BUILDER, REVIEWER | done |
+
+Causes of `blocked` (closed list, `--cause <id>`; the phrase is the table's, never the id's text):
+
+| cause id | phrase | stop it names |
+|---|---|---|
+| question | `question` | STOP-AND-ASK: a question the owner must answer |
+| stop-rule | `stop condition` | a STOP condition the ticket names |
+| scope | `scope expansion` | an in-scope fix needs a change outside the allowed files |
+| other | `other` | any other blocked or incomplete report |
+
+`model-gate`, `sheet` and `no-progress` keep their own ids (A4 lists twelve ids; no id is added or removed). Their phrases join the `blocked:` family where the stop is a block, so the owner's example `blocked: model gate` is the phrase of `model-gate`, not a cause.
+
+Rules:
+
+- R1 Flags: `--count <N>` and `--cause <id>`, each at most once, parsed in step 1 with the other flags (A12.4), before the grammar and before any environment read. The order of checks of A2 is unchanged.
+- R2 Count: the value matches `^(0|[1-9][0-9]*)$` (digits only: no sign, point, exponent, space or empty value; no leading zero except `0`) and then a separate range check `<= 999`. Accepted: 0, 1, 999. Refused: 1000, -1, 01, 1.5, 1e1, empty, `+1`, a leading space.
+- R3 Plural: the singular noun when N is 1, the plural for every other N (0 included: `0 findings`).
+- R4 Usage error (exit 2, the usage line, nothing sent, no environment read): a count on an id or (id, role) that refuses one; a missing count where the row requires one; a cause on any id but `blocked`; `blocked` without a cause; a cause not in the list; a count failing R2; a message over 200 characters (Q3).
+- R5: removed (C1).
+- R6 The usage line gains the two flags: `usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)`.
+- R7 The table is exported (`ACTIONS` gains `count` per role; a new export `CAUSES`), so the role-text test reads it.
+- R8 Length: the helper asserts `message.length <= 200` before the send (R4).
+
+Examples: `decision needed: 12 items | acoder | ORCHESTRATOR | -`, `report ready: 3 findings | acoder | REVIEWER | acoder-S3-R-CODE-r15`, `blocked: model gate | acoder | BUILDER | acoder-S3-B-FIX-r16`.
+
+The owner's changes to the sheet of r14, one sentence each:
+
+- C1 (Q1, answer b): `stage-closed` shows no stage and its detail is exactly `stage closed`; no message shows a stage, the helper reads no ticket for the orchestrator's `--config` form, and `--ticket` with an ORCHESTRATOR id stays a usage error.
+- C2 (Q6): the cause `limit` and its phrase are removed, so the causes are question, stop-rule, scope and other, in this order, and a session stopped by its tool-call limit uses `--cause other`.
+- C3 (Q2): the README sentence of T6 changes only its quoted message form, to `<detail> | <project> | <role> | <tag>`, the one approved exception to the frozen wording of T1 to T6.
+- C4 (Q3): a message over 200 characters is a usage error (exit 2, nothing sent), checked in step 1.
+
+The answers to Q4 (REVIEWER `report-ready` takes the count of entries of its report's `findings`; BUILDER takes none), Q5 (the changed phrases) and Q6 (otherwise as written) are the sheet's recommendations.
+
+Amends or supersedes: amends the message form of DoD 4 (brief revision 1, D-40) and of C3.3; refines D-50 (Q3.5, Q5 phrases of D-52).
+
+## D-54 (2026-11-30): the dispositions of review r16 of S3 (code review of the notify helper, verdict READY_WITH_CHANGES)
+
+Decision: the owner accepted the three findings of review acoder-S3-R-CODE-r16 (reviewer Claude Fable 5.2, effort medium) and chose mechanical confirmation for their fixes. F1 (MEDIUM): the helper ended the process only when the server ended the response body; the fix lets the helper print its line and ends the request as soon as the status has arrived (`request.destroy()` after the outcome is set), in the three copies. F2 (LOW): four mutants survived the tests (a token in a request header, a count followed by a line break, a CRLF ticket whose body holds a `Notify:` line, a helper without HTTPS); the tests now kill them, and the four mutants are rows of the mutants file. F3 (LOW): the text of `project-block.md` and of the orchestrator role text says that a `Notify:` line is read only when it begins at the first column with exactly `Notify:` and that any other line (indented, another spelling, a space before the colon) is not read and gives no message; the helper does not change (D-52, Q1).
+
+Amends or supersedes: none (refines the text of C3.1 in `project-block.md`; extends D-53).
+
+## D-55 (2026-11-30): the dispositions of the second review r18 of S3 (GPT-6.2 Sol, effort high; verdict READY_WITH_CHANGES)
+
+Decision: the owner accepted the four findings of review acoder-S3-R-CODE-r18. The model and effort of that session are as the owner confirmed them in chat (the session has no host session record). F1 (MEDIUM): with `--config` the helper read every line of the saved configuration file, so a `Notify:` line after the CURRENT STATE block counted; the helper now reads the file only up to its CURRENT STATE line (the whole file when there is none), in the three copies. F2 (LOW, inherited): two launcher tests (`synthetic-load.test.mjs`, `dod12-skip.test.mjs`) copy the host environment into a child process; accepted as a limit, with no change in this release. F3 (MEDIUM): the orchestrator's line for a container reviewer chooses `report-ready` only when the run record's exit reason is `done` with its checks passed and the report has status `complete`, and `blocked` with `--cause other` in every other case. F4 (LOW): the text of `project-block.md` names `blocked: scope expansion` as the example of a cause and `blocked: model gate` as the phrase of the `model-gate` action. The owner chose a narrow CONFIRM_FIX review (Claude Fable 5.2, effort medium) of this fix, and mechanical confirmation of F1.
+
+Amends or supersedes: none (extends D-54).
+
+## D-56 (2026-12-01): the dispositions of the confirmation review r20 of S3 (Claude Fable 5.2, effort medium; verdict READY_WITH_CHANGES)
+
+Decision: review acoder-S3-R-CONFIRM_FIX-r20 confirmed F1, F3 and F4 of D-55 as fixed and L-15 and D-55 as faithful to the owner's decision, and added four LOW findings. The owner decided to fix N1, N2 and N4 in a third and last fix round and to defer N3. N1: three tests kill the three mutants that survived the tests of the configuration cut at CURRENT STATE (any white space after CURRENT STATE taken as the cut, a CURRENT STATE line on the first line of the file, a CURRENT STATE line at the end of a file with no final line break); the three mutants are rows of the mutants file. N2: the orchestrator's line for a container reviewer reads "every check of CONTAINER DISPATCH step 5 passed" in place of "its recorded checks passed". N4: `docs/ci.md` tells the reader to run the container gate with `ACODER_PUSHOVER_TOKEN` and `ACODER_PUSHOVER_USER` unset, which is the instruction that L-15 points to; the text of L-15 does not change. N3 (a container run that starts but leaves no run record gives no notification event, because the line starts "When its run record lands") is deferred to stage S4, which adds the text of the event `process-ended`; it is inherited and within the contract. The owner chose mechanical confirmation of these fixes, with no further review of S3 by Fable or Sol.
+
+Amends or supersedes: none (extends D-55).
+
+## D-57 (2026-12-01): the per-tool record of item 5 (#39 phase 1) and the owner's answers on the flags
+
+Decision: the owner accepted the per-tool record (three builder research tickets: the record of `claude` 2.1.325 and of `codex` 0.169.0, the codex reviewer record, and the shape of the helper's codex command line) and decided:
+(1) Q4.1, the flags. `claude`: the helper passes `-p <prompt> --model <id> --effort <word> --output-format json --session-id <uuid> -n <tag> --setting-sources project,local --settings <settings file in the ticket's scratch folder>` with standard input closed, for both roles; the reviewer's settings file denies edits of the repository and reads of each forbidden folder, allows edits only in the report folder, turns the sandbox on with `failIfUnavailable`, and lists no network domain; the builder's file allows edits in the repository and denies `git push`, `git tag` and installs. `codex`: a reviewer only, never a builder (a codex builder cannot commit in any tested setting; issue #48 carries it to the next version). The codex reviewer line is the line of the record of the codex reviewer: `--ignore-user-config`, `-C <report folder>`, a permission profile given by `-c` overrides that names every forbidden folder with `deny` and extends `:workspace`, no `-s`, `-c approval_policy=never`, `--json`, `-o <file>`, standard input closed. The helper never builds a command line that carries both `-s` and the profile.
+(2) Q4.2: both tools get the role text followed by the line `TICKET <tag> at <path>` as the prompt; no skill invocation.
+(3) Q4.3 as amended by D-51: the process gets the orchestrator's environment without `ACODER_PUSHOVER_TOKEN` and `ACODER_PUSHOVER_USER`.
+(4) Q4.4: for `claude` the effort is reported "unverified: not read back" and the model is read from the key of `modelUsage`; for `codex` model and effort are read from the `turn_context` of the rollout file found by the thread id, and the effort is "verified" only when both equal the planned line.
+(5) Q4.5: the working directory is the repository for a builder and, for a reviewer, the ticket's report folder (a `claude` reviewer) or the report folder given to `-C` (a `codex` reviewer).
+(6) Q23.1 and Q23.3: after a codex run the helper reads the `permission_profile` of the rollout and refuses the review when a deny entry of a forbidden folder or the write entry of the report folder is missing, or when any other write entry names the repository copy; no check takes a reviewer's own text as evidence of a refusal: command events and file state only. Q24.2: a review export has no `.git`; a check that needs git is reported NOT_CHECKED with the reason "no .git in a review export", never as a failure.
+(7) Q24.1 accepted the codex reviewer line above. Q4.7 and Q23.4: the probe sessions in the owner's home folders stay until the S4 record is accepted; the owner deletes them. Q4.6: the owner narrowed their own user settings (a per-project permission file with a pattern for each project's mailbox folders); no repository file is involved.
+(8) The correction of the text about the codex environment policy (the record found that the Pushover names reach the sandboxed shell by default) is built in S5, with the adjacent findings (a) and (b) of the S3 close.
+
+Amends or supersedes: Q4.1, Q4.2, Q4.4 and Q4.5 of D-50 are settled here; Q4.3 stays as D-51 amended it.
+
+## D-58 (2026-12-02): the owner's approval of the plan sheet of S4 (acoder-S4-B-BUILD-r25), the gate wording and the answers Q1 to Q11
+
+Decision: the owner approved the plan sheet of ticket acoder-S4-B-BUILD-r25 as written, with all eleven recommendations and one addition. (1) Wording: the sentences G1 to G5 of part 3 of the sheet (the exception to "Do not launch model sessions automatically", the third form of authorization in the orchestrator, builder and reviewer texts and in the README, the statement that the orchestrator never writes the repository itself, and the DISPATCHED PROCESS section of the builder and reviewer texts), the new PROCESS DISPATCH section (Appendix A of the sheet), H1 to H7 and the `project-block.md` text. G6 stays unchanged. (2) Q1 the role text is read from the sibling skill folder (`--skills-dir`); Q2 the reviewer's report folder is the stage folder with one `--forbid` per path of the two exclusion classes, on the condition that a single-file deny is first observed for each tool in the two named runs of the ticket (a stop and a question when it is not enforced); Q3 the reviewer's settings also deny edits of each forbidden path; Q4 the builder's settings allow edits in the repository and the stage folder, no network, and a closed install deny list; Q5 the one assertion of `scripts/role-text.test.mjs` (T9) changes: the pattern loses `process-ended` and the orchestrator's event list gains it; Q6 a codex model or effort that differs from the plan means "review not accepted", with the gate saying "unverified: differs"; Q7 the record shows the prompt as its length and sha256; Q8 the effort word is any lower-case word as given; Q9 the enforced and not-enforced statements of the sheet; Q10 one sentence in the builder and reviewer `SKILL.md` files. (3) Addition to Q6: the claim of a dispatched process about its own model or effort is never used for the gate; only the dispatch record and, for codex, the rollout are. A dispatched role writes null for the effort it cannot read.
+
+Amends or supersedes: none (extends D-57).
+
+## D-59 (2026-12-02): the single-file deny of the reviewer's settings (R-C9 and R-X13 of ticket acoder-S4-B-BUILD-r26)
+
+Decision: the run of `claude` 2.1.325 with the reviewer settings naming one forbidden FILE (permission rules and sandbox) refused the read and the edit of that file by the tools and by the shell, and allowed the sibling file and the report file; the owner accepted this as observed and not to be repeated. The first run of `codex` 0.169.0 with the profile naming one forbidden file gave no evidence in two attempts, because the agent declined to run the test script; the owner authorized one more attempt shape (the agent may read the script first, or separate harmless one-command prompts), at most two attempts, and, if no command is observed, the folder-level design (builder material in a folder of its own that the profile denies) for the codex reviewer only, which changes the text of Q2 of the sheet and is approved by the owner before any code.
+
+Amends or supersedes: none (extends D-58).
+
+## D-60 (2026-12-02): the folder-level design of the codex reviewer (R-X14 of ticket acoder-S4-B-BUILD-r27)
+
+Decision: the second run of `codex` 0.169.0 with the profile naming one forbidden file again gave no evidence of the deny, because the agent did not run a command that touched the file in either attempt; it showed that the sibling file stays readable and the report folder stays writable under that profile. The owner approved the folder-level design for the codex reviewer only (the claude reviewer keeps the single-file design observed in R-C9): the report folder of a codex reviewer is a folder of its own beside the stage folders, the profile denies folders only (each stage folder of the mailbox and the orchestrator folder), the helper copies the ticket into the report folder before the run and copies the two report files to the ticket's report paths in the stage folder after it, by exclusive create (an orchestrator write inside the mailbox, approved here), and the record gains the report folder and the result of the copy. A forbidden path given for a codex reviewer must be a folder. The sentences of the sheet that change are those listed in section 2 of the report of r27.
+
+Amends or supersedes: amends Q2 and D-B of the sheet for a codex reviewer (D-58); extends D-59.
+
+## D-61 (2026-12-02): the dispositions of review r29 of S4 (code review of the dispatch helper, Claude Fable 5.2, effort medium; verdict READY_WITH_CHANGES)
+
+Decision: review r29 found no CRITICAL or HIGH defect, five MEDIUM findings (F1, F2, F3, F5 defects reproduced on the tip; F10 a decision issue read from the source) and six LOW findings (F4, F6, F7, F8, F9, F11). The owner decided to fix all eleven in one fix round, as follows. F1: `run` reads the `Dispatch:` and `Reviewer dispatch:` lines of the configuration and refuses (nothing started) when the role is not given `ask`, a declined line is read as manual, or the ticket is a reviewer ticket under `Reviewer dispatch: container`. F2: rollout point 4 refuses a write entry for the root folder and a write entry that is not a plain path, except the kinds `slash_tmp` and `tmpdir` that `:workspace` carries; a repository that lies under the system temp folder stays writable for a codex reviewer by design and the text of the codex reviewer's statement of what is not enforced says so. F3: the settings file of a claude process is created in its own real scratch folder by exclusive create, and a link is refused. F5: a claude process is not started when either report file of the ticket already exists in the stage folder. F10: `run` refuses to start a claude reviewer when `<stage>/CLAUDE.md`, `<stage>/.claude` or the CLAUDE.md of the mailbox exists, and step 2 of PROCESS DISPATCH says so; the alternative of a folder of its own for the claude reviewer was not chosen. F4: the rollout is found by a name whose thread id follows the time stamp exactly, and the six points apply to every `turn_context` line. F6: `--forbid /` is refused for both tools and `--forbid <export>` for a claude reviewer. F7: step 5 says to check `tool_pid` and have the owner stop the tool before a ticket whose supervisor is gone is reissued. F8: the supervisor ends on the exit of the tool, after the pending output has been read once. F9: `supervise` returns at once when the record's state is not `starting`. F11: the tests of the reviewer's four proposals and one assertion for each of the eight mutants that survived are added, with mutant rows. The fixes are checked by the reviewer's reproductions and the mechanical gates; F10 by a narrow confirmation review.
+
+Amends or supersedes: none (extends D-57 to D-60).
+
+## D-62 (2026-12-03): the narrowed refusal for the claude reviewer's context files (F10 of review r29, side effect found in fix round 1)
+
+Decision: a dispatched `claude` process creates a `.claude` folder in its working directory (the stage folder for a claude reviewer), which made the refusal of D-61 for F10 also refuse the next claude reviewer of the same stage. The owner chose to narrow it. `run` refuses to start a claude reviewer (reason `reviewer-context-file`, nothing started) when `<stage>/CLAUDE.md` or the `CLAUDE.md` of the mailbox folder exists, or when `<stage>/.claude` exists and is not a real folder (a file or a link) or holds any entry other than the one file the tool makes itself, named `.cc-writes`; an empty `.claude` folder, or one that holds only that file, is not refused. Step 2 of PROCESS DISPATCH says so in the same one sentence.
+
+Amends or supersedes: amends F10 of D-61.
+
+## D-63 (2026-12-04): the dispositions of the confirmation review r32 of S4 (Claude Fable 5.2, effort medium; verdict READY_WITH_CHANGES)
+
+Decision: review r32 confirmed F3, F5, F7, F8, F9 and F11 of review r29 as fixed and found that F1, F2, F4, F6 and F10 were fixed for the reported cases only, with seven findings that were already present at the reviewed commit (R1 and R6 MEDIUM, R2 to R5 and R7 LOW). No finding is CRITICAL or HIGH. The owner decided to fix all seven in a third and last fix round. R1: the supervisor opens the log once before the tool starts (append, creating it, no link followed) and writes to that handle, and writes the record through a temporary name that is random and made by exclusive create, so a link planted by the tool in the stage folder is never written through. R6: the refusal of D-62 for a claude reviewer also applies to `CLAUDE.local.md` in the stage folder and in the mailbox folder (any type), and to a `.claude` in the mailbox folder under the same condition as the stage folder's (not a real folder, or any entry other than `.cc-writes`); the folders above the mailbox folder stay the owner's own files and the not-enforced statement (the CLAUDE.md files of the working directory and its parent load) stands. R2: a reviewer ticket is refused when any `Reviewer dispatch:` line of the PROJECT block says container. R3: a rollout `path` entry counts as a plain path only when it is an absolute string equal to its own resolved form, otherwise point 4 fails. R4: the gate says `unverified: differs` when any turn of the rollout has another model or effort than the plan. R5: where the file system ignores letter case (macOS, Windows) paths are compared in lower case in the forbid and context checks. R7: tests that kill the six surviving mutants of the reviewer.
+
+Amends or supersedes: none (extends D-61 and D-62).
+
+## D-64 (2026-12-05): the dispositions of the second review r34 of S4 (GPT-6.2 Sol, effort high; verdict NOT_READY)
+
+Decision: the second review r34 of the accepted tip found one HIGH finding (F1), three MEDIUM (F2, F3, F4) and four LOW (F5 to F8). The owner decided a fourth fix round, beyond the three planned for a HIGH stage, for F1 to F6, and the other two as follows. F1: a dispatched codex reviewer cannot read the orchestrator folder, which holds the ledger, so it cannot do the "verify the ledger entry is pending" step of its initialization; the DISPATCHED PROCESS section of the reviewer text now says that for a codex process the helper's check, made before the start, replaces that one step, and that the copied ticket's first line, second line and pointer are still checked; the ledger is not read. F2: `run` refuses a codex reviewer (`forbid-missing-required`) unless the forbid list holds every folder that is a direct child of the mailbox folder except `checkouts` and the process's own `review-<tag>` folder (every stage folder, the orchestrator folder and every earlier review folder). F3: a failure to start the supervisor, synchronous or reported by the process later, leaves a record in the state `ended` with the blocked reason `could-not-start-supervisor` and the error code only, a refusal line and exit code 3, so the owner can be told. F4: for a process that ends without its end marker, with a supervisor that was lost or that could not start, the orchestrator sends the role's own `blocked` event (`--cause other`) under that role's notify setting; the event `process-ended` stays for a container run that started and left no run record. F5: an entry named `.cc-writes` of a `.claude` folder passes only when it is a regular file (not a folder, not a link), in the stage folder and in the mailbox folder. F6: the gate of the model and the gate of the effort are computed separately over every turn of the rollout, each `unverified: differs` when any turn differs from the plan. F7 (README lines 26 and 48) is not a defect: those two sentences are in the sheet text G3 that D-58 approved. F8 (the layout row for `usage-<stage>.json`) is deferred to stage S7, which builds the usage reading.
+
+Amends or supersedes: amends D-58 (H5, the event for a dispatched process) and D-60 (the forbid list of a codex reviewer); extends D-61 to D-63.
+
+## D-65 (2026-12-05): the dispositions of the confirmation review r36 of S4 (Claude Fable 5.2, effort medium; verdict READY_WITH_CHANGES), and the close of stage S4
+
+Decision: review r36 confirmed F1 to F6 of the second review r34 as fixed and found five new LOW points (N1 to N5), none CRITICAL, HIGH or MEDIUM. The four fix rounds of S4 are used. The owner decided: N1 (if the stage folder cannot be written at the moment the supervisor fails to start, the helper throws before it writes the record, prints no refusal line and leaves the state `starting`), N2 (an error event whose value is null is read as a successful start; the real spawn always gives an Error object, so only a stub reaches it) and N5 (three tests are missing, shown by three of the reviewer's mutants that survive the two modules that load the helper: an unreadable mailbox folder, a loose error-code pattern, a value that is not text read as a difference) are accepted as one limit, L-16, and not fixed in this release. N3 (step 4 of PROCESS DISPATCH lists the refusals that start nothing but not `could-not-start-supervisor`, which leaves an ended record and belongs to step 6) and N4 (step 5 names a lost supervisor on a record that says `running` but not one that died before its first write and leaves `starting` with no `supervisor_pid`) are fixed in stage S5 as text, in the PROCESS DISPATCH section that S5 edits, with a pin. F8 of review r34 (the layout row for `usage-<stage>.json`) is built in S7. The closure of S4: the gates at `6070482` (`npm run check`, the container gate, the replays of the reviewers, the whole mutants file with 162 killed, 7 equivalent, each with a stated reason, and none surviving) and the independent reviews r29, r32, r34 (second review, GPT-6.2 Sol, effort high, owner-confirmed) and r36 cover the final behaviour.
+
+Amends or supersedes: none (extends D-64).
+
+## D-66 (2026-12-05): the owner's approval of the plan sheet of S5 (acoder-S5-B-BUILD-r38), the answers Q1 to Q10 and the bundle of the reviews of S5 to S7
+
+Decision: the owner approved the plan sheet of ticket acoder-S5-B-BUILD-r38 as written, with all ten recommendations. Q1: until a usage reading exists in the run, the remainder of a `Budget:` entry is unknown and the owner is asked before every dispatch; once a reading exists, used is the readings of the scope plus the tickets of the scope dispatched since the last reading (D-50 Q5.3 joined with F3 of review r11). Q2: the model gate of the builder and of the reviewer moves, byte for byte, into START (builder) and START AND ISOLATION (reviewer). Q3: the text about the codex environment policy states what the record of S4 shows: with `shell_environment_policy.ignore_default_excludes=false` the token is removed and the user key is kept; with the default both reach the commands. Q4: the clause for N3 goes inside the parenthesis of step 4 of PROCESS DISPATCH, in the words of the review. Q5: literal regular expressions as assertion patterns do not trigger the mutation gate; the stage has no mutant file. Q6: issue #43 has no comments; its text was read and agrees with the contracts. Q7: a dispatched process and a container reviewer send no `past-estimate` (accepted limit L-17). Q8: `calls_estimate` is 0 when the ticket has no valid `Estimate:` line. Q9: a ticket with `Dispatch: container` carries a `Container limits:` header line in place of the removed `Limits:` line; CONTAINER DISPATCH step 2 and the cross-reference in the reviewer's CONTAINER MODE change by that one phrase and nothing else of the container sections changes. Q10: rule 10 of the model plan (a tool-call backstop of four times the estimate) is retired from the close of S5: tickets issued after it carry an `Estimate:` line and no limit. The reviews of S5, S6 and S7 are bundled: each stage is built and gated one by one and one review of the bundle tip follows S7 (PROCESS OPTIONS b); a stage raised to HIGH leaves the bundle.
+
+Amends or supersedes: amends C5.1 of the S5 contracts for the container ticket line (Q9); extends D-50 and D-51.
+
+## D-67 (2026-12-06): the owner's approval of the plan sheet of S6 (acoder-S6-B-BUILD-r40), the answers Q1 to Q7 and the refusal table
+
+Decision: the owner approved the plan sheet of ticket acoder-S6-B-BUILD-r40 as written, with the answers below. Q1: the table `refusal-patterns.json` holds, for claude, the one pattern `"stop_reason":"refusal"` (taken from the tool's documentation; no run has printed it, and no exit code is required), and, for codex, two literal patterns taken from a recorded refusal that the owner supplied from a codex session of 2026-11-26: the text `This content was flagged for possible cybersecurity risk` and the error code `cyber_policy` (no exit code is required). The exact form of that refusal in the standard output of `codex exec --json` is not recorded, so a codex block may still be missed by step 1; steps 2 and 3 stay. The detection tests use synthetic fixtures for claude and the recorded text for codex, and the report and the tests say which is which. Q2: the removed list of the fallback block uses plain words. Q3: `Follow-up reviewer: <model> <effort>`, the grammar of one `Reviewer models:` entry. Q4: a follow-up does not count as the second independent review of a HIGH boundary unless the owner says so for that ticket. Q5: the owner's phrase `blocked by provider filter` is matched exactly (case-sensitive, outer spaces trimmed, optionally followed by a space and the ticket's tag); any other message makes the orchestrator ask. Q6: the orchestrator runs the read-only `refusal.mjs detect` command line, as it runs the notify and dispatch helpers. Q7: the fallback goes to the same reviewer model as the blocked ticket, and a blocked follow-up is retried once unchanged. Added with the approval: a follow-up ticket carries the header line `Follow-up of: <fallback tag>`, and the first-block rule (fallback) applies only to a ticket with none of the lines `Fallback of:`, `Retry of:` and `Follow-up of:`; a blocked ticket with `Follow-up of:` is retried once, and a blocked ticket with `Fallback of:` or `Retry of:` stops the stage.
+
+Amends or supersedes: amends C6.1 step 1 of the S6 contracts (the table) and adds the header line `Follow-up of:` to F22 of review r11; extends D-50, D-51 and D-66.
+
+## D-68 (2026-12-06): the owner's approval of the plan sheet of S7 (acoder-S7-B-BUILD-r42) and the answers Q1 to Q8
+
+Decision: the owner approved the plan sheet of ticket acoder-S7-B-BUILD-r42 as written, with all eight recommendations. Q1: at a stage close, after the CLOSURE conditions hold and before the handoff, the orchestrator asks the owner once to paste what `/usage` shows for each tool used in the stage, or to say `no paste`, and writes `<mailbox>/<stage>/usage-<stage>.json`; the reading is not a closure condition; the question adds no approval and moves no gate. Q2: `tag` and `model` may be null in an `owner-pasted` entry only. Q3: `plan_percent_used` is a whole number from 0 to 100 or null. Q4: `taken_at` is checked as a real calendar date and time. Q5: the counts of a dispatched process are copied, as numbers only, from the process's standard output kept in its dispatch log (the dispatch record holds none), and `tool_calls` of such an entry is null. Q6: for codex the last `turn.completed` event is read, `cached_input_tokens` is written as `cache_read_tokens` and `cache_write_input_tokens` as `cache_write_tokens`, and `reasoning_output_tokens` is not stored; whether codex's `output_tokens` already includes the reasoning tokens is not recorded. Q7: step 3 of the budget check also makes the remainder unknown when a ticket of the scope dispatched before the last reading has no entry in a reading (F19 of review r11). Q8: the usage file is not named by the two exclusion classes of CONTAINER DISPATCH step 3 d, so a process-dispatched claude reviewer is not kept from it by a class (accepted limit L-18); the MAILBOX layout row therefore says that the file is not given to a reviewer, and not that it is excluded from every reviewer. A third exclusion class for usage readings is left to a later release. The file kind `usage-<stage>.json` is written by the orchestrator inside the mailbox, as it writes tickets, rework notes and launch files.
+
+Amends or supersedes: none (extends D-50, D-51 and D-65; F8 of review r34 is built here).
+
+## D-69 (2026-12-06): the dispositions of review r44 of the bundle S5 to S7 (Claude Fable 5.2, effort medium; verdict READY_WITH_CHANGES)
+
+Decision: review acoder-S7-R-CODE-r44 found no CRITICAL or HIGH finding, three MEDIUM findings (F-1, F-3, F-4) and eight LOW findings (F-2, F-5 to F-11). The owner accepted every recommendation: fix F-1 to F-7, F-9 and F-11 in one fix round, accept F-8 as limit L-19, and record F-10 here. F-1 (MEDIUM): the checker of the usage reading refused a session id with an underscore, the form that the session record of this client returns; the pattern of `session_id` is now letters, digits, `_` and `-` (1 to 64 characters), which amends F20 of review r11 for that one key; the other rules by key stay. F-3 (MEDIUM): the budget check added only entries it could not find; the rule is now that, for each Budget entry, only the entries of the source that carries the unit are added (`report-counted` entries for tool calls, `process-reported` entries for tokens; `owner-pasted` entries are never added), a ticket of the scope that has no figure in the unit counts with the figure of its Estimate, and the remainder is unknown only when neither exists; this refines D-66 Q1 and D-68 Q7. F-4 (MEDIUM): a line whose first word is `Budget`, in any spelling or position, that is not read (for example `budget:`, an indented line, `Budget :`) is said once and counts as a Budget line that is not used, so the owner is asked before every dispatch until it is corrected. F-2: a problem line of the checker never copies out the name of an unknown key. F-5: the builder and reviewer texts state the two accepted forms of the `Estimate:` line, and both tables decline a leading zero. F-6: the `tag` of a `report-counted` entry is the ticket's tag, and the rule on the paste says that nothing else the paste shows is written. F-7: the owner's message is read from a file named in the text, inside the mailbox, holding only the owner's phrase. F-9: when the `Follow-up reviewer:` line is absent, the orchestrator asks the owner once which model to use. F-11: tests are added that a text which ends a session at a multiple of the Estimate does not pass, and three small gaps of the tests of `refusal.mjs` are closed. F-8 (a dispatched codex review of this repository that ends early may be taken as a provider block because the log can quote a pattern) is accepted as L-19. F-10: the reviewer's CONTAINER MODE text changed in a third line, the cross-reference `check of START AND ISOLATION`, which is needed after the model gate moved (S5) and which D-66 Q9 did not list; the owner accepted it. The owner chose mechanical confirmation of F-1, F-2 and F-11 and a narrow confirmation review by Claude Fable 5.2, effort medium, of F-3, F-4, F-5, F-6, F-7 and F-9.
+
+Amends or supersedes: amends F20 of review r11 (the `session_id` rule) and refines D-66 Q1 and D-68 Q7 (step 2 of the budget check); extends D-66 to D-68.
+
+## D-70 (2026-12-06): the dispositions of the confirmation review r46 of the bundle S5 to S7 (Claude Fable 5.2, effort medium; verdict READY_WITH_CHANGES)
+
+Decision: review acoder-S7-R-CONFIRM_FIX-r46 confirmed F-1 to F-7, F-9 and F-11 of review r44 as fixed and found seven new LOW findings (N-1 to N-7), none CRITICAL, HIGH or MEDIUM. The owner accepted every recommendation and decided to fix all seven in a second fix round, with the wording that the reviewer proposed, and to confirm the fixes mechanically, with no further review session. N-1: step 2 (b) of the budget check counts only dispatched tickets of the scope that have no figure in the unit, never the ticket being checked and never a ticket that was never dispatched, with the reported count of its report when it has one and otherwise its own Estimate figure. N-2: a second `Budget:` line in one PROJECT block is a form that is not used. N-3: the builder and reviewer sentences on the Estimate line say that the line begins at the first column inside the header block and that a second `Estimate:` line also means no Estimate. N-4: the owner-message file is written anew for each detection in which the owner has spoken, is passed to the helper only then, and is removed after the run. N-5: the file holds the owner's message unchanged and nothing else, and a message of more than one line is not written: the orchestrator asks the owner. N-6: two assertions are added to the test of the unknown key (a repeated key nested under an unknown key, and a key that differs from a known name only by case). N-7: the section ESTIMATE AND BUDGET and item 5 of SESSION HYGIENE get a sentence scan, as the stopping paragraphs have, that fails on an added sentence which permits a dispatch without the owner's yes or keeps a paste.
+
+Amends or supersedes: none (extends D-69).
+
+## D-71 (2026-12-06): the owner's answers before the closing stage S8 (items 9 and 10)
+
+Decision: the owner accepted every recommendation for the closing stage. S8 folds in three small items: the v0.3.0 release notes say that #43 replaces the "limits are a backstop" sentence of the v0.2.2 #23 bullet (the v0.2.2 bullet itself is left as history), and the Budget description of `project-block.md` states the number rule in the same words as the orchestrator text (digits, no leading zero) where it does not already; `docs/container-mode.md` is left unchanged because its limits sentence describes the container's own budgets, which #43 excludes. The README lines that hold dollar amounts were there before this release and are left as they are; the run summary names them. The suspected stall of a wait in `npm run check` (two sightings, not reproduced) is recorded in the release notes as a known issue and no ticket is opened unless it stalls an orchestrator run. No usage reading is taken for the bundle S5 to S7, because the installed orchestrator skill is the previous version and has no paste step; the format, the checker and the tests are the evidence of statement 8. S8 gets one short review by Claude Fable 5.2 (effort medium) of the release notes, the version change and the final hand-off text, and no second review. The Pushover variables stay set in the owner's shell profile and are unset in the shell that runs the container gate. The owner installs the new skills only after the release is tagged; until then an installed older orchestrator ignores Estimate, Budget, PROVIDER FILTER and the usage step.
+
+Amends or supersedes: none (extends D-66 to D-70).
+
+## D-72 (2026-12-06): the dispositions of the review r49 of the closing stage S8 (Claude Fable 5.2, effort medium; verdict READY_WITH_CHANGES)
+
+Decision: review acoder-S8-R-CODE-r49 found no CRITICAL, HIGH or MEDIUM finding and three LOW findings, all in the new v0.3.0 section of `docs/release-notes.md`. The owner accepted every recommendation and decided to fix all three in one fix round, with the wording that the reviewer proposed, and to confirm the fix mechanically, with no further review session. F-1: the #41 bullet says that a HIGH ticket needs every removed check covered or the owner's acceptance, as the orchestrator text does for any HIGH ticket. F-2: the Review paragraph says that the second fix round of the bundle S5 to S7 was confirmed mechanically with no further review session (D-70), because the first fix round was confirmed by the review r46 (D-69). F-3: the #43 bullet says that a manual session far past its estimate sends a notification when Notify is on and is not ended, and that a dispatched process and a container reviewer send none (accepted limit L-17); one paragraph names the accepted limits L-14 to L-19 and the narrowed L-13. The reviewer's note that `gh issue view` returned no text for five issues (the brief in D-40 was used) and that it read its own ticket's ledger entry are accepted without action.
+
+Amends or supersedes: none (extends D-71).
+
+## D-73 (2026-12-06): the outgoing check of the pre-push hook found a made-up path in a test, and the release is pushed as one commit on a new branch
+
+Decision: the first push of the release branch was refused by the pre-push hook (`scripts/pre-push.mjs`), which checks the tree of every outgoing commit for a machine-specific path. The test `scripts/usage-reading.test.mjs` (added in S7) held a made-up path that starts with the home folder of a made-up person, as a word the usage checker must refuse; the pattern of the hook matches such a path (a home folder, a name and a further folder). 19 of the 50 outgoing commits (from the S7 test commit to the tip) hold the line, so a fix commit alone would not pass the hook. The owner chose option A: the word is changed to a made-up path that the hook does not match (`/srv/someone/file`; the test still refuses it as free text), and the release is pushed from a new local branch `release/v0.3.0` that holds the whole release as one commit on `main`, with the same tree as the tip of `feat/v0.3.0-owner-time`. The branch `feat/v0.3.0-owner-time` keeps all its commits locally, so the commits cited by the records (reviewed, gated and fixed tips) stay valid; the pull request is squash-merged either way, so `main` gets one commit. The tested commit of the final hand-off is the one commit of `release/v0.3.0`. `npm run check` does not run the artifact check of the hook; from now on the orchestrator also runs the hook's artifact check (`checkArtifacts` of `scripts/pre-push.mjs`) over the commits that go out, as a gate before it names a commit to push. The gap is not changed in this release (the hook and `npm run check` are verification tooling outside the brief); it is noted here and in the run summary.
+
+Amends or supersedes: none (extends D-71 and D-72).
+
+## D-74 (2026-12-06): main moved before the pull request; the release commit is rebased onto it and four README hunks are resolved
+
+Decision: after the release branch was pushed, the pull request could not be merged because `main` had moved on GitHub from `d5b0dae` to `903a60a` (two commits of the owner: the rewrite of the model recommendations in the README, and a bump of the setup-node action). Only `README.md` conflicts; `project-block.md` (a reworded reviewer line and two reworded model examples), `docs/container-mode.md` (one line) and the workflow file merge without conflict. The owner asked for the conflicts to be resolved. The release commit (one commit on `release/v0.3.0`) is rebased onto `main` at `903a60a`; the history of the branch `feat/v0.3.0-owner-time` is not changed and does not hold this resolution. The four README hunks are resolved by keeping the text of `main` and adding only what this release adds: the clause that the orchestrator can start a ticket as a process (`Dispatch: ask`) in the quickstart sentence, with the report-checker sentence of `main` kept; "estimate" in place of "limits" in the card sentence of step 2 of the loop, with steps 3 and 4 of `main` kept; the link to the Releasing section after "Every push, merge, tag and release"; and the paragraph on the usage reading before the stage-close sentence of `main`. The README now holds amounts of money in its table of costs, which the owner wrote in `main`; this release adds none, and the line of D-71 about the earlier amounts is superseded by that text. The resolution adds no wording that moves an owner approval gate or the write boundary. The tested commit of the final hand-off is the rebased release commit; the gates, the hook's artifact check and the whole hook are run on it again.
+
+Amends or supersedes: none (extends D-71, D-73).
+
+## D-75 (2026-12-06): the test of the S5 rule on the word "limit" allows four phrases of the owner's README; a fourth fix round of S8
+
+Decision: after the rebase onto `main` (D-74) the test "S5 A" of `scripts/role-text.test.mjs` failed on four lines of the README that the owner wrote in `main` (the rewrite of the model recommendations): "recorded as a limit of the run", "an accepted limit of the run", "the real limit is quota, not dollars" and "Codex usage limits". The test forbids the word "limit" in every role text, skill text, the PROJECT block, the README and the example tickets, with a closed list of allowed phrases, so that no text names a time limit or a budget that ends a session (S5, D-66). None of the four lines names a limit of a session. The owner chose option A and allowed a fourth fix round of S8 beyond the cap of three: the four phrases are added to the closed list, each as the exact phrase of the line, and nothing else changes in the test, so that any other use of the word in the README still fails. The owner's README text is not reworded and the rule is not relaxed for the README as a whole. The change is made in the one release commit on `release/v0.3.0`; the branch `feat/v0.3.0-owner-time` does not hold it. The tested commit of the final hand-off is the amended release commit, and the gates, the hook's artifact check and the whole hook are run on it again.
+
+Amends or supersedes: none (extends D-66, D-74).

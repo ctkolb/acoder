@@ -4,10 +4,11 @@ import path from 'node:path';
 import nodeTest from 'node:test';
 import { SKIP } from './helpers/container-env.mjs';
 import { assertStagingGone, assertStopOrder, withContainerRun } from './helpers/container-run.mjs';
+import { assertBound, hostLoad, loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime or
 // ACODER_TEST_IMAGE (S4-AC17). Each container test asserts on the record and files its own run produced.
-const t = (name, fn, timeout = 240000) => nodeTest(name, { timeout, skip: SKIP }, fn);
+const t = (name, fn, timeout = loadScaled(240000)) => nodeTest(name, { timeout, skip: SKIP }, fn);
 const BOUND = 262144;
 
 // The host's own view of the disk sum of A8.6: regular files under scratch (no link followed) plus both reports and the run's logs.
@@ -40,7 +41,8 @@ function watcher(fx) {
 // S4-AC20 (DoD 5; R7-07, R9-01/03) dod5-disk: the real budget controller is wired to runReview. A stub writes persistently past a small
 // scratch_max_bytes bound while a pre-usage stream is OPEN: detected within 2000 ms, stopped within a further 20 s, budget disk with the
 // limits in the record; STOP first and the summary before any agent signal; lower-bound counts, no usage_unreported.
-t('dod5-disk: persistent scratch writes past the bound with a stream open: detected within 2000 ms, stopped within 20 s, budget disk, STOP and summary before any agent signal', async () => {
+t('dod5-disk: persistent scratch writes past the bound with a stream open: detected within 2000 ms, stopped within 20 s, budget disk, STOP and summary before any agent signal', async tc => {
+  const loadStart = hostLoad();
   let watch = null;
   try {
   await withContainerRun({
@@ -57,7 +59,9 @@ t('dod5-disk: persistent scratch writes past the bound with a stream open: detec
     assert.equal(record.usage.usage_missing, 1);
     const order = assertStopOrder(timeline);
     assert.ok(watch.crossed !== null, 'the host saw the bound crossed');
-    assert.ok(order.stopAt - watch.crossed <= 2000, `detected within 2000 ms (${order.stopAt - watch.crossed} ms)`);
+    // A bound of the launcher's contract (A8.6): never widened; a miss on a busy host is a todo (#46, C2.3).
+    const detected = order.stopAt - watch.crossed;
+    await assertBound(tc, { test: 'dod5-disk: detected within 2000 ms', measured: `${detected}ms`, bound: '2000ms', passed: detected <= 2000, loadStart, message: `detected within 2000 ms (${detected} ms)` });
     const agentExit = timeline.find(entry => entry.kind === 'exit' && entry.to === 'agent');
     assert.ok(agentExit.t - order.stopAt <= 20000, `stopped within a further 20 s (${agentExit.t - order.stopAt} ms)`);
     assert.deepEqual(runLeft, { containers: [], volumes: [], networks: [] });

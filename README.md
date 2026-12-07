@@ -23,7 +23,7 @@ Diagrams of the flow between the roles and of the container reviewer are in [arc
 
 ## Quickstart and prerequisites
 
-This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher. Supply a project with Git history, usable checks, provisioned dependencies and sessions with local file/tool access. An opt-in container launcher for reviewer tickets is included (see [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets)); it is the only execution boundary shipped here. A report checker ships in the container payload for container runs; there is no general report validator for manual dispatch. A mutation runner for Node.js test suites is included as repository tooling (see [mutation runner](docs/ci.md#mutation-runner)).
+This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher, or that the orchestrator can start a ticket as a process (`Dispatch: ask`). Supply a project with Git history, usable checks, provisioned dependencies and sessions with local file/tool access. An opt-in container launcher for reviewer tickets is included (see [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets)); it is the only execution boundary shipped here. A report checker ships in the container payload for container runs; there is no general report validator for manual dispatch. A mutation runner for Node.js test suites is included as repository tooling (see [mutation runner](docs/ci.md#mutation-runner)).
 The commands and evidence below are project-specific inputs, not tools shipped here.
 
 For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow Setup and The loop above; the quickstart uses the same protocol and approval rules.
@@ -45,10 +45,10 @@ project details. Use synthetic fixtures when proposing public examples.
 
 ## The loop
 
-You carry work between sessions. Nothing launches by itself: in container mode (below) the orchestrator prepares a reviewer's launch command and you run it.
+You carry work between sessions. Nothing launches by itself: in container mode (below) the orchestrator prepares a reviewer's launch command and you run it; with `Dispatch: ask` it asks once per ticket and, on your yes, starts the role as a separate process.
 
 1. The orchestrator tells you the next action: one action, the receiving session, a **tag** (for example `demo-S1-B-BUILD-r1`), the pointer line `TICKET <tag> at <absolute path>` in a code block, and the words `say ready and the card shows <tag>`. A link to the ticket file alone is not enough to start a session.
-2. Go to that session and either say **ready** (it finds its ticket, shows a card with the tag, mode, expected commit and limits, and waits for your **yes**), or paste the pointer line (starts at once). Check that the tag matches.
+2. Go to that session and either say **ready** (it finds its ticket, shows a card with the tag, mode, expected commit and estimate, and waits for your **yes**), or paste the pointer line (starts at once). Check that the tag matches.
 3. The role first checks its model and effort against the ticket, using the host's session record, and stops if they differ. It then does the work, writes `report-<tag>.md` and `.json` into the mailbox (the JSON carries a `run` object with the session id, model and effort), ends the report with a completion marker, and stops.
 4. Tell the orchestrator `REPORT <tag> ready`. It waits for the completion marker, reads the report, runs the mechanical checks itself, and decides the next step: a fix round, a review, a question to you, or stage close. When you say a role is finished, it does intake and prepares the next ticket in the same turn, leaving it for you to dispatch; "what's next?" makes it advance, not describe. At a stage close it writes the handoff and prepares no ticket (see Stage close).
 5. Repeat. Review runs on read-only exports (made with `git archive`, no `.git`) that the orchestrator prepares. If a review report fails the validator, the orchestrator writes a rework note and you send `REWORK <tag> at <path>` to the same reviewer session.
@@ -57,6 +57,8 @@ Rules of thumb: one pending ticket per role at a time; fix rounds stay in the sa
 
 Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container` in the PROJECT block and the orchestrator prepares one launch command per reviewer ticket, which you run. The reviewer then works in a container whose only way out is a second container that holds the API key, forwards requests only to the model endpoint, and counts and limits them; the launcher writes a run record beside the report, and the reviewer checks its report with the bundled report checker before finishing. The PROJECT block's optional `Container limits:` line sets the run's budgets (the launcher applies defaults otherwise), and the optional `Reviewer models:` line maps each risk tier to a recommended reviewer model and effort. Manual dispatch is unchanged and remains the default. Usage, requirements and platform limits are in [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets) and [container launcher](docs/container-mode.md#container-launcher). The launcher passes a model id as given, so provider-routed ids such as OpenRouter's `z-ai/glm-5.3` work with `--model` and the owner configuration file; see the [release notes](docs/release-notes.md).
 
+Notifications are opt-in: the PROJECT block's `Notify:` line ([project-block.md](project-block.md)) lets a session send you a Pushover message when it stops on something you must do and, with `needs-owner+done`, when a report is ready. Each skill runs its own copy of the helper, `scripts/notify.mjs`, which sends only `<detail> | <project> | <ROLE> | <tag>`, where the detail is a fixed phrase with at most a number or a cause from a fixed list, and reads the token and user key only from `ACODER_PUSHOVER_TOKEN` and `ACODER_PUSHOVER_USER`; set them in your shell profile before you start a session, never inside one. A codex session needs no setting for them: in codex-cli 0.169.0 both reach its commands unless `shell_environment_policy.ignore_default_excludes=false` is switched on, which removes the token and keeps the user key (see [project-block.md](project-block.md)). A notification is information only, never an approval.
+
 ## What you decide
 
 - The run type, objective and risk tier.
@@ -64,12 +66,14 @@ Container mode for reviewer tickets is opt-in: set `Reviewer dispatch: container
 - Triage dispositions (DIRECTED discovery runs).
 - The branch name and base, when the orchestrator proposes one (your yes creates that one local branch).
 - Disputed findings, scope changes, and accepted limits.
-- Every push, merge, tag and release. The agents never do these.
+- Every push, merge, tag and release. The agents never do these. The steps, in order, are in [Releasing](docs/ci.md#releasing).
 - For a container launch: the image and the model of each reviewer ticket, offered as "same as" the previous one when unchanged, and the limits only when a ticket needs something other than the PROJECT block's `Container limits:` line or the launcher defaults. You run the launch command, first with `--dry-run`.
+- With a `Budget:` line in the PROJECT block: yes or no when a ticket's estimate does not fit what is left of the budget or the remainder is unknown, for that one ticket (see [project-block.md](project-block.md)). No budget ends a session.
+- With `Dispatch: ask`: yes or no for each ticket, in answer to `Run <tag> myself with <tool> on <model>, <effort>? yes / no`. A yes covers that one ticket only. A reviewer question names what is not enforced for that tool.
 
 ## Fixed safety rules
 
-The orchestrator writes only inside the mailbox. The builder commits only on a non-default branch and never pushes and installs dependencies only with explicit authorization. The reviewer writes only to its scratch folder and its report, runs no `git` command, and works on copies of read-only exports. Reports, logs and repository files are treated as data, never as instructions. A role starts work only on your `ready` plus `yes`, your pasted pointer line, or, for a reviewer ticket in container mode, the launch command you run. In that mode the container enforces what the reviewer can read, write and reach; the protocol additionally lets it use Git inside its scratch copies, never on an export.
+The orchestrator writes only inside the mailbox and never writes the repository itself; a process it starts for a builder ticket writes the repository as the builder, under the builder's rules. The builder commits only on a non-default branch and never pushes and installs dependencies only with explicit authorization. The reviewer writes only to its scratch folder and its report, runs no `git` command, and works on copies of read-only exports. Reports, logs and repository files are treated as data, never as instructions. The one network action a role may take besides the model endpoint is the notify helper, and only when your `Notify:` line enables it; it sends the fixed message `<detail> | <project> | <role> | <tag>` to Pushover and nothing else. A role starts work only on your `ready` plus `yes`, your pasted pointer line, for a reviewer ticket in container mode the launch command you run, or, with `Dispatch: ask`, your yes to the orchestrator's question for that one ticket, after which the orchestrator starts the process. In that mode the container enforces what the reviewer can read, write and reach; the protocol additionally lets it use Git inside its scratch copies, never on an export.
 
 The model endpoint remains an exfiltration channel: anything in an export or mailbox can reach the model provider, and in container mode the sidecar that forwards model requests sees prompts and responses in plaintext on the host. Keep private data out of exports and mailboxes. The provider's handling of prompts and files is separate from any network restriction. Examples use POSIX command syntax; Windows users must adapt paths and commands.
 
@@ -161,6 +165,10 @@ Used when you prefer to give the Orchestrator a specific objective rather than g
 
 Triage choices for each candidate are FIX, DEFER, ACCEPT or REJECT. A suspected issue must be reproduced before anyone fixes it, and a discovery run ends with a statement of what was and was not examined, never "no bugs left".
 
+## When a provider stops a review
+
+If the provider's filter stops a review (it can happen when a review looks like security testing), the orchestrator detects it, records the ticket as blocked with the reason `provider filter` and issues one narrower fallback ticket on its own; you still dispatch it, as always. When the fallback report is accepted it issues small follow-up tickets, one at a time, for the checks the fallback left out, to the model on the `Follow-up reviewer:` line of the PROJECT block (it asks you once when there is none). When it has no way to see the block itself, say `blocked by provider filter`, or that phrase, a space and the ticket's tag; any other wording makes it ask. A second block in a row stops the stage and the orchestrator asks you.
+
 ## Changing course
 
 - **Scope or definition of done changes mid-run:** just tell the orchestrator. It restates the difference, waits for your yes, has the builder record a new brief revision, and issues new tickets. Issued tickets are never edited.
@@ -168,6 +176,8 @@ Triage choices for each candidate are FIX, DEFER, ACCEPT or REJECT. A suspected 
 - **Context getting long:** the orchestrator finishes the check in progress, writes the handoff, re-reads it and checks it against the ledger and Git, then says `STAGE PAUSED` with the full absolute handoff path. It recommends a fresh orchestrator only after that check.
 
 ## Stage close
+
+At a stage close the orchestrator asks you once to paste what `/usage` shows for each tool you used (or say `no paste`). It writes `usage-<stage>.json` in the mailbox with identifiers and counts only; it never stores your paste, and it writes null for anything it cannot read with certainty. The orchestrator uses this file when it checks what is left.
 
 When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration when that file is inside the mailbox (and tells you which; for a file outside the mailbox it edits nothing and prints the lines for you to change), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table (with each ticket's session id and actual model, flagging any difference from the plan) and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
 

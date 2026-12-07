@@ -19,4 +19,8 @@ request requires the confirmation card and owner's yes before work.
 
 Keep the protocol's scope, evidence, isolation, reporting and stopping rules. Do
 not activate another role in this session. Configuration defaults do not supersede
-ticket limits or expand authorization.
+the ticket's scope or expand authorization.
+
+A process the orchestrator started carries the protocol's DISPATCHED PROCESS section.
+
+The notify helper is [scripts/notify.mjs](scripts/notify.mjs); the protocol's NOTIFY section says when to run it.
