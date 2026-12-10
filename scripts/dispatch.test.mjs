@@ -17,6 +17,13 @@ import {
   ENV_REMOVED, MODELS, NOT_ENFORCED, OFFER_REASONS, TOOL_VERSIONS, checkRollout, parseDispatchLine,
 } from '../skills/acoder-orchestrator/scripts/dispatch.mjs';
 
+import * as helperModule from '../skills/acoder-orchestrator/scripts/dispatch.mjs';
+
+// The functions of v0.3.1 (D-76): named through the module so that a missing export is a failed assertion, not a load error.
+const exported = name => helperModule[name] ?? (() => assert.fail(`${name} is not exported by the helper`));
+const parseToolsLine = (...args) => exported('parseToolsLine')(...args);
+const versionSource = (...args) => exported('versionSource')(...args);
+
 const HELPER = fileURLToPath(new URL('../skills/acoder-orchestrator/scripts/dispatch.mjs', import.meta.url));
 const REAL_SKILLS = fileURLToPath(new URL('../skills', import.meta.url));
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -144,8 +151,8 @@ function world(t, options = {}) {
   writeFileSync(ledger, JSON.stringify({ tickets: options.noLedgerEntry ? [] : [entry] }, null, 1));
   const config = path.join(dirs.cfg, 'project-config.md');
   writeFileSync(config, ['PROJECT', 'Run type: DIRECTED', `Repository: ${dirs.repo}`, `Mailbox: ${options.configMailbox ?? `${dirs.mailbox}/`}`,
-    options.configDispatch ?? 'Dispatch: ask', options.configReviewerDispatch ?? 'Reviewer dispatch: manual', 'Notify: off', '',
-    'CURRENT STATE (refreshed at stage close)', 'Dispatch: standing', 'Reviewer dispatch: container', ''].join('\n'));
+    options.configDispatch ?? 'Dispatch: ask', options.configReviewerDispatch ?? 'Reviewer dispatch: manual', 'Notify: off', ...(options.configExtra ?? []), '',
+    options.stateLine ?? 'CURRENT STATE (refreshed at stage close)', ...(options.afterState ?? ['Dispatch: standing', 'Reviewer dispatch: container']), ''].join('\n'));
   // Builder material in the stage that a reviewer must not read.
   const builderReport = path.join(dirs.stage, `report-${BUILDER_TAG}.md`);
   const builderScratch = path.join(dirs.stage, `scratch-${BUILDER_TAG}`);
@@ -284,8 +291,10 @@ test('2: offer: the model table, the effort word, a missing tool, a different ve
   assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', '')).stdout, 'dispatch: manual effort-word\n');
   assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', 'xhigh')).stdout, 'dispatch: ask claude\n');
   assert.equal((await world(t, { without: ['claude'] }).offer('BUILDER')).stdout, 'dispatch: manual tool-not-found\n');
-  assert.equal((await world(t).offer('BUILDER', { STUB_VERSION: '2.1.326 (Claude Code)' })).stdout, 'dispatch: manual version-differs\n');
-  assert.equal((await world(t, { tool: 'codex', role: 'REVIEWER' }).offer('REVIEWER', { STUB_VERSION: 'codex-cli 0.170.0' })).stdout, 'dispatch: manual version-differs\n');
+  assert.equal((await world(t).offer('BUILDER', { STUB_VERSION: '2.1.326 (Claude Code)' })).stdout,
+    'dispatch: manual version-differs: found "2.1.326 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.326"\n');
+  assert.equal((await world(t, { tool: 'codex', role: 'REVIEWER' }).offer('REVIEWER', { STUB_VERSION: 'codex-cli 0.170.0' })).stdout,
+    'dispatch: manual version-differs: found "codex-cli 0.170.0"; add the PROJECT line "Dispatch tools: codex 0.170.0"\n');
   const c = world(t, { configReviewerDispatch: 'Reviewer dispatch: container (Container launcher: x; endpoint; provider)', role: 'REVIEWER', tool: 'codex' });
   assert.equal((await c.offer('REVIEWER')).stdout, 'dispatch: manual reviewer-container\n');
   assert.equal((await c.offer('BUILDER', {}, 'Claude Sonnet 5.5')).stdout, 'dispatch: ask claude\n', 'a builder is still offered');
@@ -515,7 +524,8 @@ test('8: refusals: a version that differs, a record or a log that exists, a miss
   let w = world(t);
   let before = snapshot(w.mailbox);
   let result = await w.run([], { STUB_VERSION: '2.1.326 (Claude Code)' });
-  assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: version-differs\n']);
+  assert.deepEqual([result.code, result.stdout],
+    [3, 'dispatch: refused: version-differs: found "2.1.326 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.326"\n']);
   assert.deepEqual(snapshot(w.mailbox), before);
   assert.equal(w.runs().length, 0);
   for (const file of ['record', 'log']) {
@@ -1674,4 +1684,182 @@ test('r34 F6: the gate of the model and the gate of the effort are computed sepa
   const record = await startRollout(w, turn(w), turn(w, { model: 'different-model' }), turn(w, { effort: 'low' }));
   assert.equal(record.rollout.accepted, false);
   assert.deepEqual(record.rollout.failed, ['6-model-effort'], 'point 6 is unchanged');
+});
+
+// ---- 17. Owner-named tool versions: the `Dispatch tools:` line (v0.3.1, D-76; D1, D3, D4, D5, D8) ----
+const firstLine = result => result.stdout.split('\n')[0];
+const FOUND = { claude: '2.1.332 (Claude Code)', codex: 'codex-cli 0.174.0' };
+
+test('17 D1: the Dispatch tools line: every accepted form', () => {
+  const read = lines => parseToolsLine(lines);
+  assert.deepEqual(read([]), { versions: {} }, 'no line');
+  assert.deepEqual(read(['Dispatch: ask', 'Notify: off']), { versions: {} }, 'other lines only');
+  assert.deepEqual(read(['Dispatch tools: claude 2.1.332']), { versions: { claude: '2.1.332' } });
+  assert.deepEqual(read(['Dispatch tools: codex 0.174.0']), { versions: { codex: '0.174.0' } });
+  assert.deepEqual(read(['Dispatch tools: claude 2.1.332; codex 0.174.0']), { versions: { claude: '2.1.332', codex: '0.174.0' } });
+  assert.deepEqual(read(['Dispatch tools:   codex 0.174.0  ;claude 2.1.332 ']), { versions: { claude: '2.1.332', codex: '0.174.0' } }, 'spaces around ; and after the colon');
+  assert.deepEqual(read(['Dispatch tools:claude 2.1.332']), { versions: { claude: '2.1.332' } }, 'no space after the colon');
+  assert.deepEqual(read(['Dispatch tools: claude 2.1.332\r']), { versions: { claude: '2.1.332' } }, 'a carriage return at the end');
+  assert.deepEqual(read(['Dispatch tools: none']), { versions: {} }, 'none equals no line');
+  assert.deepEqual(read(['Dispatch tools: claude 0.0.0']), { versions: { claude: '0.0.0' } }, 'zero parts');
+  assert.deepEqual(read(['Dispatch tools: claude 999999.999999.999999']), { versions: { claude: '999999.999999.999999' } }, 'six digits');
+  assert.deepEqual(read(['Dispatch tools: claude 2.1.325']), { versions: { claude: '2.1.325' } }, 'the built-in number restated');
+});
+
+test('17 D1: the Dispatch tools line: every declined form, with its reason', () => {
+  const reason = line => parseToolsLine([line]);
+  const table = [
+    ['Dispatch tools: Claude 2.1.332', 'unknown-tool'], ['Dispatch tools: CODEX 0.174.0', 'unknown-tool'], ['Dispatch tools: gemini 1.0.0', 'unknown-tool'],
+    ['Dispatch tools:\tclaude 2.1.332', 'unknown-tool'],
+    ['Dispatch tools: claude 2.1.332; claude 2.1.333', 'duplicate-tool'], ['Dispatch tools: codex 0.1.0; claude 2.1.332; codex 0.1.0', 'duplicate-tool'],
+    ['Dispatch tools: claude ^2.1.332', 'bad-version'], ['Dispatch tools: claude ~2.1.332', 'bad-version'], ['Dispatch tools: claude >=2.1.332', 'bad-version'],
+    ['Dispatch tools: claude 2.1.x', 'bad-version'], ['Dispatch tools: claude 2.1.*', 'bad-version'], ['Dispatch tools: claude v2.1.332', 'bad-version'],
+    ['Dispatch tools: claude 2.1.332-beta', 'bad-version'], ['Dispatch tools: claude 2.1.332+1', 'bad-version'], ['Dispatch tools: claude 02.1.332', 'bad-version'],
+    ['Dispatch tools: claude 2.01.332', 'bad-version'], ['Dispatch tools: claude 2.1.0332', 'bad-version'], ['Dispatch tools: claude 2.1', 'bad-version'],
+    ['Dispatch tools: claude 2', 'bad-version'], ['Dispatch tools: claude 2.1.3.2', 'bad-version'], ['Dispatch tools: claude 1234567.0.0', 'bad-version'],
+    ['Dispatch tools: claude 0.1234567.0', 'bad-version'], ['Dispatch tools: claude 0.0.1234567', 'bad-version'], ['Dispatch tools: claude 2.1.', 'bad-version'],
+    ['Dispatch tools: claude 2..1', 'bad-version'], ['Dispatch tools: claude -2.1.3', 'bad-version'],
+    ['Dispatch tools: claude latest', 'bad-version'], ['Dispatch tools: claude any', 'bad-version'], ['Dispatch tools: claude all', 'bad-version'], ['Dispatch tools: claude *', 'bad-version'],
+    ['Dispatch tools: claude 2.1.332 (Claude Code)', 'bad-entry'], ['Dispatch tools: claude  2.1.332', 'bad-entry'], ['Dispatch tools: claude', 'bad-entry'],
+    ['Dispatch tools: latest', 'bad-entry'], ['Dispatch tools: any', 'bad-entry'], ['Dispatch tools: all', 'bad-entry'], ['Dispatch tools: *', 'bad-entry'],
+    ['Dispatch tools: none; claude 2.1.332', 'bad-entry'], ['Dispatch tools: claude 2.1.332 codex 0.174.0', 'bad-entry'], ['Dispatch tools: claude, 2.1.332', 'bad-version'],
+    ['Dispatch tools:', 'empty-value'], ['Dispatch tools:    ', 'empty-value'],
+    ['Dispatch tools: claude 2.1.332;', 'empty-entry'], ['Dispatch tools: ;', 'empty-entry'], ['Dispatch tools: claude 2.1.332;;codex 0.174.0', 'empty-entry'],
+  ];
+  for (const [line, expected] of table) assert.deepEqual(reason(line), { reason: expected }, line);
+  assert.deepEqual(parseToolsLine(['Dispatch tools: claude 2.1.332', 'Dispatch tools: codex 0.174.0']), { reason: 'duplicate-line' }, 'a second line');
+  assert.deepEqual(parseToolsLine(['Dispatch tools: none', 'Dispatch tools: none']), { reason: 'duplicate-line' }, 'a second line, also of none');
+});
+
+test('17 D3: only a line that begins at the first column with exactly Dispatch tools: is read; another form declines the line', () => {
+  for (const line of [' Dispatch tools: claude 2.1.332', '\tDispatch tools: claude 2.1.332', 'dispatch tools: claude 2.1.332', 'DISPATCH TOOLS: claude 2.1.332',
+    'Dispatch Tools: claude 2.1.332', 'Dispatch tools : claude 2.1.332', 'Dispatch  tools: claude 2.1.332', 'Dispatch tool: claude 2.1.332', 'Dispatch tools :claude 2.1.332']) {
+    assert.deepEqual(parseToolsLine([line]), { reason: 'not-read-form' }, JSON.stringify(line));
+  }
+  assert.deepEqual(parseToolsLine(['Dispatch tools: claude 2.1.332', ' Dispatch tools: codex 0.174.0']), { reason: 'not-read-form' }, 'an exact line with a near miss beside it');
+  for (const line of ['Dispatch: ask', 'Reviewer dispatch: manual', 'Dispatch toolset: claude 2.1.332', 'Tools: claude 2.1.332']) {
+    assert.deepEqual(parseToolsLine([line]), { versions: {} }, `${line} is not a tools line`);
+  }
+});
+
+test('17 D1, R3: a version is accepted by whole-string equality with the built-in string or the string made from the owner\'s number, per tool', () => {
+  const built = { claude: '2.1.325 (Claude Code)', codex: 'codex-cli 0.169.0' };
+  assert.equal(versionSource('claude', built.claude, {}), 'built-in');
+  assert.equal(versionSource('codex', built.codex, {}), 'built-in');
+  assert.equal(versionSource('claude', built.claude), 'built-in', 'owner versions omitted');
+  assert.equal(versionSource('claude', FOUND.claude, { claude: '2.1.332' }), 'owner-line');
+  assert.equal(versionSource('codex', FOUND.codex, { codex: '0.174.0' }), 'owner-line');
+  assert.equal(versionSource('claude', built.claude, { claude: '2.1.332' }), 'built-in', 'the owner line never removes the built-in');
+  assert.equal(versionSource('codex', built.codex, { codex: '0.174.0' }), 'built-in');
+  assert.equal(versionSource('claude', built.claude, { claude: '2.1.325' }), 'built-in', 'a restated built-in number is built-in');
+  for (const [tool, found, owner] of [
+    ['claude', FOUND.claude, {}], ['claude', FOUND.claude, { codex: '2.1.332' }], ['claude', FOUND.claude, { claude: '2.1.33' }], ['claude', FOUND.claude, { claude: '2.1.3320' }],
+    ['claude', '2.1.3320 (Claude Code)', { claude: '2.1.332' }], ['claude', '2.1.33 (Claude Code)', { claude: '2.1.332' }], ['claude', '2.1.332', { claude: '2.1.332' }],
+    ['claude', '2.1.332 (Claude Code) extra', { claude: '2.1.332' }], ['claude', 'v2.1.332 (Claude Code)', { claude: '2.1.332' }], ['claude', ' 2.1.332 (Claude Code)', { claude: '2.1.332' }],
+    ['claude', 'codex-cli 2.1.332', { claude: '2.1.332' }], ['claude', null, { claude: '2.1.332' }], ['claude', '', { claude: '2.1.332' }],
+    ['codex', FOUND.codex, {}], ['codex', 'codex-cli 0.174.0-beta', { codex: '0.174.0' }], ['codex', 'codex-cli 0.174.01', { codex: '0.174.0' }], ['codex', 'codex-cli 0.174.0 (x)', { codex: '0.174.0' }],
+    ['codex', '0.174.0', { codex: '0.174.0' }], ['codex', 'codex-cli  0.174.0', { codex: '0.174.0' }], ['codex', '0.174.0 (Claude Code)', { codex: '0.174.0' }],
+  ]) assert.equal(versionSource(tool, found, owner), null, `${tool} ${JSON.stringify(found)} with ${JSON.stringify(owner)}`);
+});
+
+test('17 D1, D4: offer: an owner-named version is accepted for each tool, the built-in stays accepted, a neighbouring or partial version is not', async t => {
+  const line = ['Dispatch tools: claude 2.1.332; codex 0.174.0'];
+  assert.equal(firstLine(await world(t, { configExtra: line }).offer('BUILDER', { STUB_VERSION: FOUND.claude })), 'dispatch: ask claude');
+  assert.equal(firstLine(await world(t, { configExtra: line, role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER', { STUB_VERSION: FOUND.codex })), 'dispatch: ask codex');
+  assert.equal((await world(t, { configExtra: line }).offer('BUILDER')).stdout.split('\n')[0], 'dispatch: ask claude', 'the built-in claude version, with an owner line');
+  assert.equal(firstLine(await world(t, { configExtra: line, role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER')), 'dispatch: ask codex', 'the built-in codex version, with an owner line');
+  for (const found of ['2.1.331 (Claude Code)', '2.1.333 (Claude Code)', '2.1.3320 (Claude Code)', '2.1.33 (Claude Code)', '2.1.332', '2.1.332 (Claude Code) x', 'codex-cli 2.1.332']) {
+    assert.match(firstLine(await world(t, { configExtra: line }).offer('BUILDER', { STUB_VERSION: found })), /^dispatch: manual version-differs: /, found);
+  }
+  for (const found of ['codex-cli 0.173.0', 'codex-cli 0.174.00', 'codex-cli 0.174.0-beta', '0.174.0', '2.1.332 (Claude Code)']) {
+    assert.match(firstLine(await world(t, { configExtra: line, role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER', { STUB_VERSION: found })), /^dispatch: manual version-differs: /, found);
+  }
+  assert.match(firstLine(await world(t, { configExtra: ['Dispatch tools: codex 2.1.332'] }).offer('BUILDER', { STUB_VERSION: FOUND.claude })), /^dispatch: manual version-differs: /, 'the number of the other tool');
+  const result = await world(t, { configExtra: ['Dispatch tools: none'] }).offer('BUILDER', { STUB_VERSION: FOUND.claude });
+  assert.match(result.stdout, /^dispatch: manual version-differs: /, 'none equals no line');
+});
+
+test('17 D5: offer: a version not accepted names the value and the line to add; a declined line is said once and the built-ins are used', async t => {
+  const refuse = (extra, found, options = {}) => world(t, { configExtra: extra, ...options }).offer(options.role ?? 'BUILDER', { STUB_VERSION: found });
+  assert.deepEqual(
+    [(await refuse([], '2.1.326 (Claude Code)')).code, (await refuse([], '2.1.326 (Claude Code)')).stdout],
+    [0, 'dispatch: manual version-differs: found "2.1.326 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.326"\n'], 'no line');
+  assert.equal((await refuse(['Dispatch tools: claude 2.1.332'], '2.1.333 (Claude Code)')).stdout,
+    'dispatch: manual version-differs: found "2.1.333 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.333"\n', 'a line for another number');
+  assert.equal((await refuse([], 'codex-cli 0.175.1', { role: 'REVIEWER', tool: 'codex' })).stdout,
+    'dispatch: manual version-differs: found "codex-cli 0.175.1"; add the PROJECT line "Dispatch tools: codex 0.175.1"\n', 'codex');
+  assert.equal((await refuse([], '02.1.3 (Claude Code)')).stdout,
+    'dispatch: manual version-differs: found "02.1.3 (Claude Code)"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', 'a found string that is not of the fixed shape');
+  assert.equal((await refuse([], 'something else')).stdout,
+    'dispatch: manual version-differs: found "something else"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n');
+  for (const found of ['a="b"', 'x'.repeat(65), 'a\u0001b', 'a\u001b[31mred', 'name=value', '']) {
+    assert.equal((await refuse([], found)).stdout,
+      'dispatch: manual version-differs: found a version that is not shown; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', JSON.stringify(found));
+  }
+  // A declined line: the built-in version is still accepted and the reason is said once; another version is refused and the same sentence carries the reason.
+  assert.equal((await refuse(['Dispatch tools: claude ^2.1.332'], '2.1.325 (Claude Code)')).stdout, 'dispatch: ask claude\ndispatch: note Dispatch tools: not used (bad-version)\n');
+  assert.equal((await refuse(['Dispatch tools: claude ^2.1.332'], FOUND.claude)).stdout,
+    'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (bad-version)\n');
+  assert.equal((await refuse([' Dispatch tools: claude 2.1.332'], FOUND.claude)).stdout,
+    'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (not-read-form)\n');
+  assert.equal((await refuse(['Dispatch tools: claude 2.1.332', 'Dispatch tools: codex 0.174.0'], FOUND.claude)).stdout.split('\n').length, 3, 'a second line: one answer line and one note');
+});
+
+test('17 D3: offer: a Dispatch tools line after the CURRENT STATE line is never read; only a line that starts with CURRENT STATE and a space, a tab, ( or the end cuts', async t => {
+  const tools = ['Dispatch tools: claude 2.1.332'];
+  const answer = options => world(t, options).offer('BUILDER', { STUB_VERSION: FOUND.claude }).then(firstLine);
+  for (const stateLine of ['CURRENT STATE (refreshed)', 'CURRENT STATE refreshed', 'CURRENT STATE\tx', 'CURRENT STATE']) {
+    assert.match(await answer({ stateLine, afterState: tools }), /^dispatch: manual version-differs: /, JSON.stringify(stateLine));
+  }
+  for (const stateLine of ['CURRENT STATEMENT', 'CURRENT STATE: x', ' CURRENT STATE (x)', 'current state (x)']) {
+    assert.equal(await answer({ stateLine, afterState: tools }), 'dispatch: ask claude', JSON.stringify(stateLine));
+  }
+  assert.equal(await answer({ configExtra: tools, afterState: [] }), 'dispatch: ask claude', 'the line above the state line');
+  assert.match(await answer({ configExtra: tools, afterState: ['Dispatch tools: claude 2.1.333'] }), /^dispatch: ask claude$/, 'a second line below the state line is not a second line');
+});
+
+test('17 D4: with no owner line the answers of offer are exactly the answers of today', async t => {
+  assert.equal((await world(t).offer('BUILDER')).stdout, 'dispatch: ask claude\n');
+  assert.equal((await world(t, { role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER')).stdout, `dispatch: ask codex\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
+  assert.deepEqual(TOOL_VERSIONS, { claude: '2.1.325 (Claude Code)', codex: 'codex-cli 0.169.0' });
+});
+
+test('17 D1, D5, D6: run: an owner-named version starts a process; any other version is refused with the same text as offer, and nothing is written', async t => {
+  let w = world(t, { configExtra: ['Dispatch tools: claude 2.1.332'] });
+  await w.start({ STUB_VERSION: FOUND.claude });
+  let record = await w.ended();
+  assert.equal(record.tool_version, FOUND.claude);
+  assert.equal(w.runs().length, 1);
+  w = world(t, { configExtra: ['Dispatch tools: codex 0.174.0'], role: 'REVIEWER', tool: 'codex' });
+  await w.start({ STUB_VERSION: FOUND.codex });
+  record = await w.ended();
+  assert.equal(record.tool_version, FOUND.codex);
+  for (const [options, found, text] of [
+    [{}, '2.1.333 (Claude Code)', 'version-differs: found "2.1.333 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.333"'],
+    [{ configExtra: ['Dispatch tools: claude 2.1.332'] }, '2.1.3320 (Claude Code)', 'version-differs: found "2.1.3320 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.3320"'],
+    [{ configExtra: ['Dispatch tools: claude 2.1.332', 'Dispatch tools: claude 2.1.333'] }, FOUND.claude,
+      'version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (duplicate-line)'],
+    [{ configExtra: ['Dispatch tools: claude latest'], afterState: [] }, FOUND.claude,
+      'version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (bad-version)'],
+    [{ configExtra: ['Dispatch tools: codex 0.174.0'], role: 'REVIEWER', tool: 'codex' }, 'codex-cli 0.174.1',
+      'version-differs: found "codex-cli 0.174.1"; add the PROJECT line "Dispatch tools: codex 0.174.1"'],
+  ]) {
+    const x = world(t, options);
+    const before = snapshot(x.mailbox);
+    const result = await x.run([], { STUB_VERSION: found });
+    assert.deepEqual([result.code, result.stdout], [3, `dispatch: refused: ${text}\n`], text);
+    assert.deepEqual(snapshot(x.mailbox), before, 'the mailbox is unchanged');
+    assert.equal(x.runs().length, 0, 'the tool never ran');
+  }
+});
+
+test('17 D8: the new text never quotes an environment variable or its value', async t => {
+  const w = world(t, { configExtra: ['Dispatch tools: claude ^2.1.332'] });
+  const results = [await w.offer('BUILDER', { STUB_VERSION: FOUND.claude }), await w.offer('BUILDER', { STUB_VERSION: 'ACODER_PUSHOVER_TOKEN=token-value' }),
+    await world(t, { configExtra: ['Dispatch tools: claude 2.1.332'] }).offer('BUILDER', { STUB_VERSION: 'plainword' })];
+  const run = await world(t).run([], { STUB_VERSION: '2.1.333 (Claude Code)' });
+  for (const result of [...results, run]) {
+    for (const word of ['ACODER_PUSHOVER', 'token-value', 'user-value', 'CANARY']) assert.ok(!`${result.stdout}${result.stderr}`.includes(word), `${word} in: ${result.stdout}`);
+  }
+  assert.match(results[2].stdout, /^dispatch: manual version-differs: found "plainword"; /, 'a plain word that the tool printed is shown');
 });
