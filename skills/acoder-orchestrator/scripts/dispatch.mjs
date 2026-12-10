@@ -111,8 +111,10 @@ const FIXED_TEXT = Object.freeze({
   codex: Object.freeze({ make: number => `codex-cli ${number}`, read: /^codex-cli (\S+)$/ }),
 });
 // The value of an owner line: { reason }, { entries } (trimmed, not yet checked) or {} for no line or `none`. `key` is the spelling, `word` the pattern of its second word.
-function ownerLine(lines, key, word) {
-  const near = new RegExp(`^\\s*dispatch\\s+${word}\\s*:`, 'i');
+// A near miss is a line with the same words in another form: with a colon after them, or without one when what follows has the shape of an entry (`shape`);
+// a prose line that merely begins with the words is ordinary text.
+function ownerLine(lines, key, word, shape) {
+  const near = new RegExp(`^\\s*dispatch\\s+${word}\\s*(?::|${shape})`, 'i');
   const found = lines.filter(line => line.startsWith(`${key}:`));
   if (lines.some(line => !line.startsWith(`${key}:`) && near.test(line))) return { reason: 'not-read-form' };
   if (found.length > 1) return { reason: 'duplicate-line' };
@@ -123,7 +125,7 @@ function ownerLine(lines, key, word) {
 }
 // Returns { versions } (the owner's number for a tool, possibly none) or { reason }.
 export function parseToolsLine(lines) {
-  const read = ownerLine(lines, 'Dispatch tools', 'tools?');
+  const read = ownerLine(lines, 'Dispatch tools', 'tools?', '\\s+(?:claude|codex)(?:\\s|$)');
   if (read.reason !== undefined) return { reason: read.reason };
   const versions = {};
   for (const entry of read.entries ?? []) {
@@ -163,7 +165,7 @@ const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 const validName = name => typeof name === 'string' && name.length <= 48 && MODEL_NAME.test(name);
 // Returns { models } (name to { tool, id }) or { reason }.
 export function parseModelsLine(lines) {
-  const read = ownerLine(lines, 'Dispatch models', 'models?');
+  const read = ownerLine(lines, 'Dispatch models', 'models?', '\\s+[^:]*:\\s*(?:claude|codex)\\s');
   if (read.reason !== undefined) return { reason: read.reason };
   const models = {};
   for (const entry of read.entries ?? []) {
