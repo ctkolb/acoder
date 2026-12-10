@@ -2204,3 +2204,33 @@ test('19 F1 D3: offer on a real configuration file: a header without a colon kee
       'dispatch: ask claude\nsource: tool-version=built-in model=owner-line\n', `models: ${JSON.stringify(row)}`);
   }
 });
+
+// F2: only one conventional line ending is removed from the text a tool printed; any other leading or trailing character makes the text different.
+test('19 F2 D1: offer: text padded with spaces, a tab or a second line ending is not the version; one final line ending (\\n or \\r\\n) is removed, for an owner version and a built-in one', async t => {
+  const owner = ['Dispatch tools: claude 2.1.332; codex 0.174.0'];
+  for (const found of [` ${FOUND.claude}`, `${FOUND.claude} `, `\t${FOUND.claude}`, `${FOUND.claude}\t`, `${FOUND.claude}\n`, `${FOUND.claude}\r\r`, `\n${FOUND.claude}`, ` ${TOOL_VERSIONS.claude}`, `${TOOL_VERSIONS.claude} `]) {
+    assert.match(firstLine(await world(t, { configExtra: owner }).offer('BUILDER', { STUB_VERSION: found })), /^dispatch: manual version-differs: /, JSON.stringify(found));
+  }
+  for (const found of [` ${FOUND.codex}`, `${FOUND.codex} `, `${TOOL_VERSIONS.codex} `, ` ${TOOL_VERSIONS.codex}`]) {
+    assert.match(firstLine(await world(t, { configExtra: owner, role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER', { STUB_VERSION: found })), /^dispatch: manual version-differs: /, JSON.stringify(found));
+  }
+  // The stub prints the text and one `\n`, so a text that ends in `\r` reaches the helper as `\r\n`.
+  assert.equal(firstLine(await world(t, { configExtra: owner }).offer('BUILDER', { STUB_VERSION: `${FOUND.claude}\r` })), 'dispatch: ask claude', 'one \\r\\n is removed');
+  assert.equal(firstLine(await world(t, { configExtra: owner }).offer('BUILDER', { STUB_VERSION: FOUND.claude })), 'dispatch: ask claude', 'one \\n is removed');
+  assert.equal(firstLine(await world(t).offer('BUILDER', { STUB_VERSION: TOOL_VERSIONS.claude })), 'dispatch: ask claude', 'the built-in text, unpadded');
+});
+
+test('19 F2 D1: run: a padded version is refused like any other version, nothing is written and the tool never runs; the unpadded version starts', async t => {
+  for (const found of [` ${FOUND.claude}`, `${FOUND.claude} `, ` ${TOOL_VERSIONS.claude}`]) {
+    const x = world(t, { configExtra: ['Dispatch tools: claude 2.1.332'] });
+    const before = snapshot(x.mailbox);
+    const result = await x.run([], { STUB_VERSION: found });
+    assert.equal(result.code, 3, JSON.stringify(found));
+    assert.match(result.stdout, /^dispatch: refused: version-differs: /, JSON.stringify(found));
+    assert.deepEqual(snapshot(x.mailbox), before, 'the mailbox is unchanged');
+    assert.equal(x.runs().length, 0, 'the tool never ran');
+  }
+  const w = world(t, { configExtra: ['Dispatch tools: claude 2.1.332'] });
+  await w.start({ STUB_VERSION: `${FOUND.claude}\r` });
+  assert.equal((await w.ended()).tool_version, FOUND.claude, 'the record holds the text without its line ending');
+});
