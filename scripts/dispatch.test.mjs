@@ -2264,3 +2264,12 @@ test('19 F5 D5, D8: offer and run quote the found text only in the fixed shape o
   // The text of the other tool, and a declined line: the clause is kept, the value is still judged by its shape.
   assert.equal((await world(t, { configExtra: ['Dispatch tools: claude ^2'] }).offer('BUILDER', { STUB_VERSION: 'oops' })).stdout, `dispatch: manual ${NOT_SHOWN('claude')}; the Dispatch tools: line was not used (bad-version)\n`);
 });
+
+test('19 F1 D3: a header whose tool word is only the start of another word, or that lacks the colon of an entry, stays ordinary text', () => {
+  for (const row of ['Dispatch tools claudex 1.0.0', 'Dispatch tools codexes are used', 'Dispatch tools are listed in the notes']) {
+    assert.deepEqual(parseToolsLine([GOOD_TOOLS, row]), { versions: { claude: '2.1.332' } }, JSON.stringify(row));
+  }
+  for (const row of ['Dispatch models Field Alt: claudex x', 'Dispatch models are chosen, claude is the default', 'Dispatch models Field Alt claude field-alt', 'Dispatch models Field Alt: claude']) {
+    assert.deepEqual(parseModelsLine([GOOD_MODELS, row]), GOOD_MODELS_PARSED, JSON.stringify(row));
+  }
+});
