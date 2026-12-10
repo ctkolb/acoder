@@ -2151,3 +2151,56 @@ test('19 D8: no record, settings file or output of the new paths quotes an envir
     assert.ok(!(await w.offer(role, { STUB_VERSION: FOUND[tool] }, owner.name)).stdout.includes('ACODER_PUSHOVER'));
   }
 });
+
+// ---- 19. Fix round 1 of the bundle (review r3, F1 to F5; D1, D3, D5, D8) ----
+// F1: a header with the right words and no colon declines the owner line only when what follows has the shape of an entry; a prose line stays ordinary text.
+const GOOD_TOOLS = 'Dispatch tools: claude 2.1.332';
+const GOOD_MODELS = `Dispatch models: ${ALPHA}`;
+const GOOD_MODELS_PARSED = { models: { 'Alpha 1': { tool: 'claude', id: 'claude-alpha-1' } } };
+const TOOLS_HEADERS_DECLINED = ['Dispatch tools claude 4.5.7', '  Dispatch tools claude 4.5.7', 'dispatch TOOLS codex 0.174.0', 'DISPATCH TOOL claude 1.0.0'];
+const MODELS_HEADERS_DECLINED = ['Dispatch models Field Alt: claude field-alt', '  Dispatch models Field Alt: codex field-alt', 'dispatch MODELS Field Alt: claude field-alt', 'Dispatch model Field Alt: claude field-alt'];
+const PROSE = ['Dispatch tools are described below', 'Dispatch models are described below: see the notes', 'Dispatch tools', 'Dispatch models', 'Dispatch tools and models are chosen by the owner'];
+
+test('19 F1 D3: a header with the right words and no colon declines the line with not-read-form, also when a well-formed line is present, before it or after it', () => {
+  for (const row of TOOLS_HEADERS_DECLINED) {
+    assert.deepEqual(parseToolsLine([row]), { reason: 'not-read-form' }, `alone: ${JSON.stringify(row)}`);
+    assert.deepEqual(parseToolsLine([GOOD_TOOLS, row]), { reason: 'not-read-form' }, `after a good line: ${JSON.stringify(row)}`);
+    assert.deepEqual(parseToolsLine([row, GOOD_TOOLS]), { reason: 'not-read-form' }, `before a good line: ${JSON.stringify(row)}`);
+  }
+  for (const row of MODELS_HEADERS_DECLINED) {
+    assert.deepEqual(parseModelsLine([row]), { reason: 'not-read-form' }, `alone: ${JSON.stringify(row)}`);
+    assert.deepEqual(parseModelsLine([GOOD_MODELS, row]), { reason: 'not-read-form' }, `after a good line: ${JSON.stringify(row)}`);
+    assert.deepEqual(parseModelsLine([row, GOOD_MODELS]), { reason: 'not-read-form' }, `before a good line: ${JSON.stringify(row)}`);
+  }
+  // The reviewer's proposed test, as given.
+  assert.deepEqual(parseToolsLine(['Dispatch tools: claude 4.5.6', 'Dispatch tools claude 4.5.7']), { reason: 'not-read-form' });
+  assert.deepEqual(parseModelsLine(['Dispatch models: Field Mapper: claude field-mapper', 'Dispatch models Field Alt: claude field-alt']), { reason: 'not-read-form' });
+});
+
+test('19 F1 D3: a prose line that begins with the words stays ordinary text: the well-formed line is still used and no line is declined', () => {
+  for (const row of PROSE) {
+    assert.deepEqual(parseToolsLine([GOOD_TOOLS, row]), { versions: { claude: '2.1.332' } }, `tools: ${JSON.stringify(row)}`);
+    assert.deepEqual(parseToolsLine([row]), { versions: {} }, `tools alone: ${JSON.stringify(row)}`);
+    assert.deepEqual(parseModelsLine([GOOD_MODELS, row]), GOOD_MODELS_PARSED, `models: ${JSON.stringify(row)}`);
+    assert.deepEqual(parseModelsLine([row]), { models: {} }, `models alone: ${JSON.stringify(row)}`);
+  }
+  assert.deepEqual(parseModelsLine([GOOD_MODELS, 'Dispatch tools claude 4.5.7']), GOOD_MODELS_PARSED, 'a tools header does not touch the models line');
+  assert.deepEqual(parseToolsLine([GOOD_TOOLS, 'Dispatch models Field Alt: claude field-alt']), { versions: { claude: '2.1.332' } }, 'a models header does not touch the tools line');
+});
+
+test('19 F1 D3: offer on a real configuration file: a header without a colon keeps the owner version and the owner model from being offered; prose does not', async t => {
+  for (const row of TOOLS_HEADERS_DECLINED) {
+    const result = await world(t, { configExtra: [GOOD_TOOLS, row] }).offer('BUILDER', { STUB_VERSION: FOUND.claude });
+    assert.equal(result.stdout, 'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (not-read-form)\n', JSON.stringify(row));
+  }
+  for (const row of MODELS_HEADERS_DECLINED) {
+    const result = await world(t, { configExtra: [GOOD_MODELS, row] }).offer('BUILDER', {}, 'Alpha 1');
+    assert.equal(result.stdout, 'dispatch: manual model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"; the Dispatch models: line was not used (not-read-form)\n', JSON.stringify(row));
+  }
+  for (const row of PROSE) {
+    assert.equal((await world(t, { configExtra: [GOOD_TOOLS, row] }).offer('BUILDER', { STUB_VERSION: FOUND.claude })).stdout,
+      'dispatch: ask claude\nsource: tool-version=owner-line model=built-in\n', `tools: ${JSON.stringify(row)}`);
+    assert.equal((await world(t, { configExtra: [GOOD_MODELS, row] }).offer('BUILDER', {}, 'Alpha 1')).stdout,
+      'dispatch: ask claude\nsource: tool-version=built-in model=owner-line\n', `models: ${JSON.stringify(row)}`);
+  }
+});
