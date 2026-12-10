@@ -82,23 +82,24 @@ Tooling and process settings (defaults shown):
     version of `claude` or `codex` that the helper accepts besides the one it was recorded with; it never removes the
     recorded one. The tool is `claude` or `codex`, each at most once, then one space and the version: three numbers
     joined by `.`, each `0` or one to six digits with no leading zero. Spaces are allowed around `;` and after the
-    colon. The helper compares the whole text that the tool prints for `--version` with `<x.y.z> (Claude Code)` for
+    colon. The helper removes one final line ending from the text that the tool prints for `--version` and compares the whole
+    rest, a space or any other character before or after included, with `<x.y.z> (Claude Code)` for
     claude or `codex-cli <x.y.z>` for codex, so a range, `latest`, `^`, `~`, `*`, a prefix, a `v`, a suffix, an extra
     word, a leading zero and an upper-case tool name are all declined. The line is read only when it begins at the
     first column with exactly `Dispatch tools:` and lies above the first CURRENT STATE line (the cut that the
-    `Notify:` line has). A line that is not used leaves the recorded version in force, and `offer` says
-    `dispatch: note Dispatch tools: not used (<reason id>)` once. The reason ids: `duplicate-line` (a second line),
+    `Notify:` line has). A line that is not used leaves the recorded version in force, and `offer` says so once: a `version-differs`
+    refusal ends with `; the Dispatch tools: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the
+    line `dispatch: note Dispatch tools: not used (<reason id>)`. `run` prints no note and records the reason in `owner_lines`.
+    The reason ids: `duplicate-line` (a second line),
     `not-read-form` (another line above CURRENT STATE has the same words in another form, for example indented, in
     other letters, `Dispatch tool:`, a space before the colon or two spaces between the words, even when a correct
     line is also there), `empty-value`, `empty-entry` (for example a trailing `;`), `bad-entry` (not
     `<tool> <version>` with one space), `unknown-tool`, `duplicate-tool`, `bad-version`. A version that is not accepted
-    is manual in `offer`, and `run` refuses it: `version-differs: found "<what the tool printed>"; add the PROJECT line
-    "Dispatch tools: <tool> <x.y.z>"`. When the printed text does not have the tool's shape with a valid number, it
-    reads `version-differs: found "<what the tool printed>"; add a "Dispatch tools: <tool> <x.y.z>" line with the exact
-    three-part version`; when it is longer than 64 characters, holds a character other than letters, digits, space, `.`,
-    `_`, `(`, `)`, `+` or `-`, or is missing, it reads `version-differs: found a version that is not shown; add a
-    "Dispatch tools: <tool> <x.y.z>" line with the exact three-part version`. When the line was declined, the refusal
-    ends with `; the Dispatch tools: line was not used (<reason id>)`.
+    is manual in `offer`, and `run` refuses it. When the text the tool printed is exactly `<x.y.z> (Claude Code)` or
+    `codex-cli <x.y.z>` with a valid number, the reason is `version-differs: found "<what the tool printed>"; add the PROJECT line
+    "Dispatch tools: <tool> <x.y.z>"`; any other text (another shape, an invalid number, padding, an unstructured message, or
+    nothing) is not quoted, and the reason is `version-differs: found a version that is not shown; add a
+    "Dispatch tools: <tool> <x.y.z>" line with the exact three-part version`.
   Dispatch models: optional, `none` or `<name>: <tool> <id>[; <name>: <tool> <id>]`. It adds a model name that the
     helper may use, with its tool and id, besides the built-in names; it never removes one. The name is one or more
     words of letters, digits, `.` and `-`, joined by single spaces, at most 48 characters, with no space before the
@@ -107,14 +108,15 @@ Tooling and process settings (defaults shown):
     built-in name is declined, also when the line repeats it identically, and so is a name that equals a built-in name
     or an earlier name of the line when letter case is ignored. Spaces are allowed around `;` and after the colon.
     The line is read under the same rules as `Dispatch tools:` (first column, exactly `Dispatch models:`, above the
-    first CURRENT STATE line), and a line that is not used is said once with
+    first CURRENT STATE line), and a line that is not used is said once: a `model-not-eligible` refusal ends with
+    `; the Dispatch models: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the line
     `dispatch: note Dispatch models: not used (<reason id>)`. The reason ids: `duplicate-line`, `not-read-form`,
     `empty-value`, `empty-entry`, `missing-colon`, `bad-name`, `bad-entry` (not `<tool> <id>` with one space),
     `unknown-tool`, `bad-id`, `built-in-name`, `duplicate-name`. A model name that is neither built in nor in the line
     is manual in `offer`, and `run` refuses it: `model-not-eligible: "<name>" is not built in; add the PROJECT line
     "Dispatch models: <name>: <tool> <id>"`, or, for a name that is not a valid name,
     `model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name`;
-    when the line was declined, the refusal ends with `; the Dispatch models: line was not used (<reason id>)`. A codex
+    A codex
     builder is still not offered, and `run` refuses a model whose tool is not the tool of the ticket's
     `Dispatch: process` line (`tool-mismatch`). Neither line changes a flag, a setting, the prompt or a reviewer's
     isolation: a process for a version or a model that you add is started like one for a built-in pair, except the model

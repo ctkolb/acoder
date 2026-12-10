@@ -515,8 +515,10 @@ saved file; no line, or the value `none`, adds nothing; spaces are allowed aroun
                                              of lower-case letters, digits, `.` and `-`, the first a letter or digit;
                                              each name at most once; a built-in name is declined
 Both lines only add: the built-in names and versions stay accepted. A line in any other form is not used: the helper
-uses the built-in values, and its `offer` answer says `dispatch: note <line> not used (<reason id>)`, where <line> is
-`Dispatch tools:` or `Dispatch models:`; say that reason once. The reason ids are in project-block.md. These lines change which
+uses the built-in values, and its `offer` answer says so once: as the clause `; the <line> line was not used (<reason id>)` at the
+end of a `version-differs` refusal (for `Dispatch tools:`) or a `model-not-eligible` refusal (for `Dispatch models:`), and as the line
+`dispatch: note <line> not used (<reason id>)` in every other answer, where <line> is `Dispatch tools:` or `Dispatch models:`; say
+that reason once. The reason ids are in project-block.md. These lines change which
 model names and tool versions the helper accepts and nothing else: the owner's yes of step 2, its one-ticket rule, the
 flags and settings of a process and the write boundary stay as written.
 The helper is `node <this skill's directory>/scripts/dispatch.mjs`. It builds the command line and the settings files
@@ -530,8 +532,9 @@ itself, from closed tables; you pass it no flag, text or prompt for the tool.
    line "Dispatch models: <name>: <tool> <id>"`. A tool that is not found is manual. So is a tool whose `--version` is
    neither the one this release was recorded with (`2.1.325 (Claude Code)`, `codex-cli 0.169.0`) nor the text of the
    version that the `Dispatch tools:` line gives for that tool (`<x.y.z> (Claude Code)`, `codex-cli <x.y.z>`); the reason is
-   `version-differs: found "<what the tool printed>"; add the PROJECT line "Dispatch tools: <tool> <x.y.z>"`
-   (project-block.md gives the other wordings). Say each reason once. When the answer is `dispatch: ask <tool>` and a
+   `version-differs: found "<what the tool printed>"; add the PROJECT line "Dispatch tools: <tool> <x.y.z>"` when that text is exactly
+   the version text of the tool with a valid number, and `version-differs: found a version that is not shown; add a "Dispatch tools:
+   <tool> <x.y.z>" line with the exact three-part version` for any other text (project-block.md gives the wordings). Say each reason once. When the answer is `dispatch: ask <tool>` and a
    version or a model comes from an owner line, its next line is
    `source: tool-version=<built-in|owner-line> model=<built-in|owner-line>`; keep it for the run table row (step 9). With
    neither from an owner line there is no such line.

@@ -185,6 +185,9 @@ stand, with these changes only:
   pending, replaces the ledger step of INITIALIZATION AND WAITING: do not read the ledger, which lies in the
   orchestrator folder that you cannot read. The first line `TICKET <tag>`, the second line `To: REVIEWER` and
   the pointer of the copied ticket are still checked as that section says.
+- The orchestrator's dispatch record names where the tool version and the model id of your process came from (`tool_version_source`
+  and `model_source`: `built-in` or `owner-line`) and what became of each owner line (`owner_lines`). The model id may be one that the
+  owner named in the PROJECT block. You do nothing different for either.
 
 EVIDENCE MINIMUMS (standing; a ticket may raise a number, never lower a rule)
 The orchestrator runs a validator on your report and rejects one that fails.
