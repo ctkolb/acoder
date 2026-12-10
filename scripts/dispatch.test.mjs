@@ -1722,7 +1722,7 @@ test('17 D1: the Dispatch tools line: every declined form, with its reason', () 
     ['Dispatch tools: claude latest', 'bad-version'], ['Dispatch tools: claude any', 'bad-version'], ['Dispatch tools: claude all', 'bad-version'], ['Dispatch tools: claude *', 'bad-version'],
     ['Dispatch tools: claude 2.1.332 (Claude Code)', 'bad-entry'], ['Dispatch tools: claude  2.1.332', 'bad-entry'], ['Dispatch tools: claude', 'bad-entry'],
     ['Dispatch tools: latest', 'bad-entry'], ['Dispatch tools: any', 'bad-entry'], ['Dispatch tools: all', 'bad-entry'], ['Dispatch tools: *', 'bad-entry'],
-    ['Dispatch tools: none; claude 2.1.332', 'bad-entry'], ['Dispatch tools: claude 2.1.332 codex 0.174.0', 'bad-entry'], ['Dispatch tools: claude, 2.1.332', 'bad-version'],
+    ['Dispatch tools: none; claude 2.1.332', 'bad-entry'], ['Dispatch tools: claude 2.1.332 codex 0.174.0', 'bad-entry'], ['Dispatch tools: claude, 2.1.332', 'unknown-tool'],
     ['Dispatch tools:', 'empty-value'], ['Dispatch tools:    ', 'empty-value'],
     ['Dispatch tools: claude 2.1.332;', 'empty-entry'], ['Dispatch tools: ;', 'empty-entry'], ['Dispatch tools: claude 2.1.332;;codex 0.174.0', 'empty-entry'],
   ];
@@ -1802,7 +1802,10 @@ test('17 D5: offer: a version not accepted names the value and the line to add; 
     'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (bad-version)\n');
   assert.equal((await refuse([' Dispatch tools: claude 2.1.332'], FOUND.claude)).stdout,
     'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (not-read-form)\n');
-  assert.equal((await refuse(['Dispatch tools: claude 2.1.332', 'Dispatch tools: codex 0.174.0'], FOUND.claude)).stdout.split('\n').length, 3, 'a second line: one answer line and one note');
+  assert.equal((await refuse(['Dispatch tools: claude 2.1.332', 'Dispatch tools: codex 0.174.0'], FOUND.claude)).stdout,
+    'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (duplicate-line)\n', 'a second line: said once, in the answer');
+  assert.equal((await refuse(['Dispatch tools: claude 2.1.332', 'Dispatch tools: codex 0.174.0'], '2.1.325 (Claude Code)')).stdout,
+    'dispatch: ask claude\ndispatch: note Dispatch tools: not used (duplicate-line)\n', 'a second line: said once, as a note');
 });
 
 test('17 D3: offer: a Dispatch tools line after the CURRENT STATE line is never read; only a line that starts with CURRENT STATE and a space, a tab, ( or the end cuts', async t => {
