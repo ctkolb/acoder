@@ -1796,12 +1796,10 @@ test('17 D5: offer: a version not accepted names the value and the line to add; 
   assert.equal((await refuse([], 'codex-cli 0.175.1', { role: 'REVIEWER', tool: 'codex' })).stdout,
     'dispatch: manual version-differs: found "codex-cli 0.175.1"; add the PROJECT line "Dispatch tools: codex 0.175.1"\n', 'codex');
   assert.equal((await refuse([], '02.1.3 (Claude Code)')).stdout,
-    'dispatch: manual version-differs: found "02.1.3 (Claude Code)"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', 'a found string that is not of the fixed shape');
+    'dispatch: manual version-differs: found a version that is not shown; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', 'a found string that is not of the fixed shape is not shown (F5)');
   assert.equal((await refuse([], 'something else')).stdout,
-    'dispatch: manual version-differs: found "something else"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n');
-  assert.equal((await refuse([], 'x'.repeat(64))).stdout,
-    `dispatch: manual version-differs: found "${'x'.repeat(64)}"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n`, 'the longest value that is shown');
-  for (const found of ['a="b"', 'x'.repeat(65), 'a\u0001b', 'a\u001b[31mred', 'name=value', '']) {
+    'dispatch: manual version-differs: found a version that is not shown; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', 'an unstructured diagnostic is not shown (F5)');
+  for (const found of ['x'.repeat(64), 'a="b"', 'x'.repeat(65), 'a\u0001b', 'a\u001b[31mred', 'name=value', '']) {
     assert.equal((await refuse([], found)).stdout,
       'dispatch: manual version-differs: found a version that is not shown; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', JSON.stringify(found));
   }
@@ -1874,7 +1872,7 @@ test('17 D8: the new text never quotes an environment variable or its value', as
   for (const result of [...results, run]) {
     for (const word of ['ACODER_PUSHOVER', 'token-value', 'user-value', 'CANARY']) assert.ok(!`${result.stdout}${result.stderr}`.includes(word), `${word} in: ${result.stdout}`);
   }
-  assert.match(results[2].stdout, /^dispatch: manual version-differs: found "plainword"; /, 'a plain word that the tool printed is shown');
+  assert.match(results[2].stdout, /^dispatch: manual version-differs: found a version that is not shown; /, 'a plain word that the tool printed is not shown (F5)');
 });
 
 // ---- 18. Owner-mapped models: the `Dispatch models:` line (v0.3.1, D-76; D2, D3, D5, D8) ----
@@ -2233,4 +2231,36 @@ test('19 F2 D1: run: a padded version is refused like any other version, nothing
   const w = world(t, { configExtra: ['Dispatch tools: claude 2.1.332'] });
   await w.start({ STUB_VERSION: `${FOUND.claude}\r` });
   assert.equal((await w.ended()).tool_version, FOUND.claude, 'the record holds the text without its line ending');
+});
+
+// F5: the refusal for a version quotes the text a tool printed only when it has exactly the fixed shape of that tool's version text with a valid three-part number.
+test('19 F5 D5, D8: offer and run quote the found text only in the fixed shape of the tool\'s version text; every other text is "not shown" with the generic advice', async t => {
+  const NOT_SHOWN = tool => `version-differs: found a version that is not shown; add a "Dispatch tools: ${tool} <x.y.z>" line with the exact three-part version`;
+  const SHOWN_AS = (tool, found, number) => `version-differs: found "${found}"; add the PROJECT line "Dispatch tools: ${tool} ${number}"`;
+  const claude = [['2.1.326 (Claude Code)', '2.1.326'], ['0.0.0 (Claude Code)', '0.0.0'], ['999999.999999.999999 (Claude Code)', '999999.999999.999999']];
+  const codex = [['codex-cli 0.175.1', '0.175.1'], ['codex-cli 0.0.0', '0.0.0']];
+  const strange = ['error: unknown option', 'permission denied', '2.1 (Claude Code)', '2.1.3.4 (Claude Code)', '02.1.3 (Claude Code)', '1234567.0.0 (Claude Code)', '2.1.326 (Claude Code) x',
+    '2.1.326  (Claude Code)', '2.1.326', 'v2.1.326 (Claude Code)', 'codex-cli 0.175.1', 'plainword', '(Claude Code)', ' (Claude Code)', 'x'.repeat(64)];
+  const strangeCodex = ['error: unknown option', 'codex-cli 0.175', 'codex-cli 00.175.1', 'codex-cli 0.175.1 x', 'codex-cli  0.175.1', '0.175.1', '2.1.326 (Claude Code)', 'codex-cli', 'codex-cli '];
+  const results = async (options, found) => {
+    const role = options.role ?? 'BUILDER';
+    const x = world(t, options);
+    const before = snapshot(x.mailbox);
+    const offered = await x.offer(role, { STUB_VERSION: found });
+    const refused = await x.run([], { STUB_VERSION: found });
+    assert.deepEqual(snapshot(x.mailbox), before, `${JSON.stringify(found)}: the mailbox is unchanged`);
+    assert.equal(x.runs().length, 0, `${JSON.stringify(found)}: the tool never ran`);
+    return [offered.stdout, refused.stdout];
+  };
+  for (const [found, number] of claude) assert.deepEqual(await results({}, found), [`dispatch: manual ${SHOWN_AS('claude', found, number)}\n`, `dispatch: refused: ${SHOWN_AS('claude', found, number)}\n`], found);
+  for (const [found, number] of codex) {
+    const options = { role: 'REVIEWER', tool: 'codex' };
+    assert.deepEqual(await results(options, found), [`dispatch: manual ${SHOWN_AS('codex', found, number)}\n`, `dispatch: refused: ${SHOWN_AS('codex', found, number)}\n`], found);
+  }
+  for (const found of strange) assert.deepEqual(await results({}, found), [`dispatch: manual ${NOT_SHOWN('claude')}\n`, `dispatch: refused: ${NOT_SHOWN('claude')}\n`], JSON.stringify(found));
+  for (const found of strangeCodex) {
+    assert.deepEqual(await results({ role: 'REVIEWER', tool: 'codex' }, found), [`dispatch: manual ${NOT_SHOWN('codex')}\n`, `dispatch: refused: ${NOT_SHOWN('codex')}\n`], JSON.stringify(found));
+  }
+  // The text of the other tool, and a declined line: the clause is kept, the value is still judged by its shape.
+  assert.equal((await world(t, { configExtra: ['Dispatch tools: claude ^2'] }).offer('BUILDER', { STUB_VERSION: 'oops' })).stdout, `dispatch: manual ${NOT_SHOWN('claude')}; the Dispatch tools: line was not used (bad-version)\n`);
 });
