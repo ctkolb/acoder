@@ -1820,7 +1820,7 @@ test('17 D5: offer: a version not accepted names the value and the line to add; 
 test('17 D3: offer: a Dispatch tools line after the CURRENT STATE line is never read; only a line that starts with CURRENT STATE and a space, a tab, ( or the end cuts', async t => {
   const tools = ['Dispatch tools: claude 2.1.332'];
   const answer = options => world(t, options).offer('BUILDER', { STUB_VERSION: FOUND.claude }).then(firstLine);
-  for (const stateLine of ['CURRENT STATE (refreshed)', 'CURRENT STATE refreshed', 'CURRENT STATE\tx', 'CURRENT STATE']) {
+  for (const stateLine of ['CURRENT STATE (refreshed)', 'CURRENT STATE refreshed', 'CURRENT STATE\tx', 'CURRENT STATE', 'CURRENT STATE(x)']) {
     assert.match(await answer({ stateLine, afterState: tools }), /^dispatch: manual version-differs: /, JSON.stringify(stateLine));
   }
   for (const stateLine of ['CURRENT STATEMENT', 'CURRENT STATE: x', ' CURRENT STATE (x)', 'current state (x)']) {
@@ -1939,7 +1939,9 @@ test('18 D2: a name resolves to the built-in table first; an owner name adds a m
   assert.deepEqual(resolveModel('Beta 2', owner), { tool: 'codex', id: 'beta-2', source: 'owner-line' });
   for (const name of ['alpha 1', 'Alpha', 'Alpha 1 ', 'claude-alpha-1', 'beta-2', '__proto__', 'constructor', 'toString', '']) assert.equal(resolveModel(name, owner), null, JSON.stringify(name));
   assert.equal(resolveModel('Alpha 1', {}), null);
-  assert.equal(resolveModel('Alpha 1'), null, 'owner models omitted');
+  let withoutOwner;
+  assert.doesNotThrow(() => { withoutOwner = resolveModel('Alpha 1'); }, 'owner models omitted: an empty table, not an error');
+  assert.equal(withoutOwner, null, 'owner models omitted');
   assert.deepEqual(MODELS, { 'Claude Sonnet 5.5': { tool: 'claude', id: 'claude-sonnet-5-5' }, 'GPT-6.2 Sol': { tool: 'codex', id: 'gpt-6.2-sol' } }, 'the built-in table is unchanged');
 });
 
