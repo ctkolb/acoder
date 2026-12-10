@@ -154,6 +154,7 @@ function versionRefusal(tool, found, tools) {
     : `add a "Dispatch tools: ${tool} <x.y.z>" line with the exact three-part version`;
   return `version-differs: ${shown ? `found "${found}"` : 'found a version that is not shown'}; ${advice}${declinedClause('Dispatch tools:', tools)}`;
 }
+
 // ---- The grammar of the `Dispatch models:` line (v0.3.1, D-76) ----
 // `<name>: <tool> <id>` entries: the owner maps an extra model name to a tool and an id. A name that is built in is declined, also restated, and so is one that
 // differs from a built-in or an earlier name only in letter case; the built-in table is never changed.

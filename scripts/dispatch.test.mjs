@@ -1742,7 +1742,7 @@ test('17 D3: only a line that begins at the first column with exactly Dispatch t
     assert.deepEqual(parseToolsLine([line]), { reason: 'not-read-form' }, JSON.stringify(line));
   }
   assert.deepEqual(parseToolsLine(['Dispatch tools: claude 2.1.332', ' Dispatch tools: codex 0.174.0']), { reason: 'not-read-form' }, 'an exact line with a near miss beside it');
-  for (const line of ['Dispatch: ask', 'Reviewer dispatch: manual', 'Dispatch toolset: claude 2.1.332', 'Tools: claude 2.1.332']) {
+  for (const line of ['Dispatch: ask', 'Reviewer dispatch: manual', 'Dispatch toolset: claude 2.1.332', 'Tools: claude 2.1.332', '- Dispatch tools: claude 2.1.332', 'x Dispatch tools: claude 2.1.332']) {
     assert.deepEqual(parseToolsLine([line]), { versions: {} }, `${line} is not a tools line`);
   }
 });
@@ -1764,6 +1764,8 @@ test('17 D1, R3: a version is accepted by whole-string equality with the built-i
     ['claude', 'codex-cli 2.1.332', { claude: '2.1.332' }], ['claude', null, { claude: '2.1.332' }], ['claude', '', { claude: '2.1.332' }],
     ['codex', FOUND.codex, {}], ['codex', 'codex-cli 0.174.0-beta', { codex: '0.174.0' }], ['codex', 'codex-cli 0.174.01', { codex: '0.174.0' }], ['codex', 'codex-cli 0.174.0 (x)', { codex: '0.174.0' }],
     ['codex', '0.174.0', { codex: '0.174.0' }], ['codex', 'codex-cli  0.174.0', { codex: '0.174.0' }], ['codex', '0.174.0 (Claude Code)', { codex: '0.174.0' }],
+    ['claude', '2.1.325 (Claude Code) x', {}], ['claude', ' 2.1.325 (Claude Code)', {}], ['claude', 'x2.1.325 (Claude Code)', {}], ['codex', 'codex-cli 0.169.0 x', {}], ['codex', 'codex-cli 0.169.01', {}],
+    ['claude', 'undefined (Claude Code)', {}], ['codex', 'codex-cli undefined', {}], ['claude', 'undefined (Claude Code)', { codex: '0.174.0' }],
   ]) assert.equal(versionSource(tool, found, owner), null, `${tool} ${JSON.stringify(found)} with ${JSON.stringify(owner)}`);
 });
 
@@ -1797,6 +1799,8 @@ test('17 D5: offer: a version not accepted names the value and the line to add; 
     'dispatch: manual version-differs: found "02.1.3 (Claude Code)"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', 'a found string that is not of the fixed shape');
   assert.equal((await refuse([], 'something else')).stdout,
     'dispatch: manual version-differs: found "something else"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n');
+  assert.equal((await refuse([], 'x'.repeat(64))).stdout,
+    `dispatch: manual version-differs: found "${'x'.repeat(64)}"; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n`, 'the longest value that is shown');
   for (const found of ['a="b"', 'x'.repeat(65), 'a\u0001b', 'a\u001b[31mred', 'name=value', '']) {
     assert.equal((await refuse([], found)).stdout,
       'dispatch: manual version-differs: found a version that is not shown; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', JSON.stringify(found));
@@ -1823,6 +1827,7 @@ test('17 D3: offer: a Dispatch tools line after the CURRENT STATE line is never 
     assert.equal(await answer({ stateLine, afterState: tools }), 'dispatch: ask claude', JSON.stringify(stateLine));
   }
   assert.equal(await answer({ configExtra: tools, afterState: [] }), 'dispatch: ask claude', 'the line above the state line');
+  assert.match(await answer({ afterState: [...tools, 'CURRENT STATE (second)', 'Dispatch: standing'] }), /^dispatch: manual version-differs: /, 'the first state line cuts, not the last');
   assert.match(await answer({ configExtra: tools, afterState: ['Dispatch tools: claude 2.1.333'] }), /^dispatch: ask claude$/, 'a second line below the state line is not a second line');
 });
 
@@ -1919,7 +1924,9 @@ test('18 D3: only a line that begins at the first column with exactly Dispatch m
     assert.deepEqual(parseModelsLine([line]), { reason: 'not-read-form' }, JSON.stringify(line));
   }
   assert.deepEqual(parseModelsLine([`Dispatch models: ${ALPHA}`, ` Dispatch models: ${BETA}`]), { reason: 'not-read-form' });
-  for (const line of ['Dispatch: ask', 'Dispatch tools: claude 2.1.332', 'Dispatch modelset: x', 'Models: x']) assert.deepEqual(parseModelsLine([line]), { models: {} }, line);
+  for (const line of ['Dispatch: ask', 'Dispatch tools: claude 2.1.332', 'Dispatch modelset: x', 'Models: x', `- Dispatch models: ${ALPHA}`, `x Dispatch models: ${ALPHA}`]) {
+    assert.deepEqual(parseModelsLine([line]), { models: {} }, line);
+  }
   assert.deepEqual(parseToolsLine([`Dispatch models: ${ALPHA}`]), { versions: {} }, 'the two lines do not read each other');
 });
 
@@ -1932,6 +1939,7 @@ test('18 D2: a name resolves to the built-in table first; an owner name adds a m
   assert.deepEqual(resolveModel('Beta 2', owner), { tool: 'codex', id: 'beta-2', source: 'owner-line' });
   for (const name of ['alpha 1', 'Alpha', 'Alpha 1 ', 'claude-alpha-1', 'beta-2', '__proto__', 'constructor', 'toString', '']) assert.equal(resolveModel(name, owner), null, JSON.stringify(name));
   assert.equal(resolveModel('Alpha 1', {}), null);
+  assert.equal(resolveModel('Alpha 1'), null, 'owner models omitted');
   assert.deepEqual(MODELS, { 'Claude Sonnet 5.5': { tool: 'claude', id: 'claude-sonnet-5-5' }, 'GPT-6.2 Sol': { tool: 'codex', id: 'gpt-6.2-sol' } }, 'the built-in table is unchanged');
 });
 
