@@ -145,14 +145,13 @@ export function versionSource(tool, found, versions = {}) {
   if (found === TOOL_VERSIONS[tool]) return 'built-in';
   return own(versions, tool) && found === FIXED_TEXT[tool].make(versions[tool]) ? 'owner-line' : null;
 }
-// What the helper may repeat of text that a tool or the command line gave it: a short run of plain characters, never a quote or an equals sign.
-const SHOWN = /^[A-Za-z0-9 ._()+-]{1,64}$/;
 const declinedClause = (line, parsed) => (parsed.reason === undefined ? '' : `; the ${line} line was not used (${parsed.reason})`);
-// The refusal for a version that is not accepted: the value found, the line the owner would add, and a declined line said once.
+// The refusal for a version that is not accepted: the value found, the line the owner would add, and a declined line said once. The text a tool printed is
+// repeated only when it has exactly the fixed shape of that tool's version text with a valid three-part number; any other text is not shown.
 function versionRefusal(tool, found, tools) {
-  const shown = typeof found === 'string' && SHOWN.test(found);
-  const number = shown ? FIXED_TEXT[tool].read.exec(found)?.[1] : undefined;
-  const advice = number !== undefined && VERSION.test(number) ? `add the PROJECT line "Dispatch tools: ${tool} ${number}"`
+  const number = typeof found === 'string' ? FIXED_TEXT[tool].read.exec(found)?.[1] : undefined;
+  const shown = number !== undefined && VERSION.test(number);
+  const advice = shown ? `add the PROJECT line "Dispatch tools: ${tool} ${number}"`
     : `add a "Dispatch tools: ${tool} <x.y.z>" line with the exact three-part version`;
   return `version-differs: ${shown ? `found "${found}"` : 'found a version that is not shown'}; ${advice}${declinedClause('Dispatch tools:', tools)}`;
 }
