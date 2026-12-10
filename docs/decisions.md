@@ -925,3 +925,26 @@ As built: `offer` prints `dispatch: manual <reason>` (exit 0) and `run` prints `
 Review facts known so far: the builder's mutant file has 112 rows; the builder reported 110 killed against the commit before the last test commit and 2 more killed at the tip; the orchestrator ran 12 rows again at the tip and all 12 were killed. The independent review (D11) is not done yet.
 
 Amends or supersedes: none (extends D-76).
+
+## D-78 (2026-12-10): the dispositions of review r3 of the bundle S1 and S2 of v0.3.1 (GPT-6.2 Sol, effort high; verdict READY_WITH_CHANGES), the fixes and their mechanical confirmation
+
+Decision: the owner approved the review facts below for this file and for the release notes. The owner's answers: fix all five findings (F1 to F5); F1 by option B, with its residual accepted.
+
+Review r3 (REVIEWER/CODE, GPT-6.2 Sol as planned; the session has no host record, so its model and effort were not read back; the owner confirmed in chat that it ran GPT-6.2 Sol at effort high; harness: Codex desktop). Tip c2f90cad69ec8b24811ee5fd82fca95fa8158c49 against base 0039f1f180b309ce1d624c8dcfa34102b7e5b6de. Verdict READY_WITH_CHANGES; no CRITICAL or HIGH finding; one MEDIUM (F1) and four LOW (F2 to F5).
+
+- The reviewer reran the builder's 112 mutants: all killed. It wrote 66 grammar cases of its own and its own mutants (the evidence minimums E1 to E6 met). The command line, settings files and forbid handling of the three pairs (claude builder, claude reviewer, codex reviewer) were byte-identical to the base for built-in and owner-mapped values.
+- F1 (MEDIUM): a header with the right words and no colon was ignored. Fixed by the owner's option B: it declines the owner line only when an entry follows; prose lines stay ordinary text. Residual accepted by the owner: a prose line that really begins "Dispatch tools claude ..." is declined.
+- F2 (LOW): the version text printed by a tool was trimmed of all surrounding blanks before the comparison. Fixed: only one final line ending is removed (this also tightens the built-in comparison).
+- F3 (LOW): the builder text, the reviewer text and the README did not say where the provenance is recorded. Fixed: one sentence each.
+- F4 (LOW): the text said a note for every declined line; the helper puts a clause into the refusal when the refusal names the line; the release notes promised the value found. Fixed in the texts. The builder pins H1, I3 and I4 of `scripts/role-text.test.mjs` were corrected for F4.
+- F5 (LOW): the refusal quoted any short plain text a tool printed. Fixed: it quotes the found text only in the tool's fixed version shape.
+
+Fix ticket r4 was blocked on the F1 pattern (nothing changed) and was resumed as r5 after the owner's choice. The fixes are covered by mechanical confirmation (a MEDIUM and LOW fix needs no second review): the orchestrator ran the reviewer's two saved reproductions on the fixed commit (they exit 1 on the reviewed commit and 0 on the fixed one) and the verification entry point in a committed scratch export (1290 tests, 1161 passed, 0 failed, 129 skipped container tests), and reran 8 of the 24 new mutants (all killed). The builder's own run of the 24 new mutants: 23 killed and 1 equivalent (a type test whose removal cannot change a result). Seven rows of the first mutants file lost their unique anchor through the fixes and were not run again; the new rows cover the same code.
+
+Orchestrator checks before the review: the verification entry point at the stage tips, the push gate over every commit, and a 12-row sample of the 112 mutants at the tip of S1 (all killed); the other rows were builder-reported and then rerun by the reviewer.
+
+Not tested: the start of a real newer `claude` or `codex` (L-20, owner-accepted).
+
+Container gate: no result is recorded here. The orchestrator runs it once at closure (D11) and records its result then.
+
+Amends or supersedes: none (extends D-76, D-77).
