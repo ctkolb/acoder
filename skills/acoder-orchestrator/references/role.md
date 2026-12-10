@@ -504,15 +504,37 @@ A line in any other form (for example `standing`, `yes`, `always`, `auto`, `ask;
 lower-case role) is declined: it counts as manual and you say "Dispatch line not used: <reason>" once. A `Dispatch:`
 line is read only when it begins at the first column with exactly `Dispatch:`. With `Reviewer dispatch: container` a
 reviewer ticket is never offered for process dispatch.
+The PROJECT block may add to the helper's closed tables with two more lines. Each is read only when it begins at the
+first column with exactly `Dispatch tools:` or `Dispatch models:` and lies above the first `CURRENT STATE` line of the
+saved file; no line, or the value `none`, adds nothing; spaces are allowed around `;` and after the colon.
+  `Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>]`     tool is `claude` or `codex`, each at most once; each of x, y and z
+                                             is `0` or one to six digits with no leading zero
+  `Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>]`
+                                             name is words of letters, digits, `.` and `-` joined by single spaces, at
+                                             most 48 characters; tool is `claude` or `codex`; id is one to 64 characters
+                                             of lower-case letters, digits, `.` and `-`, the first a letter or digit;
+                                             each name at most once; a built-in name is declined
+Both lines only add: the built-in names and versions stay accepted. A line in any other form is not used: the helper
+uses the built-in values, and its `offer` answer says `dispatch: note <line> not used (<reason id>)`, where <line> is
+`Dispatch tools:` or `Dispatch models:`; say that reason once. The reason ids are in project-block.md. These lines change which
+model names and tool versions the helper accepts and nothing else: the owner's yes of step 2, its one-ticket rule, the
+flags and settings of a process and the write boundary stay as written.
 The helper is `node <this skill's directory>/scripts/dispatch.mjs`. It builds the command line and the settings files
 itself, from closed tables; you pass it no flag, text or prompt for the tool.
 1. Before you write the ticket (the tag, tool, model, effort and estimate are known then), run
    `dispatch.mjs offer --config <absolute configuration path> --role <BUILDER|REVIEWER> --model "<model name>" --effort <word>`.
    `dispatch: manual <reason>`: make no offer, say the reason once and dispatch manually. A codex builder is not
-   offered in this release: say so once and dispatch manually. The model name goes to a tool by the helper's closed
-   table: `Claude Sonnet 5.5` to `claude`, `GPT-6.2 Sol` to `codex`; any other name is manual. A tool that is not found,
-   or whose `--version` differs from the one this release was recorded with (`2.1.325 (Claude Code)`,
-   `codex-cli 0.169.0`), is manual too, and you say so once.
+   offered in this release: say so once and dispatch manually. The model name goes to a tool by the helper's closed table:
+   `Claude Sonnet 5.5` to `claude`, `GPT-6.2 Sol` to `codex`, and each name of the `Dispatch models:` line to the tool and id
+   given there; any other name is manual, with the reason `model-not-eligible: "<name>" is not built in; add the PROJECT
+   line "Dispatch models: <name>: <tool> <id>"`. A tool that is not found is manual. So is a tool whose `--version` is
+   neither the one this release was recorded with (`2.1.325 (Claude Code)`, `codex-cli 0.169.0`) nor the text of the
+   version that the `Dispatch tools:` line gives for that tool (`<x.y.z> (Claude Code)`, `codex-cli <x.y.z>`); the reason is
+   `version-differs: found "<what the tool printed>"; add the PROJECT line "Dispatch tools: <tool> <x.y.z>"`
+   (project-block.md gives the other wordings). Say each reason once. When the answer is `dispatch: ask <tool>` and a
+   version or a model comes from an owner line, its next line is
+   `source: tool-version=<built-in|owner-line> model=<built-in|owner-line>`; keep it for the run table row (step 9). With
+   neither from an owner line there is no such line.
 2. `dispatch: ask <tool>`: ask exactly one question, before the ticket is written:
    `Run <tag> myself with <tool> on <model>, <effort>? yes / no`. For a reviewer the question also names what is not
    enforced for that tool (the helper's `not-enforced:` line). When another question for the owner is due in the same
@@ -539,8 +561,10 @@ itself, from closed tables; you pass it no flag, text or prompt for the tool.
    leaves an ended record (step 6)) when the ticket has no `Dispatch: process`
    line, the PROJECT block does not give its role `ask` (`config-not-ask`) or gives a reviewer `Reviewer dispatch:
    container` (`reviewer-container`), its ledger entry is not pending, a record exists, a claude process finds a report
-   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version differs, a
-   `--forbid` path is not allowed, or the tag of the pointer differs from the tag of the file; tell the owner the reason
+   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version is neither recorded
+   nor named by the `Dispatch tools:` line (`version-differs`), its model is neither built in nor named by the
+   `Dispatch models:` line (`model-not-eligible`), a `--forbid` path is not allowed, or the tag of the pointer differs from
+   the tag of the file; tell the owner the reason
    and offer manual dispatch once.
 5. The helper detaches the process and stays as its supervisor; it has no timer. The ledger entry stays pending while the
    process runs. The record `dispatch-<tag>.json` says `ended` when it has ended; that is an observed wait (OWNER
@@ -562,12 +586,17 @@ itself, from closed tables; you pass it no flag, text or prompt for the tool.
 8. The model gate: compare the record's `read_back` and `gate` with the planned line. The gate is `verified` for a value
    only when the value read back from the tool equals the planned one; with nothing read back it is
    `unverified: not read back`, and with a different value `unverified: differs`. Claude's effort is never read back.
+   For a model that comes from the `Dispatch models:` line, `asked.model` of the record is the id of that line: `verified` then
+   means that the tool read back that id, and it does not show that the id is the model of the planned name.
    The process's own claim about its model or effort is never used for the gate: only the record and, for codex, the
    rollout. For a codex reviewer the record's `rollout` must be accepted (the six points of the helper); otherwise the
    review is not accepted.
 9. No process you start pushes, tags or installs: the text says so, and the helper's settings enforce it where the tool
    can. The run table row says "dispatched by the orchestrator" and gives the command, the tool version, the model,
-   effort and session id of the record, and the record's path.
+   effort and session id of the record, whether the tool version and the model are `built-in` or `owner-line` (the
+   record's `tool_version_source` and `model_source`), and the record's path. The record's `owner_lines` says, for `tools` and
+   for `models`, `none`, `used` or `declined: <reason id>`; `tool_version` stays what the tool printed and `model_name` the
+   name you gave.
 
 PROVIDER FILTER (a review that the provider stopped)
 A provider can stop a review session when what the reviewer does looks like security testing. This section applies
