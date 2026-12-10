@@ -385,8 +385,10 @@ const PINS = [
     '                                             of lower-case letters, digits, `.` and `-`, the first a letter or digit;',
     '                                             each name at most once; a built-in name is declined',
     'Both lines only add: the built-in names and versions stay accepted. A line in any other form is not used: the helper',
-    'uses the built-in values, and its `offer` answer says `dispatch: note <line> not used (<reason id>)`, where <line> is',
-    '`Dispatch tools:` or `Dispatch models:`; say that reason once. The reason ids are in project-block.md. These lines change which',
+    'uses the built-in values, and its `offer` answer says so once: as the clause `; the <line> line was not used (<reason id>)` at the',
+    'end of a `version-differs` refusal (for `Dispatch tools:`) or a `model-not-eligible` refusal (for `Dispatch models:`), and as the line',
+    '`dispatch: note <line> not used (<reason id>)` in every other answer, where <line> is `Dispatch tools:` or `Dispatch models:`; say',
+    'that reason once. The reason ids are in project-block.md. These lines change which',
     'model names and tool versions the helper accepts and nothing else: the owner\'s yes of step 2, its one-ticket rule, the',
     'flags and settings of a process and the write boundary stay as written.',
     'The helper is `node <this skill\'s directory>/scripts/dispatch.mjs`. It builds the command line and the settings files',
@@ -400,8 +402,9 @@ const PINS = [
     '   line "Dispatch models: <name>: <tool> <id>"`. A tool that is not found is manual. So is a tool whose `--version` is',
     '   neither the one this release was recorded with (`2.1.325 (Claude Code)`, `codex-cli 0.169.0`) nor the text of the',
     '   version that the `Dispatch tools:` line gives for that tool (`<x.y.z> (Claude Code)`, `codex-cli <x.y.z>`); the reason is',
-    '   `version-differs: found "<what the tool printed>"; add the PROJECT line "Dispatch tools: <tool> <x.y.z>"`',
-    '   (project-block.md gives the other wordings). Say each reason once. When the answer is `dispatch: ask <tool>` and a',
+    '   `version-differs: found "<what the tool printed>"; add the PROJECT line "Dispatch tools: <tool> <x.y.z>"` when that text is exactly',
+    '   the version text of the tool with a valid number, and `version-differs: found a version that is not shown; add a "Dispatch tools:',
+    '   <tool> <x.y.z>" line with the exact three-part version` for any other text (project-block.md gives the wordings). Say each reason once. When the answer is `dispatch: ask <tool>` and a',
     '   version or a model comes from an owner line, its next line is',
     '   `source: tool-version=<built-in|owner-line> model=<built-in|owner-line>`; keep it for the run table row (step 9). With',
     '   neither from an owner line there is no such line.',
@@ -518,6 +521,19 @@ const PINS = [
     '  report paths when the process ends. The stage folders and the orchestrator folder are listed, so you',
     '  cannot read them; the exports under `checkouts` you can read.',
   ].join('\n')],
+  ['G5c', 'skills/acoder-builder/references/role.md', [
+    '- The orchestrator\'s dispatch record names where the tool version and the model id of your process came from (`tool_version_source`',
+    '  and `model_source`: `built-in` or `owner-line`) and what became of each owner line (`owner_lines`). The model id may be one that the',
+    '  owner named in the PROJECT block. You do nothing different for either.',
+  ].join('\n')],
+  ['G5d', 'skills/acoder-reviewer/references/role.md', [
+    '- The orchestrator\'s dispatch record names where the tool version and the model id of your process came from (`tool_version_source`',
+    '  and `model_source`: `built-in` or `owner-line`) and what became of each owner line (`owner_lines`). The model id may be one that the',
+    '  owner named in the PROJECT block. You do nothing different for either.',
+  ].join('\n')],
+  ['R6', 'README.md', [
+    'The orchestrator\'s record of each process says whether its tool version and its model are `built-in` or `owner-line`; the process itself does nothing different for either.',
+  ].join('\n')],
   ['S1', 'skills/acoder-orchestrator/SKILL.md', [
     'the protocol. This skill starts another agent only under PROCESS DISPATCH, after the owner\'s yes for one ticket, and',
     'chooses no provider. A fresh session reloads',
@@ -575,23 +591,24 @@ const PINS = [
     '    version of `claude` or `codex` that the helper accepts besides the one it was recorded with; it never removes the',
     '    recorded one. The tool is `claude` or `codex`, each at most once, then one space and the version: three numbers',
     '    joined by `.`, each `0` or one to six digits with no leading zero. Spaces are allowed around `;` and after the',
-    '    colon. The helper compares the whole text that the tool prints for `--version` with `<x.y.z> (Claude Code)` for',
+    '    colon. The helper removes one final line ending from the text that the tool prints for `--version` and compares the whole',
+    '    rest, a space or any other character before or after included, with `<x.y.z> (Claude Code)` for',
     '    claude or `codex-cli <x.y.z>` for codex, so a range, `latest`, `^`, `~`, `*`, a prefix, a `v`, a suffix, an extra',
     '    word, a leading zero and an upper-case tool name are all declined. The line is read only when it begins at the',
     '    first column with exactly `Dispatch tools:` and lies above the first CURRENT STATE line (the cut that the',
-    '    `Notify:` line has). A line that is not used leaves the recorded version in force, and `offer` says',
-    '    `dispatch: note Dispatch tools: not used (<reason id>)` once. The reason ids: `duplicate-line` (a second line),',
+    '    `Notify:` line has). A line that is not used leaves the recorded version in force, and `offer` says so once: a `version-differs`',
+    '    refusal ends with `; the Dispatch tools: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the',
+    '    line `dispatch: note Dispatch tools: not used (<reason id>)`. `run` prints no note and records the reason in `owner_lines`.',
+    '    The reason ids: `duplicate-line` (a second line),',
     '    `not-read-form` (another line above CURRENT STATE has the same words in another form, for example indented, in',
     '    other letters, `Dispatch tool:`, a space before the colon or two spaces between the words, even when a correct',
     '    line is also there), `empty-value`, `empty-entry` (for example a trailing `;`), `bad-entry` (not',
     '    `<tool> <version>` with one space), `unknown-tool`, `duplicate-tool`, `bad-version`. A version that is not accepted',
-    '    is manual in `offer`, and `run` refuses it: `version-differs: found "<what the tool printed>"; add the PROJECT line',
-    '    "Dispatch tools: <tool> <x.y.z>"`. When the printed text does not have the tool\'s shape with a valid number, it',
-    '    reads `version-differs: found "<what the tool printed>"; add a "Dispatch tools: <tool> <x.y.z>" line with the exact',
-    '    three-part version`; when it is longer than 64 characters, holds a character other than letters, digits, space, `.`,',
-    '    `_`, `(`, `)`, `+` or `-`, or is missing, it reads `version-differs: found a version that is not shown; add a',
-    '    "Dispatch tools: <tool> <x.y.z>" line with the exact three-part version`. When the line was declined, the refusal',
-    '    ends with `; the Dispatch tools: line was not used (<reason id>)`.',
+    '    is manual in `offer`, and `run` refuses it. When the text the tool printed is exactly `<x.y.z> (Claude Code)` or',
+    '    `codex-cli <x.y.z>` with a valid number, the reason is `version-differs: found "<what the tool printed>"; add the PROJECT line',
+    '    "Dispatch tools: <tool> <x.y.z>"`; any other text (another shape, an invalid number, padding, an unstructured message, or',
+    '    nothing) is not quoted, and the reason is `version-differs: found a version that is not shown; add a',
+    '    "Dispatch tools: <tool> <x.y.z>" line with the exact three-part version`.',
   ].join('\n')],
   ['I4', 'project-block.md', [
     '  Dispatch models: optional, `none` or `<name>: <tool> <id>[; <name>: <tool> <id>]`. It adds a model name that the',
@@ -602,14 +619,15 @@ const PINS = [
     '    built-in name is declined, also when the line repeats it identically, and so is a name that equals a built-in name',
     '    or an earlier name of the line when letter case is ignored. Spaces are allowed around `;` and after the colon.',
     '    The line is read under the same rules as `Dispatch tools:` (first column, exactly `Dispatch models:`, above the',
-    '    first CURRENT STATE line), and a line that is not used is said once with',
+    '    first CURRENT STATE line), and a line that is not used is said once: a `model-not-eligible` refusal ends with',
+    '    `; the Dispatch models: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the line',
     '    `dispatch: note Dispatch models: not used (<reason id>)`. The reason ids: `duplicate-line`, `not-read-form`,',
     '    `empty-value`, `empty-entry`, `missing-colon`, `bad-name`, `bad-entry` (not `<tool> <id>` with one space),',
     '    `unknown-tool`, `bad-id`, `built-in-name`, `duplicate-name`. A model name that is neither built in nor in the line',
     '    is manual in `offer`, and `run` refuses it: `model-not-eligible: "<name>" is not built in; add the PROJECT line',
     '    "Dispatch models: <name>: <tool> <id>"`, or, for a name that is not a valid name,',
     '    `model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name`;',
-    '    when the line was declined, the refusal ends with `; the Dispatch models: line was not used (<reason id>)`. A codex',
+    '    A codex',
     '    builder is still not offered, and `run` refuses a model whose tool is not the tool of the ticket\'s',
     '    `Dispatch: process` line (`tool-mismatch`). Neither line changes a flag, a setting, the prompt or a reviewer\'s',
     '    isolation: a process for a version or a model that you add is started like one for a built-in pair, except the model',
@@ -1448,4 +1466,34 @@ test('S2: the three new fields of the dispatch record are named in the role text
     assert.ok(source.includes(`${field}:`), `the helper's record has ${field}`);
   }
   for (const word of ['built-in', 'owner-line']) assert.ok(process.includes(`\`${word}\``), `the role text names ${word}`);
+});
+
+// ---- Fix round 1 of the bundle (review r3, F3 and F4): the texts say what the helper prints ----
+test('S2 F4: the wordings that the helper prints (a version or a model not shown, a line not used, the note and the source line) are in the helper, in project-block.md and, where they matter, in the role text', async () => {
+  const source = await read(HELPER_SOURCE);
+  const block = squash(await read('project-block.md'));
+  const process = await processSection();
+  const fragments = [
+    'found a version that is not shown', 'with the exact three-part version', 'the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name',
+    ' line was not used (', 'dispatch: note ', 'source: tool-version=',
+  ];
+  for (const fragment of fragments) {
+    assert.ok(source.includes(fragment), `the helper prints: ${fragment}`);
+    assert.ok(block.includes(fragment), `project-block.md has: ${fragment}`);
+  }
+  for (const fragment of ['found a version that is not shown', ' line was not used (', 'dispatch: note ', 'source: tool-version=']) assert.ok(process.includes(fragment), `the role text has: ${fragment}`);
+  // The note appears only when the answer does not already hold the clause: both texts say the clause comes first and no note follows it.
+  assert.ok(source.includes('!answer.includes(`the ${line} line was not used`)'), 'the helper prints the note only when the answer lacks the clause');
+  assert.ok(block.includes('refusal ends with `; the Dispatch tools: line was not used (<reason id>)` and no note follows'), 'project-block.md, Dispatch tools:');
+  assert.ok(block.includes('refusal ends with `; the Dispatch models: line was not used (<reason id>)` and no note follows'), 'project-block.md, Dispatch models:');
+  assert.ok(process.includes('and as the line `dispatch: note <line> not used (<reason id>)` in every other answer'), 'the role text');
+});
+
+test('S2 F3: the builder and the reviewer text, in their DISPATCHED PROCESS section, and the README say where the provenance is recorded and that the role does nothing different for it', async () => {
+  for (const role of ['BUILDER', 'REVIEWER']) {
+    const text = squash(section(await read(ROLE_TEXT[role]), '\nDISPATCHED PROCESS (', role === 'BUILDER' ? '\nSCOPE DISCIPLINE\n' : '\nEVIDENCE MINIMUMS'));
+    for (const field of ['tool_version_source', 'model_source', 'owner_lines']) assert.ok(text.includes(`\`${field}\``), `${role}: ${field}`);
+    assert.ok(text.includes('You do nothing different for either.'), `${role}: nothing different`);
+  }
+  assert.ok(squash(await read('README.md')).includes('`built-in` or `owner-line`; the process itself does nothing different for either.'), 'README');
 });
