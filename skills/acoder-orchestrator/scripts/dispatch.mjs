@@ -193,6 +193,8 @@ function modelRefusal(name, models) {
     : 'the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name';
   return `model-not-eligible: ${advice}${declinedClause('Dispatch models:', models)}`;
 }
+// What became of an owner line, for the record: `used` (at least one entry), `none` (no line, or `none`) or `declined: <reason id>`.
+const ownerStatus = (parsed, entries) => (parsed.reason !== undefined ? `declined: ${parsed.reason}` : Object.keys(entries ?? {}).length > 0 ? 'used' : 'none');
 // One note for each owner line that was declined and that the answer itself does not already name.
 const declinedNotes = (owner, answer) => owner.filter(({ line, parsed }) => parsed.reason !== undefined && !answer.includes(`the ${line} line was not used`))
   .map(({ line, parsed }) => `dispatch: note ${line} not used (${parsed.reason})\n`).join('');
@@ -295,9 +297,12 @@ export async function offer(argv, env) {
   const found = findTool(tool, env);
   if (found === null) return manual('tool-not-found');
   const version = versionOf(found, env);
-  if (versionSource(tool, version, tools.versions) === null) return manual(versionRefusal(tool, version, tools));
+  const versionFrom = versionSource(tool, version, tools.versions);
+  if (versionFrom === null) return manual(versionRefusal(tool, version, tools));
+  // The source line appears only when something comes from an owner line; with none, the answer is the answer of every earlier release.
+  const sources = versionFrom === 'owner-line' || mapping.source === 'owner-line' ? `source: tool-version=${versionFrom} model=${mapping.source}\n` : '';
   const notEnforced = values.role === 'REVIEWER' ? `not-enforced: ${NOT_ENFORCED[tool]}\n` : '';
-  return say(`dispatch: ask ${tool}`, notEnforced);
+  return say(`dispatch: ask ${tool}`, `${sources}${notEnforced}`);
 }
 
 // ---- The command lines and the settings files (closed constants; R1 to R3) ----
@@ -432,8 +437,9 @@ export async function run(argv, env, options = {}) {
   if (line === null) return refuse('no-dispatch-line');
   const tool = line[1];
   if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');
-  const mapping = resolveModel(values.model, parseModelsLine(configLines).models);
-  if (mapping === null) return refuse(modelRefusal(values.model, parseModelsLine(configLines)));
+  const ownerModels = parseModelsLine(configLines);
+  const mapping = resolveModel(values.model, ownerModels.models);
+  if (mapping === null) return refuse(modelRefusal(values.model, ownerModels));
   if (mapping.tool !== tool) return refuse('tool-mismatch');
   if (!EFFORT_WORD.test(values.effort)) return refuse('effort-word');
   if (values.sandbox !== undefined) return tool === 'codex' ? refuse('sandbox-with-profile') : usage();
@@ -465,7 +471,8 @@ export async function run(argv, env, options = {}) {
   if (toolPath === null) return refuse('tool-not-found');
   const version = versionOf(toolPath, env);
   const ownerTools = parseToolsLine(configLines);
-  if (versionSource(tool, version, ownerTools.versions) === null) return refuse(versionRefusal(tool, version, ownerTools));
+  const versionFrom = versionSource(tool, version, ownerTools.versions);
+  if (versionFrom === null) return refuse(versionRefusal(tool, version, ownerTools));
 
   // The role text, the forbidden paths and the report folder (step 8).
   const skillsDir = values.skillsDir ?? options.skillsDir ?? fileURLToPath(new URL('../../', import.meta.url));
@@ -495,6 +502,8 @@ export async function run(argv, env, options = {}) {
   const promptIndex = realArgv.indexOf(prompt);
   const record = {
     format: 'acoder-dispatch/1', state: 'starting', tag, role, tool, tool_path: toolPath, tool_version: version,
+    tool_version_source: versionFrom, model_source: mapping.source,
+    owner_lines: { tools: ownerStatus(ownerTools, ownerTools.versions), models: ownerStatus(ownerModels, ownerModels.models) },
     argv: realArgv.map((arg, index) => (index === promptIndex ? shownPrompt(prompt) : arg)),
     prompt_source: { index: promptIndex, role_text: rolePath, role_text_sha256: sha256(roleText), pointer, sha256: sha256(prompt) },
     cwd: role === 'BUILDER' ? repository : reportFolder, stage, ticket: values.ticket, repository, forbid,

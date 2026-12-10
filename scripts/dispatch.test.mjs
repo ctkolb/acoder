@@ -1937,9 +1937,12 @@ test('18 D2: a name resolves to the built-in table first; an owner name adds a m
 
 test('18 D2, D4: offer: an owner-mapped model is accepted for its tool; a codex model is still no builder; a built-in name keeps its tool', async t => {
   const answer = (options, role, model) => world(t, options).offer(role, {}, model).then(result => result.stdout);
-  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`] }, 'BUILDER', 'Alpha 1'), 'dispatch: ask claude\n');
-  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'Beta 2'), `dispatch: ask codex\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
-  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER' }, 'REVIEWER', 'Alpha 1'), `dispatch: ask claude\nnot-enforced: ${NOT_ENFORCED.claude}\n`);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`] }, 'BUILDER', 'Alpha 1'),
+    'dispatch: ask claude\nsource: tool-version=built-in model=owner-line\n');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'Beta 2'),
+    `dispatch: ask codex\nsource: tool-version=built-in model=owner-line\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER' }, 'REVIEWER', 'Alpha 1'),
+    `dispatch: ask claude\nsource: tool-version=built-in model=owner-line\nnot-enforced: ${NOT_ENFORCED.claude}\n`);
   assert.equal(await answer({ configExtra: [`Dispatch models: ${BETA}`] }, 'BUILDER', 'Beta 2'), 'dispatch: manual codex-builder\n', 'a codex builder is not offered, also for an owner model');
   assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Claude Sonnet 5.5'), 'dispatch: ask claude\n', 'the built-in model, with an owner line');
   assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'GPT-6.2 Sol'), `dispatch: ask codex\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
