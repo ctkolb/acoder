@@ -2013,3 +2013,128 @@ test('18 D8: the model refusal text never quotes an environment variable or its 
   for (const result of results) for (const word of ['token-value', 'CANARY', 'canary']) assert.ok(!`${result.stdout}${result.stderr}`.includes(word), `${word} in: ${result.stdout}`);
   assert.equal(results[1].stdout.includes('='), false, 'an equals sign is never repeated');
 });
+
+// ---- 19. Where a version and a model come from: the record and the offer (v0.3.1, D-76; D6, D7, D8) ----
+const PAIRS = [['BUILDER', 'claude'], ['REVIEWER', 'claude'], ['REVIEWER', 'codex']];
+const OWNER_VERSION = { claude: '2.1.332', codex: '0.174.0' };
+const OWNER_MODEL = { claude: { name: 'Alpha 1', line: ALPHA, id: 'claude-alpha-1' }, codex: { name: 'Beta 2', line: BETA, id: 'beta-2' } };
+const tailOf = result => result.stdout.split('\n').slice(1).join('\n');
+
+test('19 D7: offer: a source line is printed only when the version or the model comes from an owner line', async t => {
+  const answer = (options, role, model, found) => world(t, options).offer(role, found === undefined ? {} : { STUB_VERSION: found }, model).then(result => result.stdout);
+  assert.equal(await answer({}, 'BUILDER', 'Claude Sonnet 5.5'), 'dispatch: ask claude\n', 'both built-in: no source line');
+  assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.332', `Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Claude Sonnet 5.5'),
+    'dispatch: ask claude\n', 'owner lines present, both values built-in: no source line');
+  assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.332'] }, 'BUILDER', 'Claude Sonnet 5.5', FOUND.claude),
+    'dispatch: ask claude\nsource: tool-version=owner-line model=built-in\n');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Alpha 1'), 'dispatch: ask claude\nsource: tool-version=built-in model=owner-line\n');
+  assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.332', `Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Alpha 1', FOUND.claude),
+    'dispatch: ask claude\nsource: tool-version=owner-line model=owner-line\n');
+  assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.325'] }, 'BUILDER', 'Claude Sonnet 5.5'), 'dispatch: ask claude\n', 'a restated built-in number is built-in');
+  assert.equal(await answer({ configExtra: ['Dispatch tools: codex 0.174.0', `Dispatch models: ${BETA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'Beta 2', FOUND.codex),
+    `dispatch: ask codex\nsource: tool-version=owner-line model=owner-line\nnot-enforced: ${NOT_ENFORCED.codex}\n`, 'the source line comes before the not-enforced line');
+  assert.equal(await answer({ configExtra: ['Dispatch tools: claude ^1', 'Dispatch models: Alpha 1: claude Bad-Id'] }, 'BUILDER', 'Claude Sonnet 5.5'),
+    'dispatch: ask claude\ndispatch: note Dispatch tools: not used (bad-version)\ndispatch: note Dispatch models: not used (bad-id)\n', 'declined lines are notes, not sources');
+});
+
+test('19 D7: the record says where the version and the model came from, and what became of each owner line; the existing fields keep their meaning', async t => {
+  const cases = [
+    ['both built-in', {}, {}, 'built-in', 'built-in', { tools: 'none', models: 'none' }],
+    ['owner version', { tools: true }, { version: true }, 'owner-line', 'built-in', { tools: 'used', models: 'none' }],
+    ['owner model', { models: true }, { model: true }, 'built-in', 'owner-line', { tools: 'none', models: 'used' }],
+    ['both owner', { tools: true, models: true }, { version: true, model: true }, 'owner-line', 'owner-line', { tools: 'used', models: 'used' }],
+    ['owner lines present, values built-in', { tools: true, models: true }, {}, 'built-in', 'built-in', { tools: 'used', models: 'used' }],
+    ['none values', { none: true }, {}, 'built-in', 'built-in', { tools: 'none', models: 'none' }],
+    ['declined lines', { declined: true }, {}, 'built-in', 'built-in', { tools: 'declined: bad-version', models: 'declined: bad-id' }],
+  ];
+  for (const [role, tool] of PAIRS) {
+    for (const [name, lines, use, toolSource, modelSource, status] of cases) {
+      const owner = OWNER_MODEL[tool];
+      const configExtra = [
+        ...(lines.tools ? [`Dispatch tools: ${tool} ${OWNER_VERSION[tool]}`] : []), ...(lines.models ? [`Dispatch models: ${owner.line}`] : []),
+        ...(lines.none ? ['Dispatch tools: none', 'Dispatch models: none'] : []),
+        ...(lines.declined ? [`Dispatch tools: ${tool} ^1`, `Dispatch models: ${owner.name}: ${tool} Bad-Id`] : []),
+      ];
+      const w = world(t, { role, tool, configExtra, model: use.model ? owner.name : undefined });
+      await w.start({ STUB_VERSION: use.version ? FOUND[tool] : undefined });
+      const record = await w.ended();
+      const label = `${role} ${tool}: ${name}`;
+      assert.equal(record.tool_version_source, toolSource, label);
+      assert.equal(record.model_source, modelSource, label);
+      assert.deepEqual(record.owner_lines, status, label);
+      assert.equal(record.tool_version, use.version ? FOUND[tool] : TOOL_VERSIONS[tool], `${label}: tool_version is the string the tool printed`);
+      assert.equal(record.model_name, use.model ? owner.name : MODEL_NAME[tool], `${label}: model_name is the owner's name`);
+      assert.deepEqual(record.asked, { model: use.model ? owner.id : MODEL_ID[tool], effort: 'high' }, label);
+      assert.equal(record.format, 'acoder-dispatch/1', `${label}: the format is unchanged`);
+    }
+  }
+});
+
+// Everything a process is started with, with the folder of the world made neutral so two worlds compare.
+async function startedWith(w, envExtra) {
+  await w.start(envExtra);
+  const record = await w.ended();
+  const [call] = w.runs();
+  const settingsText = textOf(path.join(w.scratch, `dispatch-settings-${w.tag}.json`));
+  const neutral = value => JSON.stringify(value).replaceAll(w.root, '<root>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, '<session-id>').replace(/[0-9a-f]{64}/g, '<sha256>');
+  return {
+    args: neutral(call.args), stdin: call.stdin, stdinKind: call.stdinKind, cwd: neutral(call.cwd), env: [...call.env].sort(), settings: settingsText === null ? null : neutral(settingsText),
+    record: neutral({ argv: record.argv, cwd: record.cwd, forbid: record.forbid, report_dir: record.report_dir, report_copy: record.report_copy, prompt_source: record.prompt_source, settings: record.settings.map(entry => entry.sha256) }),
+    tool: call.name, roleTextHash: record.prompt_source.role_text_sha256,
+  };
+}
+// The model id is the one thing that may differ: the id of the owner's mapping is put back to the built-in id before the two are compared.
+const withBuiltInModel = (text, pair, tool) => (text === null ? null : text.replaceAll(OWNER_MODEL[tool].id, MODEL_ID[tool]));
+
+test('19 D6: a process of an owner-named version and an owner-mapped model is started with the same command line, settings, prompt, working directory and environment as a built-in one, apart from the model id', async t => {
+  for (const [role, tool] of PAIRS) {
+    const builtIn = await startedWith(world(t, { role, tool }), { STUB_VERSION: TOOL_VERSIONS[tool] });
+    const owner = OWNER_MODEL[tool];
+    const mapped = await startedWith(world(t, { role, tool, model: owner.name, configExtra: [`Dispatch tools: ${tool} ${OWNER_VERSION[tool]}`, `Dispatch models: ${owner.line}`] }), { STUB_VERSION: FOUND[tool] });
+    const label = `${role} ${tool}`;
+    assert.notEqual(mapped.args, builtIn.args, `${label}: the model id differs`);
+    for (const key of ['args', 'settings', 'record']) assert.equal(withBuiltInModel(mapped[key], null, tool), builtIn[key], `${label}: ${key}`);
+    for (const key of ['stdin', 'stdinKind', 'cwd', 'tool']) assert.deepEqual(mapped[key], builtIn[key], `${label}: ${key}`);
+    assert.deepEqual(mapped.env, builtIn.env, `${label}: the environment names`);
+    assert.equal(mapped.roleTextHash, builtIn.roleTextHash, `${label}: the role text`);
+    assert.ok(!mapped.env.includes('ACODER_PUSHOVER_TOKEN') && !mapped.env.includes('ACODER_PUSHOVER_USER'), `${label}: the two variables are still removed`);
+    if (tool === 'claude') assert.notEqual(mapped.settings, null);
+  }
+});
+
+test('19 D6: the forbid handling is the same for an owner-mapped pair: the same refusal as a built-in pair, and the same settings denies', async t => {
+  for (const [role, tool] of PAIRS.filter(([role]) => role === 'REVIEWER')) {
+    const owner = OWNER_MODEL[tool];
+    const refusals = [];
+    for (const options of [{}, { model: owner.name, configExtra: [`Dispatch tools: ${tool} ${OWNER_VERSION[tool]}`, `Dispatch models: ${owner.line}`] }]) {
+      const w = world(t, { role, tool, ...options });
+      const before = snapshot(w.mailbox);
+      const result = await w.run(['--forbid', '/'], options.model ? { STUB_VERSION: FOUND[tool] } : {});
+      assert.deepEqual(snapshot(w.mailbox), before, 'the mailbox is unchanged');
+      refusals.push([result.code, result.stdout]);
+    }
+    assert.deepEqual(refusals[1], refusals[0], `${tool}: the same refusal`);
+    assert.equal(refusals[0][0], 3);
+    assert.match(refusals[0][1], /^dispatch: refused: (path-not-clean|forbid-[a-z-]+)\n$/);
+    const settings = [];
+    for (const options of [{}, { model: owner.name, configExtra: [`Dispatch models: ${owner.line}`] }]) {
+      const w = world(t, { role, tool, ...options });
+      await w.start();
+      await w.ended();
+      settings.push(tool === 'claude' ? JSON.parse(textOf(path.join(w.scratch, `dispatch-settings-${w.tag}.json`)).replaceAll(w.root, '<root>')) : null);
+    }
+    assert.deepEqual(settings[1], settings[0], `${tool}: the denies, the sandbox and the allowed writes`);
+  }
+});
+
+test('19 D8: no record, settings file or output of the new paths quotes an environment variable or its value', async t => {
+  for (const [role, tool] of PAIRS) {
+    const owner = OWNER_MODEL[tool];
+    const w = world(t, { role, tool, model: owner.name, configExtra: [`Dispatch tools: ${tool} ${OWNER_VERSION[tool]}`, `Dispatch models: ${owner.line}`] });
+    const started = await w.start({ STUB_VERSION: FOUND[tool] });
+    const record = await w.ended();
+    const files = [JSON.stringify(record), started.stdout, textOf(path.join(w.scratch, `dispatch-settings-${w.tag}.json`)) ?? ''];
+    for (const text of files) for (const word of ['ACODER_PUSHOVER', 'token-value', 'user-value', 'CANARY', 'canary']) assert.ok(!text.includes(word), `${role} ${tool}: ${word}`);
+    assert.ok(!(await w.offer(role, { STUB_VERSION: FOUND[tool] }, owner.name)).stdout.includes('ACODER_PUSHOVER'));
+  }
+});
