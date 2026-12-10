@@ -23,6 +23,8 @@ import * as helperModule from '../skills/acoder-orchestrator/scripts/dispatch.mj
 const exported = name => helperModule[name] ?? (() => assert.fail(`${name} is not exported by the helper`));
 const parseToolsLine = (...args) => exported('parseToolsLine')(...args);
 const versionSource = (...args) => exported('versionSource')(...args);
+const parseModelsLine = (...args) => exported('parseModelsLine')(...args);
+const resolveModel = (...args) => exported('resolveModel')(...args);
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-orchestrator/scripts/dispatch.mjs', import.meta.url));
 const REAL_SKILLS = fileURLToPath(new URL('../skills', import.meta.url));
@@ -282,8 +284,10 @@ test('2: offer answers manual with a reason, or ask with the tool; it runs only 
 });
 
 test('2: offer: the model table, the effort word, a missing tool, a different version, container precedence, a codex builder, an unreadable file', async t => {
-  assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5')).stdout, 'dispatch: manual model-not-eligible\n');
-  assert.equal((await world(t).offer('BUILDER', {}, 'claude-sonnet-5-5')).stdout, 'dispatch: manual model-not-eligible\n', 'an id is not a name');
+  assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5')).stdout,
+    'dispatch: manual model-not-eligible: "Claude Sonnet 5" is not built in; add the PROJECT line "Dispatch models: Claude Sonnet 5: <tool> <id>"\n');
+  assert.equal((await world(t).offer('BUILDER', {}, 'claude-sonnet-5-5')).stdout,
+    'dispatch: manual model-not-eligible: "claude-sonnet-5-5" is not built in; add the PROJECT line "Dispatch models: claude-sonnet-5-5: <tool> <id>"\n', 'an id is not a name');
   assert.equal((await world(t).offer('BUILDER', {}, 'GPT-6.2 Sol')).stdout, 'dispatch: manual codex-builder\n');
   assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', 'High')).stdout, 'dispatch: manual effort-word\n');
   assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', 'a-b')).stdout, 'dispatch: manual effort-word\n');
@@ -502,7 +506,8 @@ const refusals = [
   ['ledger state rework', { ledgerState: 'rework' }, 'not-pending'],
   ['ledger entry missing', { noLedgerEntry: true }, 'not-pending'],
   ['ledger role differs', { ledgerRole: 'REVIEWER' }, 'not-pending'],
-  ['unknown model name', { model: 'Claude Sonnet 5' }, 'model-not-eligible'],
+  ['unknown model name', { model: 'Claude Sonnet 5' },
+    'model-not-eligible: "Claude Sonnet 5" is not built in; add the PROJECT line "Dispatch models: Claude Sonnet 5: <tool> <id>"'],
   ['model of the other tool', { model: 'GPT-6.2 Sol' }, 'tool-mismatch'],
   ['bad effort word', { effort: 'High' }, 'effort-word'],
   ['tool not on PATH', { without: ['claude'] }, 'tool-not-found'],
@@ -1865,4 +1870,146 @@ test('17 D8: the new text never quotes an environment variable or its value', as
     for (const word of ['ACODER_PUSHOVER', 'token-value', 'user-value', 'CANARY']) assert.ok(!`${result.stdout}${result.stderr}`.includes(word), `${word} in: ${result.stdout}`);
   }
   assert.match(results[2].stdout, /^dispatch: manual version-differs: found "plainword"; /, 'a plain word that the tool printed is shown');
+});
+
+// ---- 18. Owner-mapped models: the `Dispatch models:` line (v0.3.1, D-76; D2, D3, D5, D8) ----
+const ALPHA = 'Alpha 1: claude claude-alpha-1';
+const BETA = 'Beta 2: codex beta-2';
+
+test('18 D2: the Dispatch models line: every accepted form', () => {
+  const read = lines => parseModelsLine(lines);
+  assert.deepEqual(read([]), { models: {} }, 'no line');
+  assert.deepEqual(read(['Dispatch: ask', 'Dispatch tools: claude 2.1.332']), { models: {} }, 'other lines only');
+  assert.deepEqual(read([`Dispatch models: ${ALPHA}`]), { models: { 'Alpha 1': { tool: 'claude', id: 'claude-alpha-1' } } });
+  assert.deepEqual(read([`Dispatch models: ${ALPHA}; ${BETA}`]), { models: { 'Alpha 1': { tool: 'claude', id: 'claude-alpha-1' }, 'Beta 2': { tool: 'codex', id: 'beta-2' } } });
+  assert.deepEqual(read([`Dispatch models:   ${BETA}  ;${ALPHA} `]), { models: { 'Alpha 1': { tool: 'claude', id: 'claude-alpha-1' }, 'Beta 2': { tool: 'codex', id: 'beta-2' } } }, 'spaces');
+  assert.deepEqual(read([`Dispatch models:${ALPHA}`]), { models: { 'Alpha 1': { tool: 'claude', id: 'claude-alpha-1' } } }, 'no space after the colon');
+  assert.deepEqual(read([`Dispatch models: ${ALPHA}\r`]), { models: { 'Alpha 1': { tool: 'claude', id: 'claude-alpha-1' } } }, 'a carriage return at the end');
+  assert.deepEqual(read(['Dispatch models: Alpha 1:   claude claude-alpha-1']), { models: { 'Alpha 1': { tool: 'claude', id: 'claude-alpha-1' } } }, 'spaces after the colon of an entry');
+  assert.deepEqual(read(['Dispatch models: none']), { models: {} }, 'none equals no line');
+  assert.deepEqual(read(['Dispatch models: A: claude 1']), { models: { A: { tool: 'claude', id: '1' } } }, 'one character each');
+  assert.deepEqual(read([`Dispatch models: ${'a'.repeat(48)}: codex ${'b'.repeat(64)}`]), { models: { ['a'.repeat(48)]: { tool: 'codex', id: 'b'.repeat(64) } } }, 'the longest name and id');
+  assert.deepEqual(read(['Dispatch models: GPT-6.2 Beta: codex 9x.y-z']), { models: { 'GPT-6.2 Beta': { tool: 'codex', id: '9x.y-z' } } }, 'dot, hyphen and a digit first');
+  assert.deepEqual(read(['Dispatch models: Alpha 1: claude x; Alpha 2: claude x']), { models: { 'Alpha 1': { tool: 'claude', id: 'x' }, 'Alpha 2': { tool: 'claude', id: 'x' } } }, 'one id for two names');
+});
+
+test('18 D2: the Dispatch models line: every declined form, with its reason', () => {
+  const table = [
+    ['Alpha claude x', 'missing-colon'], ['claude x', 'missing-colon'], ['Alpha', 'missing-colon'],
+    [': claude x', 'bad-name'], [`${'a'.repeat(49)}: claude x`, 'bad-name'], ['Alpha  1: claude x', 'bad-name'], ['Alpha 1 : claude x', 'bad-name'],
+    ['Al\tpha: claude x', 'bad-name'], ['Al_pha: claude x', 'bad-name'], ['a/b: claude x', 'bad-name'], ['\u00c4lpha: claude x', 'bad-name'], ['"a": claude x', 'bad-name'],
+    ['a=b: claude x', 'bad-name'], ['a(b): claude x', 'bad-name'], ['a+b: claude x', 'bad-name'],
+    ['Alpha: claude', 'bad-entry'], ['Alpha:', 'bad-entry'], ['Alpha: claude  x', 'bad-entry'], ['Alpha: claude x y', 'bad-entry'], ['A: B: claude x', 'bad-entry'],
+    ['Alpha: Claude x', 'unknown-tool'], ['Alpha: CODEX x', 'unknown-tool'], ['Alpha: gemini x', 'unknown-tool'], ['Alpha: x claude', 'unknown-tool'], ['Alpha: claude-x x', 'unknown-tool'],
+    ['Alpha: claude Claude-x', 'bad-id'], ['Alpha: claude -x', 'bad-id'], ['Alpha: claude .x', 'bad-id'], ['Alpha: claude x_y', 'bad-id'], ['Alpha: claude x/y', 'bad-id'],
+    ['Alpha: claude x:y', 'bad-id'], ['Alpha: claude x@y', 'bad-id'], ['Alpha: claude \u00fcn', 'bad-id'], [`Alpha: claude ${'x'.repeat(65)}`, 'bad-id'],
+    ['Claude Sonnet 5.5: claude claude-sonnet-5-5', 'built-in-name'], ['Claude Sonnet 5.5: codex x', 'built-in-name'], ['GPT-6.2 Sol: codex gpt-6.2-sol', 'built-in-name'],
+    ['GPT-6.2 Sol: claude x', 'built-in-name'], ['claude sonnet 5.5: claude x', 'built-in-name'], ['GPT-6.2 SOL: codex x', 'built-in-name'],
+    ['A: claude x; A: codex y', 'duplicate-name'], ['A: claude x; a: claude x', 'duplicate-name'], ['A: claude x; B: claude x; A: claude x', 'duplicate-name'],
+    ['', 'empty-value'], ['   ', 'empty-value'], ['A: claude x;', 'empty-entry'], [';', 'empty-entry'], ['A: claude x;;B: codex y', 'empty-entry'],
+    ['none; A: claude x', 'missing-colon'],
+  ];
+  for (const [value, expected] of table) assert.deepEqual(parseModelsLine([`Dispatch models: ${value}`]), { reason: expected }, value);
+  assert.deepEqual(parseModelsLine([`Dispatch models: ${ALPHA}`, `Dispatch models: ${BETA}`]), { reason: 'duplicate-line' }, 'a second line');
+});
+
+test('18 D3: only a line that begins at the first column with exactly Dispatch models: is read; another form declines the line', () => {
+  for (const line of [` Dispatch models: ${ALPHA}`, `\tDispatch models: ${ALPHA}`, `dispatch models: ${ALPHA}`, `DISPATCH MODELS: ${ALPHA}`, `Dispatch Models: ${ALPHA}`,
+    `Dispatch models : ${ALPHA}`, `Dispatch  models: ${ALPHA}`, `Dispatch model: ${ALPHA}`]) {
+    assert.deepEqual(parseModelsLine([line]), { reason: 'not-read-form' }, JSON.stringify(line));
+  }
+  assert.deepEqual(parseModelsLine([`Dispatch models: ${ALPHA}`, ` Dispatch models: ${BETA}`]), { reason: 'not-read-form' });
+  for (const line of ['Dispatch: ask', 'Dispatch tools: claude 2.1.332', 'Dispatch modelset: x', 'Models: x']) assert.deepEqual(parseModelsLine([line]), { models: {} }, line);
+  assert.deepEqual(parseToolsLine([`Dispatch models: ${ALPHA}`]), { versions: {} }, 'the two lines do not read each other');
+});
+
+test('18 D2: a name resolves to the built-in table first; an owner name adds a mapping and never changes a built-in one', () => {
+  const owner = parseModelsLine([`Dispatch models: ${ALPHA}; ${BETA}`]).models;
+  assert.deepEqual(resolveModel('Claude Sonnet 5.5', owner), { tool: 'claude', id: 'claude-sonnet-5-5', source: 'built-in' });
+  assert.deepEqual(resolveModel('GPT-6.2 Sol', owner), { tool: 'codex', id: 'gpt-6.2-sol', source: 'built-in' });
+  assert.deepEqual(resolveModel('GPT-6.2 Sol'), { tool: 'codex', id: 'gpt-6.2-sol', source: 'built-in' }, 'owner models omitted');
+  assert.deepEqual(resolveModel('Alpha 1', owner), { tool: 'claude', id: 'claude-alpha-1', source: 'owner-line' });
+  assert.deepEqual(resolveModel('Beta 2', owner), { tool: 'codex', id: 'beta-2', source: 'owner-line' });
+  for (const name of ['alpha 1', 'Alpha', 'Alpha 1 ', 'claude-alpha-1', 'beta-2', '__proto__', 'constructor', 'toString', '']) assert.equal(resolveModel(name, owner), null, JSON.stringify(name));
+  assert.equal(resolveModel('Alpha 1', {}), null);
+  assert.deepEqual(MODELS, { 'Claude Sonnet 5.5': { tool: 'claude', id: 'claude-sonnet-5-5' }, 'GPT-6.2 Sol': { tool: 'codex', id: 'gpt-6.2-sol' } }, 'the built-in table is unchanged');
+});
+
+test('18 D2, D4: offer: an owner-mapped model is accepted for its tool; a codex model is still no builder; a built-in name keeps its tool', async t => {
+  const answer = (options, role, model) => world(t, options).offer(role, {}, model).then(result => result.stdout);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`] }, 'BUILDER', 'Alpha 1'), 'dispatch: ask claude\n');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'Beta 2'), `dispatch: ask codex\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER' }, 'REVIEWER', 'Alpha 1'), `dispatch: ask claude\nnot-enforced: ${NOT_ENFORCED.claude}\n`);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${BETA}`] }, 'BUILDER', 'Beta 2'), 'dispatch: manual codex-builder\n', 'a codex builder is not offered, also for an owner model');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Claude Sonnet 5.5'), 'dispatch: ask claude\n', 'the built-in model, with an owner line');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'GPT-6.2 Sol'), `dispatch: ask codex\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Alpha 1 '), 'dispatch: manual model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name\n');
+});
+
+test('18 D5: offer: a model not accepted names the value and the line to add; a declined line is said once and the built-ins are used', async t => {
+  const answer = (options, model) => world(t, options).offer('BUILDER', {}, model).then(result => result.stdout);
+  assert.equal(await answer({}, 'Alpha 1'), 'dispatch: manual model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"\n', 'no line');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${BETA}`] }, 'Alpha 1'),
+    'dispatch: manual model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"\n', 'a line for another name');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'alpha 1'),
+    'dispatch: manual model-not-eligible: "alpha 1" is not built in; add the PROJECT line "Dispatch models: alpha 1: <tool> <id>"\n', 'a name in other letters');
+  for (const name of ['a"b', 'x'.repeat(49), 'a_b', 'a\u0001b', 'name=value', ' a', 'a  b', '']) {
+    assert.equal(await answer({}, name), 'dispatch: manual model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name\n', JSON.stringify(name));
+  }
+  assert.equal(await answer({ configExtra: ['Dispatch models: Alpha 1: claude Claude-X'] }, 'Alpha 1'),
+    'dispatch: manual model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"; the Dispatch models: line was not used (bad-id)\n');
+  assert.equal(await answer({ configExtra: ['Dispatch models: Alpha 1: claude Claude-X'] }, 'Claude Sonnet 5.5'), 'dispatch: ask claude\ndispatch: note Dispatch models: not used (bad-id)\n');
+  assert.equal(await answer({ configExtra: ['Dispatch models: Claude Sonnet 5.5: claude claude-sonnet-5-5'] }, 'Claude Sonnet 5.5'),
+    'dispatch: ask claude\ndispatch: note Dispatch models: not used (built-in-name)\n', 'a built-in name restated is declined');
+  assert.equal(await answer({ configExtra: ['Dispatch models: GPT-6.2 Sol: claude gpt-x', 'Dispatch tools: claude ^2'] }, 'Claude Sonnet 5.5'),
+    'dispatch: ask claude\ndispatch: note Dispatch tools: not used (bad-version)\ndispatch: note Dispatch models: not used (built-in-name)\n', 'two lines declined: one note each');
+});
+
+test('18 D3: offer: a Dispatch models line after the CURRENT STATE line is never read; an indented one declines the line', async t => {
+  const answer = options => world(t, options).offer('BUILDER', {}, 'Alpha 1').then(result => result.stdout.split('\n')[0]);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }), 'dispatch: ask claude');
+  assert.match(await answer({ afterState: [`Dispatch models: ${ALPHA}`] }), /^dispatch: manual model-not-eligible: /);
+  assert.equal(await answer({ stateLine: 'CURRENT STATEMENT', afterState: [`Dispatch models: ${ALPHA}`] }), 'dispatch: ask claude', 'a line that only starts like the state line does not cut');
+  assert.equal(await answer({ configExtra: [` Dispatch models: ${ALPHA}`] }),
+    'dispatch: manual model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"; the Dispatch models: line was not used (not-read-form)');
+});
+
+test('18 D2, D5, D6: run: an owner-mapped model starts a process with its id; an unknown name, or a mapping to another tool than the ticket names, is refused and nothing is written', async t => {
+  let w = world(t, { model: 'Alpha 1', configExtra: [`Dispatch models: ${ALPHA}`] });
+  await w.start();
+  let record = await w.ended();
+  const [call] = w.runs();
+  assert.equal(call.args[call.args.indexOf('--model') + 1], 'claude-alpha-1');
+  assert.deepEqual(record.asked, { model: 'claude-alpha-1', effort: 'high' });
+  assert.equal(record.model_name, 'Alpha 1');
+  w = world(t, { role: 'REVIEWER', tool: 'codex', model: 'Beta 2', configExtra: [`Dispatch models: ${BETA}`] });
+  await w.start();
+  record = await w.ended();
+  const [codexCall] = w.runs();
+  assert.equal(codexCall.args[codexCall.args.indexOf('-m') + 1], 'beta-2');
+  assert.deepEqual(record.asked, { model: 'beta-2', effort: 'high' });
+  for (const [options, reason] of [
+    [{ model: 'Alpha 1' }, 'model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"'],
+    [{ model: 'Alpha 1', configExtra: ['Dispatch models: Alpha 1: claude Bad-Id'] },
+      'model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"; the Dispatch models: line was not used (bad-id)'],
+    [{ model: 'a"b' }, 'model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name'],
+    [{ model: 'Beta 2', configExtra: [`Dispatch models: ${BETA}`] }, 'tool-mismatch'],
+    [{ model: 'Alpha 1', tool: 'codex', role: 'REVIEWER', configExtra: [`Dispatch models: ${ALPHA}`] }, 'tool-mismatch'],
+    [{ model: 'Alpha 1', dispatchLine: 'Dispatch: process codex', configExtra: [`Dispatch models: ${ALPHA}`] }, 'pair-not-offered'],
+    [{ model: 'Claude Sonnet 5.5', configExtra: ['Dispatch models: Claude Sonnet 5.5: codex gpt-x'], tool: 'codex', role: 'REVIEWER' }, 'tool-mismatch'],
+  ]) {
+    const x = world(t, options);
+    const before = snapshot(x.mailbox);
+    const result = await x.run();
+    assert.deepEqual([result.code, result.stdout], [3, `dispatch: refused: ${reason}\n`], reason);
+    assert.deepEqual(snapshot(x.mailbox), before, 'the mailbox is unchanged');
+    assert.equal(x.runs().length, 0, 'the tool never ran');
+  }
+});
+
+test('18 D8: the model refusal text never quotes an environment variable or its value', async t => {
+  const results = [await world(t).offer('BUILDER', {}, 'ACODER_PUSHOVER_TOKEN'), await world(t).offer('BUILDER', {}, 'token-value=1'),
+    await world(t, { model: 'plain-name' }).run(), await world(t, { configExtra: ['Dispatch models: A: claude x_y'] }).offer('BUILDER', {}, 'Nope')];
+  for (const result of results) for (const word of ['token-value', 'CANARY', 'canary']) assert.ok(!`${result.stdout}${result.stderr}`.includes(word), `${word} in: ${result.stdout}`);
+  assert.equal(results[1].stdout.includes('='), false, 'an equals sign is never repeated');
 });
