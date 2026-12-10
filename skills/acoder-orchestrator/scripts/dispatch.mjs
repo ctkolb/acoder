@@ -272,7 +272,8 @@ function findTool(name, env) {
 }
 function versionOf(tool, env) {
   const result = spawnSync(tool, ['--version'], { env: toolEnv(env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  return result.error || result.status !== 0 ? null : String(result.stdout).trim();
+  // Only one conventional line ending is removed: any other leading or trailing character, a space included, makes the text a different version.
+  return result.error || result.status !== 0 ? null : String(result.stdout).replace(/\r?\n$/, '');
 }
 
 // ---- offer: asked BEFORE the ticket exists ----
