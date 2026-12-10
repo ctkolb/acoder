@@ -154,6 +154,45 @@ function versionRefusal(tool, found, tools) {
     : `add a "Dispatch tools: ${tool} <x.y.z>" line with the exact three-part version`;
   return `version-differs: ${shown ? `found "${found}"` : 'found a version that is not shown'}; ${advice}${declinedClause('Dispatch tools:', tools)}`;
 }
+// ---- The grammar of the `Dispatch models:` line (v0.3.1, D-76) ----
+// `<name>: <tool> <id>` entries: the owner maps an extra model name to a tool and an id. A name that is built in is declined, also restated, and so is one that
+// differs from a built-in or an earlier name only in letter case; the built-in table is never changed.
+const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;
+const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+const validName = name => typeof name === 'string' && name.length <= 48 && MODEL_NAME.test(name);
+// Returns { models } (name to { tool, id }) or { reason }.
+export function parseModelsLine(lines) {
+  const read = ownerLine(lines, 'Dispatch models', 'models?');
+  if (read.reason !== undefined) return { reason: read.reason };
+  const models = {};
+  for (const entry of read.entries ?? []) {
+    if (entry === '') return { reason: 'empty-entry' };
+    const colon = entry.indexOf(':');
+    if (colon === -1) return { reason: 'missing-colon' };
+    const name = entry.slice(0, colon);
+    if (!validName(name)) return { reason: 'bad-name' };
+    const parts = entry.slice(colon + 1).replace(/^ +/, '').split(' ');
+    if (parts.length !== 2) return { reason: 'bad-entry' };
+    const [tool, id] = parts;
+    if (!TOOLS.includes(tool)) return { reason: 'unknown-tool' };
+    if (!MODEL_ID.test(id)) return { reason: 'bad-id' };
+    const folded = name.toLowerCase();
+    if (Object.keys(MODELS).some(builtIn => builtIn.toLowerCase() === folded)) return { reason: 'built-in-name' };
+    if (Object.keys(models).some(known => known.toLowerCase() === folded)) return { reason: 'duplicate-name' };
+    models[name] = { tool, id };
+  }
+  return { models };
+}
+// The tool and id of a model name and where the mapping comes from: the built-in table first, then the owner's names; null when the name is in neither.
+export function resolveModel(name, owner = {}) {
+  if (own(MODELS, name)) return { ...MODELS[name], source: 'built-in' };
+  return own(owner, name) ? { ...owner[name], source: 'owner-line' } : null;
+}
+function modelRefusal(name, models) {
+  const advice = validName(name) ? `"${name}" is not built in; add the PROJECT line "Dispatch models: ${name}: <tool> <id>"`
+    : 'the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name';
+  return `model-not-eligible: ${advice}${declinedClause('Dispatch models:', models)}`;
+}
 // One note for each owner line that was declined and that the answer itself does not already name.
 const declinedNotes = (owner, answer) => owner.filter(({ line, parsed }) => parsed.reason !== undefined && !answer.includes(`the ${line} line was not used`))
   .map(({ line, parsed }) => `dispatch: note ${line} not used (${parsed.reason})\n`).join('');
@@ -239,7 +278,8 @@ export async function offer(argv, env) {
   const lines = projectLines(values.config);
   if (lines === null) return { exitCode: 0, stdout: 'dispatch: manual config-unreadable\n' };
   const tools = parseToolsLine(lines);
-  const owner = [{ line: 'Dispatch tools:', parsed: tools }];
+  const models = parseModelsLine(lines);
+  const owner = [{ line: 'Dispatch tools:', parsed: tools }, { line: 'Dispatch models:', parsed: models }];
   const say = (first, middle = '') => ({ exitCode: 0, stdout: `${first}\n${middle}${declinedNotes(owner, first)}` });
   const manual = reason => say(`dispatch: manual ${reason}`);
   const parsed = parseDispatchLine(lines);
@@ -247,8 +287,9 @@ export async function offer(argv, env) {
   if (!lines.some(line => line.startsWith('Dispatch:'))) return manual('no-line');
   if (parsed.settings[values.role] !== 'ask') return manual('role-manual');
   if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');
-  if (!own(MODELS, values.model)) return manual('model-not-eligible');
-  const { tool } = MODELS[values.model];
+  const mapping = resolveModel(values.model, models.models);
+  if (mapping === null) return manual(modelRefusal(values.model, models));
+  const { tool } = mapping;
   if (tool === 'codex' && values.role === 'BUILDER') return manual('codex-builder');
   if (!EFFORT_WORD.test(values.effort)) return manual('effort-word');
   const found = findTool(tool, env);
@@ -391,8 +432,9 @@ export async function run(argv, env, options = {}) {
   if (line === null) return refuse('no-dispatch-line');
   const tool = line[1];
   if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');
-  if (!own(MODELS, values.model)) return refuse('model-not-eligible');
-  if (MODELS[values.model].tool !== tool) return refuse('tool-mismatch');
+  const mapping = resolveModel(values.model, parseModelsLine(configLines).models);
+  if (mapping === null) return refuse(modelRefusal(values.model, parseModelsLine(configLines)));
+  if (mapping.tool !== tool) return refuse('tool-mismatch');
   if (!EFFORT_WORD.test(values.effort)) return refuse('effort-word');
   if (values.sandbox !== undefined) return tool === 'codex' ? refuse('sandbox-with-profile') : usage();
 
@@ -437,7 +479,7 @@ export async function run(argv, env, options = {}) {
   const codexReviewer = tool === 'codex';
   if (codexReviewer) { try { lstatSync(reviewDir); return refuse('report-dir-exists'); } catch { /* absent, as it must be */ } }
 
-  const model = MODELS[values.model].id;
+  const model = mapping.id;
   const reportFolder = codexReviewer ? reviewDir : stage;
   const ticketCopy = path.join(reviewDir, `ticket-${tag}.md`);
   // The pointer a process is given: for a codex reviewer the copy in its own folder, since the ticket's folder is one it cannot read.
