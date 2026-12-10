@@ -843,3 +843,75 @@ Amends or supersedes: none (extends D-71, D-73).
 Decision: after the rebase onto `main` (D-74) the test "S5 A" of `scripts/role-text.test.mjs` failed on four lines of the README that the owner wrote in `main` (the rewrite of the model recommendations): "recorded as a limit of the run", "an accepted limit of the run", "the real limit is quota, not dollars" and "Codex usage limits". The test forbids the word "limit" in every role text, skill text, the PROJECT block, the README and the example tickets, with a closed list of allowed phrases, so that no text names a time limit or a budget that ends a session (S5, D-66). None of the four lines names a limit of a session. The owner chose option A and allowed a fourth fix round of S8 beyond the cap of three: the four phrases are added to the closed list, each as the exact phrase of the line, and nothing else changes in the test, so that any other use of the word in the README still fails. The owner's README text is not reworded and the rule is not relaxed for the README as a whole. The change is made in the one release commit on `release/v0.3.0`; the branch `feat/v0.3.0-owner-time` does not hold it. The tested commit of the final hand-off is the amended release commit, and the gates, the hook's artifact check and the whole hook are run on it again.
 
 Amends or supersedes: none (extends D-66, D-74).
+
+## D-76 (2026-12-10): objective brief revision 1 for v0.3.1 (issue #51), the branch and its base
+
+Quoted from the owner-confirmed objective brief, revision 1, of the DIRECTED run v0.3.1 (milestone v0.3.1, issue #51). This entry does not replace D-40, which stays in force for v0.3.0. The owner's example lines of the brief are written into no tracked file and are not copied here.
+
+> a. Objective: the dispatch helper accepts tool versions and models that the owner names in the PROJECT
+> block, and nothing else. Deliverable: code changes, plus the release notes of v0.3.1. Scope is item A
+> only; #25 (skill diet) is out of this run.
+>
+> b. Definition of done (numbered; evidence in brackets)
+>
+> 1. (D1) The `Dispatch tools:` line has a closed grammar: `<tool> <x.y.z>` entries joined by `;`,
+> `claude` and `codex` each at most once. The helper accepts a tool version only if it equals the
+> built-in one or the owner's line for that tool. Ranges, `latest`, `^`, `~`, `*`, a prefix, a leading
+> zero, a repeated tool, an unknown tool and a second line are declined. [closed accepted/declined
+> table in tests]
+> 2. (D2) The `Dispatch models:` line has a closed grammar: `<name>: <tool> <id>` entries joined by `;`,
+> each name at most once, tool `claude` or `codex`, id matching a strict character pattern. A mapping
+> may not change the tool of a built-in name. [closed table in tests]
+> 3. (D3) Both lines are read only at the first column with the exact spelling and only above the
+> CURRENT STATE line, as `Dispatch:` and `Notify:` are. A malformed line is not used and the reason is
+> said once. [tests]
+> 4. (D4) With neither line the helper behaves as today (built-in versions and models only). [existing
+> tests green + one default test]
+> 5. (D5) A version or model not accepted gives `dispatch: manual <reason>` naming the value and the
+> line the owner would add; no process starts. [one test per reason]
+> 6. (D6) For an accepted version or model the flags, settings and prompt a process is started with are
+> identical to a built-in one, apart from the model id; the reviewer's isolation settings and forbid
+> handling are unchanged. [tests comparing command line and settings files, built-in against
+> owner-mapped]
+> 7. (D7) The dispatch record and the run table text say where each version and model came from:
+> `built-in` or `owner-line`. [test of the record + documented row text]
+> 8. (D8) No new output or file quotes an environment variable. [existing Pushover tests green + a test
+> of the new refusal text]
+> 9. (D9) The three skills, project-block.md, README and docs describe both lines, the refusals and the
+> record, with no change to an approval gate or the write boundary. [`npm run check` + the reviewer's
+> read]
+> 10. (D10) Release notes of v0.3.1 exist; `npm run check` passes at the final commit; the container gate
+> passes once at closure (129 of 129, or the new total). [gate logs]
+> 11. (D11) One independent review (GPT-6.2 Sol) finds no open CRITICAL or HIGH defect; the new parsing
+> code has its mutation gate rows, run on the builder's mutants and the reviewer's own. [review report]
+>
+> c. Scope: the dispatch helper, its tests, the three skills' text, project-block.md, README, docs,
+> release notes. Excluded: every container feature (#30 to #34), the sidecar, isolation checks,
+> endpoint or TLS changes, dependency upgrades, a codex builder (#48), any notifier other than
+> Pushover, standing approval for dispatch, #25, ROADMAP.md, unrelated cleanup.
+>
+> d. Constraints: built-in versions and models stay the defaults; Node 26; tests use a stub endpoint; no
+> role starts claude or codex on the owner's plan without a ticket that names it and the owner's yes.
+>
+> e. Work list known; Open-ended: NO. f. No quantitative goal.
+>
+> g. Autonomy: CRITICAL and HIGH in scope are fixed without asking; the rest, wording that moves an
+> approval gate or the write boundary, the sidecar, the isolation checks, the credential path, the
+> flags a process is started with, and how an accepted version is recorded go to the owner.
+>
+> h. Tier STANDARD; HIGH if the flags, the settings, the reviewer's isolation, or a version accepted
+> without an owner line changes. Failure priorities: (1) the check accepts input it must refuse; (2) a
+> process gets more than the role text and the ticket pointer, or a reviewer can write the repository
+> or read excluded folders; (3) a Pushover token or user key in any output or file; (4) wording that
+> moves an approval gate or the write boundary; (5) documents drift from the code.
+>
+> i. Stages S1 (helper, tests, mutation rows) and S2 (skill text, project-block.md, README, docs,
+> release notes); at most 3 fix rounds per stage; plan-first yes; S1 and S2 reviewed once as a bundle;
+> mechanical confirmation yes for LOW and MEDIUM fixes.
+>
+> Assumptions: the launcher's own version constants are not touched; the pinned version recorded for a
+> built-in is the one the helper already pins.
+
+Branch and base: the work is on the branch `feat/v0.3.1-dispatch-tool-update`, started from the commit 0039f1f180b309ce1d624c8dcfa34102b7e5b6de, which is the tip of `release/v0.3.0`, because v0.3.0 is not merged into `main` yet. The pull request of this release will therefore carry the v0.3.0 commit until v0.3.0 is merged. The issue is #51, "Allow owner-named tool versions and models for process dispatch": the helper starts a process only for claude 2.1.325, codex-cli 0.169.0 and the models Claude Sonnet 5.5 and GPT-6.2 Sol, so after a tool update every ticket falls back to manual until a new acoder release; the proposal is two closed PROJECT-block lines that let the owner accept exact versions and map extra models, with the built-in values staying the defaults.
+
+Amends or supersedes: none (extends D-40 to D-75).
