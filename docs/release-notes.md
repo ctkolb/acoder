@@ -2,6 +2,20 @@
 
 Newest first.
 
+## v0.3.1
+
+A small release after v0.3.0: the owner can name tool versions and models for process dispatch in the PROJECT block, so a tool update no longer sends every ticket back to manual dispatch until a new release.
+
+- #51: two optional PROJECT-block lines add to the dispatch helper's closed tables. `Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>]` adds an exact version of `claude` or `codex` that the helper accepts besides the one it was recorded with, and `Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>]` adds a model name with its tool and id. Both are read only at the first column, with the exact spelling, above the CURRENT STATE line, and both have a closed grammar: no range, no `latest`, no prefix, no leading zero, each tool and each name at most once, and a built-in name is declined. They only add: a line that is not used is said once with its reason id and the built-in values stay in force. A version or a model that is not accepted is manual (`offer`) or refused (`run`) with the value found and the PROJECT line to add, and nothing starts. An accepted pair is started with the same flags, settings and prompt as a built-in one, and with the same isolation for a reviewer, except the model id. The dispatch record has the new fields `tool_version_source` and `model_source` (`built-in` or `owner-line`) and `owner_lines`, and `offer` prints a `source:` line when a value comes from an owner line. The role text, [project-block.md](../project-block.md) and the README describe both lines, the refusals and the record, and tests tie the reason ids, the line names and the record fields to the text. No approval gate, no write boundary and no one-ticket rule moves.
+
+Not in this release: every container feature (#30 to #34), a codex builder (#48), the sidecar, the isolation checks, and #25 (the skill diet), which moved out of this release.
+
+Known limit: no test has started a real `claude` or `codex` of a version that an owner names in a `Dispatch tools:` line (the tests use stub tools), so it is not known whether such a version accepts the flags and settings the helper builds; the owner's first dispatch with a new version exercises it.
+
+Accepted limits: L-20 is new in this release; it is recorded in [accepted-limits.md](accepted-limits.md).
+
+Review: pending
+
 ## v0.3.0
 
 A release that saves owner time after v0.2.2: a message when a session needs the owner, an optional way to start a role as a separate process, estimates and an optional budget instead of time limits, and a fallback when a provider's filter blocks a review.
