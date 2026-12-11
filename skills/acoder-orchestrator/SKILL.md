@@ -16,9 +16,13 @@ before preflight or intake. For ASK, resolve the run type first and load the mod
 if DIRECTED is selected. For ROADMAP, do not load it.
 
 Keep manual owner routing, mailbox state, write boundaries and closure gates from
-the protocol. This skill does not launch other agents or choose providers. A fresh
-session reloads the configuration and reconciles the named handoff against Git.
+the protocol. This skill starts another agent only under PROCESS DISPATCH, after the owner's yes for one ticket, and
+chooses no provider. A fresh session reloads the configuration and reconciles the named handoff against Git.
 
 The protocol's CONTAINER DISPATCH section is an opt-in path for reviewer tickets:
 you prepare one launch command per ticket and the owner runs it. Manual dispatch
 stays the default.
+
+The dispatch helper is [scripts/dispatch.mjs](scripts/dispatch.mjs); the protocol's PROCESS DISPATCH section says when to run it.
+
+The notify helper is [scripts/notify.mjs](scripts/notify.mjs); the protocol's NOTIFY section says when to run it.

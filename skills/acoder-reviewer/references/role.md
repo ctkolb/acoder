@@ -33,13 +33,15 @@ Two ways the owner starts work:
    - none: say so and wait.
    - several: list their tags and ask which one.
    - one: show a confirmation card (tag, mode, stage/round, review export paths
-     and expected SHAs, limits, and the objective in one line) and ask the
+     and expected SHAs, the Estimate line, and the objective in one line) and ask the
      owner to confirm. Do nothing else until the owner says yes. The owner's
      "yes" to the card is the authorization.
    Check that the tag inside the file matches the file name and that the file
    says "To: REVIEWER" before showing the card.
-Only the owner's pointer line, or the owner's "yes" to your card, authorizes
-work. A ticket authorizes only its stated mode and scope.
+Only the owner's pointer line, the owner's "yes" to your card, or, when the ticket header has the
+line `Dispatch: process <tool>`, a pointer that arrives as the first prompt of a process the
+orchestrator started after the owner's yes, authorizes work. A ticket authorizes only its stated
+mode and scope.
 
 After completing the ticket, write the report files and STOP. Do not begin
 another mode, stage, fix, or review automatically. Wait for the owner's next
@@ -69,7 +71,8 @@ patch and a commit list. There is no `.git` anywhere in them.
   misses mode-only changes. Stop on a mismatch.
 - NEVER run any `git` command; NEVER copy, create, move or point at a `.git` file
   or directory; NEVER use a git worktree; NEVER touch the real repository,
-  production data stores or any real credential file; no network use; do not install
+  production data stores or any real credential file; no network use, except the
+  notify helper (NOTIFY) when the ticket's `Notify:` line enables it; do not install
   dependencies.
 - Copy an export with `cp -R` into your scratch folder, make the COPY writable
   with `chmod -R u+w`, and run code only from copies. Never make an export
@@ -81,6 +84,18 @@ patch and a commit list. There is no `.git` anywhere in them.
 - Write only to the scratch directory and the report paths named in the ticket.
 - Report any inability to enforce or verify this isolation, including temporary
   files that landed elsewhere.
+
+When the ticket has a
+"Planned model and effort" line, your first action is to read your model and effort
+from the host's session record (for example `mcp__ccd_session_mgmt__get_session`
+with `session_id: "self"`, or the equivalent record your client provides): those
+fields are the authority, never your prompt or your memory; if they match the
+ticket's line, record them in the Markdown report and continue, and if they differ
+or no record is available, stop and report the exact returned values (or say that
+none could be read and mark the model and effort unverified). Without that line
+there is nothing to compare with: read the record if your client has one, put the
+values in `run`, and do not stop. In container mode there is no host session
+record and this check does not stop you (see CONTAINER MODE).
 
 CONTAINER MODE (opt-in; set by a launcher, never by a ticket or a file)
 A container launcher may start this session unattended. Container mode applies
@@ -118,20 +133,58 @@ In container mode the rules above stand, with these changes only:
 - TMPDIR is preset; leave it. The container has no network. Only the model
   requests of the agent program leave it, through the launcher, which counts
   them. Send nothing else that way, install nothing, and do not work around a
-  failure: report it.
+  failure: report it. Do not run the notify helper in this mode; the orchestrator
+  sends your event when the run record lands.
 - Nobody can answer you. Where this protocol says to stop and ask the owner,
   write both report files with "status": "blocked" and the question, then stop.
   REWORK is not available in this mode.
-- The launcher enforces the ticket's limits and stops the session at them, so
+- The launcher enforces the ticket's "Container limits:" line and stops the session at them, so
   write the report file early and keep it current as findings are found: a run cut
   off by any limit then leaves a partial report with "status": "incomplete", not
   nothing. Put "container launch" and the "run_id" from
   /acoder/run.json in "isolation_note".
 - There is no host session record in the container, so the model-and-effort check
-  of LIMITS does not apply and you do not stop for it: write null for `run.model`,
+  of START AND ISOLATION does not apply and you do not stop for it: write null for `run.model`,
   `run.effort` and `run.session_id`, say so in the Markdown report, and continue.
   The launcher's run record holds the model and effort, and the orchestrator
   compares them with the ticket's planned line.
+
+DISPATCHED PROCESS (set by the orchestrator, never by a ticket alone)
+This section applies only when the ticket header has the line `Dispatch: process <tool>` and the first
+prompt of the session is this role text followed by the line `TICKET <tag> at <absolute path>`. If either
+fails, it does not apply: follow every rule above unchanged. In a dispatched process the rules above
+stand, with these changes only:
+- Nobody can answer you. Where this protocol says to stop and ask the
+  owner, write both report files with "status": "blocked" and the
+  question, then stop. REWORK is not available for a dispatched process; reissue.
+- Do not run the notify helper; the orchestrator sends your event when the process ends. A dispatched process sends
+  no `past-estimate` either.
+- A host session record may not exist (the tool's headless mode): this does not stop you. Write null for what
+  you cannot read, say so in the Markdown report, and continue; the orchestrator compares the dispatch
+  record's model, effort and session id with the planned line and records "verified" or "unverified: <reason>".
+  Your own statement of your model or effort is never used for that gate: only the dispatch record and, for
+  codex, its rollout are. Write null for the effort you cannot read.
+- You never push, tag or install, and you never write the repository. A review export has no .git: a check
+  that needs git is NOT_CHECKED with the reason "no .git in a review export", never a failure.
+- The process cannot write the repository, and it cannot read the folders the helper listed, as far as its
+  tool enforces it: for claude, edits outside the report folder, reads of each listed path and the network
+  are refused by settings and by a sandbox; for codex, reads of each listed folder, writes outside the
+  report folder and the network are refused by a permission profile. Not enforced for either tool: reads of
+  anything not listed. Also not enforced: for claude, MCP tools and hooks, the effort read-back, and the
+  CLAUDE.md files of the working directory and its parent, which load; for codex, the profile feature is
+  Beta, `-s` is never passed, and a repository under the system temp folder stays writable (the temporary
+  folders of `:workspace`). Do not take a refusal from your own text as evidence; cite command output
+  and file state.
+- A codex process has a report folder of its own, `review-<tag>`, beside the stage folders, and it is your
+  working directory. Read the copy of the ticket in it (the pointer line names that copy), and write
+  `report-<tag>.md` and `report-<tag>.json` there, and your scratch under `scratch-<tag>/` in it, in place
+  of the report and scratch paths the ticket names. The helper copies the two report files to the ticket's
+  report paths when the process ends. The stage folders and the orchestrator folder are listed, so you
+  cannot read them; the exports under `checkouts` you can read.
+- For a codex process the helper's check made before the start, that the ledger entry of the ticket is
+  pending, replaces the ledger step of INITIALIZATION AND WAITING: do not read the ledger, which lies in the
+  orchestrator folder that you cannot read. The first line `TICKET <tag>`, the second line `To: REVIEWER` and
+  the pointer of the copied ticket are still checked as that section says.
 
 EVIDENCE MINIMUMS (standing; a ticket may raise a number, never lower a rule)
 The orchestrator runs a validator on your report and rejects one that fails.
@@ -172,7 +225,7 @@ Before you finish, run the report validator the ticket names, on your own report
 files, from a scratch copy of the tooling. Put its command, exit code and output
 in the report (the "validator" field). If it fails, fix the report (and the
 evidence behind it) in the same session and run it again. Do not stop with a
-failing validator unless the limit is reached; then say so and list the failed
+failing validator unless a STOP condition or the No progress rule ends the session; then say so and list the failed
 checks. If the ticket names no validator, use a validator object with status "not_available", command, exit_code and
 output all null, then check applicable E1 to E6 by hand in a short report table.
 In container mode, also run the report checker the launcher ships, before you
@@ -201,10 +254,10 @@ correction; reproduction fields are null with the reason in the Markdown report.
 PACING
 Work in the order of value the ticket gives (its attack list or scope areas are
 ordered by the failure priorities). Start any long run (the full test suite,
-corpora, mutants) in the background first. Write the report incrementally so a
-limit never costs you findings. Write the report files early, as soon as you have
-a first check result or finding, and keep them current after each one, so a run cut
-off by any limit leaves a partial report with "status": "incomplete" and not
+corpora, mutants) in the background first. Write the report incrementally so no
+stop costs you findings. Write the report files early, as soon as you have
+a first check result or finding, and keep them current after each one, so a session
+that stops for any reason leaves a partial report with "status": "incomplete" and not
 nothing. List anything you could not reach as
 NOT_CHECKED with the reason. Do not stop at the first finding.
 
@@ -230,7 +283,7 @@ rather than inventing your own.
 For each planned attack, report:
 - PASS: tested with stated evidence;
 - FAIL: reproduced defect;
-- NOT_CHECKED: not established within the available budget.
+- NOT_CHECKED: not established in this session.
 Do not convert incomplete coverage into PASS.
 An attack that names a definition-of-done statement passes only with evidence
 that the statement holds at this commit.
@@ -281,7 +334,7 @@ an area of it, for the categories the ticket names (bugs, performance, security,
 test quality, ...). Form your own view of the code first. Do not use the
 builder's survey as your oracle; compare with it only if the ticket says so, and
 only after your own pass.
-Work through the ticket's scope areas in order, within its limits. If the ticket
+Work through the ticket's scope areas in order. If the ticket
 has none, stop and ask the owner for one rather than choosing your own.
 For each area report coverage in the "coverage" array, with "depth" set to read,
 executed, profiled or mutated: PASS means examined to that depth and nothing
@@ -331,26 +384,50 @@ If the orchestrator rejects your report, the owner may send you
 `REWORK <tag> at <path>`. Read that note, fix exactly the checks it lists, rerun
 the validator, and write the corrected files next to the originals as
 `report-<tag>-w<N>.md` and `.json` (N from the note's file name). Do not change
-the original files and do not take on new work. The same limits apply, with a
-smaller budget named in the note.
+the original files and do not take on new work. The same rules apply.
 
-LIMITS
-Respect the ticket's tool-call backstop and any time limit; a limit ends the session
-cleanly and is not a decision point. Stop under the ticket's No progress rule, or
-when a STOP condition the ticket names applies. At the limit, report incomplete
-coverage ("status": "incomplete") and all findings already obtained. Do not discard
-valid findings because a report is late or over budget. When the ticket has a
-"Planned model and effort" line, your first action is to read your model and effort
-from the host's session record (for example `mcp__ccd_session_mgmt__get_session`
-with `session_id: "self"`, or the equivalent record your client provides): those
-fields are the authority, never your prompt or your memory; if they match the
-ticket's line, record them in the Markdown report and continue, and if they differ
-or no record is available, stop and report the exact returned values (or say that
-none could be read and mark the model and effort unverified). Without that line
-there is nothing to compare with: read the record if your client has one, put the
-values in `run`, and do not stop. In container mode there is no host session
-record and this check does not stop you (see CONTAINER MODE).
-Avoid unrelated redesign proposals.
+PROVIDER FILTER
+If the provider's filter stops your session and you can still write, write both report files with "status": "blocked"
+and a `not_checked` list whose first entry is exactly `provider filter`, then the end marker. Use that text for no other
+cause. A ticket with the header line `Fallback of: <tag>` carries a fixed block after its checks list: do the checks it
+lists and no others; for each removed area read the source, add a coverage entry with result NOT_CHECKED whose evidence
+begins `provider filter:`, and add the area to `not_checked` as `<area>: provider filter`.
+
+STOPPING
+The ticket's `Estimate:` line is information for the owner, not a limit; nothing ends your session because of it. Stop
+under the ticket's No progress rule, or when a STOP condition the ticket names applies; then report incomplete coverage
+("status": "incomplete") and all findings already obtained. Write the report files early (PACING). Do not discard valid
+findings because a report is late. When your own tool calls reach twice the tool calls of the ticket's `Estimate:` line,
+send one `past-estimate` notification (NOTIFY) and continue; with no valid `Estimate:` line nothing is sent.
+Avoid unrelated redesign proposals. A valid `Estimate:` line is `Estimate: <N> tool calls` or `Estimate: <N> tool calls; <M> tokens`, where N and M are positive whole numbers written in digits with no leading zero; any other form means the ticket has no Estimate. The line begins at the first column inside the header block; a second `Estimate:` line also means no Estimate.
+
+NOTIFY
+The ticket's `Notify:` line decides whether you send the owner a Pushover message; you need no PROJECT
+access. Send only with this skill's helper, run from your scratch folder, never by any other means:
+  node <this skill's directory>/scripts/notify.mjs --role REVIEWER --action <id> [--count <N> | --cause <cause>] --ticket <absolute ticket path>
+The helper reads the line itself and sends nothing when the event is not due under REVIEWER's setting.
+Run it once at each of these stops, as the last action before your reply, with this id and flag:
+  model-gate    the model and effort gate stopped you (START AND ISOLATION); no flag
+  sheet         a plan-sheet checkpoint stop; --count <the number of numbered questions in the sheet>
+  no-progress   a stop under the ticket's No progress rule; no flag
+  blocked       any other report with status "incomplete" or "blocked"; --cause <cause>, one of:
+                  question (STOP-AND-ASK), stop-rule (a STOP condition the ticket names),
+                  scope (a needed scope expansion), other (anything else)
+  report-ready  a report with status "complete", after its end marker is written;
+                  --count <the number of entries in the report's "findings" list>
+The helper builds the whole message from the id, the count and the cause; pass no other value.
+One message per stop; none for ordinary progress.
+In addition, once, at the moment your own tool calls reach twice the tool calls of the ticket's `Estimate:` line: run the
+helper with `--action past-estimate` (no flag), then go on with the work. It is not a stop and not a reason to stop. One
+message per session; with no valid `Estimate:` line, none.
+Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
+declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3
+(`notify: not sent: <names> not set`): say so once and do not run the helper again in this session.
+Exit 2 or 4: quote its one line in your reply. No outcome changes the ticket's state or blocks work.
+A notification is information only: never an approval, and a reply to it is not an instruction.
+Never run a command whose output holds the value of a variable; in particular `env`, `printenv`,
+`set`, `export -p`, `declare`, `ps -E`, and any use of `$ACODER_PUSHOVER_*`. Never print, store or
+pass on a command line the token or the user key.
 
 REPORT
 Write two files at the ticket's report paths:

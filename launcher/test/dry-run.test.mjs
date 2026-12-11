@@ -69,12 +69,12 @@ t('dry-run: --model z-ai/glm-5.3 is the plan model and the agent command passes 
   assert.equal(config.provider.openai.models['z-ai/glm-5.3'].name, 'z-ai/glm-5.3');
 }));
 
-// v0.2.2: the launcher version of the dry-run plan and of the run record is the release version.
-t('dry-run: the launcher version is 0.2.2 in both modules and in the plan\'s run.json', () => withFixture({}, async fx => {
-  assert.deepEqual([CLI_VERSION, RUN_VERSION], ['0.2.2', '0.2.2']);
+// v0.3.0: the launcher version of the dry-run plan and of the run record is the release version.
+t('dry-run: the launcher version is 0.3.0 in both modules and in the plan\'s run.json', () => withFixture({}, async fx => {
+  assert.deepEqual([CLI_VERSION, RUN_VERSION], ['0.3.0', '0.3.0']);
   const result = await fx.run();
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(JSON.parse(parseJson(result.stdout).launch.payload_files.agent['run.json']).launcher_version, '0.2.2');
+  assert.equal(JSON.parse(parseJson(result.stdout).launch.payload_files.agent['run.json']).launcher_version, '0.3.0');
 }));
 
 const mountValues = args => args.flatMap((arg, index) => (args[index - 1] === '--mount' ? [arg] : []));

@@ -3,7 +3,7 @@ To: BUILDER      Mode: BUILD
 Stage / round: S1 / 1    Tier: LOW    Run type: DIRECTED
 Spec and contract IDs: LIMIT-1; approved brief revision 1, statements 1–3
 Allowed files: src/limit.py, tests/test_limit.py. Forbidden: all other repository files.
-Limits: 20 minutes, 30 tool calls
+Estimate: 30 tool calls
 Execution boundary: owner-provisioned sandbox; read-only inputs, owned scratch/output,
   no credentials or production data, network disabled; children share restrictions.
 Replacing an earlier session: no

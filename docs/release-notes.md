@@ -2,6 +2,30 @@
 
 Newest first.
 
+## v0.3.0
+
+A release that saves owner time after v0.2.2: a message when a session needs the owner, an optional way to start a role as a separate process, estimates and an optional budget instead of time limits, and a fallback when a provider's filter blocks a review.
+
+- #44: the report validator (`scripts/validate.mjs`) accepts the verdicts the reviewer template allows, per mode, and agrees with `launcher/container/report-check.mjs` for every mode. The stub agent's default status is checked against the allowed status values.
+- #45: [Repository checks](ci.md) has a Releasing section (steps R1 to R8: push the release branch, open the pull request, wait for the checks, squash-merge, compare the two trees, tag the squash commit, push the tag, create the GitHub release). The orchestrator's final hand-off lists the same steps in the same order, and a test compares the two lists. The v0.2.2 Review paragraph and accepted limit L-11 say that review r22 was done by GPT-6.2 Sol and that its session was not verified.
+- #46: the container tests `l2-report-check` and `dod5` under host load. The tests' own cleanup waits for the mount point to be released, their own timeouts scale with the load, one assertion of `l2-report-check` that contradicted the tolerance of its own acceptance criterion is removed, and a launcher time bound missed at a load of 20 or more is reported as a `todo` with the diagnostic `LOAD_SENSITIVE`. [Accepted limit L-13](accepted-limits.md) is narrowed to the one test `dod5-launcher-killed` and two tests that failed once each; the launcher is not changed.
+- #38: a session sends a Pushover message when it needs the owner. The `Notify:` line of the ticket header and of the PROJECT block turns it on, with per-role overrides; no line means no message. The message has four fields and carries no report content, finding text, path or code. The token and the user key come from environment variables on the host and are stored and printed nowhere; a missing variable is reported once and never blocks work.
+- #39, first phase: with `Dispatch: ask` the orchestrator starts a builder or reviewer as a separate `claude` or `codex` process, after one question to the owner per ticket. Manual dispatch stays the default, and standing approval is not in this release. A process that ends without the end marker leaves the ticket blocked with its exit code, and the owner is told.
+- #43: no role text and no ticket template names a time limit, and no budget ends a session once its ticket is dispatched. The ticket header carries an `Estimate:` line. The PROJECT block takes an optional `Budget:` line; with it the orchestrator compares the estimate with what is left before each dispatch and asks the owner when it does not fit or the remainder is unknown, and without it dispatch is unchanged. A manual session far past its estimate sends a notification when Notify is on, and is not ended; a dispatched process and a container reviewer send none (accepted limit L-17). This replaces the sentence "limits are a backstop and not a routine approval point" of the v0.2.2 #23 bullet below, which stays as it is as the record of that release.
+- #41: when a review is blocked by a provider's filter, the orchestrator detects it in a fixed order, issues one superseding fallback ticket, lists the removed checks, issues one small follow-up ticket per removed area, and applies closure rules (a LOW or STANDARD ticket may close with the gap recorded; a HIGH ticket needs every removed check covered or the owner's acceptance).
+- #24, item 3 only: at a stage close the orchestrator records a usage reading, identifiers and counts only and no conversation text. It is the figure the budget check uses for what is left.
+- The launcher reports version 0.3.0.
+
+Not in this release: #25 (the skill diet), which moves to v0.3.1; phase 2 of #39 (standing approval); the container work (#30 to #34), including the container's `--budget-minutes` and the call and token caps of the sidecar; Discord and any notifier other than Pushover; OpenCode and OpenRouter tooling; and #48 (a codex builder that can commit), which is for the next version.
+
+Known issue: a builder session stalled in a wait twice (28 minutes in one case, 12 in the other) while `npm run check` ran `launcher/test/supervisor.test.mjs`; it was not reproduced, and the orchestrator's own runs never stalled.
+
+Accepted limits: L-14 to L-19 are new in this release and L-13 is narrowed; they are recorded in [accepted-limits.md](accepted-limits.md).
+
+Install: the new skills take effect when the owner installs them from the skills folder after the release is tagged; until then an installed older orchestrator ignores Estimate, Budget, PROVIDER FILTER and the usage step.
+
+Review: every review in this release except the two second reviews was done by Claude Fable 5.2 at effort medium, in a fresh session: the SPEC review r11 (items 4 to 8), the code reviews r3 (S1), r9 (S2), r16 (S3), r29 (S4) and r44 (the bundle S5 to S7), and the confirmation reviews r5, r20, r32, r36 and r46. The second reviews of the two HIGH stages were done by GPT-6.2 Sol at effort high: r18 (S3, #38) and r34 (S4, #39). Those two sessions had no host session record, so their model and effort were confirmed by the owner in chat and are not verified. No second review was skipped. The builders were Claude Opus 5.5 (the plan, and the builds and fixes of S3) and Claude Sonnet 5.5 (all other builds and fixes), and the orchestrator was Claude Opus 5.5; so the reviewers and builders come from the same vendor except for the two Sol reviews. The second fix round of the bundle S5 to S7 was confirmed mechanically by the orchestrator with no further review session (owner decision D-70). There is no whole-release review in v0.3.0.
+
 ## v0.2.2
 
 A fixes and reliability release after v0.2.1.
@@ -19,7 +43,7 @@ A fixes and reliability release after v0.2.1.
 
 Not in this release: #25 (the skill diet). The owner dropped it from this release; the milestone issue stays open for a later release.
 
-Review: every review in this release was done by Claude Fable 5.2, a model of the same vendor as the builders, and not by a model of another family. The plan was a fresh session for each review, given only the read-only export, the ticket and the issues, and no builder report. One review, the L2 SPEC review (r13), ran in the same session as the earlier bundle A code review (r11). Both facts are recorded as accepted limits; see [accepted limits](accepted-limits.md).
+Review: every review in this release except the whole-release review r22 was done by Claude Fable 5.2, a model of the same vendor as the builders. The review r22 was done by GPT-6.2 Sol. Its session had no host session record, so its model, effort and freshness are not verified. The plan was a fresh session for each review, given only the read-only export, the ticket and the issues, and no builder report. One review, the L2 SPEC review (r13), ran in the same session as the earlier bundle A code review (r11). These facts are recorded as accepted limits; see [accepted limits](accepted-limits.md).
 
 ## v0.2.1
 

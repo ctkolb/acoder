@@ -1,0 +1,676 @@
+#!/usr/bin/env node
+// The dispatch helper of acoder (S4, item 5): the orchestrator starts one role process for one ticket, after the owner's yes. It builds the
+// command line and the settings files from closed tables, starts the tool as a detached supervisor, and writes a record of the run. It never
+// reads or writes the ledger, never sends a message, never pushes, and has no timer. Node built-ins only. The role text's PROCESS DISPATCH
+// section says when to run it.
+//
+//   node dispatch.mjs offer --config <path> --role BUILDER|REVIEWER --model "<name>" --effort <word>
+//   node dispatch.mjs run   --config <path> --ticket <path> --tag <tag> --model "<name>" --effort <word>
+//                           [--forbid <path>]... [--skills-dir <path>] [--sandbox <mode>]
+//   node dispatch.mjs supervise <path of dispatch-<tag>.json>        (internal: started by `run`, never by a role)
+//
+// Exit codes: 0 answered or started, 2 usage error (nothing done), 3 refused (one line `dispatch: refused: <reason>`, nothing started).
+// The environment is read in the command-line entry only; every other function takes it as an argument.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  accessSync, closeSync, constants, copyFileSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync,
+  writeFileSync, writeSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// ---- The closed tables ----
+// The model names a ticket may be run with: the only place in tracked files that holds model ids (F23).
+export const MODELS = Object.freeze({
+  'Claude Sonnet 5.5': Object.freeze({ tool: 'claude', id: 'claude-sonnet-5-5' }),
+  'GPT-6.2 Sol': Object.freeze({ tool: 'codex', id: 'gpt-6.2-sol' }),
+});
+// The version each tool was recorded with (r22, r24); a different version is manual dispatch (F24).
+export const TOOL_VERSIONS = Object.freeze({ claude: '2.1.325 (Claude Code)', codex: 'codex-cli 0.169.0' });
+// The two variables a dispatched process never gets (F1, DoD 4): it never sends; the orchestrator sends its event.
+export const ENV_REMOVED = Object.freeze(['ACODER_PUSHOVER_TOKEN', 'ACODER_PUSHOVER_USER']);
+// What each tool does not enforce for a reviewer (Q9, C4.9): printed by `offer` and held in the reviewer text.
+export const NOT_ENFORCED = Object.freeze({
+  claude: 'reads of anything not listed; MCP tools and hooks; the effort is not read back; CLAUDE.md of the working directory and its parent loads',
+  codex: 'reads of anything not listed; -s is never passed; the permission-profile feature is Beta; a repository under the system temp folder stays writable (the temporary folders of :workspace)',
+});
+export const OFFER_REASONS = Object.freeze(['no-line', 'declined-line', 'role-manual', 'reviewer-container', 'model-not-eligible', 'codex-builder',
+  'tool-not-found', 'version-differs', 'effort-word', 'config-unreadable']);
+
+const ROLES = ['BUILDER', 'REVIEWER'];
+const SETTINGS = ['manual', 'ask'];
+const LETTER = { BUILDER: 'B', REVIEWER: 'R' };
+const SKILL = { BUILDER: 'acoder-builder', REVIEWER: 'acoder-reviewer' };
+const TAG = /^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$/;
+const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
+const EFFORT_WORD = /^[a-z]{1,16}$/;
+const THREAD_ID = /^[A-Za-z0-9-]{8,64}$/;
+const CURRENT_STATE = /^CURRENT STATE(?:[ \t(]|\r?$)/;
+const STDOUT_LIMIT = 8 * 1024 * 1024;
+const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+const USAGE = 'usage: dispatch.mjs offer --config <path> --role BUILDER|REVIEWER --model "<name>" --effort <word>\n'
+  + '       dispatch.mjs run --config <path> --ticket <path> --tag <tag> --model "<name>" --effort <word> [--forbid <path>]... [--skills-dir <path>] [--sandbox <mode>]\n';
+const OFFER_FLAGS = { '--config': 'config', '--role': 'role', '--model': 'model', '--effort': 'effort' };
+const RUN_FLAGS = { '--config': 'config', '--ticket': 'ticket', '--tag': 'tag', '--model': 'model', '--effort': 'effort', '--skills-dir': 'skillsDir', '--sandbox': 'sandbox', '--forbid': 'forbid' };
+
+const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
+const trimSpaces = text => text.replace(/^ +| +$/g, '');
+const lineEnd = line => line.replace(/\r$/, '').replace(/ +$/, '');
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const now = () => new Date().toISOString();
+// The label of an error: its code when it fits the pattern, else ERROR; never its message.
+const errorLabel = error => (typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(error.code) ? error.code : 'ERROR');
+// Where the host file system ignores letter case, paths and the names of the context files are compared in lower case (R5 of r32); elsewhere exactly.
+const FOLDS_CASE = process.platform === 'darwin' || process.platform === 'win32';
+const fold = text => (FOLDS_CASE ? text.toLowerCase() : text);
+const reaches = (outer, inner) => {
+  const [a, b] = [fold(outer), fold(inner)];
+  return b === a || b.startsWith(a.endsWith(path.sep) ? a : `${a}${path.sep}`);
+};
+const refuse = reason => ({ exitCode: 3, stdout: `dispatch: refused: ${reason}\n` });
+const usage = () => ({ exitCode: 2, stdout: USAGE });
+
+// ---- The grammar of the `Dispatch:` line (C4.1) ----
+// `lines` are the lines that may hold it (a saved configuration up to its CURRENT STATE line); only a line that starts with `Dispatch:` counts.
+// Returns { settings } (a setting of `manual` or `ask` for each role) or { reason }.
+export function parseDispatchLine(lines) {
+  const found = lines.filter(line => line.startsWith('Dispatch:'));
+  if (found.length > 1) return { reason: 'duplicate-line' };
+  const settings = Object.fromEntries(ROLES.map(role => [role, 'manual']));
+  if (found.length === 0) return { settings };
+  const value = lineEnd(found[0]).slice('Dispatch:'.length).replace(/^ +/, '');
+  if (value === '') return { reason: 'empty-value' };
+  const [base, ...parts] = value.split(';').map(trimSpaces);
+  if (!['manual', 'none', 'ask'].includes(base)) return { reason: 'unknown-base' };
+  if (base === 'none') return parts.length > 0 ? { reason: 'overrides-after-none' } : { settings };
+  const overrides = parts.map(part => {
+    const colon = part.indexOf(':');
+    return colon === -1 ? { part } : { part, role: part.slice(0, colon), setting: part.slice(colon + 1).replace(/^ +/, '') };
+  });
+  if (overrides.some(({ part }) => part === '')) return { reason: 'empty-part' };
+  if (overrides.some(({ role }) => role === undefined)) return { reason: 'missing-setting' };
+  if (overrides.some(({ role }) => !ROLES.includes(role))) return { reason: 'unknown-role' };
+  if (overrides.some(({ setting }) => !SETTINGS.includes(setting))) return { reason: 'unknown-setting' };
+  if (new Set(overrides.map(({ role }) => role)).size !== overrides.length) return { reason: 'duplicate-role' };
+  for (const role of ROLES) settings[role] = base;
+  for (const { role, setting } of overrides) settings[role] = setting;
+  return { settings };
+}
+
+// ---- Arguments ----
+function parseFlags(argv, flags, repeatable = []) {
+  const values = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    const key = own(flags, argv[i]) ? flags[argv[i]] : undefined;
+    if (key === undefined || i + 1 >= argv.length) return null;
+    if (repeatable.includes(key)) (values[key] ??= []).push(argv[i + 1]);
+    else if (key in values) return null;
+    else values[key] = argv[i + 1];
+  }
+  return values;
+}
+
+// ---- Files ----
+const linesOfText = text => text.split('\n');
+function readLines(file) {
+  try { return linesOfText(readFileSync(file, 'utf8')); } catch { return null; }
+}
+// The PROJECT part of a saved configuration: the lines before the first CURRENT STATE line.
+function projectLines(file) {
+  const lines = readLines(file);
+  if (lines === null) return null;
+  const state = lines.findIndex(line => CURRENT_STATE.test(line));
+  return state === -1 ? lines : lines.slice(0, state);
+}
+// A reviewer is never run as a process when ANY line that begins with exactly `Reviewer dispatch:` says container (R2 of r32); read case-sensitively.
+const reviewerContainer = lines => lines.some(line => line.startsWith('Reviewer dispatch:') && /^container\b/.test(lineEnd(line).slice('Reviewer dispatch:'.length).replace(/^ +/, '')));
+const valueOf = (lines, key) => {
+  const found = lines.filter(line => line.startsWith(key));
+  return found.length === 1 ? lineEnd(found[0]).slice(key.length).replace(/^ +/, '') : null;
+};
+
+// A path is clean when it is absolute, has no `..`, no trailing slash, no quote, backslash or control character, and is already resolved.
+function isClean(p) {
+  if (typeof p !== 'string' || !path.isAbsolute(p) || p.split('/').includes('..') || (p.length > 1 && p.endsWith('/'))) return false;
+  if (/["\\\u0000-\u001f\u007f]/.test(p)) return false;
+  // The native realpath gives the name as the file system holds it, so a path in other letters is judged by the fold and not by the spelling.
+  try { return fold(realpathSync.native(p)) === fold(p); } catch { return false; }
+}
+const isFolder = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const present = p => { try { lstatSync(p); return true; } catch { return false; } };
+const isRegularFile = p => { try { return lstatSync(p).isFile(); } catch { return false; } };
+// The names in a folder; a folder that cannot be read counts as holding something.
+const namesIn = dir => { try { return readdirSync(dir); } catch { return ['(unreadable)']; } };
+// A `.claude` that would load: one that is not a real folder, or holds anything but the one file `.cc-writes` that the tool itself makes (D-62, D-63). Never follows a link.
+function holdsContext(folder) {
+  let found = null;
+  try { found = lstatSync(folder); } catch { return false; }
+  // The one entry that may be there is the regular file `.cc-writes`: a folder or a link of that name, whatever it points to, is not it (F5 of r34).
+  return !found.isDirectory() || namesIn(folder).some(name => fold(name) !== '.cc-writes' || !isRegularFile(path.join(folder, name)));
+}
+
+// The environment a tool gets: the helper's own minus exactly the two notification variables (F1).
+export const toolEnv = env => Object.fromEntries(Object.entries(env).filter(([name]) => !ENV_REMOVED.includes(name)));
+
+// The tool is found by a scan of PATH for an executable file: no shell, no `command -v`.
+function findTool(name, env) {
+  for (const dir of String(env.PATH ?? '').split(path.delimiter)) {
+    if (dir === '' || !path.isAbsolute(dir)) continue;
+    const candidate = path.join(dir, name);
+    try {
+      if (!statSync(candidate).isFile()) continue;
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch { /* not here */ }
+  }
+  return null;
+}
+function versionOf(tool, env) {
+  const result = spawnSync(tool, ['--version'], { env: toolEnv(env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  return result.error || result.status !== 0 ? null : String(result.stdout).trim();
+}
+
+// ---- offer: asked BEFORE the ticket exists ----
+export async function offer(argv, env) {
+  const values = parseFlags(argv, OFFER_FLAGS);
+  if (values === null || ['config', 'role', 'model', 'effort'].some(key => typeof values[key] !== 'string')) return usage();
+  if (!ROLES.includes(values.role) || !path.isAbsolute(values.config)) return usage();
+  const manual = reason => ({ exitCode: 0, stdout: `dispatch: manual ${reason}\n` });
+  const lines = projectLines(values.config);
+  if (lines === null) return manual('config-unreadable');
+  const parsed = parseDispatchLine(lines);
+  if (parsed.reason !== undefined) return manual(`declined-line:${parsed.reason}`);
+  if (!lines.some(line => line.startsWith('Dispatch:'))) return manual('no-line');
+  if (parsed.settings[values.role] !== 'ask') return manual('role-manual');
+  if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');
+  if (!own(MODELS, values.model)) return manual('model-not-eligible');
+  const { tool } = MODELS[values.model];
+  if (tool === 'codex' && values.role === 'BUILDER') return manual('codex-builder');
+  if (!EFFORT_WORD.test(values.effort)) return manual('effort-word');
+  const found = findTool(tool, env);
+  if (found === null) return manual('tool-not-found');
+  if (versionOf(found, env) !== TOOL_VERSIONS[tool]) return manual('version-differs');
+  const notEnforced = values.role === 'REVIEWER' ? `not-enforced: ${NOT_ENFORCED[tool]}\n` : '';
+  return { exitCode: 0, stdout: `dispatch: ask ${tool}\n${notEnforced}` };
+}
+
+// ---- The command lines and the settings files (closed constants; R1 to R3) ----
+const permissionPath = p => `//${p.slice(1)}`;
+const SANDBOX_ON = { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false };
+
+export function claudeSettings(role, { repository, reportFolder, forbidden }) {
+  if (role === 'REVIEWER') {
+    return {
+      permissions: {
+        defaultMode: 'dontAsk',
+        allow: ['Read', 'Glob', 'Grep', 'Bash', `Edit(${permissionPath(reportFolder)}/**)`],
+        deny: [`Edit(${permissionPath(repository)}/**)`, 'NotebookEdit', 'WebFetch', 'WebSearch',
+          ...forbidden.flatMap(p => [`Read(${permissionPath(p)})`, `Read(${permissionPath(p)}/**)`, `Edit(${permissionPath(p)})`, `Edit(${permissionPath(p)}/**)`])],
+      },
+      sandbox: { ...SANDBOX_ON, filesystem: { allowWrite: [reportFolder], denyWrite: [repository, ...forbidden], denyRead: [...forbidden] }, network: { allowedDomains: [] } },
+    };
+  }
+  return {
+    permissions: {
+      defaultMode: 'dontAsk',
+      allow: ['Read', 'Glob', 'Grep', 'Bash', `Edit(${permissionPath(repository)}/**)`, `Edit(${permissionPath(reportFolder)}/**)`],
+      deny: ['Bash(git push *)', 'Bash(git tag *)', 'Bash(npm install *)', 'Bash(npm i *)', 'Bash(npm ci *)', 'Bash(yarn add *)', 'Bash(yarn install *)',
+        'Bash(pnpm add *)', 'Bash(pnpm install *)', 'Bash(pip install *)', 'Bash(pip3 install *)', 'NotebookEdit', 'WebFetch', 'WebSearch'],
+    },
+    sandbox: { ...SANDBOX_ON, filesystem: { allowWrite: [repository, reportFolder] }, network: { allowedDomains: [] } },
+  };
+}
+
+export function claudeArgv({ prompt, model, effort, sessionId, tag, settingsPath }) {
+  return ['-p', prompt, '--model', model, '--effort', effort, '--output-format', 'json', '--session-id', sessionId, '-n', tag,
+    '--setting-sources', 'project,local', '--settings', settingsPath];
+}
+
+// The codex reviewer line (D-57 (1), r23 section 5, r24): a permission profile that names every forbidden folder with `deny`; never `-s`.
+export function codexArgv({ prompt, model, effort, reportFolder, forbidden, outputPath }) {
+  const entries = forbidden.map(p => `"${p}"="deny"`).join(',');
+  return ['exec', '-m', model, '-c', `model_reasoning_effort=${effort}`, '-c', 'approval_policy=never', '--ignore-user-config', '--skip-git-repo-check',
+    '-C', reportFolder, '-c', 'default_permissions="acoder-review"', '-c', 'permissions.acoder-review.extends=":workspace"',
+    '-c', `permissions.acoder-review.filesystem={${entries}}`, '--json', '-o', outputPath, prompt];
+}
+
+const promptOf = (roleText, pointer, tag) => `${roleText.replace(/[\r\n]+$/, '')}\n\nTICKET ${tag} at ${pointer}`;
+const shownPrompt = prompt => `<prompt ${Buffer.byteLength(prompt)} bytes sha256:${sha256(prompt)}>`;
+
+// ---- run ----
+function readLedgerEntry(ledger, tag) {
+  try {
+    const list = JSON.parse(readFileSync(ledger, 'utf8'))?.tickets;
+    return Array.isArray(list) ? list.find(entry => entry?.tag === tag) ?? null : null;
+  } catch { return null; }
+}
+
+// The forbidden paths of a reviewer (R6, D-60). Returns a reason id or null.
+function forbidProblem({ tool, forbid, ticket, ledger, stage, scratch, mailbox, reviewDir }) {
+  if (forbid.some(p => !isClean(p))) return 'path-not-clean';
+  const checkouts = path.join(mailbox, 'checkouts');
+  if (tool === 'claude') {
+    // A claude reviewer's report folder is the stage folder; one path may be a single file (R-C9) or a folder.
+    if (forbid.some(p => reaches(p, ticket) || reaches(p, ledger) || reaches(p, stage) || reaches(p, scratch)
+      || (fold(p) !== fold(scratch) && fold(p).startsWith(`${fold(scratch)}${path.sep}`)))) return 'forbid-reaches-own-files';
+    return forbid.some(p => reaches(p, checkouts) || reaches(checkouts, p)) ? 'forbid-reaches-checkouts' : null;
+  }
+  // A codex reviewer's profile names folders only (D-60): the exports under checkouts are readable, its own folder is writable.
+  if (forbid.some(p => !isFolder(p))) return 'forbid-not-a-folder';
+  if (forbid.some(p => reaches(p, checkouts) || reaches(checkouts, p))) return 'forbid-reaches-checkouts';
+  if (forbid.some(p => reaches(p, reviewDir) || reaches(reviewDir, p))) return 'forbid-reaches-own-files';
+  // Every folder directly in the mailbox folder holds material of other tickets (every stage folder, the orchestrator folder, every earlier review folder, anything
+  // else): all must be forbidden, except `checkouts` (the exports a codex reviewer reads) and this process's own review folder (F2 of r34). Files are not required.
+  let names;
+  try { names = readdirSync(mailbox); } catch { return 'forbid-missing-required'; }
+  const required = [stage, path.join(mailbox, 'orchestrator')];
+  for (const name of names) {
+    const folder = path.join(mailbox, name);
+    if (fold(name) !== 'checkouts' && fold(folder) !== fold(reviewDir) && isFolder(folder)) required.push(folder);
+  }
+  if (required.some(folder => !forbid.some(p => fold(p) === fold(folder)))) return 'forbid-missing-required';
+  return null;
+}
+
+function createRecordFiles(record, log, data) {
+  writeFileSync(record, data, { flag: 'wx' });
+  try { writeFileSync(log, '', { flag: 'wx' }); } catch (error) { rmSync(record, { force: true }); throw error; }
+}
+
+export async function run(argv, env, options = {}) {
+  const values = parseFlags(argv, RUN_FLAGS, ['forbid']);
+  if (values === null || ['config', 'ticket', 'tag', 'model', 'effort'].some(key => typeof values[key] !== 'string')) return usage();
+  const forbid = values.forbid ?? [];
+  if (![values.config, values.ticket, ...forbid, ...(values.skillsDir === undefined ? [] : [values.skillsDir])].every(p => path.isAbsolute(p))) return usage();
+  const { tag } = values;
+  if (!TAG_CHARACTERS.test(tag) || !TAG.test(tag)) return usage();
+
+  // The ticket (step 2).
+  let ticketLines;
+  try { ticketLines = readFileSync(values.ticket, 'utf8').split('\n').map(line => line.replace(/\r$/, '')); } catch { return refuse('ticket-unreadable'); }
+  if (!isClean(values.ticket)) return refuse('path-not-clean');
+  const first = ticketLines[0].match(/^TICKET ([^ ]+)$/);
+  if (first === null) return refuse('ticket-header');
+  if (first[1] !== tag || path.basename(values.ticket) !== `ticket-${tag}.md`) return refuse('tag-mismatch');
+  const role = ['BUILDER', 'REVIEWER'].find(name => ticketLines[1]?.startsWith(`To: ${name}`));
+  if (role === undefined || tag.match(TAG)[3] !== LETTER[role]) return refuse('ticket-header');
+  if (role === 'BUILDER' && forbid.length > 0) return usage();
+  if (role === 'REVIEWER' && forbid.length === 0) return usage();
+  const stage = path.dirname(values.ticket);
+  const mailbox = path.dirname(stage);
+  const ledger = path.join(mailbox, 'orchestrator', 'tickets.json');
+  const scratch = path.join(stage, `scratch-${tag}`);
+  const reviewDir = path.join(mailbox, `review-${tag}`);
+  const recordFile = path.join(stage, `dispatch-${tag}.json`);
+  const logFile = path.join(stage, `dispatch-${tag}.log`);
+
+  // The configuration: the mailbox line must be the mailbox the ticket lies in, and the repository is named there.
+  const configLines = projectLines(values.config);
+  if (configLines === null) return refuse('config-unreadable');
+  const configMailbox = valueOf(configLines, 'Mailbox:');
+  if (configMailbox === null || !path.isAbsolute(configMailbox) || fold(path.resolve(configMailbox)) !== fold(mailbox)) return refuse('config-mismatch');
+  const repository = valueOf(configLines, 'Repository:');
+  if (repository === null || !isFolder(repository)) return refuse('repository-missing');
+  if (!isClean(repository)) return refuse('path-not-clean');
+
+  // The PROJECT block must give this role `ask` (DoD 5, C4.1; a declined line counts as manual), and a container reviewer is never run as a process (F23).
+  const configured = parseDispatchLine(configLines);
+  if (configured.reason !== undefined || configured.settings[role] !== 'ask') return refuse('config-not-ask');
+  if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');
+
+  // The `Dispatch: process <tool>` line of the header block (step 3).
+  const empty = ticketLines.indexOf('');
+  const header = empty === -1 ? ticketLines : ticketLines.slice(0, empty);
+  const dispatchLines = header.filter(line => line.startsWith('Dispatch:'));
+  const line = dispatchLines.length === 1 ? dispatchLines[0].replace(/ +$/, '').match(/^Dispatch: process (claude|codex)$/) : null;
+  if (line === null) return refuse('no-dispatch-line');
+  const tool = line[1];
+  if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');
+  if (!own(MODELS, values.model)) return refuse('model-not-eligible');
+  if (MODELS[values.model].tool !== tool) return refuse('tool-mismatch');
+  if (!EFFORT_WORD.test(values.effort)) return refuse('effort-word');
+  if (values.sandbox !== undefined) return tool === 'codex' ? refuse('sandbox-with-profile') : usage();
+
+  // The ledger (step 5) and the files that must not exist yet (step 6).
+  const entry = readLedgerEntry(ledger, tag);
+  if (entry === null || entry.role !== role || entry.state !== 'pending') return refuse('not-pending');
+  for (const file of [recordFile, logFile]) { try { lstatSync(file); return refuse('record-exists'); } catch { /* absent, as it must be */ } }
+
+  // A claude process writes its report into the stage folder itself: a report that lies there before the start is never this run's report.
+  // (A codex reviewer's report is copied there by exclusive create, which already refuses an existing file.)
+  if (tool === 'claude') {
+    for (const extension of ['md', 'json']) { try { lstatSync(path.join(stage, `report-${tag}.${extension}`)); return refuse('report-exists'); } catch { /* absent, as it must be */ } }
+  }
+  // A claude reviewer loads the CLAUDE.md files and the .claude folder of its working directory and its parent into its context (r22 section 5). D-62: it is
+  // refused for a CLAUDE.md or CLAUDE.local.md in either folder (of any type), and for the `.claude` of either that is not a real folder or holds anything but the one file `.cc-writes` that the
+  // tool itself makes in its working directory; an absent or empty `.claude`, or one with only that entry, is fine. Nothing here follows a link.
+  if (role === 'REVIEWER' && tool === 'claude') {
+    if (present(path.join(stage, 'CLAUDE.md'))) return refuse('reviewer-context-file');
+    if (present(path.join(mailbox, 'CLAUDE.md'))) return refuse('reviewer-context-file');
+    if (present(path.join(stage, 'CLAUDE.local.md'))) return refuse('reviewer-context-file');
+    if (present(path.join(mailbox, 'CLAUDE.local.md'))) return refuse('reviewer-context-file');
+    if (holdsContext(path.join(stage, '.claude'))) return refuse('reviewer-context-file');
+    if (holdsContext(path.join(mailbox, '.claude'))) return refuse('reviewer-context-file');
+  }
+
+  // The tool and its version (step 7).
+  const toolPath = findTool(tool, env);
+  if (toolPath === null) return refuse('tool-not-found');
+  const version = versionOf(toolPath, env);
+  if (version !== TOOL_VERSIONS[tool]) return refuse('version-differs');
+
+  // The role text, the forbidden paths and the report folder (step 8).
+  const skillsDir = values.skillsDir ?? options.skillsDir ?? fileURLToPath(new URL('../../', import.meta.url));
+  const rolePath = path.join(skillsDir, SKILL[role], 'references', 'role.md');
+  let roleText;
+  try { roleText = readFileSync(rolePath, 'utf8'); } catch { return refuse('role-text-missing'); }
+  if (role === 'REVIEWER') {
+    const problem = forbidProblem({ tool, forbid, ticket: values.ticket, ledger, stage, scratch, mailbox, reviewDir });
+    if (problem !== null) return refuse(problem);
+  }
+  const codexReviewer = tool === 'codex';
+  if (codexReviewer) { try { lstatSync(reviewDir); return refuse('report-dir-exists'); } catch { /* absent, as it must be */ } }
+
+  const model = MODELS[values.model].id;
+  const reportFolder = codexReviewer ? reviewDir : stage;
+  const ticketCopy = path.join(reviewDir, `ticket-${tag}.md`);
+  // The pointer a process is given: for a codex reviewer the copy in its own folder, since the ticket's folder is one it cannot read.
+  const pointer = codexReviewer ? ticketCopy : values.ticket;
+  const prompt = promptOf(roleText, pointer, tag);
+  const settingsPath = path.join(scratch, `dispatch-settings-${tag}.json`);
+  const sessionId = tool === 'claude' ? randomUUID() : null;
+  const settingsText = tool === 'claude'
+    ? `${JSON.stringify(claudeSettings(role, { repository, reportFolder, forbidden: forbid }), null, 2)}\n` : null;
+  const realArgv = tool === 'claude'
+    ? claudeArgv({ prompt, model, effort: values.effort, sessionId, tag, settingsPath })
+    : codexArgv({ prompt, model, effort: values.effort, reportFolder, forbidden: forbid, outputPath: path.join(reviewDir, `codex-last-message-${tag}.txt`) });
+  const promptIndex = realArgv.indexOf(prompt);
+  const record = {
+    format: 'acoder-dispatch/1', state: 'starting', tag, role, tool, tool_path: toolPath, tool_version: version,
+    argv: realArgv.map((arg, index) => (index === promptIndex ? shownPrompt(prompt) : arg)),
+    prompt_source: { index: promptIndex, role_text: rolePath, role_text_sha256: sha256(roleText), pointer, sha256: sha256(prompt) },
+    cwd: role === 'BUILDER' ? repository : reportFolder, stage, ticket: values.ticket, repository, forbid,
+    settings: settingsText === null ? [] : [{ path: settingsPath, sha256: sha256(settingsText) }],
+    asked: { model, effort: values.effort }, model_name: values.model, read_back: { model: null, effort: null },
+    gate: { model: 'unverified: not read back', effort: 'unverified: not read back' },
+    started_at: null, finished_at: null, exit_code: null, signal: null, session_id: sessionId, end_marker_found: false, blocked_reason: null,
+    supervisor_pid: null, tool_pid: null, rollout: null, stdout_truncated: false, report_dir: reportFolder,
+    report_copy: codexReviewer ? { ok: null, ticket: ticketCopy, files: [] } : null,
+  };
+
+  // Creation: the record is the arbiter (exclusive create), then the log, the settings or the report folder, then the supervisor.
+  options.beforeCreate?.();
+  const created = [];
+  try {
+    createRecordFiles(recordFile, logFile, `${JSON.stringify(record, null, 2)}\n`);
+    created.push(recordFile, logFile);
+  } catch (error) { return refuse(error?.code === 'EEXIST' ? 'record-exists' : 'could-not-prepare'); }
+  try {
+    if (codexReviewer) {
+      mkdirSync(reviewDir);
+      created.push(reviewDir);
+      copyFileSync(values.ticket, ticketCopy, constants.COPYFILE_EXCL);
+    } else if (settingsText !== null) {
+      mkdirSync(scratch, { recursive: true });
+      if (realpathSync(scratch) !== scratch) throw Object.assign(new Error('the scratch folder is a link'), { code: 'ELINK' });
+      writeFileSync(settingsPath, settingsText, { flag: 'wx' });
+    }
+  } catch (error) {
+    for (const file of created.reverse()) rmSync(file, { recursive: true, force: true });
+    return refuse(error?.code === 'EEXIST' && codexReviewer ? 'report-dir-exists' : 'could-not-prepare');
+  }
+  const startSupervisor = options.spawnSupervisor ?? spawn;
+  // A supervisor that cannot be started, at once or by an error event (for example EAGAIN), leaves a record that says so and a refusal: nothing runs, nothing is restarted (F3 of r34).
+  const failed = error => {
+    writeRecord(recordFile, { ...record, state: 'ended', finished_at: now(), end_marker_found: false, blocked_reason: `could-not-start-supervisor: ${errorLabel(error)}` });
+    return refuse('could-not-start-supervisor');
+  };
+  let child;
+  try {
+    child = startSupervisor(process.execPath, [fileURLToPath(import.meta.url), 'supervise', recordFile], { detached: true, stdio: 'ignore', env: toolEnv(env) });
+  } catch (error) { return failed(error); }
+  child.on('error', () => {});
+  // A started process has its pid at once; a failed start has none and reports why by an event.
+  const startError = child.pid !== undefined ? null : await new Promise(resolve => { child.once('error', resolve); child.once('spawn', () => resolve(null)); });
+  child.unref();
+  if (startError !== null) return failed(startError);
+  return { exitCode: 0, stdout: `dispatch: started ${tag}\n` };
+}
+
+// ---- The end of a run: the read-back, the gate, the rollout checks, the report copy and the end marker ----
+const asObject = text => { try { const value = JSON.parse(text); return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null; } catch { return null; } };
+
+// claude: the model is the key of `modelUsage` in the last JSON line of standard output (only when there is exactly one); the effort is never read back.
+export function claudeReadBack(stdout) {
+  const candidates = [stdout.trim(), ...stdout.trim().split('\n').reverse()];
+  for (const text of candidates) {
+    const value = asObject(text);
+    if (value !== null) {
+      const used = value.modelUsage;
+      const models = used !== null && typeof used === 'object' && !Array.isArray(used) ? Object.keys(used) : [];
+      return { model: models.length === 1 ? models[0] : null, effort: null };
+    }
+  }
+  return { model: null, effort: null };
+}
+
+const threadOf = stdout => {
+  for (const text of stdout.split('\n')) {
+    const value = asObject(text.trim());
+    if (value?.type === 'thread.started') return typeof value.thread_id === 'string' && THREAD_ID.test(value.thread_id) ? value.thread_id : null;
+  }
+  return null;
+};
+
+// The rollout is found by a name search on the thread id, never by date.
+export function findRollout(codexHome, threadId) {
+  const wanted = new RegExp(`^rollout-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-${threadId.replace(/[^A-Za-z0-9-]/g, '')}\\.jsonl$`);
+  const walk = dir => {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) { const hit = walk(file); if (hit !== null) return hit; } else if (entry.isFile() && wanted.test(entry.name)) return file;
+    }
+    return null;
+  };
+  return walk(path.join(codexHome, 'sessions'));
+}
+
+const noRollout = (found, file, failed) => ({ found, path: file, accepted: false, failed, missing_deny: [], extra_write_entries: [] });
+
+// The six points of the codex checks (R4, D-57 (6), r24 section 4), looked up by entry, never by position.
+export function checkRollout(payload, { forbidden, reportFolder, repository, asked }) {
+  const profile = payload?.permission_profile;
+  const entries = Array.isArray(profile?.file_system?.entries) ? profile.file_system.entries : [];
+  const paths = entries.filter(entry => entry?.path?.type === 'path' && typeof entry.path.path === 'string');
+  const failed = [];
+  if (!(profile?.type === 'managed' && profile?.file_system?.type === 'restricted')) failed.push('1-managed-restricted');
+  const missingDeny = forbidden.filter(folder => !paths.some(entry => entry.path.path === folder && entry.access === 'deny'));
+  if (missingDeny.length > 0) failed.push('2-deny-entry');
+  if (!paths.some(entry => entry.path.path === reportFolder && entry.access === 'write')) failed.push('3-report-write');
+  const writes = paths.filter(entry => entry.access === 'write' && entry.path.path !== reportFolder).map(entry => entry.path.path);
+  const touchesRepository = p => reaches(repository, p) || reaches(p, repository);
+  // A write entry that is not a plain path is allowed only for the two temporary kinds that `:workspace` carries; any other (for example `root`) may hold the repository.
+  // A `path` entry counts as plain only when its path is an absolute string equal to its own resolved form (R3 of r32): `..`, `.`, a doubled or trailing separator and
+  // a relative path would otherwise be compared as text and miss the repository.
+  const plain = entry => entry?.path?.type === 'path' && typeof entry.path.path === 'string' && path.isAbsolute(entry.path.path) && path.resolve(entry.path.path) === entry.path.path;
+  const temporary = entry => entry?.path?.type !== 'path' && ['slash_tmp', 'tmpdir'].includes(entry?.path?.value?.kind);
+  const otherWrites = entries.filter(entry => entry?.access === 'write' && !plain(entry) && !temporary(entry));
+  if (writes.some(touchesRepository) || otherWrites.length > 0) failed.push('4-repo-write');
+  if (profile?.network !== 'restricted') failed.push('5-network');
+  if (!(payload?.model === asked.model && payload?.effort === asked.effort)) failed.push('6-model-effort');
+  return { accepted: failed.length === 0, failed, missing_deny: missingDeny, extra_write_entries: writes.filter(p => !touchesRepository(p)) };
+}
+
+function inspectRollout(env, record, threadId) {
+  const home = env.CODEX_HOME ?? path.join(env.HOME ?? os.homedir(), '.codex');
+  const none = { rollout: noRollout(false, null, ['rollout-not-found']), readBack: { model: null, effort: null } };
+  if (threadId === null) return none;
+  const file = findRollout(home, threadId);
+  if (file === null) return none;
+  let parsed = [];
+  try { parsed = readFileSync(file, 'utf8').split('\n').map(text => asObject(text.trim())).filter(value => value !== null); } catch { /* unreadable */ }
+  if (parsed.length === 0) return { rollout: noRollout(true, file, ['rollout-unreadable']), readBack: { model: null, effort: null } };
+  const contexts = parsed.filter(value => value.type === 'turn_context').map(value => value.payload);
+  if (contexts.length === 0) return { rollout: noRollout(true, file, ['rollout-no-turn-context']), readBack: { model: null, effort: null } };
+  // The gate says verified only when every turn is as planned (R4 of r32), for the model and for the effort separately (F6 of r34): the read-back of a field is its first
+  // value that differs from the plan; else the value every turn agrees on; null when some turn gives none.
+  const objects = contexts.map(context => (context !== null && typeof context === 'object' ? context : {}));
+  const readField = field => {
+    const values = objects.map(context => context[field]);
+    const difference = values.find(value => typeof value === 'string' && value !== record.asked[field]);
+    if (difference !== undefined) return difference;
+    return values.every(value => typeof value === 'string') ? values[0] : null;
+  };
+  const readBack = { model: readField('model'), effort: readField('effort') };
+  // The six points apply to every turn_context line of the rollout (F4 of r29): a later turn may change the model, the effort or the profile.
+  const checks = contexts.map(context => checkRollout(context, { forbidden: record.forbid, reportFolder: record.report_dir, repository: record.repository, asked: record.asked }));
+  const failed = [...new Set(checks.flatMap(check => check.failed))].sort();
+  const checked = {
+    accepted: failed.length === 0, failed,
+    missing_deny: record.forbid.filter(folder => checks.some(check => check.missing_deny.includes(folder))),
+    extra_write_entries: [...new Set(checks.flatMap(check => check.extra_write_entries))],
+  };
+  return { rollout: { found: true, path: file, ...checked }, readBack };
+}
+
+const gateOf = (asked, got) => (got === null ? 'unverified: not read back' : got === asked ? 'verified' : 'unverified: differs');
+
+// The two report files are copied from the report folder to the ticket's report paths by exclusive create; a file that is not a regular file is refused.
+function copyReports(record) {
+  const files = ['md', 'json'].map(extension => {
+    const name = `report-${record.tag}.${extension}`;
+    const from = path.join(record.report_dir, name);
+    const to = path.join(record.stage, name);
+    const result = { name, from, to, copied: false, error: null };
+    let stat;
+    try { stat = lstatSync(from); } catch { return { ...result, error: 'missing' }; }
+    if (!stat.isFile()) return { ...result, error: 'not-a-regular-file' };
+    try {
+      writeFileSync(to, readFileSync(from), { flag: 'wx' });
+      return { ...result, copied: true };
+    } catch (error) { return { ...result, error: error?.code === 'EEXIST' ? 'exists' : 'write-failed' }; }
+  });
+  return { ok: files.every(file => file.copied), ticket: record.report_copy.ticket, files };
+}
+
+// The end marker (C4.7, F11): the last non-empty line of the report is exactly `END OF REPORT <tag> 0` and its JSON is an object.
+function markerFound(stage, tag) {
+  try {
+    const lines = readFileSync(path.join(stage, `report-${tag}.md`), 'utf8').split('\n').map(line => line.replace(/\r$/, '')).filter(line => line.trim() !== '');
+    return lines.at(-1) === `END OF REPORT ${tag} 0` && asObject(readFileSync(path.join(stage, `report-${tag}.json`), 'utf8')) !== null;
+  } catch { return false; }
+}
+
+const writeRecord = (file, record) => {
+  // A name nobody can know beforehand, made by exclusive create: a process that may write the stage folder cannot put a link there first (R1 of r32).
+  const temporary = `${file}.tmp-${randomUUID()}`;
+  writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' });
+  renameSync(temporary, file);
+};
+
+// ---- supervise: the detached process that stays alive until the tool has ended ----
+export function supervise(recordFile, env) {
+  return new Promise(resolve => {
+    const record = JSON.parse(readFileSync(recordFile, 'utf8'));
+    // A record that is not `starting` has been started already: starting the tool again would run it twice on one ticket (F9 of r29).
+    if (record.state !== 'starting') return resolve();
+    const logFile = recordFile.replace(/\.json$/, '.log');
+    let done = false;
+    const finish = patch => {
+      if (done) return;
+      done = true;
+      Object.assign(record, patch, { state: 'ended', finished_at: now() });
+      writeRecord(recordFile, record);
+      resolve();
+    };
+    let roleText;
+    try { roleText = readFileSync(record.prompt_source.role_text, 'utf8'); } catch { return finish({ blocked_reason: 'role text unreadable before start' }); }
+    const prompt = promptOf(roleText, record.prompt_source.pointer, record.tag);
+    if (sha256(prompt) !== record.prompt_source.sha256) return finish({ blocked_reason: 'role text changed before start' });
+    const argv = record.argv.map((arg, index) => (index === record.prompt_source.index ? prompt : arg));
+    const chunks = [];
+    let kept = 0;
+    let child;
+    // The log is opened once, before the tool starts, and written through that handle: a link the tool puts in its place later moves no write (R1 of r32). It must be
+    // absent (made here by exclusive create) or a regular file, never a link.
+    let logFd;
+    try {
+      let existing = null;
+      try { existing = lstatSync(logFile); } catch { /* absent */ }
+      if (existing === null) logFd = openSync(logFile, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_EXCL);
+      else if (existing.isFile()) logFd = openSync(logFile, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);
+      else return finish({ blocked_reason: 'could-not-prepare: the log is not a regular file' });
+    } catch { return finish({ blocked_reason: 'could-not-prepare: the log could not be opened' }); }
+    const logWrite = chunk => { try { writeSync(logFd, chunk); } catch { /* a lost chunk of the log must not end the run */ } };
+    try {
+      child = spawn(record.tool_path, argv, { cwd: record.cwd, env: toolEnv(env), stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) { return finish({ blocked_reason: `process could not start (${error?.code ?? 'ERROR'})` }); }
+    child.on('error', error => {
+      if (child.pid === undefined) finish({ blocked_reason: `process could not start (${error?.code ?? 'ERROR'})` });
+    });
+    if (child.pid === undefined) return undefined;
+    for (const signal of SIGNALS) process.on(signal, () => child.kill(signal));
+    Object.assign(record, { state: 'running', started_at: now(), supervisor_pid: process.pid, tool_pid: child.pid });
+    writeRecord(recordFile, record);
+    child.stdout.on('data', chunk => {
+      logWrite(chunk);
+      if (kept + chunk.length <= STDOUT_LIMIT) { chunks.push(chunk); kept += chunk.length; } else record.stdout_truncated = true;
+    });
+    child.stderr.on('data', logWrite);
+    // The run ends when the tool has exited, not when every holder of its output has closed it: a child of the tool may keep the pipes open for as long
+    // as it lives (F8 of r29). `close` is the normal end; after `exit` the output that is already waiting is read once more (two turns of the event loop,
+    // no timer) and the pipes are then closed.
+    let ended = false;
+    const end = (code, signal) => {
+      if (ended) return;
+      ended = true;
+      child.stdout.destroy();
+      child.stderr.destroy();
+      closeSync(logFd);
+      const stdout = Buffer.concat(chunks).toString('utf8');
+      const patch = { exit_code: code, signal };
+      let readBack = { model: null, effort: null };
+      let copied = true;
+      if (record.tool === 'codex') {
+        const threadId = threadOf(stdout);
+        patch.session_id = threadId;
+        const inspected = inspectRollout(env, record, threadId);
+        patch.rollout = inspected.rollout;
+        readBack = inspected.readBack;
+        patch.report_copy = copyReports(record);
+        copied = patch.report_copy.ok;
+      } else readBack = claudeReadBack(stdout);
+      patch.read_back = readBack;
+      patch.gate = { model: gateOf(record.asked.model, readBack.model), effort: gateOf(record.asked.effort, readBack.effort) };
+      patch.end_marker_found = copied && markerFound(record.stage, record.tag);
+      patch.blocked_reason = patch.end_marker_found ? null
+        : signal !== null ? `process ended by ${signal} without end marker` : `process exited ${code} without end marker`;
+      patch.stdout_truncated = record.stdout_truncated;
+      finish(patch);
+    };
+    child.on('close', end);
+    child.on('exit', (code, signal) => setImmediate(() => setImmediate(() => end(code, signal))));
+    return undefined;
+  });
+}
+
+// ---- Command-line entry: runs only when this file is the program ----
+const realPath = file => {
+  try { return realpathSync(file); } catch { return null; }
+};
+if (process.argv[1] !== undefined && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
+  const env = process.env;
+  const [command, ...rest] = process.argv.slice(2);
+  if (command === 'supervise') {
+    if (rest.length !== 1 || !path.isAbsolute(rest[0])) { process.stdout.write(USAGE); process.exitCode = 2; } else await supervise(rest[0], env);
+  } else {
+    const handler = { offer, run }[command];
+    const result = handler === undefined ? usage() : await handler(rest, env);
+    process.stdout.write(result.stdout);
+    process.exitCode = result.exitCode;
+  }
+}

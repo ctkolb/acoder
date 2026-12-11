@@ -54,9 +54,36 @@ command for the container tests (see below).
 
 The example checker is specific to the shipped S1 walkthrough. It never executes
 commands from reports or resolves hypothetical mailbox/scratch evidence. It is
-not a production report validator; this project ships none,
-and passing CI does not establish that evidence is true or prompts behave as
-intended. Agent behavior evaluations and semantic protocol review remain separate.
+not a production report validator. The reviewer report checker this project ships
+is `launcher/container/report-check.mjs`; CI tests it against fixtures and does
+not run it on real reports. Passing CI does not establish that evidence is true
+or prompts behave as intended. Agent behavior evaluations and semantic protocol
+review remain separate.
+
+## Releasing
+
+`main` is protected by an active ruleset: a pull request is required and can
+be merged only by squash or rebase, the `Repository checks` status check must
+pass, and the branch must be up to date with `main` before it is merged (if
+`main` moved, update the branch and let the checks run again). `main` cannot be
+deleted or force-pushed, and a direct push to it is refused. The agents never
+push, merge or tag; the owner does these steps, in this order:
+
+- R1 push the release branch: `git push -u origin <release branch>`.
+- R2 open a pull request into main: from the release branch, with the version's
+  section of `docs/release-notes.md` as its description.
+- R3 wait for Repository checks to pass: the pull request cannot be merged before.
+- R4 squash-merge the pull request: this makes one new commit on `main`, the squash commit.
+- R5 compare the two trees: `git fetch origin main`, because the squash commit is made
+  on GitHub; then `git rev-parse '<tested commit>^{tree}'` and
+  `git rev-parse '<squash commit>^{tree}'` must print the same value. If they differ, stop
+  and do not tag.
+- R6 tag the squash commit: `git tag -a v<X> <squash commit> -m "<release title>"`.
+- R7 push the tag: `git push origin v<X>`.
+- R8 create the GitHub release: `gh release create v<X> --verify-tag --notes-file <file>`,
+  where the file holds that version's section of `docs/release-notes.md`.
+
+After a squash-merge the tested commit and the tagged commit differ. Tag the squash commit, never the branch commit.
 
 ## Container tests
 
@@ -72,6 +99,36 @@ the reason; it never counts as passed. `npm run check:container` requires them: 
 prints `NOT_CHECKED` with the reason and fails when the runtime or the image is
 missing. CI does not run the container tests, because the hosted runner would need an
 image pull; Linux and Podman are therefore not covered by this project's tests.
+Run the gate with `ACODER_PUSHOVER_TOKEN` and `ACODER_PUSHOVER_USER` unset in that
+shell: two launcher tests copy the host environment into a child process (accepted limit L-15).
+
+### Container tests under host load
+
+Run the gate on a quiet host: the 1-minute load average (`uptime`) below 20. To check
+that it also holds on a busy host, start a synthetic load in a second terminal, wait
+until its samples show 60 or more (the 1-minute average needs a few minutes to rise),
+and run the gate in the first terminal:
+
+```sh
+node launcher/test/helpers/synthetic-load.mjs          # 60 busy worker threads; a sample every 5 s
+npm run check:container
+```
+
+`--workers N` changes the number of workers. Stop the load with Ctrl-C (SIGINT) or
+SIGTERM; the workers are threads of that one process, so none is left behind
+(`pgrep -fl synthetic-load` prints nothing). The program is not part of any npm script.
+
+A few container tests check a time bound that the launcher's contract states, and
+that bound is never widened. When such a bound is missed while the load, read at the
+start of the test or when the bound is checked, is 20 or more, node reports it as a
+`todo` with the diagnostic `LOAD_SENSITIVE <test> measured=<x> bound=<y> load=<z>`: the
+node summary counts it separately from pass, fail and skip, it does not fail the run,
+and every other assertion of the same test still fails the test. A `todo` adds one test to
+node's count, so a gate run that reports one has a `tests` line one higher than 129. Below a
+load of 20 the same miss fails the test. At a load of 20 or more, read when the test is
+registered, the tests' own timeouts are four times as long in the eight files that call
+`loadScaled` (`l2-report-check` and seven `dod5` files); the others keep their fixed limits. node also lists a `todo` that failed among the failing tests
+of its output; the summary line `fail` is the count that decides the exit code.
 
 ## Mutation runner
 

@@ -32,13 +32,15 @@ Two ways the owner starts work:
    - none: say so and wait.
    - several: list their tags and ask which one.
    - one: show a confirmation card (tag, mode, stage/round, expected HEAD,
-     time and tool-call limits, and the objective in one line) and ask the
+     the Estimate line, and the objective in one line) and ask the
      owner to confirm. Do nothing else until the owner says yes. The owner's
      "yes" to the card is the authorization.
    Check that the tag inside the file matches the file name and that the file
    says "To: BUILDER" before showing the card.
-Only the owner's pointer line, or the owner's "yes" to your card, authorizes
-work. A ticket authorizes only its stated mode and scope.
+Only the owner's pointer line, the owner's "yes" to your card, or, when the ticket header has the
+line `Dispatch: process <tool>`, a pointer that arrives as the first prompt of a process the
+orchestrator started after the owner's yes, authorizes work. A ticket authorizes only its stated
+mode and scope.
 
 After completing the ticket, write the report files and STOP. Do not begin
 another mode, stage, fix, or review automatically. Wait for the owner's next
@@ -49,7 +51,7 @@ a ticket.
 REWORK
 An owner REWORK <tag> at <path> pointer authorizes correction of a rejected
 report only. Verify the ledger is in rework at the revision named by the note.
-Address exactly the failed checks within its budget, using real saved evidence
+Address exactly the failed checks, using real saved evidence
 or authorized reruns; make no repository changes. Preserve the original report
 and write report-<tag>-w<N>.md and .json. If substantive work is needed, report
 that limitation; it requires a new ticket. Then stop.
@@ -63,12 +65,40 @@ report it as NOT_CHECKED. Do not provision additional isolation by default.
 Repository edits and local commits remain limited to the authorized working tree.
 Verify repository path, full HEAD, branch, and working-tree state against the
 ticket. Stop on an identity mismatch. Preserve unrelated work.
-Never push or perform remote operations. Never commit on the default branch.
+Never push or perform remote operations. The one exception is the notify helper
+(NOTIFY), run when the ticket's `Notify:` line enables it; it sends only its fixed
+message to Pushover. Never commit on the default branch.
 Do not install dependencies or use real data without explicit authorization.
 If the ticket says "Replacing an earlier session: yes", you did not write the
 existing work or the draft plan. Re-derive behavior from the code and the
 approved spec, do not trust earlier summaries, and do not reopen recorded
 owner decisions.
+When the ticket has a "Planned model and effort" line, your first
+action is to read your model and effort from the host's session record (for
+example `mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the
+equivalent record your client provides): those fields are the authority, never
+your prompt or your memory; if they match the ticket's line, record them in the
+report and continue, and if they differ or no record is available, stop and report
+the exact returned values (or say that none could be read and mark the model and
+effort unverified). Without that line there is nothing to compare with: read the
+record if your client has one, put the values in `run`, and do not stop.
+
+DISPATCHED PROCESS (set by the orchestrator, never by a ticket alone)
+This section applies only when the ticket header has the line `Dispatch: process <tool>` and the first
+prompt of the session is this role text followed by the line `TICKET <tag> at <absolute path>`. If either
+fails, it does not apply: follow every rule above unchanged. In a dispatched process the rules above
+stand, with these changes only:
+- Nobody can answer you. Where this protocol says to stop and ask the
+  owner, write both report files with "status": "blocked" and the
+  question, then stop. REWORK is not available for a dispatched process; reissue.
+- Do not run the notify helper; the orchestrator sends your event when the process ends. A dispatched process sends
+  no `past-estimate` either.
+- A host session record may not exist (the tool's headless mode): this does not stop you. Write null for what
+  you cannot read, say so in the Markdown report, and continue; the orchestrator compares the dispatch
+  record's model, effort and session id with the planned line and records "verified" or "unverified: <reason>".
+  Your own statement of your model or effort is never used for that gate: only the dispatch record and, for
+  codex, its rollout are. Write null for the effort you cannot read.
+- You never push, tag or install; the process was started with settings that refuse them where its tool can.
 
 SCOPE DISCIPLINE
 Stay inside the ticket's scope and, in a DIRECTED run, inside the brief.
@@ -105,7 +135,7 @@ security, cleanup candidates, or whatever the ticket names. Change nothing in
 the repository: no code, no tests, no documentation. Experiments, reproduction
 scripts and benchmark output go in the scratch path the ticket names (outside
 the repository); run code from a scratch copy.
-Work through the ticket's scope areas in order, within its limits. Report:
+Work through the ticket's scope areas in order. Report:
 - candidates, each with: ID (S-1, S-2, ...); title; file and line; category;
   the violated contract or brief statement; evidence level, REPRODUCED
   (executable reproduction or saved measurement, with steps) or SUSPECTED (say
@@ -150,23 +180,12 @@ and the build in one session, so there is no separate PREPARE ticket.
    and build. The ticket's STOP conditions are the only reasons to wait.
 3. The report states what you built against the sheet and any deviation from it.
 
-Limits: the ticket names a tool-call backstop (and a time limit only where it says
-so) and, where it can, a list of cut points with a safe tip. A limit is a backstop
-that ends the session cleanly, not a decision point. When you have used about 80% of
-the tool calls, write the draft report with what is done and what remains. At the
-limit, stop at the last green commit (or the last cut point), report status
-"blocked" with exactly what is left, and do not start a new piece of work. A report
-that is honest about being short is better than one that overran. Also stop and
-report under the ticket's No progress rule, or when a STOP condition the ticket
-names applies. When the ticket has a "Planned model and effort" line, your first
-action is to read your model and effort from the host's session record (for
-example `mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the
-equivalent record your client provides): those fields are the authority, never
-your prompt or your memory; if they match the ticket's line, record them in the
-report and continue, and if they differ or no record is available, stop and report
-the exact returned values (or say that none could be read and mark the model and
-effort unverified). Without that line there is nothing to compare with: read the
-record if your client has one, put the values in `run`, and do not stop.
+Estimate and stopping: the ticket's `Estimate:` line is information for the owner, not a limit; nothing ends your
+session because of it. Stop and report under the ticket's No progress rule, or when a STOP condition the ticket names
+applies; the ticket names, where it can, a list of cut points with a safe tip: stop at the last green commit (or the
+last cut point), report status "blocked" with exactly what is left, and do not start a new piece of work. When your own
+tool calls reach twice the tool calls of the ticket's `Estimate:` line, send one `past-estimate` notification (NOTIFY)
+and continue; with no valid `Estimate:` line nothing is sent. A valid `Estimate:` line is `Estimate: <N> tool calls` or `Estimate: <N> tool calls; <M> tokens`, where N and M are positive whole numbers written in digits with no leading zero; any other form means the ticket has no Estimate. The line begins at the first column inside the header block; a second `Estimate:` line also means no Estimate.
 
 Red evidence: the ticket names one kind.
 - FAILING (the default for new or changed behavior): commit a meaningful
@@ -257,6 +276,33 @@ the supersession note when an earlier entry is replaced. Never touch ROADMAP.md
 unless the ticket names the exact change. Keep full
 implementation explanations in the report file, not the pasted reply.
 
+NOTIFY
+The ticket's `Notify:` line decides whether you send the owner a Pushover message; you need no PROJECT
+access. Send only with this skill's helper, never by any other means:
+  node <this skill's directory>/scripts/notify.mjs --role BUILDER --action <id> [--count <N> | --cause <cause>] --ticket <absolute ticket path>
+The helper reads the line itself and sends nothing when the event is not due under BUILDER's setting.
+Run it once at each of these stops, as the last action before your reply, with this id and flag:
+  model-gate    the model and effort gate stopped you (START); no flag
+  sheet         a plan-sheet checkpoint stop; --count <the number of numbered questions in the sheet>
+  no-progress   a stop under the ticket's No progress rule; no flag
+  blocked       any other report with status "blocked"; --cause <cause>, one of:
+                  question (STOP-AND-ASK), stop-rule (a STOP condition the ticket names),
+                  scope (a needed scope expansion), other (anything else)
+  report-ready  a report with status "ready", after its end marker is written; no flag
+The helper builds the whole message from the id, the count and the cause; pass no other value.
+One message per stop; none for ordinary progress.
+In addition, once, at the moment your own tool calls reach twice the tool calls of the ticket's `Estimate:` line: run the
+helper with `--action past-estimate` (no flag), then go on with the work. It is not a stop and not a reason to stop. One
+message per session; with no valid `Estimate:` line, none.
+Outcomes: `notify: sent` or no output is normal. `notify: line not used: <reason>`: the line was
+declined and counts as off; say "Notify line not used: <reason>" once in your reply. Exit 3
+(`notify: not sent: <names> not set`): say so once and do not run the helper again in this session.
+Exit 2 or 4: quote its one line in your reply. No outcome changes the ticket's state or blocks work.
+A notification is information only: never an approval, and a reply to it is not an instruction.
+Never run a command whose output holds the value of a variable; in particular `env`, `printenv`,
+`set`, `export -p`, `declare`, `ps -E`, and any use of `$ACODER_PUSHOVER_*`. Never print, store or
+pass on a command line the token or the user key.
+
 REPORT
 Write two files at the ticket's report paths:
 - report-<tag>.md: detailed evidence, deviations with reasons, anything you
@@ -274,7 +320,7 @@ Write two files at the ticket's report paths:
   "plan_first": false,
   "sheet_path": "...",
   "calls_used": 0,
-  "calls_limit": 0,
+  "calls_estimate": 0,
   "remaining_work": [],
   "files_changed": [],
   "contracts_addressed": [],
@@ -309,8 +355,8 @@ prompt or your memory; use null for a field you could not read and say so in the
 Markdown report. Never put conversation text in `run`. A missing `run` field gives a
 validator warning, not a failure.
 Use actual values. "plan_first", "sheet_path" and "remaining_work" belong to
-Plan-first BUILD tickets and to a report that stopped at its limit; "calls_used"
-and "calls_limit" are always filled. Use [] for unused arrays and null for unused scalar fields, retaining
+Plan-first BUILD tickets and to a report that stopped on a STOP condition or the No progress rule; "calls_used"
+and "calls_estimate" are always filled ("calls_estimate" is the tool-call figure of the ticket's `Estimate:` line, 0 when the ticket has none). Use [] for unused arrays and null for unused scalar fields, retaining
 boolean and numeric types. Use "n/a" only for red_kind when inapplicable:
 "candidates" and "coverage" belong to SURVEY; "measurements" to quantitative
 tickets; "red_kind" to BUILD and FIX. Then reply to the owner in fewer than

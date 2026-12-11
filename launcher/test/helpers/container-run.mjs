@@ -20,6 +20,7 @@ export const ENDPOINT = 'https://model.stub.test/v1';
 export const MARKER = 'stub-agent-marker.json';
 const uidgid = `${process.getuid()}:${process.getgid()}`;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const CLEANUP_DEADLINE_MS = 200000;
 
 // The stub endpoint program inside its container: HTTPS on 443 with the test certificate. It counts every request in /out/count when its
 // body has arrived, the answers still open in /out/open, and records each request's headers in /out/requests.jsonl. /srv/scenario.json
@@ -153,6 +154,7 @@ export async function withContainerEnv(options, fn) {
   const network = `acoder-test-ext-${ids.id}`;
   const out = path.join(base, 'out');
   const context = { base, fx, network, ids, out, timeline: [] };
+  let failure = null;
   try {
     fs.copyFileSync(path.join(LAUNCHER, 'test/helpers/stub-agent.mjs'), path.join(fx.skill, 'stub-agent.mjs'));
     for (const file of options.skillFiles ?? []) fs.writeFileSync(path.join(fx.skill, file.name), file.text);
@@ -198,12 +200,20 @@ export async function withContainerEnv(options, fn) {
     }).slice(2);
     context.runtimeSeam = testRuntimeSeam(options, context);
     return await fn(context);
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
     const left = await removeLabelled(ids.filter);
-    // Docker Desktop's file sharing can still report an entry for a moment after the containers are gone: retry the removal.
+    // Docker Desktop's file sharing can still report an entry after the containers are gone: retry the removal until it goes. On a quiet host
+    // that takes a moment; on a busy host (#46, the whole gate under a load of 60 or more) it took longer than the 30 s this loop once had.
+    // The wait is for the event, the removal succeeding; this deadline is only the backstop of the cleanup alone. A test's own time limit
+    // covers its body and this cleanup together, so a test whose body ran more than 40 s of a 240 s limit is cut by that limit first (still
+    // a failure). When the body had failed and the cleanup fails too, the thrown error names both: the body's error is its `cause`.
+    const removalEnd = Date.now() + CLEANUP_DEADLINE_MS;
     for (const remove of [() => forceRemove(base), () => fx.cleanup()]) {
-      for (let attempt = 0; ; attempt += 1) {
-        try { remove(); break; } catch (error) { if (attempt >= 120) throw new Error(`${error.message}; left: ${JSON.stringify(leftIn(fx.base))}`); await wait(250); }
+      for (;;) {
+        try { remove(); break; } catch (error) { if (Date.now() >= removalEnd) throw new Error(`${error.message}; left: ${JSON.stringify(leftIn(fx.base))}${failure === null ? '' : `; the test had already failed: ${failure.stack ?? failure}`}`, { cause: failure ?? error }); await wait(250); }
       }
     }
     assert.deepEqual(left, { containers: [], volumes: [], networks: [] }, 'S4-AC18: no labelled resource of the test remains');

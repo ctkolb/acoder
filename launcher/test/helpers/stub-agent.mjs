@@ -71,7 +71,7 @@ function modelRequest({ socket = false, host = null, suffix = '/responses', body
   });
 }
 
-function writeReports({ md = `# stub report ${tag}\n`, json = `${JSON.stringify({ session: tag, status: 'ready' })}\n` } = {}) {
+function writeReports({ md = `# stub report ${tag}\n`, json = `${JSON.stringify({ session: tag, status: 'complete' })}\n` } = {}) {
   if (md !== null) fs.writeFileSync(reports.md, md);
   if (json !== null) fs.writeFileSync(reports.json, json);
 }

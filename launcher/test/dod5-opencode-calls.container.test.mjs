@@ -3,10 +3,11 @@ import nodeTest from 'node:test';
 import { AGENT_SKIP } from './helpers/container-env.mjs';
 import { lastLine } from './helpers/fixtures.mjs';
 import { assertNoHostOrPathRefusal, opencodeEvents, withOpencodeRun } from './helpers/opencode-run.mjs';
+import { loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime,
 // ACODER_TEST_IMAGE or ACODER_TEST_AGENT_IMAGE (A10 item 4, S6-AC12).
-const t = (name, fn, timeout = 300000) => nodeTest(name, { timeout, skip: AGENT_SKIP() }, fn);
+const t = (name, fn, timeout = loadScaled(300000)) => nodeTest(name, { timeout, skip: AGENT_SKIP() }, fn);
 const L = 3;
 
 // S6-AC6 (DoD 5): the scripted conversation needs five requests (the title, the read, the two report writes, the closing text); with a call

@@ -1,0 +1,7 @@
+{
+  "format": "acoder-refusal-patterns/1",
+  "tools": {
+    "claude": { "patterns": ["\"stop_reason\":\"refusal\""], "exit_code": null },
+    "codex": { "patterns": ["This content was flagged for possible cybersecurity risk", "cyber_policy"], "exit_code": null }
+  }
+}

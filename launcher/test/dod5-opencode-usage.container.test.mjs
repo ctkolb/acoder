@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import nodeTest from 'node:test';
 import { AGENT_SKIP } from './helpers/container-env.mjs';
 import { assertHealthyStreams, assertNoHostOrPathRefusal, opencodeEvents, withOpencodeRun } from './helpers/opencode-run.mjs';
+import { loadScaled } from './helpers/synthetic-load.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; skipped with the reason without a runtime,
 // ACODER_TEST_IMAGE or ACODER_TEST_AGENT_IMAGE (A10 item 4, S6-AC12).
-const t = (name, fn, timeout = 300000) => nodeTest(name, { timeout, skip: AGENT_SKIP() }, fn);
+const t = (name, fn, timeout = loadScaled(300000)) => nodeTest(name, { timeout, skip: AGENT_SKIP() }, fn);
 
 // The usage the endpoint sends with every answer: cached input within input and reasoning within output (A6.4), so every field counts.
 const USAGE = { input_tokens: 13, output_tokens: 5, input_tokens_details: { cached_tokens: 3 }, output_tokens_details: { reasoning_tokens: 2 } };
