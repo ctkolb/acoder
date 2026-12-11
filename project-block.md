@@ -71,12 +71,61 @@ Tooling and process settings (defaults shown):
     reviewer ticket is never offered for process dispatch. A process is offered only
     for the model `Claude Sonnet 5.5` (run with `claude` `2.1.325 (Claude Code)`) and,
     for a reviewer only, `GPT-6.2 Sol` (run with `codex-cli 0.169.0`); any other model
-    name, a tool that is not installed or a different tool version is manual. A
+    name, a tool that is not installed or a different tool version is manual, unless the `Dispatch models:` or
+    `Dispatch tools:` entry below adds it. A
     reviewer process cannot write the repository or read the folders the helper lists
     as far as its tool enforces it, and the question names what is not enforced. A
     `Dispatch:` line is read only when it begins at the first column with exactly
     `Dispatch:`. A process the orchestrator starts never sends a notification; the
     orchestrator sends its event when the process ends.
+  Dispatch tools: optional, `none` (the same as no line) or `<tool> <x.y.z>[; <tool> <x.y.z>]`. It adds an exact
+    version of `claude` or `codex` that the helper accepts besides the one it was recorded with; it never removes the
+    recorded one. The tool is `claude` or `codex`, each at most once, then one space and the version: three numbers
+    joined by `.`, each `0` or one to six digits with no leading zero. Spaces are allowed around `;` and after the
+    colon. The helper removes one final line ending from the text that the tool prints for `--version` and compares the whole
+    rest, a space or any other character before or after included, with `<x.y.z> (Claude Code)` for
+    claude or `codex-cli <x.y.z>` for codex, so a range, `latest`, `^`, `~`, `*`, a prefix, a `v`, a suffix, an extra
+    word, a leading zero and an upper-case tool name are all declined. The line is read only when it begins at the
+    first column with exactly `Dispatch tools:` and lies above the first CURRENT STATE line (the cut that the
+    `Notify:` line has). A line that is not used leaves the recorded version in force, and `offer` says so once: a `version-differs`
+    refusal ends with `; the Dispatch tools: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the
+    line `dispatch: note Dispatch tools: not used (<reason id>)`. `run` prints no note and records the reason in `owner_lines`.
+    The reason ids: `duplicate-line` (a second line),
+    `not-read-form` (another line above CURRENT STATE has the same words in another form, for example indented, in
+    other letters, `Dispatch tool:`, a space before the colon or two spaces between the words, even when a correct
+    line is also there), `empty-value`, `empty-entry` (for example a trailing `;`), `bad-entry` (not
+    `<tool> <version>` with one space), `unknown-tool`, `duplicate-tool`, `bad-version`. A version that is not accepted
+    is manual in `offer`, and `run` refuses it. When the text the tool printed is exactly `<x.y.z> (Claude Code)` or
+    `codex-cli <x.y.z>` with a valid number, the reason is `version-differs: found "<what the tool printed>"; add the PROJECT line
+    "Dispatch tools: <tool> <x.y.z>"`; any other text (another shape, an invalid number, padding, an unstructured message, or
+    nothing) is not quoted, and the reason is `version-differs: found a version that is not shown; add a
+    "Dispatch tools: <tool> <x.y.z>" line with the exact three-part version`.
+  Dispatch models: optional, `none` or `<name>: <tool> <id>[; <name>: <tool> <id>]`. It adds a model name that the
+    helper may use, with its tool and id, besides the built-in names; it never removes one. The name is one or more
+    words of letters, digits, `.` and `-`, joined by single spaces, at most 48 characters, with no space before the
+    colon; the tool is `claude` or `codex`; the id is one to 64 characters of lower-case letters, digits, `.` and `-`,
+    the first a letter or digit, and is separated from the tool by one space. Each name appears at most once. A
+    built-in name is declined, also when the line repeats it identically, and so is a name that equals a built-in name
+    or an earlier name of the line when letter case is ignored. Spaces are allowed around `;` and after the colon.
+    The line is read under the same rules as `Dispatch tools:` (first column, exactly `Dispatch models:`, above the
+    first CURRENT STATE line), and a line that is not used is said once: a `model-not-eligible` refusal ends with
+    `; the Dispatch models: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the line
+    `dispatch: note Dispatch models: not used (<reason id>)`. The reason ids: `duplicate-line`, `not-read-form`,
+    `empty-value`, `empty-entry`, `missing-colon`, `bad-name`, `bad-entry` (not `<tool> <id>` with one space),
+    `unknown-tool`, `bad-id`, `built-in-name`, `duplicate-name`. A model name that is neither built in nor in the line
+    is manual in `offer`, and `run` refuses it: `model-not-eligible: "<name>" is not built in; add the PROJECT line
+    "Dispatch models: <name>: <tool> <id>"`, or, for a name that is not a valid name,
+    `model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name`;
+    A codex
+    builder is still not offered, and `run` refuses a model whose tool is not the tool of the ticket's
+    `Dispatch: process` line (`tool-mismatch`). Neither line changes a flag, a setting, the prompt or a reviewer's
+    isolation: a process for a version or a model that you add is started like one for a built-in pair, except the model
+    id. The helper does not check that a newer tool accepts those flags, and no test has started a real tool of a version
+    you add (L-20 in docs/accepted-limits.md); your first dispatch with a new version shows it. When a version or a model
+    comes from an owner line, `offer` prints `source: tool-version=<built-in|owner-line> model=<built-in|owner-line>`
+    after `dispatch: ask <tool>` (a version that equals the recorded one counts as `built-in`, even when your line
+    repeats it), the dispatch record holds `tool_version_source`, `model_source` and `owner_lines` (`none`, `used` or
+    `declined: <reason id>` for `tools` and for `models`), and the orchestrator's run table row gives the same two sources.
   Container limits: optional, `<minutes> minutes, <calls> calls, <tokens> tokens`
     (positive whole numbers), for container dispatch only. With the line, the
     orchestrator uses these values for every container ticket without a question.
@@ -195,6 +244,8 @@ Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: proj
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
 Dispatch: manual | ask | <base>; <ROLE>: manual|ask[; ...]   (base: manual or ask; ROLE: BUILDER, REVIEWER; no line or none: manual)
+Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>] | none   (tool: claude, codex, each at most once; adds to the recorded versions; no line: none)
+Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>] | none   (tool: claude, codex; adds to the built-in models; no line: none)
 Follow-up reviewer: <model> <effort> | none   (the model of the follow-up tickets after a provider block; no line or none: the orchestrator asks)
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Where the rules live: <run sheet, plan and decisions locations; review cadence>
@@ -259,6 +310,8 @@ Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: proj
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
 Dispatch: manual | ask | <base>; <ROLE>: manual|ask[; ...]   (base: manual or ask; ROLE: BUILDER, REVIEWER; no line or none: manual)
+Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>] | none   (tool: claude, codex, each at most once; adds to the recorded versions; no line: none)
+Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>] | none   (tool: claude, codex; adds to the built-in models; no line: none)
 Follow-up reviewer: <model> <effort> | none   (the model of the follow-up tickets after a provider block; no line or none: the orchestrator asks)
 Process options: Plan-first: yes | no.  Bundled review: yes | no.  Mechanical confirmation: yes | no.
 Rules: <never push, publish, install or transmit; commit message trailer; style rules; local runtime notes>

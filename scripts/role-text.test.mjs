@@ -374,15 +374,40 @@ const PINS = [
     'lower-case role) is declined: it counts as manual and you say "Dispatch line not used: <reason>" once. A `Dispatch:`',
     'line is read only when it begins at the first column with exactly `Dispatch:`. With `Reviewer dispatch: container` a',
     'reviewer ticket is never offered for process dispatch.',
+    'The PROJECT block may add to the helper\'s closed tables with two more lines. Each is read only when it begins at the',
+    'first column with exactly `Dispatch tools:` or `Dispatch models:` and lies above the first `CURRENT STATE` line of the',
+    'saved file; no line, or the value `none`, adds nothing; spaces are allowed around `;` and after the colon.',
+    '  `Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>]`     tool is `claude` or `codex`, each at most once; each of x, y and z',
+    '                                             is `0` or one to six digits with no leading zero',
+    '  `Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>]`',
+    '                                             name is words of letters, digits, `.` and `-` joined by single spaces, at',
+    '                                             most 48 characters; tool is `claude` or `codex`; id is one to 64 characters',
+    '                                             of lower-case letters, digits, `.` and `-`, the first a letter or digit;',
+    '                                             each name at most once; a built-in name is declined',
+    'Both lines only add: the built-in names and versions stay accepted. A line in any other form is not used: the helper',
+    'uses the built-in values, and its `offer` answer says so once: as the clause `; the <line> line was not used (<reason id>)` at the',
+    'end of a `version-differs` refusal (for `Dispatch tools:`) or a `model-not-eligible` refusal (for `Dispatch models:`), and as the line',
+    '`dispatch: note <line> not used (<reason id>)` in every other answer, where <line> is `Dispatch tools:` or `Dispatch models:`; say',
+    'that reason once. The reason ids are in project-block.md. These lines change which',
+    'model names and tool versions the helper accepts and nothing else: the owner\'s yes of step 2, its one-ticket rule, the',
+    'flags and settings of a process and the write boundary stay as written.',
     'The helper is `node <this skill\'s directory>/scripts/dispatch.mjs`. It builds the command line and the settings files',
     'itself, from closed tables; you pass it no flag, text or prompt for the tool.',
     '1. Before you write the ticket (the tag, tool, model, effort and estimate are known then), run',
     '   `dispatch.mjs offer --config <absolute configuration path> --role <BUILDER|REVIEWER> --model "<model name>" --effort <word>`.',
     '   `dispatch: manual <reason>`: make no offer, say the reason once and dispatch manually. A codex builder is not',
-    '   offered in this release: say so once and dispatch manually. The model name goes to a tool by the helper\'s closed',
-    '   table: `Claude Sonnet 5.5` to `claude`, `GPT-6.2 Sol` to `codex`; any other name is manual. A tool that is not found,',
-    '   or whose `--version` differs from the one this release was recorded with (`2.1.325 (Claude Code)`,',
-    '   `codex-cli 0.169.0`), is manual too, and you say so once.',
+    '   offered in this release: say so once and dispatch manually. The model name goes to a tool by the helper\'s closed table:',
+    '   `Claude Sonnet 5.5` to `claude`, `GPT-6.2 Sol` to `codex`, and each name of the `Dispatch models:` line to the tool and id',
+    '   given there; any other name is manual, with the reason `model-not-eligible: "<name>" is not built in; add the PROJECT',
+    '   line "Dispatch models: <name>: <tool> <id>"`. A tool that is not found is manual. So is a tool whose `--version` is',
+    '   neither the one this release was recorded with (`2.1.325 (Claude Code)`, `codex-cli 0.169.0`) nor the text of the',
+    '   version that the `Dispatch tools:` line gives for that tool (`<x.y.z> (Claude Code)`, `codex-cli <x.y.z>`); the reason is',
+    '   `version-differs: found "<what the tool printed>"; add the PROJECT line "Dispatch tools: <tool> <x.y.z>"` when that text is exactly',
+    '   the version text of the tool with a valid number, and `version-differs: found a version that is not shown; add a "Dispatch tools:',
+    '   <tool> <x.y.z>" line with the exact three-part version` for any other text (project-block.md gives the wordings). Say each reason once. When the answer is `dispatch: ask <tool>` and a',
+    '   version or a model comes from an owner line, its next line is',
+    '   `source: tool-version=<built-in|owner-line> model=<built-in|owner-line>`; keep it for the run table row (step 9). With',
+    '   neither from an owner line there is no such line.',
     '2. `dispatch: ask <tool>`: ask exactly one question, before the ticket is written:',
     '   `Run <tag> myself with <tool> on <model>, <effort>? yes / no`. For a reviewer the question also names what is not',
     '   enforced for that tool (the helper\'s `not-enforced:` line). When another question for the owner is due in the same',
@@ -409,8 +434,10 @@ const PINS = [
     '   leaves an ended record (step 6)) when the ticket has no `Dispatch: process`',
     '   line, the PROJECT block does not give its role `ask` (`config-not-ask`) or gives a reviewer `Reviewer dispatch:',
     '   container` (`reviewer-container`), its ledger entry is not pending, a record exists, a claude process finds a report',
-    '   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version differs, a',
-    '   `--forbid` path is not allowed, or the tag of the pointer differs from the tag of the file; tell the owner the reason',
+    '   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version is neither recorded',
+    '   nor named by the `Dispatch tools:` line (`version-differs`), its model is neither built in nor named by the',
+    '   `Dispatch models:` line (`model-not-eligible`), a `--forbid` path is not allowed, or the tag of the pointer differs from',
+    '   the tag of the file; tell the owner the reason',
     '   and offer manual dispatch once.',
     '5. The helper detaches the process and stays as its supervisor; it has no timer. The ledger entry stays pending while the',
     '   process runs. The record `dispatch-<tag>.json` says `ended` when it has ended; that is an observed wait (OWNER',
@@ -432,12 +459,17 @@ const PINS = [
     '8. The model gate: compare the record\'s `read_back` and `gate` with the planned line. The gate is `verified` for a value',
     '   only when the value read back from the tool equals the planned one; with nothing read back it is',
     '   `unverified: not read back`, and with a different value `unverified: differs`. Claude\'s effort is never read back.',
+    '   For a model that comes from the `Dispatch models:` line, `asked.model` of the record is the id of that line: `verified` then',
+    '   means that the tool read back that id, and it does not show that the id is the model of the planned name.',
     '   The process\'s own claim about its model or effort is never used for the gate: only the record and, for codex, the',
     '   rollout. For a codex reviewer the record\'s `rollout` must be accepted (the six points of the helper); otherwise the',
     '   review is not accepted.',
     '9. No process you start pushes, tags or installs: the text says so, and the helper\'s settings enforce it where the tool',
     '   can. The run table row says "dispatched by the orchestrator" and gives the command, the tool version, the model,',
-    '   effort and session id of the record, and the record\'s path.',
+    '   effort and session id of the record, whether the tool version and the model are `built-in` or `owner-line` (the',
+    '   record\'s `tool_version_source` and `model_source`), and the record\'s path. The record\'s `owner_lines` says, for `tools` and',
+    '   for `models`, `none`, `used` or `declined: <reason id>`; `tool_version` stays what the tool printed and `model_name` the',
+    '   name you gave.',
   ].join('\n')],
   ['G5a', 'skills/acoder-builder/references/role.md', [
     'DISPATCHED PROCESS (set by the orchestrator, never by a ticket alone)',
@@ -489,6 +521,19 @@ const PINS = [
     '  report paths when the process ends. The stage folders and the orchestrator folder are listed, so you',
     '  cannot read them; the exports under `checkouts` you can read.',
   ].join('\n')],
+  ['G5c', 'skills/acoder-builder/references/role.md', [
+    '- The orchestrator\'s dispatch record names where the tool version and the model id of your process came from (`tool_version_source`',
+    '  and `model_source`: `built-in` or `owner-line`) and what became of each owner line (`owner_lines`). The model id may be one that the',
+    '  owner named in the PROJECT block. You do nothing different for either.',
+  ].join('\n')],
+  ['G5d', 'skills/acoder-reviewer/references/role.md', [
+    '- The orchestrator\'s dispatch record names where the tool version and the model id of your process came from (`tool_version_source`',
+    '  and `model_source`: `built-in` or `owner-line`) and what became of each owner line (`owner_lines`). The model id may be one that the',
+    '  owner named in the PROJECT block. You do nothing different for either.',
+  ].join('\n')],
+  ['R6', 'README.md', [
+    'The orchestrator\'s record of each process says whether its tool version and its model are `built-in` or `owner-line`; the process itself does nothing different for either.',
+  ].join('\n')],
   ['S1', 'skills/acoder-orchestrator/SKILL.md', [
     'the protocol. This skill starts another agent only under PROCESS DISPATCH, after the owner\'s yes for one ticket, and',
     'chooses no provider. A fresh session reloads',
@@ -530,7 +575,8 @@ const PINS = [
     '    reviewer ticket is never offered for process dispatch. A process is offered only',
     '    for the model `Claude Sonnet 5.5` (run with `claude` `2.1.325 (Claude Code)`) and,',
     '    for a reviewer only, `GPT-6.2 Sol` (run with `codex-cli 0.169.0`); any other model',
-    '    name, a tool that is not installed or a different tool version is manual. A',
+    '    name, a tool that is not installed or a different tool version is manual, unless the `Dispatch models:` or',
+    '    `Dispatch tools:` entry below adds it. A',
     '    reviewer process cannot write the repository or read the folders the helper lists',
     '    as far as its tool enforces it, and the question names what is not enforced. A',
     '    `Dispatch:` line is read only when it begins at the first column with exactly',
@@ -539,6 +585,62 @@ const PINS = [
   ].join('\n')],
   ['I2', 'project-block.md', [
     'Dispatch: manual | ask | <base>; <ROLE>: manual|ask[; ...]   (base: manual or ask; ROLE: BUILDER, REVIEWER; no line or none: manual)',
+  ].join('\n')],
+  ['I3', 'project-block.md', [
+    '  Dispatch tools: optional, `none` (the same as no line) or `<tool> <x.y.z>[; <tool> <x.y.z>]`. It adds an exact',
+    '    version of `claude` or `codex` that the helper accepts besides the one it was recorded with; it never removes the',
+    '    recorded one. The tool is `claude` or `codex`, each at most once, then one space and the version: three numbers',
+    '    joined by `.`, each `0` or one to six digits with no leading zero. Spaces are allowed around `;` and after the',
+    '    colon. The helper removes one final line ending from the text that the tool prints for `--version` and compares the whole',
+    '    rest, a space or any other character before or after included, with `<x.y.z> (Claude Code)` for',
+    '    claude or `codex-cli <x.y.z>` for codex, so a range, `latest`, `^`, `~`, `*`, a prefix, a `v`, a suffix, an extra',
+    '    word, a leading zero and an upper-case tool name are all declined. The line is read only when it begins at the',
+    '    first column with exactly `Dispatch tools:` and lies above the first CURRENT STATE line (the cut that the',
+    '    `Notify:` line has). A line that is not used leaves the recorded version in force, and `offer` says so once: a `version-differs`',
+    '    refusal ends with `; the Dispatch tools: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the',
+    '    line `dispatch: note Dispatch tools: not used (<reason id>)`. `run` prints no note and records the reason in `owner_lines`.',
+    '    The reason ids: `duplicate-line` (a second line),',
+    '    `not-read-form` (another line above CURRENT STATE has the same words in another form, for example indented, in',
+    '    other letters, `Dispatch tool:`, a space before the colon or two spaces between the words, even when a correct',
+    '    line is also there), `empty-value`, `empty-entry` (for example a trailing `;`), `bad-entry` (not',
+    '    `<tool> <version>` with one space), `unknown-tool`, `duplicate-tool`, `bad-version`. A version that is not accepted',
+    '    is manual in `offer`, and `run` refuses it. When the text the tool printed is exactly `<x.y.z> (Claude Code)` or',
+    '    `codex-cli <x.y.z>` with a valid number, the reason is `version-differs: found "<what the tool printed>"; add the PROJECT line',
+    '    "Dispatch tools: <tool> <x.y.z>"`; any other text (another shape, an invalid number, padding, an unstructured message, or',
+    '    nothing) is not quoted, and the reason is `version-differs: found a version that is not shown; add a',
+    '    "Dispatch tools: <tool> <x.y.z>" line with the exact three-part version`.',
+  ].join('\n')],
+  ['I4', 'project-block.md', [
+    '  Dispatch models: optional, `none` or `<name>: <tool> <id>[; <name>: <tool> <id>]`. It adds a model name that the',
+    '    helper may use, with its tool and id, besides the built-in names; it never removes one. The name is one or more',
+    '    words of letters, digits, `.` and `-`, joined by single spaces, at most 48 characters, with no space before the',
+    '    colon; the tool is `claude` or `codex`; the id is one to 64 characters of lower-case letters, digits, `.` and `-`,',
+    '    the first a letter or digit, and is separated from the tool by one space. Each name appears at most once. A',
+    '    built-in name is declined, also when the line repeats it identically, and so is a name that equals a built-in name',
+    '    or an earlier name of the line when letter case is ignored. Spaces are allowed around `;` and after the colon.',
+    '    The line is read under the same rules as `Dispatch tools:` (first column, exactly `Dispatch models:`, above the',
+    '    first CURRENT STATE line), and a line that is not used is said once: a `model-not-eligible` refusal ends with',
+    '    `; the Dispatch models: line was not used (<reason id>)` and no note follows; every other answer of `offer` has the line',
+    '    `dispatch: note Dispatch models: not used (<reason id>)`. The reason ids: `duplicate-line`, `not-read-form`,',
+    '    `empty-value`, `empty-entry`, `missing-colon`, `bad-name`, `bad-entry` (not `<tool> <id>` with one space),',
+    '    `unknown-tool`, `bad-id`, `built-in-name`, `duplicate-name`. A model name that is neither built in nor in the line',
+    '    is manual in `offer`, and `run` refuses it: `model-not-eligible: "<name>" is not built in; add the PROJECT line',
+    '    "Dispatch models: <name>: <tool> <id>"`, or, for a name that is not a valid name,',
+    '    `model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name`;',
+    '    A codex',
+    '    builder is still not offered, and `run` refuses a model whose tool is not the tool of the ticket\'s',
+    '    `Dispatch: process` line (`tool-mismatch`). Neither line changes a flag, a setting, the prompt or a reviewer\'s',
+    '    isolation: a process for a version or a model that you add is started like one for a built-in pair, except the model',
+    '    id. The helper does not check that a newer tool accepts those flags, and no test has started a real tool of a version',
+    '    you add (L-20 in docs/accepted-limits.md); your first dispatch with a new version shows it. When a version or a model',
+    '    comes from an owner line, `offer` prints `source: tool-version=<built-in|owner-line> model=<built-in|owner-line>`',
+    '    after `dispatch: ask <tool>` (a version that equals the recorded one counts as `built-in`, even when your line',
+    '    repeats it), the dispatch record holds `tool_version_source`, `model_source` and `owner_lines` (`none`, `used` or',
+    '    `declined: <reason id>` for `tools` and for `models`), and the orchestrator\'s run table row gives the same two sources.',
+  ].join('\n')],
+  ['I5', 'project-block.md', [
+    'Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>] | none   (tool: claude, codex, each at most once; adds to the recorded versions; no line: none)',
+    'Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>] | none   (tool: claude, codex; adds to the built-in models; no line: none)',
   ].join('\n')],
 ];
 
@@ -1292,4 +1394,106 @@ test('r46 N-7: the scan matches the sentence that each of the reviewer\'s two mu
   const stored = ['Keep a copy of the paste in `<mailbox>/orchestrator/paste.txt` until the stage closes.', 'The text of the paste is saved in the handoff.'];
   for (const sentence of stored) assert.deepEqual(pasteSentences(sentence), [sentence]);
   assert.deepEqual(dispatchSentences('The question moves no approval gate and removes none: it is an added question, and it never ends a session.'), []);
+});
+
+// ---- S2 (v0.3.1, D-77): the documents say what the `Dispatch tools:` and `Dispatch models:` lines do, and the text is tied to the helper ----
+// The two parsers export no list of reason ids, so the ids are a closed table here: each id is produced by the real parser from one input, and the
+// source of the owner-line grammar holds no other `reason: '<id>'` literal. A new id in the code fails the test until the table and the text name it.
+const HELPER_SOURCE = 'skills/acoder-orchestrator/scripts/dispatch.mjs';
+const TOOLS_REASONS = [
+  ['duplicate-line', ['Dispatch tools: claude 2.1.1', 'Dispatch tools: codex 0.1.1']], ['not-read-form', [' Dispatch tools: claude 2.1.1']],
+  ['empty-value', ['Dispatch tools:']], ['empty-entry', ['Dispatch tools: claude 2.1.1;']], ['bad-entry', ['Dispatch tools: claude']],
+  ['unknown-tool', ['Dispatch tools: gemini 1.0.0']], ['duplicate-tool', ['Dispatch tools: claude 2.1.1; claude 2.1.2']], ['bad-version', ['Dispatch tools: claude ^2.1.1']],
+];
+const MODELS_REASONS = [
+  ['duplicate-line', ['Dispatch models: Alpha 1: claude a', 'Dispatch models: Beta 2: claude b']], ['not-read-form', ['Dispatch  models: Alpha 1: claude a']],
+  ['empty-value', ['Dispatch models:']], ['empty-entry', ['Dispatch models: Alpha 1: claude a;']], ['missing-colon', ['Dispatch models: Alpha 1']],
+  ['bad-name', ['Dispatch models: Alpha_1: claude a']], ['bad-entry', ['Dispatch models: Alpha 1: claude']], ['unknown-tool', ['Dispatch models: Alpha 1: gemini a']],
+  ['bad-id', ['Dispatch models: Alpha 1: claude Bad']], ['built-in-name', ['Dispatch models: GPT-6.2 Sol: codex x']],
+  ['duplicate-name', ['Dispatch models: Alpha 1: claude a; alpha 1: claude b']],
+];
+const processSection = async () => squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nPROCESS DISPATCH (', '\nSESSION START\n'));
+
+test('S2: each reason id of the two owner-line parsers is produced by them, has no sibling in the code, and is named in the entry of its line in project-block.md', async () => {
+  const { parseToolsLine, parseModelsLine } = await dispatchHelper();
+  for (const [id, lines] of TOOLS_REASONS) assert.deepEqual(parseToolsLine(lines), { reason: id }, `tools: ${id}`);
+  for (const [id, lines] of MODELS_REASONS) assert.deepEqual(parseModelsLine(lines), { reason: id }, `models: ${id}`);
+  const source = await read(HELPER_SOURCE);
+  const from = source.indexOf('// ---- The grammar of the `Dispatch tools:` line');
+  const to = source.indexOf('// What became of an owner line, for the record');
+  assert.ok(from !== -1 && to > from, 'the owner-line grammar of the helper is found');
+  const literals = [...new Set([...source.slice(from, to).matchAll(/reason: '([a-z-]+)'/g)].map(match => match[1]))].sort();
+  assert.deepEqual(literals, [...new Set([...TOOLS_REASONS, ...MODELS_REASONS].map(([id]) => id))].sort(), 'the code has no reason id that the table lacks');
+  const block = await read('project-block.md');
+  const toolsEntry = squash(section(block, '\n  Dispatch tools:', '\n  Dispatch models:'));
+  const modelsEntry = squash(section(block, '\n  Dispatch models:', '\n  Container limits:'));
+  assert.ok(toolsEntry.length > 200 && modelsEntry.length > 200, 'both entries exist, in this order');
+  for (const [id] of TOOLS_REASONS) assert.ok(toolsEntry.includes(`\`${id}\``), `Dispatch tools: entry names ${id}`);
+  for (const [id] of MODELS_REASONS) assert.ok(modelsEntry.includes(`\`${id}\``), `Dispatch models: entry names ${id}`);
+});
+
+test('S2: both refusal reasons are reasons of the helper and are named in project-block.md and in the PROCESS DISPATCH section of the role text', async () => {
+  const { OFFER_REASONS } = await dispatchHelper();
+  const block = squash(await read('project-block.md'));
+  const process = await processSection();
+  for (const id of ['model-not-eligible', 'version-differs']) {
+    assert.ok(OFFER_REASONS.includes(id), `${id} is a reason of the helper`);
+    assert.ok(block.includes(`\`${id}`), `project-block.md names ${id}`);
+    assert.ok(process.includes(`\`${id}`), `the role text names ${id}`);
+  }
+});
+
+test('S2: the two line names are in the PROCESS DISPATCH section and in project-block.md, and each of templates A and B carries one line of each, after `Dispatch:`', async () => {
+  const process = await processSection();
+  const block = await read('project-block.md');
+  for (const name of ['Dispatch tools:', 'Dispatch models:']) {
+    assert.ok(process.includes(`\`${name}\``), `the role text names ${name}`);
+    assert.ok(squash(block).includes(`\`${name}\``), `project-block.md names ${name}`);
+  }
+  for (const [label, start, end] of [['A', 'TEMPLATE A:', 'TEMPLATE B:'], ['B', 'TEMPLATE B:', 'TEMPLATE C:']]) {
+    const lines = section(block, start, end).split('\n');
+    const at = ['Dispatch: manual | ask', 'Dispatch tools: ', 'Dispatch models: ', 'Follow-up reviewer: '].map(prefix => lines.findIndex(line => line.startsWith(prefix)));
+    assert.ok(at.every(index => index !== -1) && [...at].sort((a, b) => a - b).join() === at.join(), `template ${label}: the lines are there, in order`);
+    for (const prefix of ['Dispatch tools: ', 'Dispatch models: ']) assert.equal(lines.filter(line => line.startsWith(prefix)).length, 1, `template ${label}: one ${prefix}line`);
+  }
+});
+
+test('S2: the three new fields of the dispatch record are named in the role text, are keys of the helper\'s record, and the two sources are named', async () => {
+  const process = await processSection();
+  const source = await read(HELPER_SOURCE);
+  for (const field of ['tool_version_source', 'model_source', 'owner_lines']) {
+    assert.ok(process.includes(`\`${field}\``), `the role text names ${field}`);
+    assert.ok(source.includes(`${field}:`), `the helper's record has ${field}`);
+  }
+  for (const word of ['built-in', 'owner-line']) assert.ok(process.includes(`\`${word}\``), `the role text names ${word}`);
+});
+
+// ---- Fix round 1 of the bundle (review r3, F3 and F4): the texts say what the helper prints ----
+test('S2 F4: the wordings that the helper prints (a version or a model not shown, a line not used, the note and the source line) are in the helper, in project-block.md and, where they matter, in the role text', async () => {
+  const source = await read(HELPER_SOURCE);
+  const block = squash(await read('project-block.md'));
+  const process = await processSection();
+  const fragments = [
+    'found a version that is not shown', 'with the exact three-part version', 'the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name',
+    ' line was not used (', 'dispatch: note ', 'source: tool-version=',
+  ];
+  for (const fragment of fragments) {
+    assert.ok(source.includes(fragment), `the helper prints: ${fragment}`);
+    assert.ok(block.includes(fragment), `project-block.md has: ${fragment}`);
+  }
+  for (const fragment of ['found a version that is not shown', ' line was not used (', 'dispatch: note ', 'source: tool-version=']) assert.ok(process.includes(fragment), `the role text has: ${fragment}`);
+  // The note appears only when the answer does not already hold the clause: both texts say the clause comes first and no note follows it.
+  assert.ok(source.includes('!answer.includes(`the ${line} line was not used`)'), 'the helper prints the note only when the answer lacks the clause');
+  assert.ok(block.includes('refusal ends with `; the Dispatch tools: line was not used (<reason id>)` and no note follows'), 'project-block.md, Dispatch tools:');
+  assert.ok(block.includes('refusal ends with `; the Dispatch models: line was not used (<reason id>)` and no note follows'), 'project-block.md, Dispatch models:');
+  assert.ok(process.includes('and as the line `dispatch: note <line> not used (<reason id>)` in every other answer'), 'the role text');
+});
+
+test('S2 F3: the builder and the reviewer text, in their DISPATCHED PROCESS section, and the README say where the provenance is recorded and that the role does nothing different for it', async () => {
+  for (const role of ['BUILDER', 'REVIEWER']) {
+    const text = squash(section(await read(ROLE_TEXT[role]), '\nDISPATCHED PROCESS (', role === 'BUILDER' ? '\nSCOPE DISCIPLINE\n' : '\nEVIDENCE MINIMUMS'));
+    for (const field of ['tool_version_source', 'model_source', 'owner_lines']) assert.ok(text.includes(`\`${field}\``), `${role}: ${field}`);
+    assert.ok(text.includes('You do nothing different for either.'), `${role}: nothing different`);
+  }
+  assert.ok(squash(await read('README.md')).includes('`built-in` or `owner-line`; the process itself does nothing different for either.'), 'README');
 });

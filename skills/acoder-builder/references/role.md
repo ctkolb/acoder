@@ -99,6 +99,9 @@ stand, with these changes only:
   Your own statement of your model or effort is never used for that gate: only the dispatch record and, for
   codex, its rollout are. Write null for the effort you cannot read.
 - You never push, tag or install; the process was started with settings that refuse them where its tool can.
+- The orchestrator's dispatch record names where the tool version and the model id of your process came from (`tool_version_source`
+  and `model_source`: `built-in` or `owner-line`) and what became of each owner line (`owner_lines`). The model id may be one that the
+  owner named in the PROJECT block. You do nothing different for either.
 
 SCOPE DISCIPLINE
 Stay inside the ticket's scope and, in a DIRECTED run, inside the brief.

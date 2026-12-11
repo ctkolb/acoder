@@ -99,6 +99,108 @@ export function parseDispatchLine(lines) {
   return { settings };
 }
 
+// ---- The grammar of the `Dispatch tools:` line (v0.3.1, D-76) ----
+// The owner may add an exact version for each of the two tools. The line is read by the same first-column rule as `Dispatch:` (the caller passes the lines
+// above the CURRENT STATE line), and a line in any near form is declined, not guessed at. The built-in versions never go away.
+const TOOLS = ['claude', 'codex'];
+const VERSION_PART = '(?:0|[1-9][0-9]{0,5})';
+const VERSION = new RegExp(`^${VERSION_PART}\\.${VERSION_PART}\\.${VERSION_PART}$`);
+// What each tool prints for `--version`, round the number: made from the owner's number, and read back for the line a refusal proposes.
+const FIXED_TEXT = Object.freeze({
+  claude: Object.freeze({ make: number => `${number} (Claude Code)`, read: /^(\S+) \(Claude Code\)$/ }),
+  codex: Object.freeze({ make: number => `codex-cli ${number}`, read: /^codex-cli (\S+)$/ }),
+});
+// The value of an owner line: { reason }, { entries } (trimmed, not yet checked) or {} for no line or `none`. `key` is the spelling, `word` the pattern of its second word.
+// A near miss is a line with the same words in another form: with a colon after them, or without one when what follows has the shape of an entry (`shape`);
+// a prose line that merely begins with the words is ordinary text.
+function ownerLine(lines, key, word, shape) {
+  const near = new RegExp(`^\\s*dispatch\\s+${word}\\s*(?::|${shape})`, 'i');
+  const found = lines.filter(line => line.startsWith(`${key}:`));
+  if (lines.some(line => !line.startsWith(`${key}:`) && near.test(line))) return { reason: 'not-read-form' };
+  if (found.length > 1) return { reason: 'duplicate-line' };
+  if (found.length === 0) return {};
+  const value = lineEnd(found[0]).slice(key.length + 1).replace(/^ +/, '');
+  if (value === '') return { reason: 'empty-value' };
+  return value === 'none' ? {} : { entries: value.split(';').map(trimSpaces) };
+}
+// Returns { versions } (the owner's number for a tool, possibly none) or { reason }.
+export function parseToolsLine(lines) {
+  const read = ownerLine(lines, 'Dispatch tools', 'tools?', '\\s+(?:claude|codex)(?:\\s|$)');
+  if (read.reason !== undefined) return { reason: read.reason };
+  const versions = {};
+  for (const entry of read.entries ?? []) {
+    if (entry === '') return { reason: 'empty-entry' };
+    const parts = entry.split(' ');
+    if (parts.length !== 2) return { reason: 'bad-entry' };
+    const [tool, number] = parts;
+    if (!TOOLS.includes(tool)) return { reason: 'unknown-tool' };
+    if (own(versions, tool)) return { reason: 'duplicate-tool' };
+    if (!VERSION.test(number)) return { reason: 'bad-version' };
+    versions[tool] = number;
+  }
+  return { versions };
+}
+// Where a version that a tool printed comes from: `built-in`, `owner-line` or null. Whole-string equality only; the owner's line adds a version and removes none.
+export function versionSource(tool, found, versions = {}) {
+  if (found === TOOL_VERSIONS[tool]) return 'built-in';
+  return own(versions, tool) && found === FIXED_TEXT[tool].make(versions[tool]) ? 'owner-line' : null;
+}
+const declinedClause = (line, parsed) => (parsed.reason === undefined ? '' : `; the ${line} line was not used (${parsed.reason})`);
+// The refusal for a version that is not accepted: the value found, the line the owner would add, and a declined line said once. The text a tool printed is
+// repeated only when it has exactly the fixed shape of that tool's version text with a valid three-part number; any other text is not shown.
+function versionRefusal(tool, found, tools) {
+  const number = typeof found === 'string' ? FIXED_TEXT[tool].read.exec(found)?.[1] : undefined;
+  const shown = number !== undefined && VERSION.test(number);
+  const advice = shown ? `add the PROJECT line "Dispatch tools: ${tool} ${number}"`
+    : `add a "Dispatch tools: ${tool} <x.y.z>" line with the exact three-part version`;
+  return `version-differs: ${shown ? `found "${found}"` : 'found a version that is not shown'}; ${advice}${declinedClause('Dispatch tools:', tools)}`;
+}
+
+// ---- The grammar of the `Dispatch models:` line (v0.3.1, D-76) ----
+// `<name>: <tool> <id>` entries: the owner maps an extra model name to a tool and an id. A name that is built in is declined, also restated, and so is one that
+// differs from a built-in or an earlier name only in letter case; the built-in table is never changed.
+const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;
+const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+const validName = name => typeof name === 'string' && name.length <= 48 && MODEL_NAME.test(name);
+// Returns { models } (name to { tool, id }) or { reason }.
+export function parseModelsLine(lines) {
+  const read = ownerLine(lines, 'Dispatch models', 'models?', '\\s+[^:]*:\\s*(?:claude|codex)\\s');
+  if (read.reason !== undefined) return { reason: read.reason };
+  const models = {};
+  for (const entry of read.entries ?? []) {
+    if (entry === '') return { reason: 'empty-entry' };
+    const colon = entry.indexOf(':');
+    if (colon === -1) return { reason: 'missing-colon' };
+    const name = entry.slice(0, colon);
+    if (!validName(name)) return { reason: 'bad-name' };
+    const parts = entry.slice(colon + 1).replace(/^ +/, '').split(' ');
+    if (parts.length !== 2) return { reason: 'bad-entry' };
+    const [tool, id] = parts;
+    if (!TOOLS.includes(tool)) return { reason: 'unknown-tool' };
+    if (!MODEL_ID.test(id)) return { reason: 'bad-id' };
+    const folded = name.toLowerCase();
+    if (Object.keys(MODELS).some(builtIn => builtIn.toLowerCase() === folded)) return { reason: 'built-in-name' };
+    if (Object.keys(models).some(known => known.toLowerCase() === folded)) return { reason: 'duplicate-name' };
+    models[name] = { tool, id };
+  }
+  return { models };
+}
+// The tool and id of a model name and where the mapping comes from: the built-in table first, then the owner's names; null when the name is in neither.
+export function resolveModel(name, owner = {}) {
+  if (own(MODELS, name)) return { ...MODELS[name], source: 'built-in' };
+  return own(owner, name) ? { ...owner[name], source: 'owner-line' } : null;
+}
+function modelRefusal(name, models) {
+  const advice = validName(name) ? `"${name}" is not built in; add the PROJECT line "Dispatch models: ${name}: <tool> <id>"`
+    : 'the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name';
+  return `model-not-eligible: ${advice}${declinedClause('Dispatch models:', models)}`;
+}
+// What became of an owner line, for the record: `used` (at least one entry), `none` (no line, or `none`) or `declined: <reason id>`.
+const ownerStatus = (parsed, entries) => (parsed.reason !== undefined ? `declined: ${parsed.reason}` : Object.keys(entries ?? {}).length > 0 ? 'used' : 'none');
+// One note for each owner line that was declined and that the answer itself does not already name.
+const declinedNotes = (owner, answer) => owner.filter(({ line, parsed }) => parsed.reason !== undefined && !answer.includes(`the ${line} line was not used`))
+  .map(({ line, parsed }) => `dispatch: note ${line} not used (${parsed.reason})\n`).join('');
+
 // ---- Arguments ----
 function parseFlags(argv, flags, repeatable = []) {
   const values = {};
@@ -169,7 +271,8 @@ function findTool(name, env) {
 }
 function versionOf(tool, env) {
   const result = spawnSync(tool, ['--version'], { env: toolEnv(env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  return result.error || result.status !== 0 ? null : String(result.stdout).trim();
+  // Only one conventional line ending is removed: any other leading or trailing character, a space included, makes the text a different version.
+  return result.error || result.status !== 0 ? null : String(result.stdout).replace(/\r?\n$/, '');
 }
 
 // ---- offer: asked BEFORE the ticket exists ----
@@ -177,23 +280,32 @@ export async function offer(argv, env) {
   const values = parseFlags(argv, OFFER_FLAGS);
   if (values === null || ['config', 'role', 'model', 'effort'].some(key => typeof values[key] !== 'string')) return usage();
   if (!ROLES.includes(values.role) || !path.isAbsolute(values.config)) return usage();
-  const manual = reason => ({ exitCode: 0, stdout: `dispatch: manual ${reason}\n` });
   const lines = projectLines(values.config);
-  if (lines === null) return manual('config-unreadable');
+  if (lines === null) return { exitCode: 0, stdout: 'dispatch: manual config-unreadable\n' };
+  const tools = parseToolsLine(lines);
+  const models = parseModelsLine(lines);
+  const owner = [{ line: 'Dispatch tools:', parsed: tools }, { line: 'Dispatch models:', parsed: models }];
+  const say = (first, middle = '') => ({ exitCode: 0, stdout: `${first}\n${middle}${declinedNotes(owner, first)}` });
+  const manual = reason => say(`dispatch: manual ${reason}`);
   const parsed = parseDispatchLine(lines);
   if (parsed.reason !== undefined) return manual(`declined-line:${parsed.reason}`);
   if (!lines.some(line => line.startsWith('Dispatch:'))) return manual('no-line');
   if (parsed.settings[values.role] !== 'ask') return manual('role-manual');
   if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');
-  if (!own(MODELS, values.model)) return manual('model-not-eligible');
-  const { tool } = MODELS[values.model];
+  const mapping = resolveModel(values.model, models.models);
+  if (mapping === null) return manual(modelRefusal(values.model, models));
+  const { tool } = mapping;
   if (tool === 'codex' && values.role === 'BUILDER') return manual('codex-builder');
   if (!EFFORT_WORD.test(values.effort)) return manual('effort-word');
   const found = findTool(tool, env);
   if (found === null) return manual('tool-not-found');
-  if (versionOf(found, env) !== TOOL_VERSIONS[tool]) return manual('version-differs');
+  const version = versionOf(found, env);
+  const versionFrom = versionSource(tool, version, tools.versions);
+  if (versionFrom === null) return manual(versionRefusal(tool, version, tools));
+  // The source line appears only when something comes from an owner line; with none, the answer is the answer of every earlier release.
+  const sources = versionFrom === 'owner-line' || mapping.source === 'owner-line' ? `source: tool-version=${versionFrom} model=${mapping.source}\n` : '';
   const notEnforced = values.role === 'REVIEWER' ? `not-enforced: ${NOT_ENFORCED[tool]}\n` : '';
-  return { exitCode: 0, stdout: `dispatch: ask ${tool}\n${notEnforced}` };
+  return say(`dispatch: ask ${tool}`, `${sources}${notEnforced}`);
 }
 
 // ---- The command lines and the settings files (closed constants; R1 to R3) ----
@@ -328,8 +440,10 @@ export async function run(argv, env, options = {}) {
   if (line === null) return refuse('no-dispatch-line');
   const tool = line[1];
   if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');
-  if (!own(MODELS, values.model)) return refuse('model-not-eligible');
-  if (MODELS[values.model].tool !== tool) return refuse('tool-mismatch');
+  const ownerModels = parseModelsLine(configLines);
+  const mapping = resolveModel(values.model, ownerModels.models);
+  if (mapping === null) return refuse(modelRefusal(values.model, ownerModels));
+  if (mapping.tool !== tool) return refuse('tool-mismatch');
   if (!EFFORT_WORD.test(values.effort)) return refuse('effort-word');
   if (values.sandbox !== undefined) return tool === 'codex' ? refuse('sandbox-with-profile') : usage();
 
@@ -359,7 +473,9 @@ export async function run(argv, env, options = {}) {
   const toolPath = findTool(tool, env);
   if (toolPath === null) return refuse('tool-not-found');
   const version = versionOf(toolPath, env);
-  if (version !== TOOL_VERSIONS[tool]) return refuse('version-differs');
+  const ownerTools = parseToolsLine(configLines);
+  const versionFrom = versionSource(tool, version, ownerTools.versions);
+  if (versionFrom === null) return refuse(versionRefusal(tool, version, ownerTools));
 
   // The role text, the forbidden paths and the report folder (step 8).
   const skillsDir = values.skillsDir ?? options.skillsDir ?? fileURLToPath(new URL('../../', import.meta.url));
@@ -373,7 +489,7 @@ export async function run(argv, env, options = {}) {
   const codexReviewer = tool === 'codex';
   if (codexReviewer) { try { lstatSync(reviewDir); return refuse('report-dir-exists'); } catch { /* absent, as it must be */ } }
 
-  const model = MODELS[values.model].id;
+  const model = mapping.id;
   const reportFolder = codexReviewer ? reviewDir : stage;
   const ticketCopy = path.join(reviewDir, `ticket-${tag}.md`);
   // The pointer a process is given: for a codex reviewer the copy in its own folder, since the ticket's folder is one it cannot read.
@@ -389,6 +505,8 @@ export async function run(argv, env, options = {}) {
   const promptIndex = realArgv.indexOf(prompt);
   const record = {
     format: 'acoder-dispatch/1', state: 'starting', tag, role, tool, tool_path: toolPath, tool_version: version,
+    tool_version_source: versionFrom, model_source: mapping.source,
+    owner_lines: { tools: ownerStatus(ownerTools, ownerTools.versions), models: ownerStatus(ownerModels, ownerModels.models) },
     argv: realArgv.map((arg, index) => (index === promptIndex ? shownPrompt(prompt) : arg)),
     prompt_source: { index: promptIndex, role_text: rolePath, role_text_sha256: sha256(roleText), pointer, sha256: sha256(prompt) },
     cwd: role === 'BUILDER' ? repository : reportFolder, stage, ticket: values.ticket, repository, forbid,
