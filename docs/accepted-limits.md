@@ -92,6 +92,14 @@ The tests of the dispatch helper start stub tools only. No test has started a re
 
 Under the permission profile of the codex builder (D-81) the rollout lists `/tmp` and `$TMPDIR` as writable entries, as it does under the plain `workspace-write` sandbox. A codex builder can therefore write files outside the repository, in those two places. The survey showed a refused write for one outside path only (a scratch folder), not for `/tmp`, the owner's home or another repository, and did not test whether an explicit deny entry would remove the two. The owner accepted this on 2026-12-11 and the role text and the `offer` line say it is not enforced. Revisit if a later codex release lets a profile remove the temporary folders.
 
+Added 2026-12-11 (D-83): this limit describes the codex builder profile of D-81 and applies only if a codex builder is built later. In v0.4.0 no codex builder is offered (L-23), so it binds nothing in this release; the role text and the `offer` line do not carry it.
+
 ## L-22: the `.git` folder is writable as a whole by a codex builder, and the claude builder is the same (v0.4.0, D-82)
 
 The profile gives the codex builder one write entry for the repository's `.git` folder, so it can write objects, refs and the index, and also hooks and `config`. A hook that the builder writes there would run the next time the owner commits in that repository outside the sandbox; the survey did not test that. A narrower entry was not tried. The claude builder's settings also allow writes to the repository including `.git`, so this is parity as far as those settings show. The owner accepted this on 2026-12-11 and the role text and the `offer` line say it is not enforced. The owner can look at `.git/hooks` and `.git/config` after a builder ticket before committing outside the sandbox. Revisit if a narrower write entry for `.git` is shown to work.
+
+Added 2026-12-11 (D-83): this limit describes the codex builder profile of D-81 and applies only if a codex builder is built later. In v0.4.0 no codex builder is offered (L-23), so the codex part binds nothing in this release. The sentence about the claude builder stays true as written.
+
+## L-23: DoD-2 of v0.4.0 is not met: no codex builder is offered (v0.4.0, D-83)
+
+The dispatch helper does not offer or start a codex builder in this release. The codex builder setting that the survey found (D-81, a permission profile with a writable `.git` folder) is recorded but not built: no flags, no tests against a stub tool, no mutation rows and no "not enforced" wording were added for it. A codex process is dispatched only as a reviewer, as in v0.3.1. The plan for the builder was reviewed three times and not accepted (tickets r5, r7 and r9 of stage S1), and the owner parked it on 2026-12-11 (D-83). Issue #48 stays open. Revisit when the owner takes up issue #48 again, after stage S2 has settled what the orchestrator trusts in its control files and what a yes binds.

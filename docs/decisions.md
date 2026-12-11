@@ -1052,3 +1052,17 @@ Decision, by the owner on 2026-12-11:
 4. The v0.3.1 limit that a yes covers one ticket, and that "yes to all" is declined, stays in force until the standing-approval stage ships.
 
 Amends or supersedes: none (extends D-80 and D-81).
+
+## D-83 (2026-12-11): the outcome of stage A: the codex builder is parked, DoD-2 is not met in v0.4.0, and two inputs go to stage S2
+
+Decision, by the owner on 2026-12-11:
+
+1. What stage A did. (a) The survey (tickets r1, r2 and r4 of stage S1) found a setting for DoD-1; it is recorded in D-81 and stands. (b) The plan for a codex builder in the dispatch helper was reviewed three times by an independent reviewer, in tickets r5, r7 and r9, each time with the verdict NOT_READY: 12 findings (4 HIGH), 15 findings (3 HIGH) and 11 findings (3 HIGH). The plan sheet grew with each round. The later findings concerned how far the orchestrator trusts its own control files and what an owner's yes binds, and those two points hold for the claude builder and for every reviewer as well, not for the codex builder alone.
+2. The decision. The owner parked stage A. Nothing is built: no code, no test and no role text for a codex builder was changed. DoD-2 (D-80 b, item 2) is not met in v0.4.0. The owner accepted that as a limit, recorded as L-23. Issue #48 stays open, and the owner comments on it.
+3. What is kept. By ticket tag, in the mailbox folder of stage S1: the plan sheet of ticket r8 and the three reviews of tickets r5, r7 and r9. The text of those files is not copied into the repository.
+4. Inputs that stage S2 (standing approval, issue #39 phase 2) must cover in its plan: (i) which control files the orchestrator trusts for state, for the gates and for intake (the dispatch record, the log, the tickets and the ledger), including a mailbox that sits under a temporary folder; (ii) what a yes binds: the tool, version, model and effort that the orchestrator offered, against what the run resolves again when it starts.
+5. The records already made stand: D-80, D-81 and D-82 are not changed. L-21 and L-22 stay as written; each now carries a short note that it applies only if a codex builder is built later.
+6. The limits L-23, L-24 and L-25 that the plan sheet of ticket r8 proposed are not recorded, because they describe a feature that is not built. Only the L-23 of this decision is recorded, and it is a different limit from the one the sheet proposed: that DoD-2 is not met.
+7. Adjacent findings for the owner's backlog, by title only: (a) the codex reviewer's `-o` file lies in its writable review folder; (b) the trust placed in the first `codex` on the PATH and in the rollout that is found by thread id; (c) the owner's yes does not bind the tool version and the model id, for the claude builder and for the reviewers; (d) a difference in letter-case handling between the reviewer's checks and a builder check.
+
+Amends or supersedes: none (extends D-80 to D-82). Does not change the statement of D-81 that amends D-57 (1): a codex builder under the profile is recorded as a setting that exists, and is not offered by the dispatch helper in this release.
