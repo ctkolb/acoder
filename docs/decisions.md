@@ -948,3 +948,9 @@ Not tested: the start of a real newer `claude` or `codex` (L-20, owner-accepted)
 Container gate: no result is recorded here. The orchestrator runs it once at closure (D11) and records its result then.
 
 Amends or supersedes: none (extends D-76, D-77).
+
+## D-79 (2026-12-10): v0.3.0 is merged and tagged; the branch of v0.3.1 is rebased onto it
+
+Decision: the pull request of v0.3.0 (#50) was squash-merged into `main` as 17656c42dc209162f9cb8c4d10138fb9f3bc1118, and the owner tagged that commit v0.3.0. Its tree (25f0bb9b59ebbe25af27cc2a10c2778620b858e6) is the tree of 0039f1f180b309ce1d624c8dcfa34102b7e5b6de, the base of this branch (D-76), so the 25 commits of this release are replayed onto the squash commit with `git rebase --onto` and no change of content: the tree of the rebased tip before this record equals the tree b3886f6fb929186d7ce43697a42944985c640add of the old tip, and a range comparison of the two ranges shows every commit equal. The old tip 83dff2c6e1d27828e67d1837746eef1bc01587de is kept as the local branch `feat/v0.3.1-dispatch-tool-update-before-rebase` (never pushed), so the commits that D-77 and D-78 cite (among them the reviewed tip c2f90cad69ec8b24811ee5fd82fca95fa8158c49 and the base 0039f1f180b309ce1d624c8dcfa34102b7e5b6de) stay reachable; the commits of the rebased branch have new ids. The statement of D-76 that the pull request of this release carries the v0.3.0 commit until v0.3.0 is merged no longer holds. The review r3 and the gates that ran before the rebase apply to the same tree; the container gate is not run again for the rebase, because the tree is equal. The owner pushes the branch, opens the pull request against `main`, merges it and tags the squash commit.
+
+Amends or supersedes: amends the Branch and base paragraph of D-76 (the base); extends D-76 to D-78.
