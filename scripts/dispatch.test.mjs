@@ -2987,9 +2987,9 @@ test('20 decision 3: a Fallback of, a Follow-up of and a Retry of ticket each st
   assert.equal(await offerFor('--fallback-of', w.tag), standingAnswer(2));
   await launch(w, 'demo-S4-B-BUILD-r50');
   let record = await launch(w, R(29), { header: linkTo('Fallback of:', 28) });
-  assert.equal(record.standing.n, 3);
+  assert.equal(record.standing?.n, 3);
   assert.equal(await offerFor('--follow-up-of', R(29)), standingAnswer(4));
-  assert.equal((await launch(w, R(30), { header: linkTo('Follow-up of:', 29) })).standing.n, 4);
+  assert.equal((await launch(w, R(30), { header: linkTo('Follow-up of:', 29) })).standing?.n, 4);
   await launch(w, 'demo-S4-B-BUILD-r51');
   assert.equal(await offerFor('--retry-of', R(30)), standingAnswer(6));
   addTicket(w, R(31), { header: linkTo('Retry of:', 30) });
@@ -3050,7 +3050,7 @@ test('20 decision 3: a Fallback of, a Follow-up of and a Retry of ticket each st
   const running = await waitFor(() => { try { const r = w.readRecord(); return r.state === 'running' ? r : null; } catch { return null; } }, 'running');
   process.kill(running.supervisor_pid, 'SIGTERM');
   assert.deepEqual([(await w.ended()).exit_code, w.readRecord().signal], [null, 'SIGTERM']);
-  assert.equal((await launch(w, R(29), { header: linkTo('Fallback of:', 28) })).standing.n, 2, 'the fallback of a start that a signal ended');
+  assert.equal((await launch(w, R(29), { header: linkTo('Fallback of:', 28) })).standing?.n, 2, 'the fallback of a start that a signal ended');
 });
 
 test('20 DoD-4: the record of a standing start and of an asked start: start_basis, offered and standing, every field typed and exact (n, cap 6, the stage of the tag, the tier of the header); standing is null for asked; the three fields are unchanged in the ended record', async t => {
@@ -3062,7 +3062,7 @@ test('20 DoD-4: the record of a standing start and of an asked start: start_basi
       const first = w.readRecord();
       const fields = { start_basis: 'standing', offered: 'claude 2.1.325 claude-sonnet-5-5 high', standing: { n: 1, cap: 6, stage: 'S4', tier } };
       assert.deepEqual({ start_basis: first.start_basis, offered: first.offered, standing: first.standing }, fields, `${label} ${tier}: at the start`);
-      assert.ok(Number.isInteger(first.standing.n) && typeof first.offered === 'string', 'typed');
+      assert.ok(Number.isInteger(first.standing?.n) && typeof first.offered === 'string', 'typed');
       assert.deepEqual(Object.keys(first).slice(Object.keys(first).indexOf('owner_lines') + 1, Object.keys(first).indexOf('owner_lines') + 4), ['start_basis', 'offered', 'standing'], 'after owner_lines');
       writeFileSync(go, 'go');
       const ended = await w.ended();
@@ -3182,7 +3182,7 @@ test('20 S15a: the chain: a fallback of a fallback, of a follow-up and of a retr
   const crlf = standingWorld(t, { role: 'REVIEWER' });
   await launch(crlf, crlf.tag);
   writeFileSync(crlf.ticket, readFileSync(crlf.ticket, 'utf8').replaceAll('\n', '\r\n'));
-  assert.equal((await launch(crlf, R(29), { header: linkTo('Fallback of:', 28) })).standing.n, 2, 'the fallback of a CRLF first ticket');
+  assert.equal((await launch(crlf, R(29), { header: linkTo('Fallback of:', 28) })).standing?.n, 2, 'the fallback of a CRLF first ticket');
   // The order: original-not-standing, then chain-not-allowed, then cap-reached; three worlds with two faults each.
   const x = standingWorld(t, { role: 'REVIEWER' });
   addTicket(x, R(41), { header: linkTo('Follow-up of:', 90) });
