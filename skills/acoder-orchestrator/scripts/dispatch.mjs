@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// The dispatch helper of acoder (S4, item 5): the orchestrator starts one role process for one ticket, after the owner's yes. It builds the
-// command line and the settings files from closed tables, starts the tool as a detached supervisor, and writes a record of the run. It never
-// reads or writes the ledger, never sends a message, never pushes, and has no timer. Node built-ins only. The role text's PROCESS DISPATCH
-// section says when to run it.
+// The dispatch helper of acoder (S4, item 5): the orchestrator starts one role process for one ticket, after the owner's yes or under the owner's
+// `Dispatch standing:` line (v0.4.0). It builds the command line and the settings files from closed tables, starts the tool as a detached supervisor,
+// and writes a record of the run. It reads the ledger and never writes it, never sends a message, never pushes, and has no timer. Node built-ins only.
+// The role text's PROCESS DISPATCH and STANDING START sections say when to run it.
 //
-//   node dispatch.mjs offer --config <path> --role BUILDER|REVIEWER --model "<name>" --effort <word>
-//   node dispatch.mjs run   --config <path> --ticket <path> --tag <tag> --model "<name>" --effort <word>
-//                           [--forbid <path>]... [--skills-dir <path>] [--sandbox <mode>]
+//   node dispatch.mjs offer --config <path> --role BUILDER|REVIEWER --model "<name>" --effort <word> --tag <tag> --tier LOW|STANDARD|HIGH
+//                           [--fallback-of <tag> | --follow-up-of <tag> | --retry-of <tag>]
+//   node dispatch.mjs run   --config <path> --ticket <path> --tag <tag> --model "<name>" --effort <word> --basis asked|standing
+//                           --offered "<tool> <x.y.z> <model id> <effort>" [--forbid <path>]... [--skills-dir <path>] [--sandbox <mode>]
 //   node dispatch.mjs supervise <path of dispatch-<tag>.json>        (internal: started by `run`, never by a role)
 //
 // Exit codes: 0 answered or started, 2 usage error (nothing done), 3 refused (one line `dispatch: refused: <reason>`, nothing started).
@@ -50,10 +51,19 @@ const THREAD_ID = /^[A-Za-z0-9-]{8,64}$/;
 const CURRENT_STATE = /^CURRENT STATE(?:[ \t(]|\r?$)/;
 const STDOUT_LIMIT = 8 * 1024 * 1024;
 const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
-const USAGE = 'usage: dispatch.mjs offer --config <path> --role BUILDER|REVIEWER --model "<name>" --effort <word>\n'
-  + '       dispatch.mjs run --config <path> --ticket <path> --tag <tag> --model "<name>" --effort <word> [--forbid <path>]... [--skills-dir <path>] [--sandbox <mode>]\n';
-const OFFER_FLAGS = { '--config': 'config', '--role': 'role', '--model': 'model', '--effort': 'effort' };
-const RUN_FLAGS = { '--config': 'config', '--ticket': 'ticket', '--tag': 'tag', '--model': 'model', '--effort': 'effort', '--skills-dir': 'skillsDir', '--sandbox': 'sandbox', '--forbid': 'forbid' };
+const USAGE = 'usage: dispatch.mjs offer --config <path> --role BUILDER|REVIEWER --model "<name>" --effort <word> --tag <tag> --tier LOW|STANDARD|HIGH'
+  + ' [--fallback-of <tag> | --follow-up-of <tag> | --retry-of <tag>]\n'
+  + '       dispatch.mjs run --config <path> --ticket <path> --tag <tag> --model "<name>" --effort <word> --basis asked|standing'
+  + ' --offered "<tool> <x.y.z> <model id> <effort>" [--forbid <path>]... [--skills-dir <path>] [--sandbox <mode>]\n';
+const OFFER_FLAGS = { '--config': 'config', '--role': 'role', '--model': 'model', '--effort': 'effort', '--tag': 'tag', '--tier': 'tier',
+  '--fallback-of': 'fallbackOf', '--follow-up-of': 'followUpOf', '--retry-of': 'retryOf' };
+const RUN_FLAGS = { '--config': 'config', '--ticket': 'ticket', '--tag': 'tag', '--model': 'model', '--effort': 'effort', '--skills-dir': 'skillsDir', '--sandbox': 'sandbox', '--forbid': 'forbid',
+  '--basis': 'basis', '--offered': 'offered' };
+const TIERS = ['LOW', 'STANDARD', 'HIGH'];
+const BASES = ['asked', 'standing'];
+// The three header lines of PROVIDER FILTER, and the link that the named ticket of each must have (K-3, S15a): none for a fallback.
+const PROVIDER_LINES = Object.freeze({ 'Fallback of:': null, 'Follow-up of:': 'Fallback of:', 'Retry of:': 'Follow-up of:' });
+const PROVIDER_FLAGS = Object.freeze({ fallbackOf: 'Fallback of:', followUpOf: 'Follow-up of:', retryOf: 'Retry of:' });
 
 const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
 const trimSpaces = text => text.replace(/^ +| +$/g, '');
@@ -201,6 +211,198 @@ const ownerStatus = (parsed, entries) => (parsed.reason !== undefined ? `decline
 const declinedNotes = (owner, answer) => owner.filter(({ line, parsed }) => parsed.reason !== undefined && !answer.includes(`the ${line} line was not used`))
   .map(({ line, parsed }) => `dispatch: note ${line} not used (${parsed.reason})\n`).join('');
 
+// ---- The grammar of the `Dispatch standing:` line (v0.4.0, G-1 to G-3) ----
+// `<ROLE> <tier>[, <tier>][; <ROLE> <tier>[, <tier>]]`: the owner's yes, given in advance, for LOW and STANDARD tickets of the listed roles. Read by the
+// first-column rule of the other owner lines; a line in any other form grants nothing. Returns { grants, present } or { reason }.
+const STANDING_TIERS = ['LOW', 'STANDARD'];
+export function parseStandingLine(lines) {
+  const read = ownerLine(lines, 'Dispatch standing', 'standing', '\\s+(?:builder|reviewer)(?:\\s|$)');
+  if (read.reason !== undefined) return { reason: read.reason };
+  const grants = { BUILDER: [], REVIEWER: [] };
+  const listed = [];
+  for (const entry of read.entries ?? []) {
+    if (entry === '') return { reason: 'empty-entry' };
+    const space = entry.indexOf(' ');
+    if (space === -1) return { reason: 'missing-tiers' };
+    const role = entry.slice(0, space);
+    if (!ROLES.includes(role)) return { reason: 'unknown-role' };
+    if (listed.includes(role)) return { reason: 'duplicate-role' };
+    listed.push(role);
+    const seen = [];
+    for (const tier of entry.slice(space + 1).split(',').map(trimSpaces)) {
+      if (tier === '') return { reason: 'empty-tier' };
+      if (tier === 'HIGH') return { reason: 'high-tier' };
+      if (!STANDING_TIERS.includes(tier)) return { reason: 'unknown-tier' };
+      if (seen.includes(tier)) return { reason: 'duplicate-tier' };
+      seen.push(tier);
+    }
+    grants[role] = STANDING_TIERS.filter(tier => seen.includes(tier));
+  }
+  return { grants, present: read.entries !== undefined };
+}
+
+// ---- The standing evaluation (K-1 to K-4) ----
+// The reason ids, in the order they are tested. `offer` tests the ones marked for it; `run` tests the first fourteen at its step 5b and the last three at
+// its step 11 (section 5.3 of the stage B sheet).
+export const STANDING_REASONS = Object.freeze(['line-declined', 'no-standing-line', 'role-not-listed', 'tier-unreadable', 'tier-high', 'tier-not-listed',
+  'header-lines', 'plan-mismatch', 'skills-dir-flag', 'stage-mismatch', 'control-not-clean', 'control-temporary', 'control-in-repository', 'control-in-stage',
+  'original-not-standing', 'chain-not-allowed', 'cap-reached']);
+export const STANDING_CAP = 6;
+const OFFER_STANDING = STANDING_REASONS.filter(id => !['tier-unreadable', 'header-lines', 'plan-mismatch', 'skills-dir-flag', 'stage-mismatch'].includes(id));
+const RUN_EARLY = STANDING_REASONS.slice(0, 14);
+const RUN_LATE = STANDING_REASONS.slice(14);
+// The temporary roots of CF-1: a closed list of eight; the TMPDIR of the environment given to a call is added to whatever list is used.
+export const TEMPORARY_ROOTS = Object.freeze(['/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', '/var/folders', '/private/var/folders', '/dev/shm', os.tmpdir()]);
+const HELPER_FILE = fileURLToPath(import.meta.url);
+// Two stage names are one stage for the count when they are equal in lower case, on every platform (K-2).
+export const sameStage = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+// The tier of a ticket header (K-2): exactly one `Stage / round:` line, one `Tier:` declaration in the whole header and in that line, and a value of
+// the three; else null (`tier-unreadable`).
+function headerTier(header) {
+  const rounds = header.map((line, index) => (line.startsWith('Stage / round:') ? index : -1)).filter(index => index !== -1);
+  if (rounds.length !== 1) return null;
+  const declarations = header.flatMap((line, index) => [...line.matchAll(/\btier\s*:/gi)].map(match => ({ index, at: match.index, text: match[0] })));
+  if (declarations.length !== 1 || declarations[0].index !== rounds[0] || declarations[0].text !== 'Tier:') return null;
+  const rest = header[rounds[0]].slice(declarations[0].at + 'Tier:'.length);
+  const end = rest.indexOf('Run type:');
+  const value = (end === -1 ? rest : rest.slice(0, end)).replace(/^[ \t]+|[ \t]+$/g, '');
+  return TIERS.includes(value) ? value : null;
+}
+// A provider tag of a ticket (K-3): a tag of this run's form, with the reviewer letter, the project part and the stage part of the ticket's own tag, and
+// not the ticket's own tag. Only such a text is ever used as a part of a file name.
+function providerTag(text, ownTag) {
+  if (!TAG_CHARACTERS.test(text) || !TAG.test(text) || text === ownTag) return false;
+  const [, project, stage, letter] = text.match(TAG);
+  const own = ownTag.match(TAG);
+  return letter === 'R' && project === own[1] && stage === own[2];
+}
+// The link of a header block (S7, S15a): { line: null } for none, { line, tag } for one valid line, null for anything else.
+function headerLink(header, ownTag, role) {
+  const found = header.filter(text => Object.keys(PROVIDER_LINES).some(key => text.startsWith(key)));
+  if (found.length === 0) return { line: null };
+  if (found.length > 1 || role !== 'REVIEWER') return null;
+  const line = Object.keys(PROVIDER_LINES).find(key => found[0].startsWith(key));
+  const named = found[0].slice(line.length).replace(/^ +/, '').replace(/ +$/, '');
+  return providerTag(named, ownTag) ? { line, tag: named } : null;
+}
+// S7a: one `Planned model and effort:` line whose value begins with `<name>, effort <word>` and then `.`, a space or the end of the line. The orchestrator
+// writes it with the full stop (W-9); the reader also takes the other two endings.
+function planMatches(header, modelName, effort) {
+  const found = header.filter(line => line.startsWith('Planned model and effort:'));
+  if (found.length !== 1) return false;
+  const value = found[0].slice('Planned model and effort:'.length).replace(/^ +/, '');
+  const expected = `${modelName}, effort ${effort}`;
+  return value.startsWith(expected) && /^(?:$|[. ])/.test(value.slice(expected.length));
+}
+// The lines of a ticket file, with one trailing carriage return removed from each: the same reader for a ticket and for a named ticket (F6 of r23).
+const ticketLinesOf = text => text.split('\n').map(line => line.replace(/\r$/, ''));
+const headerOf = lines => { const empty = lines.indexOf(''); return empty === -1 ? lines : lines.slice(0, empty); };
+
+// The fixed rule of a record file (K-4): read as a record when it is a regular file (never a link) whose content is a JSON object whose `start_basis` is
+// exactly `standing` or `asked`; every other record file is unreadable (basis null).
+function recordAt(file) {
+  try {
+    if (!lstatSync(file).isFile()) return { basis: null, value: null };
+    const value = asObject(readFileSync(file, 'utf8'));
+    return value !== null && BASES.includes(value.start_basis) ? { basis: value.start_basis, value } : { basis: null, value: null };
+  } catch { return { basis: null, value: null }; }
+}
+// S15: a launched standing start: a standing record that says ended with an exit code and no signal, or a signal and no exit code (F6 of r23).
+const launchedStanding = ({ basis, value }) => basis === 'standing' && value.state === 'ended'
+  && ((Number.isInteger(value.exit_code) && value.signal === null) || (value.exit_code === null && typeof value.signal === 'string' && value.signal !== ''));
+// S15a: the link of the named ticket, read from its ticket file in the stage folder (a regular file, never a link): its line, or null when the header
+// is not a valid header of that tag (an invalid header equals no required value).
+function namedLink(stageFolder, named) {
+  const file = path.join(stageFolder, `ticket-${named}.md`);
+  let lines;
+  try {
+    if (!lstatSync(file).isFile()) return undefined;
+    lines = ticketLinesOf(readFileSync(file, 'utf8'));
+  } catch { return undefined; }
+  if (lines[0] !== `TICKET ${named}` || !lines[1]?.startsWith('To: REVIEWER')) return undefined;
+  const link = headerLink(headerOf(lines), named, 'REVIEWER');
+  return link === null ? undefined : link.line;
+}
+// K-4: the standing starts of a stage, counted from the dispatch records of every folder directly in the mailbox whose name is the same stage. A record read
+// as `asked` does not count; every other record file does. A listing that fails, or an entry of the stage's name that is not a real folder, gives the cap.
+function standingCount(mailbox, stage) {
+  let names;
+  try { names = readdirSync(mailbox); } catch { return STANDING_CAP; }
+  let count = 0;
+  for (const name of names.filter(entry => sameStage(entry, stage))) {
+    const folder = path.join(mailbox, name);
+    let files;
+    try {
+      if (!lstatSync(folder).isDirectory()) return STANDING_CAP;
+      files = readdirSync(folder);
+    } catch { return STANDING_CAP; }
+    for (const file of files) if (file.startsWith('dispatch-') && file.endsWith('.json') && recordAt(path.join(folder, file)).basis !== 'asked') count += 1;
+  }
+  return count;
+}
+
+// The resolved form of a path: its own real path, or that of its nearest existing ancestor joined with the rest; null when nothing resolves.
+function resolvedForm(p) {
+  const rest = [];
+  for (let current = p; ;) {
+    try { return path.join(realpathSync.native(current), ...rest); } catch { /* not there: try the folder that holds it */ }
+    const parent = path.dirname(current);
+    if (parent === current) return null;
+    rest.unshift(path.basename(current));
+    current = parent;
+  }
+}
+const formsOf = p => [...new Set([p, resolvedForm(p)].filter(form => form !== null))];
+// CF-1 to CF-3: a path lies under a folder when, as given or resolved, it is that folder or lies inside it, for the folder as given or resolved.
+function under(folder, p) {
+  let real = null;
+  try { real = realpathSync.native(folder); } catch { /* the folder as given only */ }
+  return [...new Set([folder, real].filter(form => form !== null))].some(outer => formsOf(p).some(form => reaches(outer, form)));
+}
+// CF-3: a control file that lies inside the mailbox lies directly in it or directly in its `orchestrator` folder.
+function inStage(mailbox, file) {
+  let real = null;
+  try { real = realpathSync.native(mailbox); } catch { /* as given only */ }
+  return [...new Set([mailbox, real].filter(form => form !== null))].some(outer => formsOf(file).some(form => reaches(outer, form)
+    && ![outer, path.join(outer, 'orchestrator')].some(allowed => fold(path.dirname(form)) === fold(allowed))));
+}
+// S11: in `offer` a missing `orchestrator` folder or ledger passes (the first ticket makes them); only a path that does not exist is missing (F14 of r23).
+function kindProblem(p, wanted, missingPasses) {
+  try {
+    const found = lstatSync(p);
+    return wanted === 'folder' ? !found.isDirectory() : !found.isFile();
+  } catch (error) { return !(missingPasses && error?.code === 'ENOENT'); }
+}
+
+// One function for `offer` and `run`: the first reason id of `ids` that holds, in the order of STANDING_REASONS, or null. `c` holds what each test reads.
+function standingProblem(c, ids) {
+  const tests = {
+    'line-declined': () => c.standing.reason !== undefined,
+    'no-standing-line': () => !c.standing.present,
+    'role-not-listed': () => c.standing.grants[c.role].length === 0,
+    'tier-unreadable': () => c.tier === null,
+    'tier-high': () => c.tier === 'HIGH',
+    'tier-not-listed': () => !c.standing.grants[c.role].includes(c.tier),
+    'header-lines': () => c.link === null,
+    'plan-mismatch': () => !planMatches(c.header, c.modelName, c.effort),
+    'skills-dir-flag': () => c.skillsDirFlag,
+    'stage-mismatch': () => c.folderName !== c.stage || ['orchestrator', 'checkouts'].includes(c.stage.toLowerCase()),
+    'control-not-clean': () => !isClean(c.config) || kindProblem(c.config, 'file', false) || c.mailbox === null || c.repository === null
+      || kindProblem(path.join(c.mailbox, 'orchestrator'), 'folder', c.offer) || kindProblem(path.join(c.mailbox, 'orchestrator', 'tickets.json'), 'file', c.offer),
+    'control-temporary': () => {
+      const roots = [...(c.temporaryRoots ?? TEMPORARY_ROOTS), ...(typeof c.env.TMPDIR === 'string' && path.isAbsolute(c.env.TMPDIR) ? [c.env.TMPDIR] : [])];
+      return [c.mailbox, c.config, HELPER_FILE, c.rolePath, c.repository].some(p => roots.some(root => under(root, p)));
+    },
+    'control-in-repository': () => [c.mailbox, c.config, HELPER_FILE, c.rolePath].some(p => under(c.repository, p)) || under(c.mailbox, c.repository),
+    'control-in-stage': () => [c.config, HELPER_FILE, c.rolePath].some(p => inStage(c.mailbox, p)),
+    'original-not-standing': () => c.named !== undefined && !launchedStanding(recordAt(path.join(c.stageFolder, `dispatch-${c.named}.json`))),
+    'chain-not-allowed': () => c.named !== undefined && namedLink(c.stageFolder, c.named) !== PROVIDER_LINES[c.line],
+    'cap-reached': () => (c.count = standingCount(c.mailboxOfStage, c.stage)) >= STANDING_CAP,
+  };
+  return STANDING_REASONS.find(id => ids.includes(id) && tests[id]()) ?? null;
+}
+
 // ---- Arguments ----
 function parseFlags(argv, flags, repeatable = []) {
   const values = {};
@@ -276,17 +478,29 @@ function versionOf(tool, env) {
 }
 
 // ---- offer: asked BEFORE the ticket exists ----
-export async function offer(argv, env) {
+export async function offer(argv, env, options = {}) {
   const values = parseFlags(argv, OFFER_FLAGS);
-  if (values === null || ['config', 'role', 'model', 'effort'].some(key => typeof values[key] !== 'string')) return usage();
+  if (values === null || ['config', 'role', 'model', 'effort', 'tag', 'tier'].some(key => typeof values[key] !== 'string')) return usage();
   if (!ROLES.includes(values.role) || !path.isAbsolute(values.config)) return usage();
+  if (!TAG_CHARACTERS.test(values.tag) || !TAG.test(values.tag) || values.tag.match(TAG)[3] !== LETTER[values.role] || !TIERS.includes(values.tier)) return usage();
+  const providerFlags = Object.keys(PROVIDER_FLAGS).filter(key => values[key] !== undefined);
+  if (providerFlags.length > 1 || (providerFlags.length === 1 && values.role !== 'REVIEWER')) return usage();
+  const named = providerFlags.length === 1 ? values[providerFlags[0]] : undefined;
+  if (named !== undefined && !providerTag(named, values.tag)) return usage();
   const lines = projectLines(values.config);
   if (lines === null) return { exitCode: 0, stdout: 'dispatch: manual config-unreadable\n' };
   const tools = parseToolsLine(lines);
   const models = parseModelsLine(lines);
-  const owner = [{ line: 'Dispatch tools:', parsed: tools }, { line: 'Dispatch models:', parsed: models }];
+  const standing = parseStandingLine(lines);
+  const owner = [{ line: 'Dispatch tools:', parsed: tools }, { line: 'Dispatch models:', parsed: models }, { line: 'Dispatch standing:', parsed: standing }];
   const say = (first, middle = '') => ({ exitCode: 0, stdout: `${first}\n${middle}${declinedNotes(owner, first)}` });
-  const manual = reason => say(`dispatch: manual ${reason}`);
+  // K-6: a well-formed line that lists a role which `Dispatch:` leaves manual is said once, so the owner sees that it does nothing there.
+  const manual = reason => {
+    const answer = say(`dispatch: manual ${reason}`);
+    const listed = standing.reason === undefined && standing.grants[values.role].length > 0
+      && (['no-line', 'role-manual', 'reviewer-container'].includes(reason) || reason.startsWith('declined-line:'));
+    return listed ? { ...answer, stdout: `${answer.stdout}dispatch: note Dispatch standing: no effect for ${values.role} (${reason})\n` } : answer;
+  };
   const parsed = parseDispatchLine(lines);
   if (parsed.reason !== undefined) return manual(`declined-line:${parsed.reason}`);
   if (!lines.some(line => line.startsWith('Dispatch:'))) return manual('no-line');
@@ -305,8 +519,28 @@ export async function offer(argv, env) {
   // The source line appears only when something comes from an owner line; with none, the answer is the answer of every earlier release.
   const sources = versionFrom === 'owner-line' || mapping.source === 'owner-line' ? `source: tool-version=${versionFrom} model=${mapping.source}\n` : '';
   const notEnforced = values.role === 'REVIEWER' ? `not-enforced: ${NOT_ENFORCED[tool]}\n` : '';
-  return say(`dispatch: ask ${tool}`, `${sources}${notEnforced}`);
+  const offered = offeredValue(tool, version, mapping.id, values.effort);
+  // The paths of S11 to S13 come from the configuration's own lines (K-3); a line that is missing or names no clean folder is `control-not-clean`.
+  const mailboxLine = valueOf(lines, 'Mailbox:');
+  const mailbox = mailboxLine !== null && path.isAbsolute(mailboxLine) && isClean(path.resolve(mailboxLine)) && isFolder(mailboxLine) ? path.resolve(mailboxLine) : null;
+  const repositoryLine = valueOf(lines, 'Repository:');
+  const repository = repositoryLine !== null && path.isAbsolute(repositoryLine) && isFolder(repositoryLine) ? repositoryLine : null;
+  const stage = values.tag.match(TAG)[2];
+  const skillsDir = options.skillsDir ?? fileURLToPath(new URL('../../', import.meta.url));
+  const c = {
+    standing, role: values.role, tier: values.tier, offer: true, config: values.config, mailbox, repository, env, temporaryRoots: options.temporaryRoots,
+    rolePath: path.join(skillsDir, SKILL[values.role], 'references', 'role.md'), stage, named, line: named === undefined ? undefined : PROVIDER_FLAGS[providerFlags[0]],
+    stageFolder: mailbox === null ? null : path.join(mailbox, stage), mailboxOfStage: mailbox, count: null,
+  };
+  const problem = standingProblem(c, OFFER_STANDING);
+  const standingLine = problem === null ? `standing: start ${c.count + 1} of ${STANDING_CAP} in ${stage}\n` : problem === 'no-standing-line' ? '' : `standing: no ${problem}\n`;
+  return say(`dispatch: ${problem === null ? 'standing' : 'ask'} ${tool}`, `offered: ${offered}\n${sources}${notEnforced}${standingLine}`);
 }
+
+// The offered value (AB-1): the tool, the three-part number of the accepted version text, the model id and the effort word, joined by single spaces.
+const offeredValue = (tool, version, id, effort) => `${tool} ${FIXED_TEXT[tool].read.exec(version)[1]} ${id} ${effort}`;
+const OFFERED_PARTS = [/^(?:claude|codex)$/, VERSION, MODEL_ID, EFFORT_WORD];
+const offeredForm = value => value.split(' ').length === 4 && value.split(' ').every((part, index) => OFFERED_PARTS[index].test(part));
 
 // ---- The command lines and the settings files (closed constants; R1 to R3) ----
 const permissionPath = p => `//${p.slice(1)}`;
@@ -352,10 +586,12 @@ const promptOf = (roleText, pointer, tag) => `${roleText.replace(/[\r\n]+$/, '')
 const shownPrompt = prompt => `<prompt ${Buffer.byteLength(prompt)} bytes sha256:${sha256(prompt)}>`;
 
 // ---- run ----
+// The ledger entry of a tag: the one entry with that tag, or null when there is none or more than one (v0.4.0).
 function readLedgerEntry(ledger, tag) {
   try {
     const list = JSON.parse(readFileSync(ledger, 'utf8'))?.tickets;
-    return Array.isArray(list) ? list.find(entry => entry?.tag === tag) ?? null : null;
+    const entries = Array.isArray(list) ? list.filter(entry => entry?.tag === tag) : [];
+    return entries.length === 1 ? entries[0] : null;
   } catch { return null; }
 }
 
@@ -393,15 +629,17 @@ function createRecordFiles(record, log, data) {
 
 export async function run(argv, env, options = {}) {
   const values = parseFlags(argv, RUN_FLAGS, ['forbid']);
-  if (values === null || ['config', 'ticket', 'tag', 'model', 'effort'].some(key => typeof values[key] !== 'string')) return usage();
+  if (values === null || ['config', 'ticket', 'tag', 'model', 'effort', 'basis', 'offered'].some(key => typeof values[key] !== 'string')) return usage();
+  if (!BASES.includes(values.basis) || !offeredForm(values.offered)) return usage();
   const forbid = values.forbid ?? [];
   if (![values.config, values.ticket, ...forbid, ...(values.skillsDir === undefined ? [] : [values.skillsDir])].every(p => path.isAbsolute(p))) return usage();
   const { tag } = values;
   if (!TAG_CHARACTERS.test(tag) || !TAG.test(tag)) return usage();
+  const standingBasis = values.basis === 'standing';
 
   // The ticket (step 2).
   let ticketLines;
-  try { ticketLines = readFileSync(values.ticket, 'utf8').split('\n').map(line => line.replace(/\r$/, '')); } catch { return refuse('ticket-unreadable'); }
+  try { ticketLines = ticketLinesOf(readFileSync(values.ticket, 'utf8')); } catch { return refuse('ticket-unreadable'); }
   if (!isClean(values.ticket)) return refuse('path-not-clean');
   const first = ticketLines[0].match(/^TICKET ([^ ]+)$/);
   if (first === null) return refuse('ticket-header');
@@ -432,13 +670,28 @@ export async function run(argv, env, options = {}) {
   if (configured.reason !== undefined || configured.settings[role] !== 'ask') return refuse('config-not-ask');
   if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');
 
-  // The `Dispatch: process <tool>` line of the header block (step 3).
-  const empty = ticketLines.indexOf('');
-  const header = empty === -1 ? ticketLines : ticketLines.slice(0, empty);
+  // The `Dispatch: process <tool>` line of the header block (step 5, R-1); with `--basis standing` it must be the standing form (R-2); `--basis asked`
+  // takes either form (R-5).
+  const header = headerOf(ticketLines);
   const dispatchLines = header.filter(line => line.startsWith('Dispatch:'));
-  const line = dispatchLines.length === 1 ? dispatchLines[0].replace(/ +$/, '').match(/^Dispatch: process (claude|codex)$/) : null;
+  const line = dispatchLines.length === 1 ? dispatchLines[0].replace(/ +$/, '').match(/^Dispatch: process (claude|codex)( standing)?$/) : null;
   if (line === null) return refuse('no-dispatch-line');
+  if (standingBasis && line[2] === undefined) return refuse('basis-mismatch');
   const tool = line[1];
+  // Step 5b: the standing reasons S1 to S13 (R-3).
+  const skillsDir = values.skillsDir ?? options.skillsDir ?? fileURLToPath(new URL('../../', import.meta.url));
+  const rolePath = path.join(skillsDir, SKILL[role], 'references', 'role.md');
+  const link = headerLink(header, tag, role);
+  const standingContext = {
+    standing: parseStandingLine(configLines), role, tier: headerTier(header), link, header, modelName: values.model, effort: values.effort,
+    skillsDirFlag: values.skillsDir !== undefined, folderName: path.basename(stage), stage: tag.match(TAG)[2], offer: false, config: values.config,
+    mailbox, repository, env, temporaryRoots: options.temporaryRoots, rolePath, named: link?.tag, line: link?.line, stageFolder: stage,
+    mailboxOfStage: mailbox, count: null,
+  };
+  if (standingBasis) {
+    const problem = standingProblem(standingContext, RUN_EARLY);
+    if (problem !== null) return refuse(`standing-refused: ${problem}`);
+  }
   if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');
   const ownerModels = parseModelsLine(configLines);
   const mapping = resolveModel(values.model, ownerModels.models);
@@ -449,7 +702,7 @@ export async function run(argv, env, options = {}) {
 
   // The ledger (step 5) and the files that must not exist yet (step 6).
   const entry = readLedgerEntry(ledger, tag);
-  if (entry === null || entry.role !== role || entry.state !== 'pending') return refuse('not-pending');
+  if (entry === null || entry.role !== role || entry.state !== 'pending' || entry.revision !== 0) return refuse('not-pending');
   for (const file of [recordFile, logFile]) { try { lstatSync(file); return refuse('record-exists'); } catch { /* absent, as it must be */ } }
 
   // A claude process writes its report into the stage folder itself: a report that lies there before the start is never this run's report.
@@ -476,10 +729,11 @@ export async function run(argv, env, options = {}) {
   const ownerTools = parseToolsLine(configLines);
   const versionFrom = versionSource(tool, version, ownerTools.versions);
   if (versionFrom === null) return refuse(versionRefusal(tool, version, ownerTools));
+  // Step 9 (AB-3): the value the owner's yes or the standing offer bound must be what was resolved now, as a whole string.
+  const offered = offeredValue(tool, version, mapping.id, values.effort);
+  if (offered !== values.offered) return refuse('offer-changed');
 
-  // The role text, the forbidden paths and the report folder (step 8).
-  const skillsDir = values.skillsDir ?? options.skillsDir ?? fileURLToPath(new URL('../../', import.meta.url));
-  const rolePath = path.join(skillsDir, SKILL[role], 'references', 'role.md');
+  // The role text, the forbidden paths and the report folder (step 10).
   let roleText;
   try { roleText = readFileSync(rolePath, 'utf8'); } catch { return refuse('role-text-missing'); }
   if (role === 'REVIEWER') {
@@ -488,6 +742,13 @@ export async function run(argv, env, options = {}) {
   }
   const codexReviewer = tool === 'codex';
   if (codexReviewer) { try { lstatSync(reviewDir); return refuse('report-dir-exists'); } catch { /* absent, as it must be */ } }
+  // Step 11 (R-4): the chain and the count, read from the stage folder just before the record is made.
+  if (standingBasis) {
+    const problem = standingProblem(standingContext, RUN_LATE);
+    if (problem !== null) return refuse(`standing-refused: ${problem}`);
+  }
+  const standingRecord = standingBasis
+    ? { n: standingContext.count + 1, cap: STANDING_CAP, stage: standingContext.stage, tier: standingContext.tier } : null;
 
   const model = mapping.id;
   const reportFolder = codexReviewer ? reviewDir : stage;
@@ -507,6 +768,7 @@ export async function run(argv, env, options = {}) {
     format: 'acoder-dispatch/1', state: 'starting', tag, role, tool, tool_path: toolPath, tool_version: version,
     tool_version_source: versionFrom, model_source: mapping.source,
     owner_lines: { tools: ownerStatus(ownerTools, ownerTools.versions), models: ownerStatus(ownerModels, ownerModels.models) },
+    start_basis: values.basis, offered, standing: standingRecord,
     argv: realArgv.map((arg, index) => (index === promptIndex ? shownPrompt(prompt) : arg)),
     prompt_source: { index: promptIndex, role_text: rolePath, role_text_sha256: sha256(roleText), pointer, sha256: sha256(prompt) },
     cwd: role === 'BUILDER' ? repository : reportFolder, stage, ticket: values.ticket, repository, forbid,
@@ -554,7 +816,8 @@ export async function run(argv, env, options = {}) {
   const startError = child.pid !== undefined ? null : await new Promise(resolve => { child.once('error', resolve); child.once('spawn', () => resolve(null)); });
   child.unref();
   if (startError !== null) return failed(startError);
-  return { exitCode: 0, stdout: `dispatch: started ${tag}\n` };
+  const second = standingRecord === null ? '' : `standing: start ${standingRecord.n} of ${STANDING_CAP} in ${standingRecord.stage}\n`;
+  return { exitCode: 0, stdout: `dispatch: started ${tag}\n${second}` };
 }
 
 // ---- The end of a run: the read-back, the gate, the rollout checks, the report copy and the end marker ----
