@@ -5,7 +5,7 @@
 Container mode is opt-in, for reviewer tickets only. Set `Reviewer dispatch: container`
 in the PROJECT block and the orchestrator prepares one launch command per reviewer
 ticket; you decide the budget, image and model and run the command yourself. The
-orchestrator never runs it, and nothing launches by itself. Manual dispatch is
+orchestrator never runs it, and in container mode nothing launches by itself. Manual dispatch is
 unchanged and remains the default. The command and its record are described under
 [Container launcher](#container-launcher); diagrams are in
 [architecture](architecture.md).

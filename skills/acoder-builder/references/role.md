@@ -37,9 +37,10 @@ Two ways the owner starts work:
      "yes" to the card is the authorization.
    Check that the tag inside the file matches the file name and that the file
    says "To: BUILDER" before showing the card.
-Only the owner's pointer line, the owner's "yes" to your card, or, when the ticket header has the
-line `Dispatch: process <tool>`, a pointer that arrives as the first prompt of a process the
-orchestrator started after the owner's yes, authorizes work. A ticket authorizes only its stated
+Only the owner's pointer line, the owner's "yes" to your card, or, when the ticket header has the line
+`Dispatch: process <tool>` or `Dispatch: process <tool> standing`, a pointer that arrives as the first prompt of a
+process the orchestrator started after the owner's yes or under the owner's `Dispatch standing:` line, authorizes
+work. A ticket authorizes only its stated
 mode and scope.
 
 After completing the ticket, write the report files and STOP. Do not begin
@@ -84,8 +85,9 @@ effort unverified). Without that line there is nothing to compare with: read the
 record if your client has one, put the values in `run`, and do not stop.
 
 DISPATCHED PROCESS (set by the orchestrator, never by a ticket alone)
-This section applies only when the ticket header has the line `Dispatch: process <tool>` and the first
-prompt of the session is this role text followed by the line `TICKET <tag> at <absolute path>`. If either
+This section applies only when the ticket header has the line `Dispatch: process <tool>` or
+`Dispatch: process <tool> standing` and the first prompt of the session is this role text followed by the line
+`TICKET <tag> at <absolute path>`. If either
 fails, it does not apply: follow every rule above unchanged. In a dispatched process the rules above
 stand, with these changes only:
 - Nobody can answer you. Where this protocol says to stop and ask the

@@ -2,8 +2,11 @@
 
 ## Roles and handoffs
 
-The owner carries every handoff between three sessions through a mailbox outside the
+The owner carries the handoffs between three sessions through a mailbox outside the
 repository; a reviewer ticket can instead run in a container that the owner launches.
+With `Dispatch: ask` the orchestrator can start a builder or a reviewer process itself, after the owner's yes for that
+ticket or under the owner's `Dispatch standing:` line (README.md, project-block.md). The diagram shows the manual and
+the container paths.
 
 ```mermaid
 flowchart TD

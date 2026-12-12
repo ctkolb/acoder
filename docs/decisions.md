@@ -1066,3 +1066,13 @@ Decision, by the owner on 2026-12-11:
 7. Adjacent findings for the owner's backlog, by title only: (a) the codex reviewer's `-o` file lies in its writable review folder; (b) the trust placed in the first `codex` on the PATH and in the rollout that is found by thread id; (c) the owner's yes does not bind the tool version and the model id, for the claude builder and for the reviewers; (d) a difference in letter-case handling between the reviewer's checks and a builder check.
 
 Amends or supersedes: none (extends D-80 to D-82). Does not change the statement of D-81 that amends D-57 (1): a codex builder under the profile is recorded as a setting that exists, and is not offered by the dispatch helper in this release.
+
+## D-84 (2026-12-12): stage B, the standing approval for dispatch, is built from the plan sheet of ticket r22 with the findings of review r23 as required corrections
+
+Decision, by the owner on 2026-12-12, as the BUILD ticket of stage S2 (acoder-S2-B-BUILD-r24) quotes it: build now. The sheet was reviewed by the independent reviewer five times in all (three reviews of the wider design, then two of the narrowed design B) and its last review still has 15 findings (4 HIGH). The owner accepted, as a recorded departure from the HIGH tier's rule of a contract review before building, that this BUILD starts from the last sheet with the findings F1 to F15 of acoder-S2-R-SPEC-r23 as required corrections. The independent code review of the change and the second independent review of the riskiest boundary follow the BUILD.
+
+What is kept, by ticket tag, in the mailbox folder of stage S2: the plan sheet of ticket acoder-S2-B-PREPARE-r22 (sha256 b1c087b3c9f0e1213a84f3fc0e728e0db23f973c2db74e062c8935afae58a7a7), whose section 10 records the owner's earlier answers and decisions of 2026-12-11, and the review of ticket acoder-S2-R-SPEC-r23. Their text is not copied into the repository, and this entry restates only what the BUILD ticket quotes.
+
+The limits L-24, L-25 and L-26 and the notes added to L-16, L-17 and L-19 carry the owner-approved wording of that sheet, corrected where finding F1 of review r23 required it.
+
+Amends or supersedes: none (extends D-80 to D-83).
