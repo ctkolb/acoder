@@ -1076,3 +1076,26 @@ What is kept, by ticket tag, in the mailbox folder of stage S2: the plan sheet o
 The limits L-24, L-25 and L-26 and the notes added to L-16, L-17 and L-19 carry the owner-approved wording of that sheet, corrected where finding F1 of review r23 required it.
 
 Amends or supersedes: none (extends D-80 to D-83).
+
+## D-85 (2026-12-13): the outcome of stage B: the standing approval for dispatch is built and reviewed, the owner's decisions of the stage, and four accepted limits
+
+Decision, by the owner on 2026-12-10 to 2026-12-13, as the BUILD ticket of the stage close (acoder-S2-B-BUILD-r31) quotes it:
+
+1. What stage B did. (a) The plan sheet of stage B was reviewed by the independent reviewer five times (tickets r13, r16 and r18 of the wider design; r21 and r23 of the narrowed design B, which the owner chose on 2026-12-11 after the third review) and was not accepted. D-84 records the owner's decision of 2026-12-12 to build from the last sheet (ticket r22) with the findings of r23 as required corrections, a recorded departure from the HIGH tier's rule of a contract review before building. (b) The BUILD (ticket r24, Claude Opus 5.5, effort high) made four commits. The independent code review (ticket r25, GPT-6.2 Sol) gave 6 findings (1 HIGH, 3 MEDIUM, 2 LOW) and four surviving mutants of its own; the owner decided on 2026-12-12 to fix all, in one round (ticket r26). The confirmation of the HIGH fix (ticket r27) was stopped by the provider; its fallback (ticket r28) confirmed the HIGH finding F1 fixed and could not run three checks of unusual input, which the second independent review covered. (c) The second independent review of the riskiest boundary (ticket r29, Claude Fable 5.2, effort medium) counted, by the owner's decision of 2026-12-13, also as the follow-up of the three removed checks of ticket r28. It gave the verdict READY with 5 findings (1 MEDIUM, 4 LOW); the owner decided on 2026-12-13 to fix all of them, and the one LOW of ticket r28, in one round (ticket r30), and decided that the helper also refuses a standing start while the ledger holds a blocked or rework entry of the stage that nothing supersedes (the reason `stage-blocked`); it only tightens the standing start. (d) The final commit of the stage is c1fa45a71b9678fe5f34543e4d78d8a1b81de751 (the tested commit, before this records commit). The orchestrator's gate in a committed scratch export passed at it (1199 tests pass, 0 fail, 129 skipped, the container tests), the builders' mutants files and the orchestrator's reruns of them were all killed (54, 8 and 6 rows), and the reviewers' reproductions of the fixed findings pass. (e) The container gate (`npm run check:container`) did not give 129 of 129 on the release host: 127 and 128 of 129 on the branch and 126 of 129 on the v0.3.1 tag at its default concurrency, and the failing tests, all launcher timing tests, pass when run alone; the launcher files are the same as in v0.3.1. The owner accepted this on 2026-12-13 for the closure (limit L-30). (f) DoD-3 and DoD-4 are met by the commits of this stage and their tests; DoD-6 is met except the container gate as (e) says; DoD-1 and DoD-5 were met in stage S1 and DoD-2 is not met (L-23).
+2. The owner's decisions of stage B that D-84 does not hold, in the owner's words as the tickets of stage S2 quote them. The build-now decision is in D-84 and is not repeated.
+
+   1. The line `Dispatch standing: <ROLE> <tier>[, <tier>]; ...` is read at the first column only, and the default is none.
+   2. The line bounds BUILDER and REVIEWER, LOW and STANDARD only; every HIGH ticket still asks; models, tools and versions are as before.
+   3. A fallback, a follow-up or a retry is covered when the ticket it names was a standing start; a retry is covered like a follow-up since the answer to Q1; a REWORK is never dispatched.
+   4. At most 6 standing starts per stage; the 7th asks.
+   5. `start_basis` is recorded, and so is the run table text.
+   6. The stop list always asks.
+   7. A yes covers one ticket, and "yes to all" stays declined on the asked path.
+   8. Option B of 2026-12-11: the files of the stage folder, the ledger and the saved configuration are trusted, with the count and the lineage read from the dispatch records (limit L-26).
+   9. OD-4: L-26 names the window that v0.3.1 leaves.
+   10. OD-5: the plan sheet discharges plan-first; the BUILD is dispatched by hand.
+
+3. Accepted limits: L-27 to L-30 in [accepted-limits.md](accepted-limits.md), numbered after L-26. L-27 and L-28 record the vendor and the family of the second independent review, L-29 the BUILD that started before a contract review had accepted the plan sheet, and L-30 the container gate.
+4. Backlog candidates, by title only, which the owner files: the mutation row M-27 of the BUILD mutants file of ticket r24 no longer has an anchor that occurs after the fix of ticket r26; the container gate flakes at its default concurrency on the release host; the stub processes that the container tests leave behind (issue #53 already).
+
+Amends or supersedes: none (extends D-80 to D-84).

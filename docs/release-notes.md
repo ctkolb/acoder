@@ -15,7 +15,9 @@ The owner can give the yes of process dispatch in advance for LOW and STANDARD t
 
 Not in this release: a codex builder (#48, L-23); a lock for two starts at the same moment; a guard on the files of a stage folder against a process of that stage.
 
-Accepted limits: L-23, L-24, L-25 and L-26 are new in this release, and L-16, L-17 and L-19 carry dated notes; they are recorded in [accepted-limits.md](accepted-limits.md).
+Known limit: the container gate (`npm run check:container`) did not give 129 of 129 on the release host: 126 to 128 of 129 at its default concurrency, on the v0.3.1 tag as well, with the launcher files the same as in v0.3.1; each failing test passes when run alone (L-30).
+
+Accepted limits: L-23 to L-30 are new in this release, and L-16, L-17 and L-19 carry dated notes; they are recorded in [accepted-limits.md](accepted-limits.md).
 
 ## v0.3.1
 
