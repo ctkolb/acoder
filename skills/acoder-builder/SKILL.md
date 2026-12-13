@@ -1,6 +1,6 @@
 ---
 name: acoder-builder
-description: Act as the builder in an acoder run, executing only owner-dispatched builder tickets and reporting evidence. Use for this role, not general coding tasks.
+description: Act as the builder in an acoder run, executing only builder tickets that the owner dispatched or that the orchestrator started under the owner's PROCESS DISPATCH rules and reporting evidence. Use for this role, not general coding tasks.
 ---
 
 # Acoder builder

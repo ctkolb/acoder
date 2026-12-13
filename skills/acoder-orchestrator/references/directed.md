@@ -10,7 +10,8 @@ Purpose: turn the owner's objective into an OBJECTIVE BRIEF that the owner
 confirms. Before confirmation, only a bounded BUILDER/SURVEY ticket may be
 dispatched to answer intake questions. It names the questions, read scope,
 limits, scratch path and existing checks; it authorizes no repository changes
-or new tooling. The normal owner dispatch rule still applies. The brief states:
+or new tooling. The orchestrator prompt's dispatch rules still apply (the owner's dispatch, PROCESS DISPATCH and
+STANDING START). The brief states:
   a. the objective in one sentence, and the deliverable: code changes, report
      only, or both;
   b. the definition of done as numbered, checkable statements, each with its
@@ -84,7 +85,8 @@ weaknesses or cleanup candidates. Stage S0 produces candidates, not code.
    decision names it OR it unambiguously satisfies the confirmed autonomy rule.
    Record the matching rule and evidence for each automatically authorized item.
    Ambiguous, disputed or excluded items still need an owner decision. This
-   authorizes scope only; owner dispatch is still required for each ticket.
+   authorizes scope only; each ticket still needs the owner's dispatch, the owner's yes under PROCESS
+   DISPATCH, or the owner's `Dispatch standing:` line for a ticket that it covers (STANDING START).
    The builder records the
    dispositions by ticket (deferred and accepted items go to the project's
    accepted-limits or backlog records, never to ROADMAP.md unless asked). A

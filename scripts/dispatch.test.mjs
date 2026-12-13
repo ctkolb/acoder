@@ -3,10 +3,10 @@
 // answers as the test tells it through STUB_* variables. No real tool, no real model call, no Pushover message. Waiting is by polling for a
 // condition with a deadline, never by a fixed sleep.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+  appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
   lstatSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -113,6 +113,10 @@ process.exit(Number(e.STUB_EXIT ?? 0));
 
 const MODEL_NAME = { claude: 'Claude Sonnet 5.5', codex: 'GPT-6.2 Sol' };
 const MODEL_ID = { claude: 'claude-sonnet-5-5', codex: 'gpt-6.2-sol' };
+const DEFAULT_NUMBER = { claude: '2.1.325', codex: '0.169.0' };
+const VERSION_NUMBER = /^(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})$/;
+// The answer `dispatch: ask <tool>` of v0.4.0: its second line is the offered value (E-2).
+const ASK = (tool, effort = 'high', number = DEFAULT_NUMBER[tool], id = MODEL_ID[tool]) => `dispatch: ask ${tool}\noffered: ${tool} ${number} ${id} ${effort}\n`;
 const TAGS = { BUILDER: 'demo-S4-B-BUILD-r27', REVIEWER: 'demo-S4-R-CODE-r28' };
 const BUILDER_TAG = TAGS.BUILDER;
 
@@ -145,8 +149,9 @@ function world(t, options = {}) {
   }
   const ticket = path.join(dirs.stage, `ticket-${tag}.md`);
   const dispatchLine = options.dispatchLine === undefined ? `Dispatch: process ${tool}` : options.dispatchLine;
-  const ticketText = [`TICKET ${tag}`, `To: ${role}      Mode: ${role === 'BUILDER' ? 'BUILD' : 'CODE'}`, 'Stage / round: S4 / round 1',
-    ...(dispatchLine === null ? [] : [dispatchLine]), 'Notify: off', '', 'Body of the ticket.', ''].join('\n');
+  const ticketText = [`TICKET ${tag}`, `To: ${role}      Mode: ${role === 'BUILDER' ? 'BUILD' : 'CODE'}`,
+    `Stage / round: S4 / round 1${options.tier === undefined ? '' : `      Tier: ${options.tier}      Run type: DIRECTED`}`,
+    ...(dispatchLine === null ? [] : [dispatchLine]), ...(options.headerExtra ?? []), 'Notify: off', '', 'Body of the ticket.', ''].join('\n');
   writeFileSync(ticket, options.ticketText ?? ticketText);
   const ledger = path.join(dirs.orchestrator, 'tickets.json');
   const entry = { tag, role: options.ledgerRole ?? role, ticket, state: options.ledgerState ?? 'pending', revision: 0, report: null, superseded_by: null, reason: 'issued' };
@@ -173,15 +178,30 @@ function world(t, options = {}) {
     ? [dirs.stage, dirs.orchestrator, dirs.other] : [builderReport, builderScratch];
   const w = {
     ...dirs, root, role, tool, tag, ticket, ledger, config, logFile, env, reviewDir, builderReport, builderScratch, roleTexts,
-    model: options.model ?? MODEL_NAME[tool], effort: options.effort ?? 'high', forbid: options.forbid ?? forbidDefault,
+    model: options.model ?? MODEL_NAME[tool], effort: options.effort ?? 'high', forbid: options.forbid ?? forbidDefault, offered: options.offered,
     record: path.join(dirs.stage, `dispatch-${tag}.json`), log: path.join(dirs.stage, `dispatch-${tag}.log`),
     scratch: path.join(dirs.stage, `scratch-${tag}`),
-    baseArgs() {
-      return ['--config', config, '--ticket', ticket, '--tag', tag, '--model', w.model, '--effort', w.effort,
-        '--skills-dir', dirs.skills, ...w.forbid.flatMap(p => ['--forbid', p])];
+    // The offered value of v0.4.0 (E-1): the world's tool, the number of the version the stub prints, the model id and the effort; a part that cannot be
+    // computed takes the world's default, so the value is always well-formed and an earlier refusal is still reached.
+    offeredValue(envExtra = {}) {
+      if (w.offered !== undefined) return w.offered;
+      const text = typeof envExtra.STUB_VERSION === 'string' ? envExtra.STUB_VERSION.replace(/\r$/, '') : undefined;
+      const number = text === undefined ? undefined : (tool === 'claude' ? /^(\S+) \(Claude Code\)$/ : /^codex-cli (\S+)$/).exec(text)?.[1];
+      let lines = [];
+      try { lines = readFileSync(config, 'utf8').split('\n'); } catch { /* no configuration: the default id */ }
+      const state = lines.findIndex(line => /^CURRENT STATE(?:[ \t(]|\r?$)/.test(line));
+      const mapping = resolveModel(w.model, parseModelsLine(state === -1 ? lines : lines.slice(0, state)).models ?? {});
+      const id = mapping !== null && /^[a-z0-9][a-z0-9.-]{0,63}$/.test(mapping.id) ? mapping.id : MODEL_ID[tool];
+      return `${tool} ${number !== undefined && VERSION_NUMBER.test(number) ? number : DEFAULT_NUMBER[tool]} ${id} ${/^[a-z]{1,16}$/.test(w.effort) ? w.effort : 'high'}`;
     },
-    run: (extra = [], envExtra = {}) => cli(['run', ...w.baseArgs(), ...extra], env(envExtra)),
-    offer: (role2 = role, envExtra = {}, model = w.model, effort = w.effort) => cli(['offer', '--config', config, '--role', role2, '--model', model, '--effort', effort], env(envExtra)),
+    asked: (envExtra = {}) => ['--basis', 'asked', '--offered', w.offeredValue(envExtra)],
+    baseArgs(envExtra = {}) {
+      return ['--config', config, '--ticket', ticket, '--tag', tag, '--model', w.model, '--effort', w.effort,
+        '--skills-dir', dirs.skills, ...w.forbid.flatMap(p => ['--forbid', p]), ...w.asked(envExtra)];
+    },
+    run: (extra = [], envExtra = {}) => cli(['run', ...w.baseArgs(envExtra), ...extra], env(envExtra)),
+    offer: (role2 = role, envExtra = {}, model = w.model, effort = w.effort) => cli(['offer', '--config', config, '--role', role2, '--model', model, '--effort', effort,
+      '--tag', TAGS[role2], '--tier', 'LOW'], env(envExtra)),
     async start(envExtra = {}, extra = []) {
       const result = await w.run(extra, envExtra);
       assert.deepEqual([result.code, result.stdout], [0, `dispatch: started ${tag}\n`], result.stdout);
@@ -265,7 +285,7 @@ test('2: the closed tables: models by name, the two tool versions, the removed v
 test('2: offer answers manual with a reason, or ask with the tool; it runs only --version', async t => {
   const b = world(t);
   let result = await b.offer('BUILDER');
-  assert.deepEqual([result.code, result.stdout], [0, 'dispatch: ask claude\n']);
+  assert.deepEqual([result.code, result.stdout], [0, ASK('claude')]);
   result = await world(t, { configDispatch: 'Notify: off' }).offer('BUILDER');
   assert.deepEqual([result.code, result.stdout], [0, 'dispatch: manual no-line\n']);
   for (const [line, reason] of [['Dispatch: manual', 'role-manual'], ['Dispatch: none', 'role-manual'], ['Dispatch: standing', 'declined-line:unknown-base'],
@@ -274,11 +294,11 @@ test('2: offer answers manual with a reason, or ask with the tool; it runs only 
     assert.deepEqual([result.code, result.stdout], [0, `dispatch: manual ${reason}\n`], line);
   }
   result = await world(t, { configDispatch: 'Dispatch: ask; REVIEWER: manual' }).offer('BUILDER');
-  assert.equal(result.stdout, 'dispatch: ask claude\n');
+  assert.equal(result.stdout, ASK('claude'));
   result = await world(t, { configDispatch: 'Dispatch: ask; REVIEWER: manual', role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER');
   assert.equal(result.stdout, 'dispatch: manual role-manual\n');
   // The line after CURRENT STATE is never read (it says `standing` and would be declined).
-  assert.equal((await world(t).offer('BUILDER')).stdout, 'dispatch: ask claude\n');
+  assert.equal((await world(t).offer('BUILDER')).stdout, ASK('claude'));
   for (const call of b.calls()) assert.equal(call.version, true, 'offer ran only --version');
   assert.ok(b.calls().length > 0 && b.runs().length === 0);
 });
@@ -293,7 +313,7 @@ test('2: offer: the model table, the effort word, a missing tool, a different ve
   assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', 'a-b')).stdout, 'dispatch: manual effort-word\n');
   assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', 'abcdefghijklmnopq')).stdout, 'dispatch: manual effort-word\n');
   assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', '')).stdout, 'dispatch: manual effort-word\n');
-  assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', 'xhigh')).stdout, 'dispatch: ask claude\n');
+  assert.equal((await world(t).offer('BUILDER', {}, 'Claude Sonnet 5.5', 'xhigh')).stdout, ASK('claude', 'xhigh'));
   assert.equal((await world(t, { without: ['claude'] }).offer('BUILDER')).stdout, 'dispatch: manual tool-not-found\n');
   assert.equal((await world(t).offer('BUILDER', { STUB_VERSION: '2.1.326 (Claude Code)' })).stdout,
     'dispatch: manual version-differs: found "2.1.326 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.326"\n');
@@ -301,7 +321,7 @@ test('2: offer: the model table, the effort word, a missing tool, a different ve
     'dispatch: manual version-differs: found "codex-cli 0.170.0"; add the PROJECT line "Dispatch tools: codex 0.170.0"\n');
   const c = world(t, { configReviewerDispatch: 'Reviewer dispatch: container (Container launcher: x; endpoint; provider)', role: 'REVIEWER', tool: 'codex' });
   assert.equal((await c.offer('REVIEWER')).stdout, 'dispatch: manual reviewer-container\n');
-  assert.equal((await c.offer('BUILDER', {}, 'Claude Sonnet 5.5')).stdout, 'dispatch: ask claude\n', 'a builder is still offered');
+  assert.equal((await c.offer('BUILDER', {}, 'Claude Sonnet 5.5')).stdout, ASK('claude'), 'a builder is still offered');
   const gone = world(t);
   rmSync(gone.config);
   assert.deepEqual([(await gone.offer('BUILDER')).code, (await gone.offer('BUILDER')).stdout], [0, 'dispatch: manual config-unreadable\n']);
@@ -310,16 +330,17 @@ test('2: offer: the model table, the effort word, a missing tool, a different ve
 test('2: offer for a reviewer names what the tool does not enforce', async t => {
   for (const tool of ['claude', 'codex']) {
     const result = await world(t, { role: 'REVIEWER', tool }).offer('REVIEWER');
-    assert.deepEqual([result.code, result.stdout], [0, `dispatch: ask ${tool}\nnot-enforced: ${NOT_ENFORCED?.[tool]}\n`], tool);
+    assert.deepEqual([result.code, result.stdout], [0, `${ASK(tool)}not-enforced: ${NOT_ENFORCED?.[tool]}\n`], tool);
   }
-  assert.equal((await world(t).offer('BUILDER')).stdout, 'dispatch: ask claude\n', 'a builder gets no not-enforced line');
+  assert.equal((await world(t).offer('BUILDER')).stdout, ASK('claude'), 'a builder gets no not-enforced line');
 });
 
 test('2: offer usage errors exit 2 and run nothing', async t => {
   const w = world(t);
-  for (const args of [[], ['offer'], ['offer', '--config', w.config], ['offer', '--config', w.config, '--role', 'ORCHESTRATOR', '--model', 'x', '--effort', 'high'],
-    ['offer', '--config', 'relative.md', '--role', 'BUILDER', '--model', 'Claude Sonnet 5.5', '--effort', 'high'],
-    ['offer', '--config', w.config, '--config', w.config, '--role', 'BUILDER', '--model', 'Claude Sonnet 5.5', '--effort', 'high'],
+  const ticketFlags = ['--tag', TAGS.BUILDER, '--tier', 'LOW'];
+  for (const args of [[], ['offer'], ['offer', '--config', w.config], ['offer', '--config', w.config, '--role', 'ORCHESTRATOR', '--model', 'x', '--effort', 'high', ...ticketFlags],
+    ['offer', '--config', 'relative.md', '--role', 'BUILDER', '--model', 'Claude Sonnet 5.5', '--effort', 'high', ...ticketFlags],
+    ['offer', '--config', w.config, '--config', w.config, '--role', 'BUILDER', '--model', 'Claude Sonnet 5.5', '--effort', 'high', ...ticketFlags],
     ['offer', '--bogus', 'x'], ['frobnicate']]) {
     const result = await cli(args, w.env());
     assert.equal(result.code, 2, JSON.stringify(args));
@@ -453,11 +474,11 @@ test('5: a path that is relative, unresolved (a symbolic link), carries a quote,
   for (const dir of [quoted, slashed, control]) mkdirSync(dir);
   const base = w.forbid.slice(0, 2);
   for (const bad of [link, quoted, slashed, control, `${w.other}/`, `${w.other}/../S3`]) {
-    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort,
+    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(),
       '--skills-dir', w.skills, ...[...base, bad].flatMap(p => ['--forbid', p])], w.env());
     assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: path-not-clean\n'], JSON.stringify(bad));
   }
-  const relative = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort,
+  const relative = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(),
     '--skills-dir', w.skills, '--forbid', 'relative/path'], w.env());
   assert.equal(relative.code, 2);
   assert.equal(w.runs().length, 0, 'the tool never ran (only its --version, asked before the paths are checked)');
@@ -559,7 +580,7 @@ test('8: refusals: a version that differs, a record or a log that exists, a miss
 test('8: refusals: the tag of the pointer must equal the tag of the first line and of the file name', async t => {
   let w = world(t);
   let before = snapshot(w.mailbox);
-  let result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', 'demo-S4-B-BUILD-r99', '--model', w.model, '--effort', w.effort, '--skills-dir', w.skills], w.env());
+  let result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', 'demo-S4-B-BUILD-r99', '--model', w.model, '--effort', w.effort, ...w.asked(), '--skills-dir', w.skills], w.env());
   assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: tag-mismatch\n'], 'differs from the first line');
   assert.deepEqual(snapshot(w.mailbox), before);
   w = world(t, { ticketText: `TICKET demo-S4-B-BUILD-r98\nTo: BUILDER\nDispatch: process claude\n\nbody\n` });
@@ -583,7 +604,7 @@ test('8: refusals of a claude reviewer\'s forbidden paths: the ticket, the ledge
     const w = world(t, { role: 'REVIEWER', tool: 'claude' });
     mkdirSync(path.join(w.scratch, 'sub'), { recursive: true });
     const before = snapshot(w.mailbox);
-    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--skills-dir', w.skills,
+    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(), '--skills-dir', w.skills,
       '--forbid', w.builderReport, '--forbid', pick(w)], w.env());
     assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: forbid-reaches-own-files\n'], name);
     assert.deepEqual(snapshot(w.mailbox), before, name);
@@ -599,7 +620,7 @@ test('D-60: a codex reviewer forbid list holds folders only: a file is refused w
     writeFileSync(w.builderReport, 'FORBIDDEN builder report\n');
     const before = snapshot(w.mailbox);
     const forbid = [...w.forbid, bad(w)];
-    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--skills-dir', w.skills,
+    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(), '--skills-dir', w.skills,
       ...forbid.flatMap(p => ['--forbid', p])], w.env());
     assert.deepEqual([result.code, result.stdout], [3, name === 'a missing path' ? 'dispatch: refused: path-not-clean\n' : 'dispatch: refused: forbid-not-a-folder\n'], name);
     assert.deepEqual(snapshot(w.mailbox), before, name);
@@ -611,7 +632,7 @@ test('D-60: the forbid list of a codex reviewer never contains checkouts, nor a 
   for (const [name, pick] of [['checkouts', w => w.checkouts], ['inside checkouts', w => path.join(w.checkouts, 'S4-tip-abc123')], ['the mailbox', w => w.mailbox]]) {
     const w = codexWorld(t);
     const before = snapshot(w.mailbox);
-    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--skills-dir', w.skills,
+    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(), '--skills-dir', w.skills,
       ...[...w.forbid, pick(w)].flatMap(p => ['--forbid', p])], w.env());
     assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: forbid-reaches-checkouts\n'], name);
     assert.deepEqual(snapshot(w.mailbox), before, name);
@@ -631,7 +652,7 @@ test('D-60: the forbid list of a codex reviewer must hold the ticket\'s stage fo
     mkdirSync(w.reviewDir);
     const forbid = list(w);
     const before = snapshot(w.mailbox);
-    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--skills-dir', w.skills,
+    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(), '--skills-dir', w.skills,
       ...forbid.flatMap(p => ['--forbid', p])], w.env());
     assert.deepEqual([result.code, result.stdout], [3, `dispatch: refused: ${reason}\n`], name);
     assert.deepEqual(snapshot(w.mailbox), before, name);
@@ -738,7 +759,7 @@ test('9: the record, for each of the three pairs: every field present and typed,
     assert.equal(record.blocked_reason, 'process exited 3 without end marker');
     assert.ok(Number.isInteger(record.supervisor_pid) && Number.isInteger(record.tool_pid));
     assert.equal(typeof record.stdout_truncated, 'boolean');
-    for (const key of ['read_back', 'gate', 'rollout', 'report_copy', 'report_dir', 'settings', 'forbid']) assert.ok(key in record, `${label}: ${key}`);
+    for (const key of ['read_back', 'gate', 'rollout', 'report_copy', 'report_dir', 'settings', 'forbid', 'start_basis', 'offered', 'standing']) assert.ok(key in record, `${label}: ${key}`);
     assert.ok(readFileSync(w.log, 'utf8').includes('ERR-LINE') && readFileSync(w.log, 'utf8').includes(tool === 'codex' ? 'thread.started' : 'OUT-LINE'), `${label}: the log`);
     assert.ok(!JSON.stringify(record).includes('ERR-LINE'), `${label}: output is in the log only`);
   }
@@ -1179,7 +1200,7 @@ test('r29 F6: --forbid / is refused for both tools, and an export (or checkouts)
   for (const [tool, make, reason] of cases) {
     const w = world(t, { role: 'REVIEWER', tool });
     const before = snapshot(w.mailbox);
-    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--skills-dir', w.skills,
+    const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(), '--skills-dir', w.skills,
       ...make(w).flatMap(p => ['--forbid', p])], w.env());
     assert.deepEqual([result.code, result.stdout], [3, `dispatch: refused: ${reason}\n`], `${tool} ${JSON.stringify(make(w))}`);
     assert.equal(w.runs().length, 0);
@@ -1246,7 +1267,7 @@ test('r29 F10: a claude reviewer is not started when CLAUDE.md or a .claude file
 test('r29 F11: no call of the tool, not even --version, gets the two variables; supervise run directly filters them too', async t => {
   const w = world(t);
   const offered = await w.offer('BUILDER');
-  assert.equal(offered.stdout, 'dispatch: ask claude\n');
+  assert.equal(offered.stdout, ASK('claude'));
   await w.start();
   await w.ended();
   const versions = w.calls().filter(call => call.version);
@@ -1518,14 +1539,14 @@ test('r32 R5: a forbidden path spelled in other letters is the same folder where
   const w = world(t, { role: 'REVIEWER', tool: 'claude' });
   const upper = path.join(w.checkouts.replace('/checkouts', '/CHECKOUTS'), 'S4-tip-abc123');
   const sameFolder = existsSync(upper);
-  const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--skills-dir', w.skills,
+  const result = await cli(['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, ...w.asked(), '--skills-dir', w.skills,
     '--forbid', w.builderReport, '--forbid', upper], w.env());
   assert.deepEqual([result.code, result.stdout], [3, sameFolder ? 'dispatch: refused: forbid-reaches-checkouts\n' : 'dispatch: refused: path-not-clean\n'], `same folder on this file system: ${sameFolder}`);
   assert.equal(w.runs().length, 0);
   const upperStage = world(t, { role: 'REVIEWER', tool: 'claude' });
   const stageUpper = upperStage.stage.replace('/S4', '/s4');
   const sameStage = existsSync(stageUpper);
-  const outcome = await cli(['run', '--config', upperStage.config, '--ticket', upperStage.ticket, '--tag', upperStage.tag, '--model', upperStage.model, '--effort', upperStage.effort,
+  const outcome = await cli(['run', '--config', upperStage.config, '--ticket', upperStage.ticket, '--tag', upperStage.tag, '--model', upperStage.model, '--effort', upperStage.effort, ...upperStage.asked(),
     '--skills-dir', upperStage.skills, '--forbid', stageUpper], upperStage.env());
   assert.deepEqual([outcome.code, outcome.stdout], [3, sameStage ? 'dispatch: refused: forbid-reaches-own-files\n' : 'dispatch: refused: path-not-clean\n'], `the stage folder in other letters: ${sameStage}`);
   const named = claudeReviewer(t);
@@ -1611,7 +1632,7 @@ test('r32 R5: the Mailbox line of the configuration in other letters is the same
   const stageUpper = x.stage.replace('/S4', '/s4');
   const sameFolder = existsSync(stageUpper);
   const forbid = [stageUpper, x.orchestrator, x.other];
-  const outcome = await cli(['run', '--config', x.config, '--ticket', x.ticket, '--tag', x.tag, '--model', x.model, '--effort', x.effort, '--skills-dir', x.skills,
+  const outcome = await cli(['run', '--config', x.config, '--ticket', x.ticket, '--tag', x.tag, '--model', x.model, '--effort', x.effort, ...x.asked(), '--skills-dir', x.skills,
     ...forbid.flatMap(p => ['--forbid', p])], x.env());
   assert.deepEqual([outcome.code, outcome.stdout], sameFolder ? [0, `dispatch: started ${x.tag}\n`] : [3, 'dispatch: refused: path-not-clean\n'], `the stage folder in other letters: the same folder here: ${sameFolder}`);
   if (sameFolder) await x.ended();
@@ -1804,7 +1825,7 @@ test('17 D5: offer: a version not accepted names the value and the line to add; 
       'dispatch: manual version-differs: found a version that is not shown; add a "Dispatch tools: claude <x.y.z>" line with the exact three-part version\n', JSON.stringify(found));
   }
   // A declined line: the built-in version is still accepted and the reason is said once; another version is refused and the same sentence carries the reason.
-  assert.equal((await refuse(['Dispatch tools: claude ^2.1.332'], '2.1.325 (Claude Code)')).stdout, 'dispatch: ask claude\ndispatch: note Dispatch tools: not used (bad-version)\n');
+  assert.equal((await refuse(['Dispatch tools: claude ^2.1.332'], '2.1.325 (Claude Code)')).stdout, ASK('claude') + 'dispatch: note Dispatch tools: not used (bad-version)\n');
   assert.equal((await refuse(['Dispatch tools: claude ^2.1.332'], FOUND.claude)).stdout,
     'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (bad-version)\n');
   assert.equal((await refuse([' Dispatch tools: claude 2.1.332'], FOUND.claude)).stdout,
@@ -1812,7 +1833,7 @@ test('17 D5: offer: a version not accepted names the value and the line to add; 
   assert.equal((await refuse(['Dispatch tools: claude 2.1.332', 'Dispatch tools: codex 0.174.0'], FOUND.claude)).stdout,
     'dispatch: manual version-differs: found "2.1.332 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.332"; the Dispatch tools: line was not used (duplicate-line)\n', 'a second line: said once, in the answer');
   assert.equal((await refuse(['Dispatch tools: claude 2.1.332', 'Dispatch tools: codex 0.174.0'], '2.1.325 (Claude Code)')).stdout,
-    'dispatch: ask claude\ndispatch: note Dispatch tools: not used (duplicate-line)\n', 'a second line: said once, as a note');
+    ASK('claude') + 'dispatch: note Dispatch tools: not used (duplicate-line)\n', 'a second line: said once, as a note');
 });
 
 test('17 D3: offer: a Dispatch tools line after the CURRENT STATE line is never read; only a line that starts with CURRENT STATE and a space, a tab, ( or the end cuts', async t => {
@@ -1829,9 +1850,9 @@ test('17 D3: offer: a Dispatch tools line after the CURRENT STATE line is never 
   assert.match(await answer({ configExtra: tools, afterState: ['Dispatch tools: claude 2.1.333'] }), /^dispatch: ask claude$/, 'a second line below the state line is not a second line');
 });
 
-test('17 D4: with no owner line the answers of offer are exactly the answers of today', async t => {
-  assert.equal((await world(t).offer('BUILDER')).stdout, 'dispatch: ask claude\n');
-  assert.equal((await world(t, { role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER')).stdout, `dispatch: ask codex\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
+test('17 D4: with no owner line the answers of offer are the answers of v0.3.1 plus the offered line', async t => {
+  assert.equal((await world(t).offer('BUILDER')).stdout, ASK('claude'));
+  assert.equal((await world(t, { role: 'REVIEWER', tool: 'codex' }).offer('REVIEWER')).stdout, `${ASK('codex')}not-enforced: ${NOT_ENFORCED.codex}\n`);
   assert.deepEqual(TOOL_VERSIONS, { claude: '2.1.325 (Claude Code)', codex: 'codex-cli 0.169.0' });
 });
 
@@ -1946,14 +1967,14 @@ test('18 D2: a name resolves to the built-in table first; an owner name adds a m
 test('18 D2, D4: offer: an owner-mapped model is accepted for its tool; a codex model is still no builder; a built-in name keeps its tool', async t => {
   const answer = (options, role, model) => world(t, options).offer(role, {}, model).then(result => result.stdout);
   assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`] }, 'BUILDER', 'Alpha 1'),
-    'dispatch: ask claude\nsource: tool-version=built-in model=owner-line\n');
+    ASK('claude', 'high', '2.1.325', 'claude-alpha-1') + 'source: tool-version=built-in model=owner-line\n');
   assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'Beta 2'),
-    `dispatch: ask codex\nsource: tool-version=built-in model=owner-line\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
+    `${ASK('codex', 'high', '0.169.0', 'beta-2')}source: tool-version=built-in model=owner-line\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
   assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}; ${BETA}`], role: 'REVIEWER' }, 'REVIEWER', 'Alpha 1'),
-    `dispatch: ask claude\nsource: tool-version=built-in model=owner-line\nnot-enforced: ${NOT_ENFORCED.claude}\n`);
+    `${ASK('claude', 'high', '2.1.325', 'claude-alpha-1')}source: tool-version=built-in model=owner-line\nnot-enforced: ${NOT_ENFORCED.claude}\n`);
   assert.equal(await answer({ configExtra: [`Dispatch models: ${BETA}`] }, 'BUILDER', 'Beta 2'), 'dispatch: manual codex-builder\n', 'a codex builder is not offered, also for an owner model');
-  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Claude Sonnet 5.5'), 'dispatch: ask claude\n', 'the built-in model, with an owner line');
-  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'GPT-6.2 Sol'), `dispatch: ask codex\nnot-enforced: ${NOT_ENFORCED.codex}\n`);
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Claude Sonnet 5.5'), ASK('claude'), 'the built-in model, with an owner line');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'GPT-6.2 Sol'), `${ASK('codex')}not-enforced: ${NOT_ENFORCED.codex}\n`);
   assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Alpha 1 '), 'dispatch: manual model-not-eligible: the model name is not shown; add a "Dispatch models: <name>: <tool> <id>" line with a valid name\n');
 });
 
@@ -1969,11 +1990,11 @@ test('18 D5: offer: a model not accepted names the value and the line to add; a 
   }
   assert.equal(await answer({ configExtra: ['Dispatch models: Alpha 1: claude Claude-X'] }, 'Alpha 1'),
     'dispatch: manual model-not-eligible: "Alpha 1" is not built in; add the PROJECT line "Dispatch models: Alpha 1: <tool> <id>"; the Dispatch models: line was not used (bad-id)\n');
-  assert.equal(await answer({ configExtra: ['Dispatch models: Alpha 1: claude Claude-X'] }, 'Claude Sonnet 5.5'), 'dispatch: ask claude\ndispatch: note Dispatch models: not used (bad-id)\n');
+  assert.equal(await answer({ configExtra: ['Dispatch models: Alpha 1: claude Claude-X'] }, 'Claude Sonnet 5.5'), ASK('claude') + 'dispatch: note Dispatch models: not used (bad-id)\n');
   assert.equal(await answer({ configExtra: ['Dispatch models: Claude Sonnet 5.5: claude claude-sonnet-5-5'] }, 'Claude Sonnet 5.5'),
-    'dispatch: ask claude\ndispatch: note Dispatch models: not used (built-in-name)\n', 'a built-in name restated is declined');
+    ASK('claude') + 'dispatch: note Dispatch models: not used (built-in-name)\n', 'a built-in name restated is declined');
   assert.equal(await answer({ configExtra: ['Dispatch models: GPT-6.2 Sol: claude gpt-x', 'Dispatch tools: claude ^2'] }, 'Claude Sonnet 5.5'),
-    'dispatch: ask claude\ndispatch: note Dispatch tools: not used (bad-version)\ndispatch: note Dispatch models: not used (built-in-name)\n', 'two lines declined: one note each');
+    ASK('claude') + 'dispatch: note Dispatch tools: not used (bad-version)\ndispatch: note Dispatch models: not used (built-in-name)\n', 'two lines declined: one note each');
 });
 
 test('18 D3: offer: a Dispatch models line after the CURRENT STATE line is never read; an indented one declines the line', async t => {
@@ -2033,19 +2054,19 @@ const tailOf = result => result.stdout.split('\n').slice(1).join('\n');
 
 test('19 D7: offer: a source line is printed only when the version or the model comes from an owner line', async t => {
   const answer = (options, role, model, found) => world(t, options).offer(role, found === undefined ? {} : { STUB_VERSION: found }, model).then(result => result.stdout);
-  assert.equal(await answer({}, 'BUILDER', 'Claude Sonnet 5.5'), 'dispatch: ask claude\n', 'both built-in: no source line');
+  assert.equal(await answer({}, 'BUILDER', 'Claude Sonnet 5.5'), ASK('claude'), 'both built-in: no source line');
   assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.332', `Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Claude Sonnet 5.5'),
-    'dispatch: ask claude\n', 'owner lines present, both values built-in: no source line');
+    ASK('claude'), 'owner lines present, both values built-in: no source line');
   assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.332'] }, 'BUILDER', 'Claude Sonnet 5.5', FOUND.claude),
-    'dispatch: ask claude\nsource: tool-version=owner-line model=built-in\n');
-  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Alpha 1'), 'dispatch: ask claude\nsource: tool-version=built-in model=owner-line\n');
+    ASK('claude', 'high', '2.1.332') + 'source: tool-version=owner-line model=built-in\n');
+  assert.equal(await answer({ configExtra: [`Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Alpha 1'), ASK('claude', 'high', '2.1.325', 'claude-alpha-1') + 'source: tool-version=built-in model=owner-line\n');
   assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.332', `Dispatch models: ${ALPHA}`] }, 'BUILDER', 'Alpha 1', FOUND.claude),
-    'dispatch: ask claude\nsource: tool-version=owner-line model=owner-line\n');
-  assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.325'] }, 'BUILDER', 'Claude Sonnet 5.5'), 'dispatch: ask claude\n', 'a restated built-in number is built-in');
+    ASK('claude', 'high', '2.1.332', 'claude-alpha-1') + 'source: tool-version=owner-line model=owner-line\n');
+  assert.equal(await answer({ configExtra: ['Dispatch tools: claude 2.1.325'] }, 'BUILDER', 'Claude Sonnet 5.5'), ASK('claude'), 'a restated built-in number is built-in');
   assert.equal(await answer({ configExtra: ['Dispatch tools: codex 0.174.0', `Dispatch models: ${BETA}`], role: 'REVIEWER', tool: 'codex' }, 'REVIEWER', 'Beta 2', FOUND.codex),
-    `dispatch: ask codex\nsource: tool-version=owner-line model=owner-line\nnot-enforced: ${NOT_ENFORCED.codex}\n`, 'the source line comes before the not-enforced line');
+    `${ASK('codex', 'high', '0.174.0', 'beta-2')}source: tool-version=owner-line model=owner-line\nnot-enforced: ${NOT_ENFORCED.codex}\n`, 'the source line comes before the not-enforced line');
   assert.equal(await answer({ configExtra: ['Dispatch tools: claude ^1', 'Dispatch models: Alpha 1: claude Bad-Id'] }, 'BUILDER', 'Claude Sonnet 5.5'),
-    'dispatch: ask claude\ndispatch: note Dispatch tools: not used (bad-version)\ndispatch: note Dispatch models: not used (bad-id)\n', 'declined lines are notes, not sources');
+    ASK('claude') + 'dispatch: note Dispatch tools: not used (bad-version)\ndispatch: note Dispatch models: not used (bad-id)\n', 'declined lines are notes, not sources');
 });
 
 test('19 D7: the record says where the version and the model came from, and what became of each owner line; the existing fields keep their meaning', async t => {
@@ -2197,9 +2218,9 @@ test('19 F1 D3: offer on a real configuration file: a header without a colon kee
   }
   for (const row of PROSE) {
     assert.equal((await world(t, { configExtra: [GOOD_TOOLS, row] }).offer('BUILDER', { STUB_VERSION: FOUND.claude })).stdout,
-      'dispatch: ask claude\nsource: tool-version=owner-line model=built-in\n', `tools: ${JSON.stringify(row)}`);
+      ASK('claude', 'high', '2.1.332') + 'source: tool-version=owner-line model=built-in\n', `tools: ${JSON.stringify(row)}`);
     assert.equal((await world(t, { configExtra: [GOOD_MODELS, row] }).offer('BUILDER', {}, 'Alpha 1')).stdout,
-      'dispatch: ask claude\nsource: tool-version=built-in model=owner-line\n', `models: ${JSON.stringify(row)}`);
+      ASK('claude', 'high', '2.1.325', 'claude-alpha-1') + 'source: tool-version=built-in model=owner-line\n', `models: ${JSON.stringify(row)}`);
   }
 });
 
@@ -2272,4 +2293,1052 @@ test('19 F1 D3: a header whose tool word is only the start of another word, or t
   for (const row of ['Dispatch models Field Alt: claudex x', 'Dispatch models are chosen, claude is the default', 'Dispatch models Field Alt claude field-alt', 'Dispatch models Field Alt: claude']) {
     assert.deepEqual(parseModelsLine([GOOD_MODELS, row]), GOOD_MODELS_PARSED, JSON.stringify(row));
   }
+});
+
+// ---- 20. The standing start (v0.4.0, stage B: the `Dispatch standing:` line, offer, run, the count, the chain and the record; DoD-3, DoD-4) ----
+// Every new test begins with a guard on each new export it uses, so on a helper without them it fails at an assertion. A standing start that must start
+// is run in this process (`inProcess`) with `temporaryRoots: []`, since every world lies under a temporary folder; the supervisor it starts is the real one.
+const helper = helperModule;
+const STANDING = 'Dispatch standing: BUILDER LOW, STANDARD; REVIEWER LOW';
+const BUILT_OFFERED = { claude: 'claude 2.1.325 claude-sonnet-5-5 high', codex: 'codex 0.169.0 gpt-6.2-sol high' };
+const guard = (...names) => { for (const name of names) assert.notEqual(helper[name], undefined, `${name} is exported by the helper`); };
+const roleOfTag = tag => (/-B-[A-Z_]+-r[0-9]+$/.test(tag) ? 'BUILDER' : 'REVIEWER');
+function standingWorld(t, options = {}) {
+  const tool = options.tool ?? 'claude';
+  const plan = `Planned model and effort: ${options.model ?? MODEL_NAME[tool]}, effort ${options.effort ?? 'high'}.`;
+  return world(t, { tier: 'LOW', dispatchLine: `Dispatch: process ${tool} standing`, configExtra: [STANDING], ...options,
+    headerExtra: [...(options.plan === undefined ? [plan] : options.plan === null ? [] : [options.plan]), ...(options.headerExtra ?? [])] });
+}
+// A further ticket of the world's mailbox, with its pending ledger entry at revision 0 (unless `ledger: false`).
+function addTicket(w, tag, spec = {}) {
+  const role = roleOfTag(tag);
+  const tool = spec.tool ?? (role === 'BUILDER' ? 'claude' : w.tool);
+  const file = path.join(spec.folder ?? w.stage, `ticket-${tag}.md`);
+  const lines = spec.lines ?? [`TICKET ${tag}`, `To: ${role}      Mode: ${role === 'BUILDER' ? 'BUILD' : 'CODE'}`,
+    `Stage / round: S4 / round 2      Tier: ${spec.tier ?? 'LOW'}      Run type: DIRECTED`, spec.dispatchLine ?? `Dispatch: process ${tool} standing`,
+    `Planned model and effort: ${MODEL_NAME[tool]}, effort high.`, ...(spec.header ?? []), 'Notify: off', '', 'Body.', ''];
+  writeFileSync(file, lines.join(spec.crlf ? '\r\n' : '\n'));
+  if (spec.ledger !== false) {
+    const book = JSON.parse(readFileSync(w.ledger, 'utf8'));
+    book.tickets.push({ tag, role, ticket: file, state: 'pending', revision: 0, report: null, superseded_by: null, reason: 'issued', ...(spec.entry ?? {}) });
+    writeFileSync(w.ledger, JSON.stringify(book, null, 1));
+  }
+  return file;
+}
+const forbidFor = (w, tag) => (roleOfTag(tag) === 'BUILDER' ? [] : tag === w.tag || w.tool === 'codex' ? w.forbid : [w.other]);
+const toolOf = (w, tag) => (roleOfTag(tag) === 'BUILDER' ? 'claude' : w.tool);
+// `run` in this process. A call names the ticket by its tag (a ticket of the stage folder) or by its path.
+async function inProcess(w, basis = 'standing', call = {}) {
+  const tag = call.tag ?? w.tag;
+  const ticket = call.ticket ?? (tag === w.tag ? w.ticket : path.join(w.stage, `ticket-${tag}.md`));
+  const tool = toolOf(w, tag);
+  const args = call.args ?? ['--config', call.config ?? w.config, '--ticket', ticket, '--tag', tag, '--model', call.model ?? (tag === w.tag ? w.model : MODEL_NAME[tool]),
+    '--effort', call.effort ?? w.effort, ...(call.forbid ?? forbidFor(w, tag)).flatMap(p => ['--forbid', p]), '--basis', basis,
+    '--offered', call.offered ?? (tag === w.tag ? w.offeredValue(call.envExtra) : BUILT_OFFERED[tool]), ...(call.extra ?? [])];
+  const result = await helper.run(args, w.env(call.envExtra), { skillsDir: w.skills, temporaryRoots: [], ...(call.options ?? {}) });
+  return { code: result?.exitCode, stdout: result?.stdout };
+}
+async function offerIn(w, flags = {}, options = {}, envExtra = {}) {
+  const role = flags.role ?? w.role;
+  const args = ['--config', flags.config ?? w.config, '--role', role, '--model', flags.model ?? (role === w.role ? w.model : MODEL_NAME.claude),
+    '--effort', flags.effort ?? w.effort, '--tag', flags.tag ?? TAGS[role], '--tier', flags.tier ?? 'LOW', ...(flags.extra ?? [])];
+  const result = await helper.offer(args, w.env(envExtra), { skillsDir: w.skills, temporaryRoots: [], ...options });
+  return { code: result?.exitCode, stdout: result?.stdout };
+}
+const recordAt = (folder, tag) => path.join(folder, `dispatch-${tag}.json`);
+const endedAt = (folder, tag) => waitFor(() => { try { const r = JSON.parse(readFileSync(recordAt(folder, tag), 'utf8')); return r.state === 'ended' ? r : null; } catch { return null; } },
+  `the record of ${tag} to say ended`);
+// A standing start that must start: its exact answer is checked and its record is awaited.
+async function launch(w, tag, spec = {}, call = {}) {
+  if (tag !== w.tag) addTicket(w, tag, spec);
+  const result = await inProcess(w, 'standing', { tag, ...call });
+  assert.equal(result.code, 0, `${tag}: ${result.stdout}`);
+  assert.match(result.stdout, new RegExp(`^dispatch: started ${tag}\\nstanding: start [1-6] of 6 in S4\\n$`), tag);
+  return endedAt(path.dirname(call.ticket ?? (tag === w.tag ? w.ticket : path.join(w.stage, 'x'))), tag);
+}
+// A refusal: the exact line, no byte of the mailbox changed, the tool never run.
+async function refusedIn(w, call, reason, label) {
+  const before = snapshot(w.mailbox);
+  const runs = w.runs().length;
+  const result = await inProcess(w, call.basis ?? 'standing', call);
+  assert.deepEqual([result.code, result.stdout], [3, `dispatch: refused: ${reason}\n`], label);
+  assert.deepEqual(snapshot(w.mailbox), before, `${label}: the mailbox is unchanged`);
+  assert.equal(w.runs().length, runs, `${label}: the tool never ran`);
+}
+// A seeded record carries the tag of its file name unless `content` names another one (F1 of r25).
+const seedRecord = (folder, tag, content) => writeFileSync(recordAt(folder, tag), typeof content === 'string' ? content : JSON.stringify({ tag, ...content }));
+// The answer of offer, built from the declared inputs only.
+function answerText({ first, tool = 'claude', role = 'BUILDER', offered, source = '', standing = '', notes = '' }) {
+  if (first.startsWith('dispatch: manual')) return `${first}\n${notes}`;
+  return `${first}\noffered: ${offered ?? BUILT_OFFERED[tool]}\n${source}${role === 'REVIEWER' ? `not-enforced: ${NOT_ENFORCED[tool]}\n` : ''}${standing}${notes}`;
+}
+const builderHeader = (tag, lines) => [`TICKET ${tag}`, 'To: BUILDER      Mode: BUILD', ...lines, 'Notify: off', '', 'Body.', ''].join('\n');
+
+test('20 G-2: the Dispatch standing line: every accepted form', () => {
+  guard('parseStandingLine');
+  const read = lines => helper.parseStandingLine(lines);
+  const grants = (builder, reviewer) => ({ grants: { BUILDER: builder, REVIEWER: reviewer }, present: true });
+  const none = { grants: { BUILDER: [], REVIEWER: [] }, present: false };
+  assert.deepEqual(read([]), none, 'no line');
+  assert.deepEqual(read(['Dispatch: ask', 'Notify: off']), none, 'other lines only');
+  assert.deepEqual(read(['Dispatch standing: none']), none);
+  assert.deepEqual(read(['Dispatch standing:none']), none);
+  assert.deepEqual(read(['Dispatch standing: BUILDER LOW']), grants(['LOW'], []));
+  assert.deepEqual(read(['Dispatch standing: BUILDER LOW, STANDARD']), grants(['LOW', 'STANDARD'], []));
+  assert.deepEqual(read(['Dispatch standing: BUILDER STANDARD, LOW; REVIEWER LOW']), grants(['LOW', 'STANDARD'], ['LOW']), 'the fixed order LOW, STANDARD');
+  assert.deepEqual(read(['Dispatch standing: REVIEWER LOW,STANDARD ;BUILDER  LOW']), grants(['LOW'], ['LOW', 'STANDARD']), 'spaces');
+  assert.deepEqual(read(['Dispatch standing: BUILDER LOW\r']), grants(['LOW'], []), 'a carriage return at the end');
+  assert.deepEqual(read(['Dispatch standing: BUILDER  LOW , STANDARD']), grants(['LOW', 'STANDARD'], []));
+  assert.deepEqual(read(['Dispatch standing: BUILDER LOW ;REVIEWER LOW']), grants(['LOW'], ['LOW']));
+});
+
+test('20 G-3: the Dispatch standing line: every declined form, with its reason', () => {
+  guard('parseStandingLine');
+  const reason = value => helper.parseStandingLine([`Dispatch standing:${value}`]);
+  const table = [
+    ['', 'empty-value'], ['   ', 'empty-value'],
+    [' BUILDER LOW;', 'empty-entry'], [' BUILDER LOW; ; REVIEWER LOW', 'empty-entry'],
+    [' BUILDER', 'missing-tiers'], [' BUILDER LOW; none', 'missing-tiers'], [' none; BUILDER LOW', 'missing-tiers'], [' BUILDER:LOW', 'missing-tiers'], [' BUILDER\tLOW', 'missing-tiers'],
+    [' builder LOW', 'unknown-role'], [' ORCHESTRATOR LOW', 'unknown-role'], [' BUILDER: LOW', 'unknown-role'], [' all LOW', 'unknown-role'], [' ask LOW', 'unknown-role'],
+    [' BUILDER LOW; BUILDER STANDARD', 'duplicate-role'],
+    [' BUILDER LOW,', 'empty-tier'], [' BUILDER LOW,,STANDARD', 'empty-tier'],
+    [' BUILDER HIGH', 'high-tier'], [' BUILDER LOW, HIGH', 'high-tier'],
+    [' BUILDER low', 'unknown-tier'], [' BUILDER all', 'unknown-tier'], [' BUILDER LOW STANDARD', 'unknown-tier'], [' BUILDER LOW and STANDARD', 'unknown-tier'], [' BUILDER yes', 'unknown-tier'],
+    [' BUILDER LOW, LOW', 'duplicate-tier'],
+    // The order: the first check that fails gives the reason.
+    [' BUILDER HIGH; BUILDER LOW', 'high-tier'], [' x LOW,', 'unknown-role'], [' BUILDER x,', 'unknown-tier'], [' BUILDER LOW, LOW, HIGH', 'duplicate-tier'],
+  ];
+  for (const [value, expected] of table) assert.deepEqual(reason(value), { reason: expected }, JSON.stringify(value));
+  for (const line of [' Dispatch standing: BUILDER LOW', 'dispatch standing: none', 'Dispatch standing : none', 'Dispatch  standing: none', 'Dispatch standing BUILDER LOW']) {
+    assert.deepEqual(helper.parseStandingLine([line]), { reason: 'not-read-form' }, JSON.stringify(line));
+  }
+  assert.deepEqual(helper.parseStandingLine(['Dispatch standing: BUILDER LOW', 'Dispatch standing: REVIEWER LOW']), { reason: 'duplicate-line' });
+  assert.deepEqual(helper.parseStandingLine(['Dispatch standing: BUILDER LOW', ' Dispatch standing: BUILDER LOW']), { reason: 'not-read-form' }, 'a near form beside a good line');
+});
+
+test('20 G-1: only a first-column line above CURRENT STATE is read; a near form declines; prose does not; Dispatch: standing stays unknown-base', async t => {
+  guard('parseStandingLine');
+  assert.deepEqual(helper.parseStandingLine(['Dispatch standing is described below']), { grants: { BUILDER: [], REVIEWER: [] }, present: false }, 'prose');
+  assert.deepEqual(parseDispatchLine(['Dispatch: standing']), { reason: 'unknown-base' });
+  const answer = async options => (await offerIn(world(t, options))).stdout;
+  assert.equal(await answer({ configExtra: [STANDING] }), answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'above the state line');
+  assert.equal(await answer({ afterState: [STANDING] }), ASK('claude'), 'below the state line: not read');
+  assert.equal(await answer({ afterState: [STANDING, 'CURRENT STATE (second)'] }), ASK('claude'), 'below the first state line and above a second one: the first one cuts');
+  assert.equal(await answer({ configExtra: [STANDING, 'Dispatch standing is described below'] }),
+    answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'prose beside the line');
+  assert.equal(await answer({ configExtra: [STANDING, ' Dispatch standing: BUILDER LOW'] }),
+    answerText({ first: 'dispatch: ask claude', standing: 'standing: no line-declined\n', notes: 'dispatch: note Dispatch standing: not used (not-read-form)\n' }), 'a near form');
+  assert.equal(await answer({ configDispatch: 'Dispatch: standing' }), 'dispatch: manual declined-line:unknown-base\n', 'Dispatch: standing is a Dispatch: line, declined there');
+});
+
+test('20 G-4: offer: every row of the combination table, for BUILDER and REVIEWER and for LOW, STANDARD and HIGH', async t => {
+  const LISTED = { BUILDER: 'Dispatch standing: BUILDER LOW; REVIEWER LOW', REVIEWER: 'Dispatch standing: BUILDER LOW; REVIEWER LOW' };
+  const OTHER = { BUILDER: 'Dispatch standing: REVIEWER LOW', REVIEWER: 'Dispatch standing: BUILDER LOW' };
+  for (const role of ['BUILDER', 'REVIEWER']) {
+    for (const tier of ['LOW', 'STANDARD', 'HIGH']) {
+      const ask = (standing, notes = '') => answerText({ first: 'dispatch: ask claude', role, standing, notes });
+      const noEffect = reason => `dispatch: note Dispatch standing: no effect for ${role} (${reason})\n`;
+      const rows = [
+        [{ configDispatch: 'Notify: off', configExtra: [STANDING] }, answerText({ first: 'dispatch: manual no-line', notes: noEffect('no-line') })],
+        [{ configDispatch: 'Dispatch: manual', configExtra: [STANDING] }, answerText({ first: 'dispatch: manual role-manual', notes: noEffect('role-manual') })],
+        [{ configDispatch: 'Dispatch: none', configExtra: [STANDING] }, answerText({ first: 'dispatch: manual role-manual', notes: noEffect('role-manual') })],
+        [{ configDispatch: `Dispatch: ask; ${role}: manual`, configExtra: [STANDING] }, answerText({ first: 'dispatch: manual role-manual', notes: noEffect('role-manual') })],
+        [{ configDispatch: 'Dispatch: standing', configExtra: [STANDING] },
+          answerText({ first: 'dispatch: manual declined-line:unknown-base', notes: noEffect('declined-line:unknown-base') })],
+        [{ configExtra: [] }, ask('')],
+        [{ configExtra: ['Dispatch standing: none'] }, ask('')],
+        [{ configExtra: ['Dispatch standing: BUILDER HIGH'] }, ask('standing: no line-declined\n', 'dispatch: note Dispatch standing: not used (high-tier)\n')],
+        [{ configExtra: [OTHER[role]] }, ask('standing: no role-not-listed\n')],
+        [{ configExtra: [LISTED[role]] }, tier === 'LOW' ? answerText({ first: 'dispatch: standing claude', role, standing: 'standing: start 1 of 6 in S4\n' })
+          : ask(`standing: no ${tier === 'HIGH' ? 'tier-high' : 'tier-not-listed'}\n`)],
+        [{ configExtra: [STANDING] }, tier === 'HIGH' ? ask('standing: no tier-high\n')
+          : role === 'BUILDER' || tier === 'LOW' ? answerText({ first: 'dispatch: standing claude', role, standing: 'standing: start 1 of 6 in S4\n' }) : ask('standing: no tier-not-listed\n')],
+      ];
+      for (const [options, expected] of rows) {
+        const result = await offerIn(world(t, { role, ...options }), { tier });
+        assert.deepEqual([result.code, result.stdout], [0, expected], `${role} ${tier} ${JSON.stringify(options)}`);
+      }
+    }
+  }
+  const container = world(t, { role: 'REVIEWER', configExtra: [STANDING], configReviewerDispatch: 'Reviewer dispatch: container' });
+  assert.equal((await offerIn(container)).stdout, 'dispatch: manual reviewer-container\ndispatch: note Dispatch standing: no effect for REVIEWER (reviewer-container)\n');
+  assert.equal((await offerIn(world(t, { configExtra: [STANDING] }), { model: 'GPT-6.2 Sol' })).stdout, 'dispatch: manual codex-builder\n', 'a codex builder stays manual');
+});
+
+test('20 K-5: offer: the exact answer for standing and for ask: the offered line is second, the standing line is after source and not-enforced, no standing line without a Dispatch standing line; a manual answer has no offered line and no standing line', async t => {
+  const owner = ['Dispatch models: Alpha 1: claude claude-alpha-1', 'Dispatch tools: claude ^2'];
+  const w = world(t, { role: 'REVIEWER', model: 'Alpha 1', configExtra: [STANDING, ...owner] });
+  assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: standing claude', role: 'REVIEWER', offered: 'claude 2.1.325 claude-alpha-1 high',
+    source: 'source: tool-version=built-in model=owner-line\n', standing: 'standing: start 1 of 6 in S4\n', notes: 'dispatch: note Dispatch tools: not used (bad-version)\n' }));
+  const asked = world(t, { role: 'REVIEWER', model: 'Alpha 1', configExtra: owner });
+  assert.equal((await offerIn(asked)).stdout, answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', offered: 'claude 2.1.325 claude-alpha-1 high',
+    source: 'source: tool-version=built-in model=owner-line\n', notes: 'dispatch: note Dispatch tools: not used (bad-version)\n' }), 'no standing line without the line');
+  assert.equal((await offerIn(world(t, { configExtra: ['Dispatch standing: REVIEWER LOW'] }))).stdout, answerText({ first: 'dispatch: ask claude', standing: 'standing: no role-not-listed\n' }));
+  const manual = (await offerIn(world(t, { configExtra: [STANDING], without: ['claude'] }))).stdout;
+  assert.equal(manual, 'dispatch: manual tool-not-found\n', 'a manual answer: one line, no offered line, no standing line');
+  assert.equal((await w.offer('REVIEWER')).stdout.split('\n')[1], 'offered: claude 2.1.325 claude-alpha-1 high', 'through the command line: the offered line is second');
+});
+
+test('20 K-6: offer: a declined standing line is noted in every answer; an entry for a manual role is noted', async t => {
+  const declined = ['Dispatch standing: BUILDER all'];
+  const note = 'dispatch: note Dispatch standing: not used (unknown-tier)\n';
+  const answer = async (options, flags = {}, envExtra = {}) => (await offerIn(world(t, options), flags, {}, envExtra)).stdout;
+  assert.equal(await answer({ configExtra: declined }), answerText({ first: 'dispatch: ask claude', standing: 'standing: no line-declined\n', notes: note }));
+  assert.equal(await answer({ configExtra: declined, configDispatch: 'Notify: off' }), `dispatch: manual no-line\n${note}`);
+  assert.equal(await answer({ configExtra: declined, configDispatch: 'Dispatch: manual' }), `dispatch: manual role-manual\n${note}`);
+  assert.equal(await answer({ configExtra: declined, without: ['claude'] }), `dispatch: manual tool-not-found\n${note}`);
+  assert.equal(await answer({ configExtra: declined }, { model: 'Nope' }),
+    `dispatch: manual model-not-eligible: "Nope" is not built in; add the PROJECT line "Dispatch models: Nope: <tool> <id>"\n${note}`);
+  assert.equal(await answer({ configExtra: declined }, {}, { STUB_VERSION: '2.1.326 (Claude Code)' }),
+    `dispatch: manual version-differs: found "2.1.326 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.326"\n${note}`);
+  assert.equal(await answer({ configExtra: [STANDING], configDispatch: 'Dispatch: manual' }), 'dispatch: manual role-manual\ndispatch: note Dispatch standing: no effect for BUILDER (role-manual)\n');
+  assert.equal(await answer({ configExtra: ['Dispatch standing: REVIEWER LOW'], configDispatch: 'Dispatch: manual' }), 'dispatch: manual role-manual\n', 'no entry for the role: no note');
+  assert.equal(await answer({ configExtra: [STANDING], configDispatch: 'Dispatch: ask' }, { model: 'Nope' }),
+    'dispatch: manual model-not-eligible: "Nope" is not built in; add the PROJECT line "Dispatch models: Nope: <tool> <id>"\n', 'a manual answer of another reason: no note');
+});
+
+test('20: usage. offer: a missing --tag or --tier, a tag of the other role, a fourth tier, two of the three ticket flags, a ticket flag with --role BUILDER, a named tag of another stage, of another project part, with the builder letter, with a character outside TAG_CHARACTERS, or equal to --tag. run: a missing --basis or --offered, a third basis word, --basis twice, an offered value with two spaces, with a four-part version or with five tokens', async t => {
+  const w = standingWorld(t, { role: 'REVIEWER' });
+  const before = snapshot(w.mailbox);
+  const base = ['offer', '--config', w.config, '--role', 'REVIEWER', '--model', w.model, '--effort', 'high'];
+  const R = 'demo-S4-R-CODE-r40';
+  const offers = [[...base, '--tier', 'LOW'], [...base, '--tag', w.tag], [...base, '--tag', TAGS.BUILDER, '--tier', 'LOW'], [...base, '--tag', w.tag, '--tier', 'MEDIUM'],
+    [...base, '--tag', w.tag, '--tier', 'LOW', '--fallback-of', R, '--retry-of', R],
+    ['offer', '--config', w.config, '--role', 'BUILDER', '--model', w.model, '--effort', 'high', '--tag', TAGS.BUILDER, '--tier', 'LOW', '--fallback-of', R],
+    ...['demo-S5-R-CODE-r40', 'other-S4-R-CODE-r40', 'demo-S4-B-BUILD-r40', 'demo-S4-R-CODE-r40!', w.tag].map(named => [...base, '--tag', w.tag, '--tier', 'LOW', '--follow-up-of', named])];
+  const good = ['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', 'high', ...w.forbid.flatMap(p => ['--forbid', p])];
+  const offered = w.offeredValue();
+  const runs = [[...good, '--offered', offered], [...good, '--basis', 'standing'], [...good, '--basis', 'always', '--offered', offered],
+    [...good, '--basis', 'standing', '--basis', 'asked', '--offered', offered], [...good, '--basis', 'asked', '--offered', offered, '--offered', offered],
+    [...good, '--basis', 'asked', '--offered', offered.replace(' ', '  ')], [...good, '--basis', 'asked', '--offered', offered.replace('2.1.325', '2.1.325.1')],
+    [...good, '--basis', 'asked', '--offered', `${offered} extra`]];
+  for (const args of [...offers, ...runs]) {
+    const result = await cli(args, w.env());
+    assert.equal(result.code, 2, JSON.stringify(args));
+    assert.ok(result.stdout.startsWith('usage: dispatch.mjs offer --config <path> --role BUILDER|REVIEWER --model "<name>" --effort <word> --tag <tag> --tier LOW|STANDARD|HIGH'), JSON.stringify(args));
+  }
+  assert.equal(w.calls().length, 0, 'nothing ran, not even --version');
+  assert.deepEqual(snapshot(w.mailbox), before);
+});
+
+test('20 AB-1: the offered value is the tool, the three-part number, the model id and the effort, for a built-in pair and an owner-named pair', async t => {
+  for (const [role, tool] of PAIRS) {
+    const owner = OWNER_MODEL[tool];
+    const builtIn = await world(t, { role, tool }).offer(role);
+    assert.equal(builtIn.stdout.split('\n')[1], `offered: ${BUILT_OFFERED[tool]}`, `${role} ${tool}: built in`);
+    const named = await world(t, { role, tool, model: owner.name, configExtra: [`Dispatch tools: ${tool} ${OWNER_VERSION[tool]}`, `Dispatch models: ${owner.line}`] })
+      .offer(role, { STUB_VERSION: FOUND[tool] });
+    assert.equal(named.stdout.split('\n')[1], `offered: ${tool} ${OWNER_VERSION[tool]} ${owner.id} high`, `${role} ${tool}: owner-named`);
+    const standing = await offerIn(standingWorld(t, { role, tool }));
+    assert.equal(standing.stdout.split('\n')[1], `offered: ${BUILT_OFFERED[tool]}`, `${role} ${tool}: a standing answer`);
+  }
+});
+
+test('20 AB-3: run refuses offer-changed when the version, the model id, the effort or the tool of --offered differs, for asked and for standing; no byte of the mailbox changes and the tool never runs', async t => {
+  const cases = [
+    ['the version', { configExtra: ['Dispatch tools: claude 2.1.332'] }, w => w.offeredValue(), { STUB_VERSION: FOUND.claude }, () => {}],
+    ['the model id', { model: 'Alpha 1', configExtra: ['Dispatch models: Alpha 1: claude claude-alpha-1'] }, w => w.offeredValue(), {},
+      w => writeFileSync(w.config, readFileSync(w.config, 'utf8').replace('claude claude-alpha-1', 'claude claude-alpha-2'))],
+    ['the effort', {}, w => w.offeredValue().replace(/ high$/, ' low'), {}, () => {}],
+    ['the tool', {}, w => w.offeredValue().replace(/^claude /, 'codex '), {}, () => {}],
+  ];
+  for (const [label, options, value, envExtra, change] of cases) {
+    const asked = world(t, options);
+    asked.offered = value(asked);
+    change(asked);
+    const before = snapshot(asked.mailbox);
+    const result = await asked.run([], envExtra);
+    assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: offer-changed\n'], `asked: ${label}`);
+    assert.deepEqual(snapshot(asked.mailbox), before, `asked: ${label}`);
+    assert.equal(asked.runs().length, 0);
+    const standing = standingWorld(t, { ...options, configExtra: [STANDING, ...(options.configExtra ?? [])] });
+    const offered = value(standing);
+    change(standing);
+    await refusedIn(standing, { offered, envExtra }, 'offer-changed', `standing: ${label}`);
+  }
+  for (const [role, tool] of PAIRS) {
+    const asked = world(t, { role, tool });
+    asked.offered = (await asked.offer(role)).stdout.split('\n')[1].slice('offered: '.length);
+    await asked.start();
+    await asked.ended();
+    const standing = standingWorld(t, { role, tool });
+    const offered = (await offerIn(standing)).stdout.split('\n')[1].slice('offered: '.length);
+    const result = await inProcess(standing, 'standing', { offered });
+    assert.deepEqual([result.code, result.stdout], [0, `dispatch: started ${standing.tag}\nstanding: start 1 of 6 in S4\n`], `${role} ${tool}: the offered value starts`);
+    await standing.ended();
+  }
+});
+
+test('20 AB-3: the order round offer-changed, for each basis', async t => {
+  const other = 'claude 2.1.399 claude-sonnet-5-5 high';
+  // Asked, through the command line.
+  let w = world(t);
+  w.offered = other;
+  assert.match((await w.run([], { STUB_VERSION: '2.1.326 (Claude Code)' })).stdout, /^dispatch: refused: version-differs: /, 'a version that differs comes first');
+  w = world(t, { model: 'Claude Sonnet 5' });
+  w.offered = other;
+  assert.match((await w.run()).stdout, /^dispatch: refused: model-not-eligible: /, 'an unknown model comes first');
+  w = world(t);
+  w.offered = other;
+  rmSync(path.join(w.skills, 'acoder-builder'), { recursive: true });
+  assert.equal((await w.run()).stdout, 'dispatch: refused: offer-changed\n', 'offer-changed before role-text-missing');
+  w = world(t);
+  rmSync(path.join(w.skills, 'acoder-builder'), { recursive: true });
+  assert.equal((await w.run()).stdout, 'dispatch: refused: role-text-missing\n');
+  // Standing, in this process, with one temporary root that holds none of the paths.
+  const roots = w2 => ({ temporaryRoots: [path.join(w2.root, 'elsewhere')] });
+  w = standingWorld(t);
+  await refusedIn(w, { offered: other, envExtra: { STUB_VERSION: '2.1.326 (Claude Code)' }, options: roots(w) },
+    'version-differs: found "2.1.326 (Claude Code)"; add the PROJECT line "Dispatch tools: claude 2.1.326"', 'standing: version');
+  w = standingWorld(t, { model: 'Claude Sonnet 5' });
+  await refusedIn(w, { offered: other, options: roots(w) }, 'model-not-eligible: "Claude Sonnet 5" is not built in; add the PROJECT line "Dispatch models: Claude Sonnet 5: <tool> <id>"', 'standing: model');
+  w = standingWorld(t);
+  rmSync(path.join(w.skills, 'acoder-builder'), { recursive: true });
+  await refusedIn(w, { offered: other, options: roots(w) }, 'offer-changed', 'standing: offer-changed before role-text-missing');
+  w = standingWorld(t);
+  rmSync(path.join(w.skills, 'acoder-builder'), { recursive: true });
+  await refusedIn(w, { options: roots(w) }, 'role-text-missing', 'standing: a role text missing from a folder outside the roots is not control-temporary');
+});
+
+test('20 R-1, R-2: the header: process <tool> standing starts a standing run; --basis standing with the asked header is basis-mismatch; --basis asked with the standing header starts; two spaces, another word, a second Dispatch line are no-dispatch-line', async t => {
+  let w = standingWorld(t);
+  assert.deepEqual(Object.values(await inProcess(w)), [0, `dispatch: started ${w.tag}\nstanding: start 1 of 6 in S4\n`]);
+  await w.ended();
+  w = standingWorld(t, { dispatchLine: 'Dispatch: process claude' });
+  await refusedIn(w, {}, 'basis-mismatch', 'the asked header');
+  w = standingWorld(t);
+  const asked = await w.run();
+  assert.deepEqual([asked.code, asked.stdout], [0, `dispatch: started ${w.tag}\n`], 'asked with the standing header');
+  assert.equal((await w.ended()).start_basis, 'asked');
+  for (const dispatchLine of ['Dispatch: process claude  standing', 'Dispatch: process claude always', 'Dispatch: process claude standing x', 'Dispatch: process standing']) {
+    await refusedIn(standingWorld(t, { dispatchLine }), {}, 'no-dispatch-line', dispatchLine);
+  }
+  await refusedIn(standingWorld(t, { headerExtra: ['Dispatch: process claude standing'] }), {}, 'no-dispatch-line', 'a second Dispatch line');
+});
+
+test('20 R-3: a standing run is refused, byte for byte unchanged, for: a declined line, no line, a role not listed, a tier not listed, HIGH, no tier in the header, two tiers in the header, two provider lines, a provider line that is no tag, --skills-dir, a stage folder of another name', async t => {
+  await refusedIn(standingWorld(t, { configExtra: ['Dispatch standing: BUILDER HIGH'] }), {}, 'standing-refused: line-declined', 'a declined line');
+  await refusedIn(standingWorld(t, { configExtra: [] }), {}, 'standing-refused: no-standing-line', 'no line');
+  await refusedIn(standingWorld(t, { configExtra: ['Dispatch standing: none'] }), {}, 'standing-refused: no-standing-line', 'none');
+  await refusedIn(standingWorld(t, { configExtra: ['Dispatch standing: REVIEWER LOW'] }), {}, 'standing-refused: role-not-listed', 'a role not listed');
+  await refusedIn(standingWorld(t, { tier: 'STANDARD', configExtra: ['Dispatch standing: BUILDER LOW'] }), {}, 'standing-refused: tier-not-listed', 'a tier not listed');
+  await refusedIn(standingWorld(t, { tier: 'HIGH' }), {}, 'standing-refused: tier-high', 'HIGH');
+  // tier-unreadable.
+  const b = standingWorld(t);
+  const DISPATCH = 'Dispatch: process claude standing';
+  const PLAN = `Planned model and effort: ${b.model}, effort high.`;
+  for (const [label, lines] of [
+    ['no Stage / round line', [DISPATCH, PLAN, 'Tier: LOW']],
+    ['two Stage / round lines', ['Stage / round: S4 / r1      Tier: LOW      Run type: DIRECTED', 'Stage / round: S4 / r2', DISPATCH, PLAN]],
+    ['Tier: high beside Tier: LOW', ['Stage / round: S4 / r1      Tier: LOW      Run type: DIRECTED', 'Notes: Tier: high', DISPATCH, PLAN]],
+    ['Tier :HIGH in another header line', ['Stage / round: S4 / r1      Tier: LOW      Run type: DIRECTED', 'Previous Tier :HIGH', DISPATCH, PLAN]],
+    ['the value LOW or STANDARD', ['Stage / round: S4 / r1      Tier: LOW or STANDARD      Run type: DIRECTED', DISPATCH, PLAN]],
+    ['no Tier:', ['Stage / round: S4 / r1      Run type: DIRECTED', DISPATCH, PLAN]],
+    ['an empty value', ['Stage / round: S4 / r1      Tier:      Run type: DIRECTED', DISPATCH, PLAN]],
+    ['a tier in other letters', ['Stage / round: S4 / r1      Tier: low      Run type: DIRECTED', DISPATCH, PLAN]],
+    ['the word tier in lower case', ['Stage / round: S4 / r1      tier: LOW      Run type: DIRECTED', DISPATCH, PLAN]],
+    ['the word tier in capitals', ['Stage / round: S4 / r1      TIER: LOW      Run type: DIRECTED', DISPATCH, PLAN]],
+  ]) {
+    writeFileSync(b.ticket, builderHeader(b.tag, lines));
+    await refusedIn(b, {}, 'standing-refused: tier-unreadable', label);
+  }
+  // header-lines.
+  await refusedIn(standingWorld(t, { headerExtra: ['Fallback of: demo-S4-R-CODE-r1'] }), {}, 'standing-refused: header-lines', 'a provider line on a BUILDER ticket');
+  for (const [label, extra] of [['another stage', ['Fallback of: demo-S5-R-CODE-r1']], ['another project part', ['Follow-up of: other-S4-R-CODE-r1']],
+    ['the builder letter', ['Retry of: demo-S4-B-BUILD-r1']], ['the ticket\'s own tag', [`Fallback of: ${TAGS.REVIEWER}`]], ['a text with a space', ['Fallback of: demo-S4-R-CODE-r1 x']],
+    ['two provider lines', ['Fallback of: demo-S4-R-CODE-r1', 'Follow-up of: demo-S4-R-CODE-r2']]]) {
+    await refusedIn(standingWorld(t, { role: 'REVIEWER', headerExtra: extra }), {}, 'standing-refused: header-lines', label);
+  }
+  // plan-mismatch, and the delimiters the reader takes (F7 of r23): the writer's full stop, a space, the end of the line.
+  for (const [label, plan] of [['no planned line', null], ['another model name', 'Planned model and effort: Claude Sonnet 4, effort high.'],
+    ['another effort', 'Planned model and effort: Claude Sonnet 5.5, effort low.'], ['a name that only begins with the model name', 'Planned model and effort: Claude Sonnet 5.5-mini, effort high.'],
+    ['an effort that only begins with the word', 'Planned model and effort: Claude Sonnet 5.5, effort highx.'], ['a comma after the effort', 'Planned model and effort: Claude Sonnet 5.5, effort high, later']]) {
+    await refusedIn(standingWorld(t, { plan }), {}, 'standing-refused: plan-mismatch', label);
+  }
+  await refusedIn(standingWorld(t, { headerExtra: ['Planned model and effort: Claude Sonnet 5.5, effort high.'] }), {}, 'standing-refused: plan-mismatch', 'two planned lines');
+  for (const plan of ['Planned model and effort: Claude Sonnet 5.5, effort high', 'Planned model and effort: Claude Sonnet 5.5, effort high (from the model plan)',
+    'Planned model and effort:   Claude Sonnet 5.5, effort high.']) {
+    const ok = standingWorld(t, { plan });
+    assert.equal((await inProcess(ok)).stdout, `dispatch: started ${ok.tag}\nstanding: start 1 of 6 in S4\n`, plan);
+    await ok.ended();
+  }
+  await refusedIn(standingWorld(t), { extra: ['--skills-dir', b.skills] }, 'standing-refused: skills-dir-flag', '--skills-dir');
+  // stage-mismatch.
+  const s = standingWorld(t);
+  const elsewhere = addTicket(s, 'demo-S4-B-BUILD-r60', { folder: s.other, ledger: false });
+  await refusedIn(s, { tag: 'demo-S4-B-BUILD-r60', ticket: elsewhere }, 'standing-refused: stage-mismatch', 'a stage folder of another name');
+  const otherLetters = addTicket(s, 'demo-s4-B-BUILD-r62', { ledger: false });
+  await refusedIn(s, { tag: 'demo-s4-B-BUILD-r62', ticket: otherLetters }, 'standing-refused: stage-mismatch', 'the stage of the tag in other letters than the folder');
+  mkdirSync(path.join(s.mailbox, 'Checkouts'), { recursive: true });
+  for (const [folder, tag] of [[s.orchestrator, 'demo-orchestrator-B-BUILD-r1'], [s.checkouts, 'demo-checkouts-B-BUILD-r1'], [path.join(s.mailbox, 'Checkouts'), 'demo-Checkouts-B-BUILD-r1']]) {
+    const ticket = addTicket(s, tag, { folder, ledger: false });
+    await refusedIn(s, { tag, ticket }, 'standing-refused: stage-mismatch', `${path.basename(folder)} ${tag}`);
+  }
+});
+
+test('20 R-3: the order of the standing reasons', async t => {
+  const noTier = { tier: undefined };
+  const providerOnBuilder = ['Fallback of: demo-S4-R-CODE-r1'];
+  const inS3 = w => ({ tag: 'demo-S4-B-BUILD-r61', ticket: addTicket(w, 'demo-S4-B-BUILD-r61', { folder: w.other, ledger: false }) });
+  const configLink = w => { const link = path.join(w.root, 'config-link.md'); symlinkSync(w.config, link); return link; };
+  const configInRepository = w => { const copy = path.join(w.repo, 'project-config.md'); writeFileSync(copy, readFileSync(w.config)); return copy; };
+  const skillsInStage = w => { const dir = path.join(w.other, 'skills'); mkdirSync(path.join(dir, 'acoder-builder', 'references'), { recursive: true }); writeFileSync(path.join(dir, 'acoder-builder', 'references', 'role.md'), 'ROLE\n'); return dir; };
+  const pairs = [
+    ['S1 with S4', { ...noTier, configExtra: ['Dispatch standing: BUILDER HIGH'] }, () => ({}), 'line-declined'],
+    ['S2 with S4', { ...noTier, configExtra: [] }, () => ({}), 'no-standing-line'],
+    ['S3 with S4', { ...noTier, configExtra: ['Dispatch standing: REVIEWER LOW'] }, () => ({}), 'role-not-listed'],
+    ['S4 with S7', { ...noTier, headerExtra: providerOnBuilder }, () => ({}), 'tier-unreadable'],
+    ['S5 with S6', { tier: 'HIGH', configExtra: ['Dispatch standing: BUILDER LOW'] }, () => ({}), 'tier-high'],
+    ['S5 with S7', { tier: 'HIGH', headerExtra: providerOnBuilder }, () => ({}), 'tier-high'],
+    ['S6 with S7', { tier: 'STANDARD', configExtra: ['Dispatch standing: BUILDER LOW'], headerExtra: providerOnBuilder }, () => ({}), 'tier-not-listed'],
+    ['S7 with S7a', { plan: null, headerExtra: providerOnBuilder }, () => ({}), 'header-lines'],
+    ['S7a with S9', { plan: null }, w => ({ extra: ['--skills-dir', w.skills] }), 'plan-mismatch'],
+    ['S9 with S10', {}, w => ({ ...inS3(w), extra: ['--skills-dir', w.skills] }), 'skills-dir-flag'],
+    ['S10 with S11', {}, w => ({ ...inS3(w), config: configLink(w) }), 'stage-mismatch'],
+    ['S11 with S12', {}, w => ({ config: configLink(w), options: { temporaryRoots: [w.root] } }), 'control-not-clean'],
+    ['S12 with control-in-repository', {}, w => ({ config: configInRepository(w), options: { temporaryRoots: [w.mailbox] } }), 'control-temporary'],
+    ['control-in-repository with control-in-stage', {}, w => ({ config: configInRepository(w), options: { skillsDir: skillsInStage(w) } }), 'control-in-repository'],
+  ];
+  for (const [label, options, call, reason] of pairs) {
+    const w = standingWorld(t, options);
+    await refusedIn(w, call(w), `standing-refused: ${reason}`, label);
+  }
+  // Across the steps of run.
+  await refusedIn(standingWorld(t, { dispatchLine: 'Dispatch: process claude', configExtra: ['Dispatch standing: BUILDER HIGH'] }), {}, 'basis-mismatch', '5a before 5b');
+  await refusedIn(standingWorld(t, { configExtra: ['Dispatch standing: REVIEWER LOW'], plan: 'Planned model and effort: Claude Sonnet 5, effort high.' }), { model: 'Claude Sonnet 5' },
+    'standing-refused: role-not-listed', '5b before 6');
+  const unnamed = ['Fallback of: demo-S4-R-CODE-r90'];
+  await refusedIn(standingWorld(t, { role: 'REVIEWER', headerExtra: unnamed, ledgerState: 'active' }), {}, 'not-pending', '7 before 11');
+  let w = standingWorld(t, { role: 'REVIEWER', headerExtra: unnamed });
+  rmSync(path.join(w.skills, 'acoder-reviewer'), { recursive: true });
+  await refusedIn(w, {}, 'role-text-missing', '10 before 11');
+  w = standingWorld(t, { role: 'REVIEWER', headerExtra: unnamed });
+  await refusedIn(w, { offered: 'claude 2.1.325 claude-sonnet-5-5 low' }, 'offer-changed', '9 before 11: S15');
+  w = standingWorld(t, { role: 'REVIEWER' });
+  for (let i = 1; i <= 6; i += 1) await launch(w, `demo-S4-B-BUILD-r${i}`);
+  await refusedIn(w, { offered: 'claude 2.1.325 claude-sonnet-5-5 low' }, 'offer-changed', '9 before 11: a full count');
+  await refusedIn(w, {}, 'standing-refused: cap-reached', 'the full count itself');
+  // offer, in this process.
+  const offerAnswer = async (options, flags = {}, offerOptions = {}) => (await offerIn(world(t, { configExtra: [STANDING], ...options }), flags, offerOptions)).stdout;
+  assert.equal(await offerAnswer({ configDispatch: 'Dispatch: ask; BUILDER: manual' }), 'dispatch: manual role-manual\ndispatch: note Dispatch standing: no effect for BUILDER (role-manual)\n');
+  assert.equal(await offerAnswer({ role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container' }),
+    'dispatch: manual reviewer-container\ndispatch: note Dispatch standing: no effect for REVIEWER (reviewer-container)\n');
+  assert.equal(await offerAnswer({ configExtra: ['Dispatch standing: REVIEWER LOW'] }, { tier: 'HIGH' }), answerText({ first: 'dispatch: ask claude', standing: 'standing: no role-not-listed\n' }), 'S3 before S5');
+  const linked = world(t, { configExtra: ['Dispatch standing: BUILDER LOW'] });
+  renameSync(linked.orchestrator, `${linked.orchestrator}-real`);
+  symlinkSync(`${linked.orchestrator}-real`, linked.orchestrator);
+  assert.equal((await offerIn(linked, { tier: 'STANDARD' })).stdout, answerText({ first: 'dispatch: ask claude', standing: 'standing: no tier-not-listed\n' }), 'S6 before S11');
+  const inside = world(t, { role: 'REVIEWER', configExtra: [STANDING] });
+  assert.equal((await offerIn(inside, { config: configInRepository(inside), extra: ['--fallback-of', 'demo-S4-R-CODE-r90'] })).stdout,
+    answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no control-in-repository\n' }), 'S13 before S15');
+});
+
+test('20 G-4 and step 7: a standing run is refused config-not-ask when Dispatch gives the role manual, and reviewer-container for a container reviewer, before any standing reason; a ledger entry at revision 1, a ledger with two entries of the tag (the first pending), and a pending entry of the other role, is not-pending for both bases', async t => {
+  await refusedIn(standingWorld(t, { configDispatch: 'Dispatch: manual' }), {}, 'config-not-ask', 'manual');
+  await refusedIn(standingWorld(t, { configDispatch: 'Dispatch: manual', configExtra: ['Dispatch standing: BUILDER HIGH'], tier: 'HIGH' }), {}, 'config-not-ask', 'manual, with a declined line');
+  await refusedIn(standingWorld(t, { role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container', tier: 'HIGH' }), {}, 'reviewer-container', 'container');
+  const ledgers = [
+    ['revision 1', w => { const book = JSON.parse(readFileSync(w.ledger, 'utf8')); book.tickets[0].revision = 1; writeFileSync(w.ledger, JSON.stringify(book)); }],
+    ['two entries of the tag', w => { const book = JSON.parse(readFileSync(w.ledger, 'utf8')); book.tickets.push({ ...book.tickets[0], state: 'superseded' }); writeFileSync(w.ledger, JSON.stringify(book)); }],
+    ['an entry of the other role', w => { const book = JSON.parse(readFileSync(w.ledger, 'utf8')); book.tickets[0].role = 'REVIEWER'; writeFileSync(w.ledger, JSON.stringify(book)); }],
+    ['a revision that is a text', w => { const book = JSON.parse(readFileSync(w.ledger, 'utf8')); book.tickets[0].revision = '0'; writeFileSync(w.ledger, JSON.stringify(book)); }],
+  ];
+  for (const [label, change] of ledgers) {
+    const standing = standingWorld(t);
+    change(standing);
+    await refusedIn(standing, {}, 'not-pending', `standing: ${label}`);
+    const asked = world(t);
+    change(asked);
+    const before = snapshot(asked.mailbox);
+    assert.deepEqual(Object.values(await asked.run()).slice(0, 2), [3, 'dispatch: refused: not-pending\n'], `asked: ${label}`);
+    assert.deepEqual(snapshot(asked.mailbox), before);
+    assert.equal(asked.runs().length, 0);
+  }
+  const one = standingWorld(t);
+  assert.equal((await inProcess(one)).stdout, `dispatch: started ${one.tag}\nstanding: start 1 of 6 in S4\n`, 'one pending entry at revision 0 starts');
+  await one.ended();
+});
+
+test('20 CF-1: through the command line a standing run in a world under the temporary folder is refused control-temporary and offer answers ask with standing: no control-temporary; an asked run in the same world starts', async t => {
+  const w = standingWorld(t);
+  // The source of the refusal: the world lies under the TMPDIR that each call passes (7.1 of the stage B sheet).
+  const tmpdir = os.tmpdir();
+  assert.ok(w.root.startsWith(realpathSync(tmpdir)), 'the world lies under the TMPDIR given to the child');
+  const before = snapshot(w.mailbox);
+  const args = ['run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--basis', 'standing', '--offered', w.offeredValue()];
+  const refused = await cli(args, w.env({ TMPDIR: tmpdir }));
+  assert.deepEqual([refused.code, refused.stdout], [3, 'dispatch: refused: standing-refused: control-temporary\n']);
+  assert.deepEqual(snapshot(w.mailbox), before);
+  assert.equal(w.runs().length, 0);
+  assert.equal((await w.offer('BUILDER', { TMPDIR: tmpdir })).stdout, `${ASK('claude')}standing: no control-temporary\n`);
+  const asked = await w.run([], { TMPDIR: tmpdir });
+  assert.deepEqual([asked.code, asked.stdout], [0, `dispatch: started ${w.tag}\n`]);
+  await w.ended();
+});
+
+test('20 CF-1: each of the five paths under an injected temporary root is control-temporary: the mailbox, the configuration file and the repository as given; the helper\'s own file and the role text file as given and through a link whose target is under the root', async t => {
+  const temporary = (w, roots, extra = {}) => refusedIn(w, { options: { temporaryRoots: roots }, ...extra }, 'standing-refused: control-temporary', JSON.stringify(roots));
+  let w = standingWorld(t);
+  await temporary(w, [w.mailbox]);
+  await temporary(w, [w.cfg]);
+  await temporary(w, [path.dirname(HELPER)]);
+  const helperLink = path.join(w.root, 'helper-folder-link');
+  symlinkSync(path.dirname(HELPER), helperLink);
+  await temporary(w, [helperLink], {});
+  await temporary(w, [w.skills]);
+  // The role text through a link: the skills folder given is a link whose target lies under the root.
+  const real = path.join(w.root, 'real-skills');
+  cpSkills(w.skills, real);
+  const link = path.join(w.root, 'skills-link');
+  symlinkSync(real, link);
+  await temporary(w, [real], { options: { temporaryRoots: [real], skillsDir: link } });
+  // The repository: the mailbox, the configuration and the skills lie outside the root, only the repository under it; for a claude builder and a codex reviewer.
+  for (const options of [{}, { role: 'REVIEWER', tool: 'codex' }]) {
+    w = standingWorld(t, options);
+    await temporary(w, [w.repo]);
+    assert.equal((await offerIn(w, {}, { temporaryRoots: [w.repo] })).stdout,
+      answerText({ first: `dispatch: ask ${w.tool}`, role: w.role, tool: w.tool, standing: 'standing: no control-temporary\n' }), `${w.role} ${w.tool}: offer`);
+    const asked = await w.run();
+    assert.deepEqual([asked.code, asked.stdout], [0, `dispatch: started ${w.tag}\n`], `${w.role} ${w.tool}: an asked run starts`);
+    await w.ended();
+  }
+  // A link in the configuration path or in the mailbox path never reaches CF-1.
+  w = standingWorld(t);
+  const cfgLink = path.join(w.root, 'cfg-link');
+  symlinkSync(w.cfg, cfgLink);
+  for (const roots of [[], [w.cfg]]) {
+    await refusedIn(w, { config: path.join(cfgLink, 'project-config.md'), options: { temporaryRoots: roots } }, 'standing-refused: control-not-clean', `config through a link ${roots}`);
+  }
+  const mailboxLink = path.join(w.root, 'mailbox-link');
+  symlinkSync(w.mailbox, mailboxLink);
+  for (const roots of [[], [w.mailbox]]) {
+    await refusedIn(w, { ticket: path.join(mailboxLink, 'S4', `ticket-${w.tag}.md`), options: { temporaryRoots: roots } }, 'path-not-clean', `mailbox through a link ${roots}`);
+  }
+  // TMPDIR alone, with no other root.
+  w = standingWorld(t);
+  await refusedIn(w, { envExtra: { TMPDIR: w.cfg } }, 'standing-refused: control-temporary', 'TMPDIR holds the configuration');
+  assert.equal((await inProcess(w, 'standing', { envExtra: { TMPDIR: w.home } })).stdout, `dispatch: started ${w.tag}\nstanding: start 1 of 6 in S4\n`, 'TMPDIR elsewhere');
+  await w.ended();
+});
+function cpSkills(from, to) {
+  for (const name of ['acoder-builder', 'acoder-reviewer']) {
+    mkdirSync(path.join(to, name, 'references'), { recursive: true });
+    writeFileSync(path.join(to, name, 'references', 'role.md'), readFileSync(path.join(from, name, 'references', 'role.md')));
+  }
+}
+
+test('20 CF-2, CF-3: a configuration inside the repository, a repository inside the mailbox, a configuration inside a stage folder are refused; a configuration directly in the mailbox folder or in orchestrator starts; a skills folder that is a link into the repository is control-in-repository, and one that is a link into a stage folder is control-in-stage', async t => {
+  const copyConfig = (w, folder, change = text => text) => { const file = path.join(folder, 'project-config.md'); writeFileSync(file, change(readFileSync(w.config, 'utf8'))); return file; };
+  let w = standingWorld(t);
+  await refusedIn(w, { config: copyConfig(w, w.repo) }, 'standing-refused: control-in-repository', 'a configuration inside the repository');
+  const inner = path.join(w.mailbox, 'repo');
+  mkdirSync(inner);
+  await refusedIn(w, { config: copyConfig(w, w.cfg, text => text.replace(`Repository: ${w.repo}`, `Repository: ${inner}`)) }, 'standing-refused: control-in-repository',
+    'a repository inside the mailbox');
+  w = standingWorld(t);
+  await refusedIn(w, { config: copyConfig(w, w.other) }, 'standing-refused: control-in-stage', 'a configuration inside a stage folder');
+  for (const folder of ['mailbox', 'orchestrator']) {
+    w = standingWorld(t);
+    const config = copyConfig(w, w[folder]);
+    assert.equal((await inProcess(w, 'standing', { config })).stdout, `dispatch: started ${w.tag}\nstanding: start 1 of 6 in S4\n`, `a configuration directly in ${folder}`);
+    await w.ended();
+  }
+  for (const [where, reason] of [['repo', 'control-in-repository'], ['other', 'control-in-stage']]) {
+    w = standingWorld(t);
+    cpSkills(w.skills, path.join(w[where], 'skills'));
+    const link = path.join(w.root, 'skills-link');
+    symlinkSync(path.join(w[where], 'skills'), link);
+    await refusedIn(w, { options: { skillsDir: link } }, `standing-refused: ${reason}`, `a skills folder that is a link into ${where}`);
+  }
+});
+
+test('20 S11: a configuration that is a link, or reached through a link, is control-not-clean; so is an orchestrator folder that is a link to a stage folder, and a ledger that is a link, for offer and for run', async t => {
+  const notClean = async (w, call, label) => {
+    await refusedIn(w, call, 'standing-refused: control-not-clean', `run: ${label}`);
+    assert.equal((await offerIn(w, { config: call.config })).stdout, answerText({ first: 'dispatch: ask claude', standing: 'standing: no control-not-clean\n' }), `offer: ${label}`);
+  };
+  let w = standingWorld(t);
+  const fileLink = path.join(w.root, 'config-link.md');
+  symlinkSync(w.config, fileLink);
+  await notClean(w, { config: fileLink }, 'a configuration that is a link');
+  const folderLink = path.join(w.root, 'cfg-link');
+  symlinkSync(w.cfg, folderLink);
+  await notClean(w, { config: path.join(folderLink, 'project-config.md') }, 'a configuration reached through a link');
+  w = standingWorld(t);
+  writeFileSync(path.join(w.other, 'tickets.json'), readFileSync(w.ledger));
+  rmSync(w.orchestrator, { recursive: true });
+  symlinkSync(w.other, w.orchestrator);
+  await notClean(w, {}, 'an orchestrator folder that is a link to a stage folder');
+  w = standingWorld(t);
+  renameSync(w.ledger, path.join(w.root, 'ledger.json'));
+  symlinkSync(path.join(w.root, 'ledger.json'), w.ledger);
+  await notClean(w, {}, 'a ledger that is a link');
+  // F14 of r23: a configuration that is no file is unreadable first; a missing orchestrator folder passes in offer only; any other kind of entry does not.
+  w = standingWorld(t);
+  const folder = path.join(w.root, 'config-folder.md');
+  mkdirSync(folder);
+  assert.equal((await offerIn(w, { config: folder })).stdout, 'dispatch: manual config-unreadable\n');
+  await refusedIn(w, { config: folder }, 'config-unreadable', 'a configuration that is a folder');
+  w = standingWorld(t);
+  rmSync(w.orchestrator, { recursive: true });
+  assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'offer: no orchestrator folder yet');
+  await refusedIn(w, {}, 'standing-refused: control-not-clean', 'run: no orchestrator folder');
+  writeFileSync(w.orchestrator, 'a file\n');
+  assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: ask claude', standing: 'standing: no control-not-clean\n' }), 'offer: an orchestrator that is a file');
+  w = standingWorld(t);
+  rmSync(w.ledger);
+  assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'offer: no ledger yet');
+  mkdirSync(w.ledger);
+  assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: ask claude', standing: 'standing: no control-not-clean\n' }), 'offer: a ledger that is a folder');
+});
+
+test('20 CF-1: the command-line entry passes no options to offer and run, and the default roots hold the eight entries', async t => {
+  guard('TEMPORARY_ROOTS');
+  const source = readFileSync(HELPER, 'utf8');
+  const entry = source.slice(source.indexOf('// ---- Command-line entry'));
+  assert.match(entry, /await handler\(rest, env\)/);
+  assert.doesNotMatch(entry, /temporaryRoots|skillsDir/);
+  assert.deepEqual(helper.TEMPORARY_ROOTS, ['/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', '/var/folders', '/private/var/folders', '/dev/shm', os.tmpdir()]);
+  // The default in behavior: no temporaryRoots and no TMPDIR, a world under os.tmpdir(), the eighth entry.
+  const w = standingWorld(t);
+  const env = w.env();
+  assert.equal(env.TMPDIR, undefined);
+  const before = snapshot(w.mailbox);
+  const run = await helper.run(['--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort, '--basis', 'standing', '--offered', w.offeredValue()],
+    env, { skillsDir: w.skills });
+  assert.deepEqual([run?.exitCode, run?.stdout], [3, 'dispatch: refused: standing-refused: control-temporary\n']);
+  const offered = await helper.offer(['--config', w.config, '--role', 'BUILDER', '--model', w.model, '--effort', w.effort, '--tag', w.tag, '--tier', 'LOW'], env, { skillsDir: w.skills });
+  assert.equal(offered?.stdout, `${ASK('claude')}standing: no control-temporary\n`);
+  assert.deepEqual(snapshot(w.mailbox), before);
+});
+
+test('20 decision 4: six standing runs of one stage start with n 1 to 6; the seventh is cap-reached and offer says ask; a run in another stage starts with n 1; asked starts are not counted', async t => {
+  guard('STANDING_CAP', 'sameStage');
+  assert.equal(helper.STANDING_CAP, 6);
+  assert.equal(helper.sameStage('s4', 'S4'), true, 'two names equal in lower case are one stage, on every platform');
+  assert.equal(helper.sameStage('S4', 'S5'), false);
+  let w = standingWorld(t);
+  await w.start();
+  await w.ended();
+  for (let n = 1; n <= 6; n += 1) {
+    const tag = `demo-S4-B-BUILD-r${n}`;
+    addTicket(w, tag);
+    const result = await inProcess(w, 'standing', { tag });
+    assert.deepEqual([result.code, result.stdout], [0, `dispatch: started ${tag}\nstanding: start ${n} of 6 in S4\n`], tag);
+    await endedAt(w.stage, tag);
+  }
+  addTicket(w, 'demo-S4-B-BUILD-r7');
+  await refusedIn(w, { tag: 'demo-S4-B-BUILD-r7' }, 'standing-refused: cap-reached', 'the seventh');
+  assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: ask claude', standing: 'standing: no cap-reached\n' }));
+  const s5 = path.join(w.mailbox, 'S5');
+  mkdirSync(s5);
+  const ticket = addTicket(w, 'demo-S5-B-BUILD-r1', { folder: s5 });
+  assert.equal((await inProcess(w, 'standing', { tag: 'demo-S5-B-BUILD-r1', ticket })).stdout, 'dispatch: started demo-S5-B-BUILD-r1\nstanding: start 1 of 6 in S5\n');
+  await endedAt(s5, 'demo-S5-B-BUILD-r1');
+  assert.equal((await offerIn(w, { tag: 'demo-S7-B-BUILD-r1' })).stdout, answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S7\n' }), 'a stage with no folder');
+  // The fixed rule of K-4, each from a stage with five standing records.
+  w = standingWorld(t);
+  for (let n = 1; n <= 5; n += 1) await launch(w, `demo-S4-B-BUILD-r${n}`);
+  addTicket(w, 'demo-S4-B-BUILD-r6');
+  for (const [label, make] of [['a record that is not JSON', file => writeFileSync(file, '{not json')], ['a record of v0.3.1', file => writeFileSync(file, JSON.stringify({ format: 'acoder-dispatch/1', state: 'ended', exit_code: 0 }))],
+    ['another start_basis', file => writeFileSync(file, JSON.stringify({ start_basis: 'Standing' }))], ['a folder', file => mkdirSync(file)]]) {
+    const file = recordAt(w.stage, 'demo-S4-R-CODE-r70');
+    make(file);
+    await refusedIn(w, { tag: 'demo-S4-B-BUILD-r6' }, 'standing-refused: cap-reached', label);
+    rmSync(file, { recursive: true });
+  }
+  const failed = await inProcess(w, 'standing', { tag: 'demo-S4-B-BUILD-r6', options: { spawnSupervisor: () => { throw Object.assign(new Error('x'), { code: 'EAGAIN' }); } } });
+  assert.deepEqual([failed.code, failed.stdout], [3, 'dispatch: refused: could-not-start-supervisor\n']);
+  addTicket(w, 'demo-S4-B-BUILD-r7');
+  await refusedIn(w, { tag: 'demo-S4-B-BUILD-r7' }, 'standing-refused: cap-reached', 'a standing record of could-not-start-supervisor counts');
+  w = standingWorld(t);
+  for (let n = 1; n <= 5; n += 1) await launch(w, `demo-S4-B-BUILD-r${n}`);
+  addTicket(w, 'demo-S4-B-BUILD-r6', { dispatchLine: 'Dispatch: process claude' });
+  assert.equal((await inProcess(w, 'asked', { tag: 'demo-S4-B-BUILD-r6' })).stdout, 'dispatch: started demo-S4-B-BUILD-r6\n', 'an asked start answers one line');
+  assert.equal((await endedAt(w.stage, 'demo-S4-B-BUILD-r6')).start_basis, 'asked');
+  addTicket(w, 'demo-S4-B-BUILD-r7');
+  assert.equal((await inProcess(w, 'standing', { tag: 'demo-S4-B-BUILD-r7' })).stdout, 'dispatch: started demo-S4-B-BUILD-r7\nstanding: start 6 of 6 in S4\n', 'a record that says asked does not count');
+  await endedAt(w.stage, 'demo-S4-B-BUILD-r7');
+  // Six records in a folder s4: the same stage as S4. Where the file system holds S4 and s4 as one folder, the six lie in S4 under tags that spell s4.
+  w = standingWorld(t);
+  const lower = path.join(w.mailbox, 's4');
+  const oneFolder = existsSync(lower);
+  if (!oneFolder) mkdirSync(lower);
+  for (let n = 1; n <= 6; n += 1) seedRecord(oneFolder ? w.stage : lower, `demo-s4-B-BUILD-r${n}`, { start_basis: 'standing', state: 'ended', exit_code: 0, signal: null });
+  await refusedIn(w, {}, 'standing-refused: cap-reached', `six records in s4 (one folder here: ${oneFolder})`);
+  // A listing that fails gives the cap (F8 of r23).
+  if (process.getuid?.() !== 0) {
+    for (const folder of ['stage', 'mailbox']) {
+      w = standingWorld(t);
+      chmodSync(w[folder], 0o300);
+      try {
+        await refusedIn(w, {}, 'standing-refused: cap-reached', `a ${folder} folder that cannot be listed`);
+        assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: ask claude', standing: 'standing: no cap-reached\n' }), `offer: a ${folder} folder that cannot be listed`);
+      } finally { chmodSync(w[folder], 0o755); }
+    }
+  }
+});
+
+const R = n => `demo-S4-R-CODE-r${n}`;
+const linkTo = (line, n) => [`${line} ${R(n)}`];
+
+test('20 decision 3: a Fallback of, a Follow-up of and a Retry of ticket each start as a standing run when the named ticket is a launched standing start with the required link, and each is original-not-standing when the named tag has no record or an asked record; the same six for offer with its three flags; no answer and no refusal holds the id retry', async t => {
+  guard('STANDING_REASONS');
+  assert.ok(!helper.STANDING_REASONS.some(id => id.includes('retry')), 'no reason id says retry');
+  // The chain: a first ticket, its fallback, a follow-up of the fallback, the retry of the follow-up; two builder starts fill the count so the retry is the 6th.
+  let w = standingWorld(t, { role: 'REVIEWER' });
+  await launch(w, w.tag);
+  const offerFor = (flag, named, tag = R(40)) => offerIn(w, { tag, extra: [flag, named] }).then(result => result.stdout);
+  const standingAnswer = n => answerText({ first: 'dispatch: standing claude', role: 'REVIEWER', standing: `standing: start ${n} of 6 in S4\n` });
+  assert.equal(await offerFor('--fallback-of', w.tag), standingAnswer(2));
+  await launch(w, 'demo-S4-B-BUILD-r50');
+  let record = await launch(w, R(29), { header: linkTo('Fallback of:', 28) });
+  assert.equal(record.standing?.n, 3);
+  assert.equal(await offerFor('--follow-up-of', R(29)), standingAnswer(4));
+  assert.equal((await launch(w, R(30), { header: linkTo('Follow-up of:', 29) })).standing?.n, 4);
+  await launch(w, 'demo-S4-B-BUILD-r51');
+  assert.equal(await offerFor('--retry-of', R(30)), standingAnswer(6));
+  addTicket(w, R(31), { header: linkTo('Retry of:', 30) });
+  assert.equal((await inProcess(w, 'standing', { tag: R(31) })).stdout, `dispatch: started ${R(31)}\nstanding: start 6 of 6 in S4\n`, 'with five counted records the retry is n 6');
+  await endedAt(w.stage, R(31));
+  addTicket(w, R(32), { header: linkTo('Retry of:', 30) });
+  await refusedIn(w, { tag: R(32) }, 'standing-refused: cap-reached', 'the same cap: with six it is cap-reached');
+  assert.equal(await offerFor('--retry-of', R(30)), answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no cap-reached\n' }));
+  // original-not-standing: no record, an asked record (each named ticket with the link its successor requires).
+  w = standingWorld(t, { role: 'REVIEWER' });
+  addTicket(w, R(61), { dispatchLine: 'Dispatch: process claude' });
+  addTicket(w, R(62), { dispatchLine: 'Dispatch: process claude', header: linkTo('Fallback of:', 61) });
+  addTicket(w, R(63), { dispatchLine: 'Dispatch: process claude', header: linkTo('Follow-up of:', 62) });
+  for (const n of [61, 62, 63]) {
+    assert.equal((await inProcess(w, 'asked', { tag: R(n) })).stdout, `dispatch: started ${R(n)}\n`);
+    await endedAt(w.stage, R(n));
+  }
+  const notStanding = answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no original-not-standing\n' });
+  let next = 70;
+  for (const [line, flag, asked] of [['Fallback of:', '--fallback-of', 61], ['Follow-up of:', '--follow-up-of', 62], ['Retry of:', '--retry-of', 63]]) {
+    for (const named of [90, asked]) {
+      addTicket(w, R(next), { header: linkTo(line, named) });
+      await refusedIn(w, { tag: R(next) }, 'standing-refused: original-not-standing', `${line} ${R(named)}`);
+      assert.equal(await offerIn(w, { tag: R(next), extra: [flag, R(named)] }).then(result => result.stdout), notStanding, `offer ${flag} ${R(named)}`);
+      next += 1;
+    }
+  }
+  addTicket(w, R(80), { tier: 'STANDARD', header: linkTo('Retry of:', 63) });
+  await refusedIn(w, { tag: R(80) }, 'standing-refused: tier-not-listed', 'a STANDARD retry under a line that lists REVIEWER LOW: the same tiers');
+  // original-not-standing for a standing record that never ran, a standing run refused before its record and then asked, a record of v0.3.1, a record that is not JSON,
+  // three records whose fields do not agree (F6 of r23) and a record that is a link (F15 of r23). Each named ticket is a first ticket, so only S15 can refuse.
+  w = standingWorld(t, { role: 'REVIEWER' });
+  addTicket(w, R(64));
+  const failed = await inProcess(w, 'standing', { tag: R(64), options: { spawnSupervisor: () => { throw Object.assign(new Error('x'), { code: 'EAGAIN' }); } } });
+  assert.equal(failed.stdout, 'dispatch: refused: could-not-start-supervisor\n');
+  addTicket(w, R(65));
+  assert.equal((await inProcess(w, 'standing', { tag: R(65), offered: 'claude 2.1.325 claude-sonnet-5-5 low' })).stdout, 'dispatch: refused: offer-changed\n');
+  assert.equal((await inProcess(w, 'asked', { tag: R(65) })).stdout, `dispatch: started ${R(65)}\n`);
+  await endedAt(w.stage, R(65));
+  for (const [n, content] of [[66, { format: 'acoder-dispatch/1', state: 'ended', exit_code: 0, signal: null }], [67, '{not json'],
+    [68, { start_basis: 'standing', state: 'running', exit_code: 0, signal: null }], [69, { start_basis: 'standing', state: 'ended', exit_code: 0, signal: 'SIGTERM' }],
+    [76, { start_basis: 'standing', state: 'ended', exit_code: '0', signal: null }]]) {
+    addTicket(w, R(n));
+    seedRecord(w.stage, R(n), content);
+  }
+  addTicket(w, R(77));
+  symlinkSync(recordAt(w.stage, R(65)), recordAt(w.stage, R(77)));
+  next = 81;
+  for (const named of [64, 65, 66, 67, 68, 69, 76, 77]) {
+    addTicket(w, R(next), { header: linkTo('Fallback of:', named) });
+    await refusedIn(w, { tag: R(next) }, 'standing-refused: original-not-standing', `the fallback of ${R(named)}`);
+    next += 1;
+  }
+  // A standing start that a signal ended ran: its fallback starts (F6 of r23).
+  w = standingWorld(t, { role: 'REVIEWER' });
+  const go = path.join(w.root, 'never');
+  assert.equal((await inProcess(w, 'standing', { envExtra: { STUB_GO: go, STUB_STARTED: path.join(w.root, 'started') } })).code, 0);
+  const running = await waitFor(() => { try { const r = w.readRecord(); return r.state === 'running' ? r : null; } catch { return null; } }, 'running');
+  process.kill(running.supervisor_pid, 'SIGTERM');
+  assert.deepEqual([(await w.ended()).exit_code, w.readRecord().signal], [null, 'SIGTERM']);
+  assert.equal((await launch(w, R(29), { header: linkTo('Fallback of:', 28) })).standing?.n, 2, 'the fallback of a start that a signal ended');
+});
+
+test('20 DoD-4: the record of a standing start and of an asked start: start_basis, offered and standing, every field typed and exact (n, cap 6, the stage of the tag, the tier of the header); standing is null for asked; the three fields are unchanged in the ended record', async t => {
+  for (const [label, envExtra] of [['exit 0 with a marker', w => ({ STUB_WRITE: JSON.stringify(w.reports(w.stage)) })], ['a non-zero exit', () => ({ STUB_EXIT: '5' })]]) {
+    for (const tier of ['LOW', 'STANDARD']) {
+      const w = standingWorld(t, { tier });
+      const go = path.join(w.root, 'go');
+      assert.equal((await inProcess(w, 'standing', { envExtra: { ...envExtra(w), STUB_GO: go } })).code, 0);
+      const first = w.readRecord();
+      const fields = { start_basis: 'standing', offered: 'claude 2.1.325 claude-sonnet-5-5 high', standing: { n: 1, cap: 6, stage: 'S4', tier } };
+      assert.deepEqual({ start_basis: first.start_basis, offered: first.offered, standing: first.standing }, fields, `${label} ${tier}: at the start`);
+      assert.ok(Number.isInteger(first.standing?.n) && typeof first.offered === 'string', 'typed');
+      assert.deepEqual(Object.keys(first).slice(Object.keys(first).indexOf('owner_lines') + 1, Object.keys(first).indexOf('owner_lines') + 4), ['start_basis', 'offered', 'standing'], 'after owner_lines');
+      writeFileSync(go, 'go');
+      const ended = await w.ended();
+      assert.deepEqual({ start_basis: ended.start_basis, offered: ended.offered, standing: ended.standing }, fields, `${label} ${tier}: in the ended record`);
+      assert.equal(ended.end_marker_found, label === 'exit 0 with a marker');
+    }
+    const asked = world(t);
+    await asked.start(envExtra(asked));
+    const record = await asked.ended();
+    assert.deepEqual({ start_basis: record.start_basis, offered: record.offered, standing: record.standing }, { start_basis: 'asked', offered: 'claude 2.1.325 claude-sonnet-5-5 high', standing: null }, `${label}: asked`);
+    // An asked start of a ticket whose header has the standing form: the basis is the one of --basis, never the header's.
+    const askedStanding = standingWorld(t);
+    await askedStanding.start(envExtra(askedStanding));
+    const kept = await askedStanding.ended();
+    assert.deepEqual({ start_basis: kept.start_basis, offered: kept.offered, standing: kept.standing }, { start_basis: 'asked', offered: 'claude 2.1.325 claude-sonnet-5-5 high', standing: null },
+      `${label}: asked with the standing header`);
+  }
+});
+
+test('20: a standing process gets the same vector, settings, prompt, working directory and environment as an asked one of the same pair, for the three pairs', async t => {
+  const gather = async (w, start) => {
+    await start();
+    const record = await w.ended();
+    const [call] = w.runs();
+    const settingsText = textOf(path.join(w.scratch, `dispatch-settings-${w.tag}.json`));
+    const neutral = value => JSON.stringify(value).replaceAll(w.root, '<root>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, '<session-id>').replace(/[0-9a-f]{64}/g, '<sha256>');
+    return {
+      args: neutral(call.args), stdin: call.stdin, stdinKind: call.stdinKind, cwd: neutral(call.cwd), env: [...call.env].sort(), settings: settingsText === null ? null : neutral(settingsText),
+      record: neutral({ argv: record.argv, cwd: record.cwd, forbid: record.forbid, report_dir: record.report_dir, report_copy: record.report_copy, prompt_source: record.prompt_source, settings: record.settings.map(entry => entry.sha256) }),
+      tool: call.name, roleTextHash: record.prompt_source.role_text_sha256,
+    };
+  };
+  for (const [role, tool] of PAIRS) {
+    const a = world(t, { role, tool });
+    const asked = await gather(a, () => a.start());
+    const s = standingWorld(t, { role, tool });
+    const standing = await gather(s, async () => assert.equal((await inProcess(s)).code, 0));
+    assert.deepEqual(standing, asked, `${role} ${tool}`);
+    assert.ok(!standing.env.includes('ACODER_PUSHOVER_TOKEN') && !standing.env.includes('ACODER_PUSHOVER_USER'));
+  }
+  const s = standingWorld(t, { role: 'REVIEWER', tool: 'codex' });
+  await refusedIn(s, { forbid: [s.stage, s.orchestrator] }, 'forbid-missing-required', 'a standing codex reviewer whose list lacks a required folder');
+  const a = world(t, { role: 'REVIEWER', tool: 'codex' });
+  a.forbid = [a.stage, a.orchestrator];
+  assert.equal((await a.run()).stdout, 'dispatch: refused: forbid-missing-required\n', 'the asked one');
+  assert.ok((await offerIn(s)).stdout.includes(`not-enforced: ${NOT_ENFORCED.codex}\n`), 'the standing answer names what is not enforced');
+  assert.ok((await a.offer('REVIEWER')).stdout.includes(`not-enforced: ${NOT_ENFORCED.codex}\n`), 'the ask answer names it');
+});
+
+test('20: every new output line and record field is built from declared inputs; none holds an environment variable or its value', async t => {
+  const canaries = { CANARY_MODEL_ID: 'gpt-canary-7', CANARY_EFFORT: 'canaryeffort' };
+  const clean = text => { for (const word of [...Object.keys(canaries), ...Object.values(canaries), 'ACODER_PUSHOVER', 'token-value', 'user-value']) assert.ok(!text.includes(word), `${word} in ${text}`); };
+  const w = standingWorld(t, { role: 'REVIEWER' });
+  const standingOffer = (await offerIn(w, {}, {}, canaries)).stdout;
+  assert.equal(standingOffer, answerText({ first: 'dispatch: standing claude', role: 'REVIEWER', standing: 'standing: start 1 of 6 in S4\n' }));
+  const askOffer = (await offerIn(world(t, { role: 'REVIEWER' }), {}, {}, canaries)).stdout;
+  assert.equal(askOffer, answerText({ first: 'dispatch: ask claude', role: 'REVIEWER' }));
+  const outputs = [standingOffer, askOffer];
+  const started = await inProcess(w, 'standing', { envExtra: canaries });
+  assert.equal(started.stdout, `dispatch: started ${w.tag}\nstanding: start 1 of 6 in S4\n`);
+  const record = await w.ended();
+  assert.deepEqual({ start_basis: record.start_basis, offered: record.offered, standing: record.standing },
+    { start_basis: 'standing', offered: `claude 2.1.325 ${MODEL_ID.claude} high`, standing: { n: 1, cap: 6, stage: 'S4', tier: 'LOW' } });
+  const asked = world(t, { role: 'REVIEWER' });
+  const askedStart = await asked.run([], canaries);
+  assert.equal(askedStart.stdout, `dispatch: started ${asked.tag}\n`);
+  const askedRecord = await asked.ended();
+  for (const text of [JSON.stringify(record), JSON.stringify(askedRecord)]) clean(text);
+  outputs.push(started.stdout, askedStart.stdout);
+  for (const [world2, call, reason] of [[standingWorld(t), { offered: 'claude 2.1.325 claude-sonnet-5-5 low', envExtra: canaries }, 'offer-changed'],
+    [standingWorld(t, { dispatchLine: 'Dispatch: process claude' }), { envExtra: canaries }, 'basis-mismatch'],
+    [standingWorld(t, { tier: 'HIGH' }), { envExtra: canaries }, 'standing-refused: tier-high']]) {
+    const result = await inProcess(world2, 'standing', call);
+    assert.equal(result.stdout, `dispatch: refused: ${reason}\n`);
+    outputs.push(result.stdout);
+  }
+  const usage = await offerIn(w, { tag: R(40), extra: ['--fallback-of', canaries.CANARY_MODEL_ID] }, {}, canaries);
+  assert.equal(usage.code, 2);
+  outputs.push(usage.stdout);
+  const lined = standingWorld(t, { role: 'REVIEWER', headerExtra: [`Fallback of: ${canaries.CANARY_MODEL_ID}`] });
+  await refusedIn(lined, { envExtra: canaries }, 'standing-refused: header-lines', 'a Fallback of: line that holds a canary');
+  assert.ok(!existsSync(lined.record), 'no record');
+  for (const text of outputs) clean(text);
+});
+
+test('20 S15a: the chain: a fallback of a fallback, of a follow-up and of a retry, a follow-up of a first ticket, of a follow-up and of a retry, a retry of a first ticket, of a fallback and of a retry are each chain-not-allowed, for run and for offer; a named ticket with an invalid header is chain-not-allowed for a fallback, a follow-up and a retry alike; a valid first ticket and a valid single link pass; original-not-standing comes before chain-not-allowed and cap-reached after it', async t => {
+  const w = standingWorld(t, { role: 'REVIEWER' });
+  await launch(w, w.tag);
+  await launch(w, R(29), { header: linkTo('Fallback of:', 28) });
+  await launch(w, R(30), { header: linkTo('Follow-up of:', 29) });
+  await launch(w, R(31), { header: linkTo('Retry of:', 30) });
+  const chain = answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no chain-not-allowed\n' });
+  const FLAG = { 'Fallback of:': '--fallback-of', 'Follow-up of:': '--follow-up-of', 'Retry of:': '--retry-of' };
+  let next = 40;
+  const refusedChain = async (line, named, label) => {
+    addTicket(w, R(next), { header: [`${line} ${named}`] });
+    await refusedIn(w, { tag: R(next) }, 'standing-refused: chain-not-allowed', label);
+    assert.equal((await offerIn(w, { tag: R(next), extra: [FLAG[line], named] })).stdout, chain, `offer: ${label}`);
+    next += 1;
+  };
+  for (const [line, named] of [['Fallback of:', 29], ['Fallback of:', 30], ['Fallback of:', 31], ['Follow-up of:', 28], ['Follow-up of:', 30], ['Follow-up of:', 31],
+    ['Retry of:', 28], ['Retry of:', 29], ['Retry of:', 31]]) {
+    await refusedChain(line, R(named), `${line} ${R(named)}`);
+  }
+  // A named ticket whose header is invalid: each time the file of the first ticket, which has a launched standing record.
+  const first = w.ticket;
+  const good = readFileSync(first, 'utf8');
+  const elsewhere = path.join(w.root, 'elsewhere.md');
+  writeFileSync(elsewhere, good);
+  for (const [label, make] of [['its file is gone', () => rmSync(first)], ['its first line names another tag', () => writeFileSync(first, good.replace(`TICKET ${w.tag}`, `TICKET ${R(99)}`))],
+    ['its second line is To: BUILDER', () => writeFileSync(first, good.replace('To: REVIEWER', 'To: BUILDER'))],
+    ['two provider lines', () => writeFileSync(first, good.replace('Notify: off', `Fallback of: ${R(1)}\nFallback of: ${R(2)}\nNotify: off`))],
+    ['a provider line whose rest is no tag', () => writeFileSync(first, good.replace('Notify: off', 'Fallback of: not a tag\nNotify: off'))],
+    ['a provider line with a tag of another stage', () => writeFileSync(first, good.replace('Notify: off', 'Fallback of: demo-S5-R-CODE-r1\nNotify: off'))],
+    ['its file is a link to a valid copy', () => symlinkSync(elsewhere, first)]]) {
+    rmSync(first, { force: true });
+    if (label !== 'its file is gone') make();
+    for (const line of ['Fallback of:', 'Follow-up of:', 'Retry of:']) await refusedChain(line, w.tag, `${line} a ticket whose ${label}`);
+  }
+  rmSync(first, { force: true });
+  writeFileSync(first, good);
+  // A named ticket written with CRLF line endings is read by the same reader as the ticket itself (F6 of r23).
+  const crlf = standingWorld(t, { role: 'REVIEWER' });
+  await launch(crlf, crlf.tag);
+  writeFileSync(crlf.ticket, readFileSync(crlf.ticket, 'utf8').replaceAll('\n', '\r\n'));
+  assert.equal((await launch(crlf, R(29), { header: linkTo('Fallback of:', 28) })).standing?.n, 2, 'the fallback of a CRLF first ticket');
+  // The order: original-not-standing, then chain-not-allowed, then cap-reached; three worlds with two faults each.
+  const x = standingWorld(t, { role: 'REVIEWER' });
+  addTicket(x, R(41), { header: linkTo('Follow-up of:', 90) });
+  await refusedIn(x, { tag: R(41) }, 'standing-refused: original-not-standing', 'S15 with S15a: no record, no ticket');
+  const y = standingWorld(t, { role: 'REVIEWER' });
+  await launch(y, y.tag);
+  addTicket(y, R(61), { dispatchLine: 'Dispatch: process claude' });
+  assert.equal((await inProcess(y, 'asked', { tag: R(61) })).code, 0);
+  await endedAt(y.stage, R(61));
+  for (let n = 1; n <= 5; n += 1) await launch(y, `demo-S4-B-BUILD-r${n}`);
+  addTicket(y, R(42), { header: linkTo('Retry of:', 28) });
+  await refusedIn(y, { tag: R(42) }, 'standing-refused: chain-not-allowed', 'S15a with S16');
+  addTicket(y, R(43), { header: linkTo('Fallback of:', 61) });
+  await refusedIn(y, { tag: R(43) }, 'standing-refused: original-not-standing', 'S15 with S16');
+});
+
+test('r25 F1: offer and run refuse a fallback whose parent record names another ticket or no ticket; the record of the parent itself passes', async t => {
+  const w = standingWorld(t, { role: 'REVIEWER' });
+  const parent = w.tag;
+  const successor = R(29);
+  const record = await launch(w, parent);
+  addTicket(w, successor, { header: [`Fallback of: ${parent}`] });
+  const ask = answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no original-not-standing\n' });
+  const { tag: _, ...untagged } = record;
+  for (const [label, content] of [['the record names another ticket', { ...record, tag: R(1) }], ['the record names no ticket', JSON.stringify(untagged)],
+    ['the tag of the record in other letters', { ...record, tag: parent.toLowerCase() }]]) {
+    seedRecord(w.stage, parent, content);
+    assert.equal((await offerIn(w, { tag: successor, extra: ['--fallback-of', parent] })).stdout, ask, `offer: ${label}`);
+    await refusedIn(w, { tag: successor }, 'standing-refused: original-not-standing', `run: ${label}`);
+  }
+  seedRecord(w.stage, parent, record);
+  assert.equal((await offerIn(w, { tag: successor, extra: ['--fallback-of', parent] })).stdout,
+    answerText({ first: 'dispatch: standing claude', role: 'REVIEWER', standing: 'standing: start 2 of 6 in S4\n' }), 'offer: the record of the parent');
+  assert.equal((await inProcess(w, 'standing', { tag: successor })).stdout, `dispatch: started ${successor}\nstanding: start 2 of 6 in S4\n`, 'run: the record of the parent');
+  await endedAt(w.stage, successor);
+});
+
+test('r25 F2: offer and run decline a configuration that is a named pipe with config-unreadable, without waiting for a writer', { skip: process.platform === 'win32' && 'mkfifo is POSIX' }, t => {
+  const w = standingWorld(t);
+  const fifo = path.join(w.cfg, 'project.fifo');
+  assert.equal(spawnSync('mkfifo', [fifo], { timeout: 3000 }).status, 0, 'mkfifo');
+  const common = ['--config', fifo, '--model', w.model, '--effort', w.effort, '--tag', w.tag];
+  const before = snapshot(w.mailbox);
+  for (const [command, flags, status, stdout] of [
+    ['offer', ['--role', 'BUILDER', '--tier', 'LOW'], 0, 'dispatch: manual config-unreadable\n'],
+    ['run', ['--ticket', w.ticket, '--basis', 'standing', '--offered', w.offeredValue()], 3, 'dispatch: refused: config-unreadable\n'],
+    ['run', ['--ticket', w.ticket, '--basis', 'asked', '--offered', w.offeredValue()], 3, 'dispatch: refused: config-unreadable\n'],
+  ]) {
+    const result = spawnSync(process.execPath, [HELPER, command, ...common, ...flags], { encoding: 'utf8', env: w.env(), timeout: 5000 });
+    assert.deepEqual([result.error?.code, result.signal, result.status, result.stdout], [undefined, null, status, stdout], `${command} ${flags.join(' ')}`);
+  }
+  assert.deepEqual(snapshot(w.mailbox), before, 'the mailbox is unchanged');
+  assert.equal(w.runs().length, 0, 'the tool never ran');
+});
+
+test('r30 F1: run refuses a ticket or a ledger that is a named pipe, ticket-unreadable or not-pending, without waiting for a writer', { skip: process.platform === 'win32' && 'mkfifo is POSIX' }, t => {
+  const pipeAt = file => { rmSync(file); assert.equal(spawnSync('mkfifo', [file], { timeout: 3000 }).status, 0, `mkfifo ${file}`); };
+  const runCli = (w, basis) => spawnSync(process.execPath, [HELPER, 'run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort,
+    '--basis', basis, '--offered', w.offeredValue()], { encoding: 'utf8', env: w.env(), timeout: 5000 });
+  for (const [label, pick, rows] of [
+    ['the ticket', w => w.ticket, [['asked', 'dispatch: refused: ticket-unreadable\n'], ['standing', 'dispatch: refused: ticket-unreadable\n']]],
+    ['the ledger', w => w.ledger, [['asked', 'dispatch: refused: not-pending\n'], ['standing', 'dispatch: refused: standing-refused: control-not-clean\n']]],
+  ]) {
+    const w = standingWorld(t);
+    pipeAt(pick(w));
+    const before = readdirSync(w.stage).sort();
+    for (const [basis, stdout] of rows) {
+      const result = runCli(w, basis);
+      assert.deepEqual([result.error?.code, result.signal, result.status, result.stdout], [undefined, null, 3, stdout], `${label} is a named pipe, --basis ${basis}`);
+    }
+    assert.deepEqual(readdirSync(w.stage).sort(), before, `${label}: no record, log or other file is made`);
+    assert.equal(w.runs().length, 0, `${label}: the tool never ran`);
+  }
+});
+
+test('r30 F2: stage-blocked: a standing start is refused, and offer says ask, while the ledger holds a blocked or rework entry of the stage that nothing supersedes; the order chain-not-allowed, stage-blocked, cap-reached; an asked start is not touched', async t => {
+  guard('STANDING_REASONS');
+  assert.deepEqual(helper.STANDING_REASONS.slice(-3), ['chain-not-allowed', 'stage-blocked', 'cap-reached'], 'stage-blocked is tested after chain-not-allowed and before cap-reached');
+  assert.equal(helper.STANDING_REASONS.length, 18, 'eighteen standing reason ids');
+  const book = w => JSON.parse(readFileSync(w.ledger, 'utf8'));
+  const store = (w, value) => writeFileSync(w.ledger, JSON.stringify(value, null, 1));
+  const push = (w, ...entries) => { const value = book(w); value.tickets.push(...entries); store(w, value); };
+  const setEntry = (w, tag, fields) => { const value = book(w); Object.assign(value.tickets.find(entry => entry.tag === tag), fields); store(w, value); };
+  const held = (tag, state, extra = {}) => ({ tag, role: roleOfTag(tag), state, revision: 0, report: null, superseded_by: null, reason: 'process exited 1 without end marker', ...extra });
+  const askBlocked = (role = 'BUILDER') => answerText({ first: 'dispatch: ask claude', role, standing: 'standing: no stage-blocked\n' });
+  for (const state of ['blocked', 'rework']) {
+    for (const tag of ['demo-S4-B-BUILD-r20', 'demo-S4-R-CODE-r20', 'demo-s4-B-BUILD-r21']) {
+      const w = standingWorld(t);
+      push(w, held(tag, state));
+      await refusedIn(w, {}, 'standing-refused: stage-blocked', `${tag} ${state}`);
+      assert.equal((await offerIn(w)).stdout, askBlocked(), `offer: ${tag} ${state}`);
+      const missing = held(tag, state);
+      delete missing.superseded_by;
+      store(w, { ...book(w), tickets: [...book(w).tickets.filter(entry => entry.tag !== tag), missing] });
+      await refusedIn(w, {}, 'standing-refused: stage-blocked', `${tag} ${state}, no superseded_by field`);
+    }
+  }
+  // Nothing holds: an entry that a ticket supersedes, an entry of another stage or of no tag, and the other states.
+  const free = standingWorld(t);
+  push(free, held('demo-S4-B-BUILD-r20', 'blocked', { superseded_by: 'demo-S4-B-BUILD-r21' }), held('demo-S3-B-BUILD-r2', 'blocked'), held('demo-S4-R-CODE-r9', 'rework', { superseded_by: 'demo-S4-R-CODE-r10' }),
+    { state: 'blocked', superseded_by: null }, held('not a tag', 'blocked'), ...['active', 'completed', 'cancelled', 'superseded', 'pending'].map((state, i) => held(`demo-S4-B-BUILD-r${70 + i}`, state)));
+  assert.equal((await offerIn(free)).stdout, answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'offer: nothing holds');
+  await launch(free, free.tag);
+  // An asked start is not touched.
+  const asked = standingWorld(t, { dispatchLine: 'Dispatch: process claude' });
+  push(asked, held('demo-S4-B-BUILD-r20', 'blocked'));
+  assert.equal((await inProcess(asked, 'asked')).stdout, `dispatch: started ${asked.tag}\n`, 'asked');
+  await endedAt(asked.stage, asked.tag);
+  // In offer: a ledger that does not exist yet passes; one that cannot be read holds it.
+  const noLedger = standingWorld(t);
+  rmSync(noLedger.ledger);
+  assert.equal((await offerIn(noLedger)).stdout, answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'offer: no ledger yet');
+  for (const [label, text] of [['not JSON', '{'], ['no list', '{"tickets":{}}'], ['an array', '[]']]) {
+    writeFileSync(noLedger.ledger, text);
+    assert.equal((await offerIn(noLedger)).stdout, askBlocked(), `offer: a ledger that is ${label}`);
+  }
+  // The chain: in offer the entry that --fallback-of or --retry-of names does not hold it (its successor supersedes it when it is written); the one that
+  // --follow-up-of names and every other entry do; in run nothing is exempt.
+  const w = standingWorld(t, { role: 'REVIEWER' });
+  await launch(w, w.tag);
+  await launch(w, R(29), { header: linkTo('Fallback of:', 28) });
+  await launch(w, R(30), { header: linkTo('Follow-up of:', 29) });
+  const offerFor = (flag, named, tag = R(40)) => offerIn(w, { tag, extra: [flag, named] }).then(result => result.stdout);
+  const standingAnswer = n => answerText({ first: 'dispatch: standing claude', role: 'REVIEWER', standing: `standing: start ${n} of 6 in S4\n` });
+  setEntry(w, w.tag, { state: 'blocked', reason: 'provider filter' });
+  assert.equal(await offerFor('--fallback-of', w.tag), standingAnswer(4), 'offer: the fallback of the blocked entry it names');
+  assert.equal(await offerFor('--follow-up-of', R(29)), askBlocked('REVIEWER'), 'offer: another entry still holds it');
+  assert.equal(await offerFor('--follow-up-of', w.tag), answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no chain-not-allowed\n' }), 'chain-not-allowed comes first');
+  setEntry(w, w.tag, { superseded_by: R(29) });
+  setEntry(w, R(29), { state: 'blocked' });
+  assert.equal(await offerFor('--follow-up-of', R(29)), askBlocked('REVIEWER'), 'offer: --follow-up-of exempts nothing');
+  setEntry(w, R(29), { state: 'completed' });
+  setEntry(w, R(30), { state: 'blocked', reason: 'provider filter' });
+  assert.equal(await offerFor('--retry-of', R(30)), standingAnswer(4), 'offer: the retry of the blocked entry it names');
+  addTicket(w, R(31), { header: linkTo('Retry of:', 30) });
+  await refusedIn(w, { tag: R(31) }, 'standing-refused: stage-blocked', 'run: the named entry not yet superseded');
+  setEntry(w, R(30), { superseded_by: R(31) });
+  assert.equal((await inProcess(w, 'standing', { tag: R(31) })).stdout, `dispatch: started ${R(31)}\nstanding: start 4 of 6 in S4\n`, 'run: superseded by the retry, it starts');
+  await endedAt(w.stage, R(31));
+  // stage-blocked comes before cap-reached.
+  for (let n = 1; n <= 2; n += 1) await launch(w, `demo-S4-B-BUILD-r${n}`);
+  addTicket(w, 'demo-S4-B-BUILD-r3');
+  await refusedIn(w, { tag: 'demo-S4-B-BUILD-r3' }, 'standing-refused: cap-reached', 'a full count');
+  push(w, held('demo-S4-B-BUILD-r9', 'rework'));
+  await refusedIn(w, { tag: 'demo-S4-B-BUILD-r3' }, 'standing-refused: stage-blocked', 'a full count and a rework entry');
+  assert.equal((await offerIn(w, { role: 'BUILDER', tag: 'demo-S4-B-BUILD-r3' })).stdout, askBlocked(), 'offer: a full count and a rework entry');
 });

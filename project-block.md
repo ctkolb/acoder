@@ -62,9 +62,16 @@ Tooling and process settings (defaults shown):
   Dispatch: optional, `manual` (the default; also `none` or no line), `ask`, or
     `<base>; <ROLE>: <manual|ask>[; <ROLE>: <manual|ask>]...`, where base is `manual`
     or `ask`, and ROLE is BUILDER or REVIEWER (upper case, each at most once). With
-    `ask` the orchestrator asks you once for each ticket of that role, before it
-    writes the ticket: `Run <tag> myself with <tool> on <model>, <effort>? yes / no`.
-    A yes covers that one ticket only; there is no standing approval. A line such as
+    `ask` the orchestrator asks you for each ticket of that role that no `Dispatch standing:` line covers,
+    before it writes the ticket: `Run <tag> myself with <tool> <x.y.z> on <model> (<model id>), <effort>? yes / no`.
+    A yes covers that one ticket and the tool version, model id and effort that the question names. When the helper
+    then refuses the start, the orchestrator tells you the reason. After a first refusal that a new look at the
+    tool and the model can answer it asks once more, with the values that hold then. When the ledger no longer
+    shows the ticket as pending, it reconciles the ledger; when a process of the ticket was started after all, it
+    waits for its end or takes the end in; when only a dispatch log is left, or a dispatch record that cannot be
+    read or is not the ticket's own (another tag or state, or not a regular file), it removes nothing, records the
+    ticket blocked and asks you; in every other case it issues the ticket again for you to dispatch by hand. A
+    standing start exists only through the `Dispatch standing:` line below. A line such as
     `standing`, `yes`, `always`, `auto`, `ask; ORCHESTRATOR: ask`, a repeated role or a
     lower-case role is declined: it counts as manual, and the orchestrator says
     "Dispatch line not used: <reason>" once. With `Reviewer dispatch: container` a
@@ -78,6 +85,53 @@ Tooling and process settings (defaults shown):
     `Dispatch:` line is read only when it begins at the first column with exactly
     `Dispatch:`. A process the orchestrator starts never sends a notification; the
     orchestrator sends its event when the process ends.
+  Dispatch standing: optional, `none` (the same as no line) or `<ROLE> <tier>[, <tier>][; <ROLE> <tier>[,
+    <tier>]]`, where ROLE is BUILDER or REVIEWER (each at most once) and tier is LOW or STANDARD (each at most once
+    for a role). For a ticket of a listed role and tier the orchestrator starts the process without the question
+    above, unless one of the following holds. It works only for a role that `Dispatch:` gives `ask`, and never for a
+    ticket that you, the objective brief or this block require to be dispatched by hand. A HIGH ticket is never
+    started this way, and a line that names HIGH is not used. Everything else stays as for an asked start: the same
+    models, tools and versions (built in, or on your `Dispatch models:` and `Dispatch tools:` lines), the same flags
+    and settings; the model and the effort are those your model plan gives the ticket. At most 6 standing starts in
+    one stage; the 7th is asked. The helper counts them from the dispatch records in the stage folder, and reads
+    there and in the ticket headers whether a fallback, a follow-up or a retry names a standing start, and the
+    ticket's tier. A process of that stage can write those files, and two starts at the same moment can both pass
+    the count (docs/accepted-limits.md, L-26). The orchestrator still comes to you first for everything that comes
+    before a ticket: an approval of a plan or a sheet, a tier, a triage, a stage close, a model your plan does not
+    name, any question it has put to you. It asks the question above for a ticket that follows a disputed finding or
+    one that raises a severity or the tier; while a blocked or failed process of the stage has no answer from you (it
+    tells you what failed and asks how to go on, and the ticket issued in its place is not started this way); and
+    when a ticket's estimate does not fit what is left or the remainder is unknown (ESTIMATE AND BUDGET in the
+    orchestrator's text; that question is then put too, and it is put for a ticket that you dispatch by hand as
+    before). One case after a blocked process needs no answer from you: a review that was itself a standing start,
+    is not itself a fallback or a retry, and that the provider stopped, when nothing else failed (a codex run whose
+    session record is not accepted, or was not found, counts as failed). Its fallback ticket, the follow-ups of that
+    fallback and the one retry of a blocked follow-up may be standing starts, each only when the ticket it names was
+    itself a standing start that ran, and inside the same tiers and the same count; one that names a ticket you were
+    asked about is never started this way, and is asked or dispatched by hand as before; when a fallback or a retry
+    is itself blocked, the stage stops and you are asked; a REWORK is never dispatched. A standing start is refused,
+    and you are asked, when the saved configuration, the mailbox, the repository or the installed skill lies in a
+    temporary folder, when the configuration, the mailbox or the skill lies inside the repository, when the
+    repository lies inside the mailbox, or the configuration or the skill inside a stage folder; and, as
+    `control-not-clean`, when the configuration is not a regular file at a clean path (absolute and resolved, with no
+    link in it), its `Mailbox:` line names no clean folder or its `Repository:` line no folder, or the `orchestrator`
+    folder of the mailbox or the ledger in it is not a real folder and a regular file (`offer` also takes them
+    missing, before the first ticket). The line is read under the same rules as `Dispatch tools:`
+    (first column, exactly `Dispatch standing:`, above the first CURRENT STATE line). A line in any other form is not
+    used and grants nothing; the reason ids are `not-read-form`, `duplicate-line`, `empty-value`, `empty-entry`,
+    `missing-tiers`, `unknown-role`, `duplicate-role`, `empty-tier`, `high-tier`, `unknown-tier`, `duplicate-tier`.
+    When the helper answers `ask` although the line is there, its line `standing: no <reason id>` says why:
+    `line-declined`, `role-not-listed`, `tier-high`, `tier-not-listed`, `control-not-clean`, `control-temporary`,
+    `control-in-repository`, `control-in-stage`, `original-not-standing`, `chain-not-allowed`, `stage-blocked`, `cap-reached`. When it
+    refuses a standing start at `run` (`standing-refused: <reason id>`), the reason is one of those or
+    `no-standing-line`, `tier-unreadable`, `header-lines`, `plan-mismatch`, `skills-dir-flag`, `stage-mismatch`. The
+    dispatch record says `start_basis: standing` or `asked`, and the run table row says "dispatched by the
+    orchestrator, standing". `stage-blocked` is the helper's own check of a blocked or failed process: it holds while
+    the ledger has an entry of the stage that is `blocked` or `rework` and that no ticket supersedes, and it is tested
+    after `chain-not-allowed` and before `cap-reached`; in `offer` the entry that a fallback or a retry replaces does
+    not count. When the line lists a role that `Dispatch:` leaves manual, or a reviewer under `Reviewer dispatch:
+    container`, the `dispatch: manual` answer of `offer` ends with the line `dispatch: note Dispatch standing: no
+    effect for <ROLE> (<reason>)`, and the orchestrator says once that the line does nothing for that role.
   Dispatch tools: optional, `none` (the same as no line) or `<tool> <x.y.z>[; <tool> <x.y.z>]`. It adds an exact
     version of `claude` or `codex` that the helper accepts besides the one it was recorded with; it never removes the
     recorded one. The tool is `claude` or `codex`, each at most once, then one space and the version: three numbers
@@ -123,7 +177,7 @@ Tooling and process settings (defaults shown):
     id. The helper does not check that a newer tool accepts those flags, and no test has started a real tool of a version
     you add (L-20 in docs/accepted-limits.md); your first dispatch with a new version shows it. When a version or a model
     comes from an owner line, `offer` prints `source: tool-version=<built-in|owner-line> model=<built-in|owner-line>`
-    after `dispatch: ask <tool>` (a version that equals the recorded one counts as `built-in`, even when your line
+    after the `offered:` line of a `dispatch: ask <tool>` or `dispatch: standing <tool>` answer (a version that equals the recorded one counts as `built-in`, even when your line
     repeats it), the dispatch record holds `tool_version_source`, `model_source` and `owner_lines` (`none`, `used` or
     `declined: <reason id>` for `tools` and for `models`), and the orchestrator's run table row gives the same two sources.
   Container limits: optional, `<minutes> minutes, <calls> calls, <tokens> tokens`
@@ -244,6 +298,7 @@ Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: proj
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
 Dispatch: manual | ask | <base>; <ROLE>: manual|ask[; ...]   (base: manual or ask; ROLE: BUILDER, REVIEWER; no line or none: manual)
+Dispatch standing: <ROLE> <tier>[, <tier>][; <ROLE> <tier>[, <tier>]] | none   (ROLE: BUILDER, REVIEWER; tier: LOW, STANDARD; needs Dispatch: ask for the role; no line: none)
 Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>] | none   (tool: claude, codex, each at most once; adds to the recorded versions; no line: none)
 Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>] | none   (tool: claude, codex; adds to the built-in models; no line: none)
 Follow-up reviewer: <model> <effort> | none   (the model of the follow-up tickets after a provider block; no line or none: the orchestrator asks)
@@ -310,6 +365,7 @@ Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: proj
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
 Dispatch: manual | ask | <base>; <ROLE>: manual|ask[; ...]   (base: manual or ask; ROLE: BUILDER, REVIEWER; no line or none: manual)
+Dispatch standing: <ROLE> <tier>[, <tier>][; <ROLE> <tier>[, <tier>]] | none   (ROLE: BUILDER, REVIEWER; tier: LOW, STANDARD; needs Dispatch: ask for the role; no line: none)
 Dispatch tools: <tool> <x.y.z>[; <tool> <x.y.z>] | none   (tool: claude, codex, each at most once; adds to the recorded versions; no line: none)
 Dispatch models: <name>: <tool> <id>[; <name>: <tool> <id>] | none   (tool: claude, codex; adds to the built-in models; no line: none)
 Follow-up reviewer: <model> <effort> | none   (the model of the follow-up tickets after a provider block; no line or none: the orchestrator asks)

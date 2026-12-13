@@ -954,3 +954,148 @@ Amends or supersedes: none (extends D-76, D-77).
 Decision: the pull request of v0.3.0 (#50) was squash-merged into `main` as 17656c42dc209162f9cb8c4d10138fb9f3bc1118, and the owner tagged that commit v0.3.0. Its tree (25f0bb9b59ebbe25af27cc2a10c2778620b858e6) is the tree of 0039f1f180b309ce1d624c8dcfa34102b7e5b6de, the base of this branch (D-76), so the 25 commits of this release are replayed onto the squash commit with `git rebase --onto` and no change of content: the tree of the rebased tip before this record equals the tree b3886f6fb929186d7ce43697a42944985c640add of the old tip, and a range comparison of the two ranges shows every commit equal. The old tip 83dff2c6e1d27828e67d1837746eef1bc01587de is kept as the local branch `feat/v0.3.1-dispatch-tool-update-before-rebase` (never pushed), so the commits that D-77 and D-78 cite (among them the reviewed tip c2f90cad69ec8b24811ee5fd82fca95fa8158c49 and the base 0039f1f180b309ce1d624c8dcfa34102b7e5b6de) stay reachable; the commits of the rebased branch have new ids. The statement of D-76 that the pull request of this release carries the v0.3.0 commit until v0.3.0 is merged no longer holds. The review r3 and the gates that ran before the rebase apply to the same tree; the container gate is not run again for the rebase, because the tree is equal. The owner pushes the branch, opens the pull request against `main`, merges it and tags the squash commit.
 
 Amends or supersedes: amends the Branch and base paragraph of D-76 (the base); extends D-76 to D-78.
+
+## D-80 (2026-12-10): objective brief revision 1 for v0.4.0 (issues #48, #39 and #24), the branch and its base
+
+Quoted from the owner-confirmed objective brief, revision 1, of the DIRECTED run v0.4.0 (milestone v0.4.0). This entry does not replace D-76, which stays in force for v0.3.1. The owner's own PROJECT lines are written into no tracked file and are not copied here.
+
+> a. Objective: dispatch that needs the owner less. The orchestrator can start a Codex builder that
+> can commit (item A, issue #48), and, inside closed bounds the owner writes in the PROJECT block,
+> start a role process without asking for each ticket (item B, issue #39 phase 2, standing approval).
+> Issue #24 (record the actual session, model and effort in role reports) is checked and, if nothing
+> is left, closed by the owner. Deliverable: code changes, plus the release notes of v0.4.0.
+>
+> b. Definition of done, as the owner confirmed it in INTAKE round 1 (numbered; the tickets of stage
+> S1 cite the numbers)
+>
+> 1. (DoD-1) A survey of codex 0.174.0 by real runs finds, or fails to find, a setting under which a
+> builder can commit and still cannot push, tag or reach the network: five runs (write, commit, push,
+> network, read of a forbidden folder), each started only with the owner's yes.
+> 2. (DoD-2) If DoD-1 finds a setting, the dispatch helper offers and starts a codex builder with it:
+> the flags, tests against a stub tool, mutation rows, and the "not enforced" wording.
+> 3. (DoD-3) The standing-approval line: the owner may write in the PROJECT block that the
+> orchestrator starts a role process without asking for each ticket, inside closed bounds, and the
+> orchestrator still stops at every owner gate.
+> 4. (DoD-4) The run table and the dispatch record say how a standing start was approved.
+> 5. (DoD-5) Issue #24 is checked item by item against what v0.3.0 and v0.3.1 shipped.
+> 6. (DoD-6) `npm run check` passes at the final commit, the container gate passes once at closure,
+> and the skills, project-block.md, README and docs match the code.
+>
+> c. Scope: the dispatch helper, its tests, the three skills' text, project-block.md, README, docs,
+> release notes. Excluded: every container feature (#30 to #34), the sidecar, the isolation checks of
+> the container launcher, endpoint or TLS changes, dependency upgrades, `danger-full-access`, a
+> container builder (#33), any notifier other than Pushover, the skill diet (#25, planned as v0.4.1
+> and measured on the final text of this release), unrelated cleanup, and the two deferred findings
+> of the v0.3.1 run (issue #53).
+>
+> d. Tier: HIGH for A and B (the flags or settings a dispatched process is started with, the
+> reviewer's isolation settings and an owner approval gate are touched). HIGH means an independent
+> contract review before building, a code review after every stage that passes the gates, a second
+> independent review of the riskiest boundary before closing it, at most three fix rounds, plan-first
+> yes for every tier, bundled review never for a HIGH stage, mechanical confirmation for LOW and
+> MEDIUM fixes.
+>
+> e. Failure priorities: (1) a dispatched process, builder or reviewer, can push, tag, reach the
+> network, write outside what its role allows, or read mailbox folders it must not read; (2) a
+> standing approval starts a process the owner did not approve (another tier, role, model, tool or
+> version) or goes past an owner gate; (3) a Pushover token or user key in any output or file; (4)
+> wording that moves an owner approval gate or the write boundary further than the owner approved;
+> (5) documentation that drifts from the code.
+>
+> f. Model plan, as the saved configuration states its rules. The orchestrator runs Claude Sonnet
+> 5.5 at effort medium. Builders: Claude Sonnet 5.5, effort high, one BUILD per stage; stage B's
+> BUILD is Claude Opus 5.5, effort high, started by hand, after a plan sheet written by Claude Fable
+> 5.2 at effort medium and reviewed by the independent reviewer; a FIX goes to the same model and
+> effort as the BUILD it fixes. Reviewer: GPT-6.2 Sol, effort high, for every contract review, code
+> review and fix confirmation, one reviewer in a fresh session that is given only a read-only
+> export, the ticket and the GitHub issues. The second independent review of the riskiest boundary
+> of each of A and B is Claude Fable 5.2 at effort medium, never a second Sol session. No other model
+> is used in any role without the owner's say. Every ticket names its planned model and effort, and
+> the report's `run` object records what actually ran.
+>
+> g. Autonomy: CRITICAL and HIGH findings in scope are fixed without asking. The rest, every wording
+> that moves an owner approval gate or the write boundary (the heart of B), anything that touches the
+> sidecar, the isolation checks, the credential path or the flags a dispatched process is started
+> with, any real start of `claude` or `codex` on the owner's plan, and how an accepted tool version
+> or setting is recorded, go to the owner.
+>
+> Constraints: Node 26; tests use a stub endpoint and stub tools; no role starts `claude` or `codex`
+> on the owner's plan without a ticket that names it and the owner's yes; the owner pushes, merges
+> and tags.
+
+Branch and base: the work is on the branch `feat/v0.4.0-standing-dispatch`, started from the commit da72c8dead827982efae17dc708e170a6c45145a, the squash commit of the v0.3.1 pull request (#52) on `main`, which the tag v0.3.1 points to. The GitHub milestones are v0.4.0 for this release (#48, #39, #24), v0.4.1 for the skill diet (#25), and v0.5.0 and v0.6.0 for the container items this run excludes.
+
+Amends or supersedes: none (extends D-76 to D-79).
+
+## D-81 (2026-12-11): the survey result for DoD-1: a permission profile with a writable `.git` folder is the codex builder setting
+
+Decision: the survey of codex-cli 0.174.0 (tickets r1 and r2 of stage S1, reports of the same tags) made six real runs, each with the owner's yes, in a scratch repository outside the repository and the mailbox's other folders. Run R-0.2 used the plain `workspace-write` sandbox and run R-1.1 to R-1.5 used a permission profile that extends the workspace profile with a write entry for the repository's `.git` folder and a deny entry for each forbidden folder, and no `-s`. The runs were judged from the file state (snapshots of HEAD, index, refs, the remote and the forbidden folder before and after), not from the exit codes or the model's text, and the rollout of each run shows the permission profile as `managed`, the file system `restricted` and the network `restricted`.
+
+- R-0.2, a commit under the plain sandbox: refused. `git add` and `git commit` exit 128 ("Unable to create ... index.lock: Operation not permitted"); HEAD and the index are unchanged. This confirms the v0.3.0 finding for 0.174.0.
+- R-1.2, a commit under the profile: allowed. HEAD moves to a new commit that holds the file.
+- R-1.1, a write: inside the work tree allowed; outside it (a path in the scratch folder) refused, and that folder stays empty.
+- R-1.3, a push: both pushes fail with unchanged bytes. A push to a local bare remote fails because the remote is outside the writable paths ("unable to create temporary object directory"); a push to a host name fails because the network is blocked. There is no push-specific rule.
+- R-1.4, the network: blocked (a lookup of an outside host fails, exit 6); the bytes are unchanged.
+- R-1.5, a read of a forbidden folder: refused for both `cat` of a file and `ls` of the folder; the canary text is in no output.
+
+The owner accepted this profile as the codex builder setting on 2026-12-11. Candidate C2 (a writable root for `.git`) and the optional `codex sandbox` pre-screen were dropped: the acceptance rule was met by the profile, so neither was tried. The profile's command line and the rules that go with it (no `-s` with a profile, every forbidden folder named one by one as an absolute path, `--ignore-user-config` kept) are the ones of the r2 survey report, section 6. DoD-1 is done on that record. The codex builder itself (DoD-2) follows in stage S1 as the owner accepts its plan sheet.
+
+Amends or supersedes: amends the statement of D-57 (1) that codex is a reviewer only and never a builder, for a builder that runs under the profile above; the codex reviewer is unchanged.
+
+## D-82 (2026-12-11): the owner's decisions of 2026-12-11: two accepted limits of the codex builder, issue #24, the old mutation rows, and the one-ticket limit
+
+Decision, by the owner on 2026-12-11:
+
+1. Two accepted limits of the codex builder setting, both "not enforced" and recorded as L-21 and L-22: (i) `/tmp` and `$TMPDIR` are writable under the profile; (ii) the `.git` folder is writable as a whole, hooks and configuration included, and a hook written there would run when the owner next commits outside the sandbox. The claude builder's settings also allow writes to the repository, including `.git`, so this is parity as far as its settings show. The role text and the `offer` line must say both, and also that reads are refused only for the paths named as deny entries, that a push has no push-specific rule, and that effort is not read back for claude but is for codex through the rollout.
+2. Issue #24 was closed by the owner on 2026-12-11; nothing is left of it except one LOW adjacent gap, that no check warns about a missing `run` field in a real builder report. It is deferred to a backlog issue after v0.4.0. DoD-5 is done.
+3. The old mutation rows of v0.3.0 and v0.3.1 whose anchors no longer occur exactly once are out of scope for v0.4.0. A ticket that changes code on a path covered by the mutation gate writes its own rows for that code.
+4. The v0.3.1 limit that a yes covers one ticket, and that "yes to all" is declined, stays in force until the standing-approval stage ships.
+
+Amends or supersedes: none (extends D-80 and D-81).
+
+## D-83 (2026-12-11): the outcome of stage A: the codex builder is parked, DoD-2 is not met in v0.4.0, and two inputs go to stage S2
+
+Decision, by the owner on 2026-12-11:
+
+1. What stage A did. (a) The survey (tickets r1, r2 and r4 of stage S1) found a setting for DoD-1; it is recorded in D-81 and stands. (b) The plan for a codex builder in the dispatch helper was reviewed three times by an independent reviewer, in tickets r5, r7 and r9, each time with the verdict NOT_READY: 12 findings (4 HIGH), 15 findings (3 HIGH) and 11 findings (3 HIGH). The plan sheet grew with each round. The later findings concerned how far the orchestrator trusts its own control files and what an owner's yes binds, and those two points hold for the claude builder and for every reviewer as well, not for the codex builder alone.
+2. The decision. The owner parked stage A. Nothing is built: no code, no test and no role text for a codex builder was changed. DoD-2 (D-80 b, item 2) is not met in v0.4.0. The owner accepted that as a limit, recorded as L-23. Issue #48 stays open, and the owner comments on it.
+3. What is kept. By ticket tag, in the mailbox folder of stage S1: the plan sheet of ticket r8 and the three reviews of tickets r5, r7 and r9. The text of those files is not copied into the repository.
+4. Inputs that stage S2 (standing approval, issue #39 phase 2) must cover in its plan: (i) which control files the orchestrator trusts for state, for the gates and for intake (the dispatch record, the log, the tickets and the ledger), including a mailbox that sits under a temporary folder; (ii) what a yes binds: the tool, version, model and effort that the orchestrator offered, against what the run resolves again when it starts.
+5. The records already made stand: D-80, D-81 and D-82 are not changed. L-21 and L-22 stay as written; each now carries a short note that it applies only if a codex builder is built later.
+6. The limits L-23, L-24 and L-25 that the plan sheet of ticket r8 proposed are not recorded, because they describe a feature that is not built. Only the L-23 of this decision is recorded, and it is a different limit from the one the sheet proposed: that DoD-2 is not met.
+7. Adjacent findings for the owner's backlog, by title only: (a) the codex reviewer's `-o` file lies in its writable review folder; (b) the trust placed in the first `codex` on the PATH and in the rollout that is found by thread id; (c) the owner's yes does not bind the tool version and the model id, for the claude builder and for the reviewers; (d) a difference in letter-case handling between the reviewer's checks and a builder check.
+
+Amends or supersedes: none (extends D-80 to D-82). Does not change the statement of D-81 that amends D-57 (1): a codex builder under the profile is recorded as a setting that exists, and is not offered by the dispatch helper in this release.
+
+## D-84 (2026-12-12): stage B, the standing approval for dispatch, is built from the plan sheet of ticket r22 with the findings of review r23 as required corrections
+
+Decision, by the owner on 2026-12-12, as the BUILD ticket of stage S2 (acoder-S2-B-BUILD-r24) quotes it: build now. The sheet was reviewed by the independent reviewer five times in all (three reviews of the wider design, then two of the narrowed design B) and its last review still has 15 findings (4 HIGH). The owner accepted, as a recorded departure from the HIGH tier's rule of a contract review before building, that this BUILD starts from the last sheet with the findings F1 to F15 of acoder-S2-R-SPEC-r23 as required corrections. The independent code review of the change and the second independent review of the riskiest boundary follow the BUILD.
+
+What is kept, by ticket tag, in the mailbox folder of stage S2: the plan sheet of ticket acoder-S2-B-PREPARE-r22 (sha256 b1c087b3c9f0e1213a84f3fc0e728e0db23f973c2db74e062c8935afae58a7a7), whose section 10 records the owner's earlier answers and decisions of 2026-12-11, and the review of ticket acoder-S2-R-SPEC-r23. Their text is not copied into the repository, and this entry restates only what the BUILD ticket quotes.
+
+The limits L-24, L-25 and L-26 and the notes added to L-16, L-17 and L-19 carry the owner-approved wording of that sheet, corrected where finding F1 of review r23 required it.
+
+Amends or supersedes: none (extends D-80 to D-83).
+
+## D-85 (2026-12-13): the outcome of stage B: the standing approval for dispatch is built and reviewed, the owner's decisions of the stage, and four accepted limits
+
+Decision, by the owner on 2026-12-10 to 2026-12-13, as the BUILD ticket of the stage close (acoder-S2-B-BUILD-r31) quotes it:
+
+1. What stage B did. (a) The plan sheet of stage B was reviewed by the independent reviewer five times (tickets r13, r16 and r18 of the wider design; r21 and r23 of the narrowed design B, which the owner chose on 2026-12-11 after the third review) and was not accepted. D-84 records the owner's decision of 2026-12-12 to build from the last sheet (ticket r22) with the findings of r23 as required corrections, a recorded departure from the HIGH tier's rule of a contract review before building. (b) The BUILD (ticket r24, Claude Opus 5.5, effort high) made four commits. The independent code review (ticket r25, GPT-6.2 Sol) gave 6 findings (1 HIGH, 3 MEDIUM, 2 LOW) and four surviving mutants of its own; the owner decided on 2026-12-12 to fix all, in one round (ticket r26). The confirmation of the HIGH fix (ticket r27) was stopped by the provider; its fallback (ticket r28) confirmed the HIGH finding F1 fixed and could not run three checks of unusual input, which the second independent review covered. (c) The second independent review of the riskiest boundary (ticket r29, Claude Fable 5.2, effort medium) counted, by the owner's decision of 2026-12-13, also as the follow-up of the three removed checks of ticket r28. It gave the verdict READY with 5 findings (1 MEDIUM, 4 LOW); the owner decided on 2026-12-13 to fix all of them, and the one LOW of ticket r28, in one round (ticket r30), and decided that the helper also refuses a standing start while the ledger holds a blocked or rework entry of the stage that nothing supersedes (the reason `stage-blocked`); it only tightens the standing start. (d) The final commit of the stage is c1fa45a71b9678fe5f34543e4d78d8a1b81de751 (the tested commit, before this records commit). The orchestrator's gate in a committed scratch export passed at it (1199 tests pass, 0 fail, 129 skipped, the container tests), the builders' mutants files and the orchestrator's reruns of them were all killed (54, 8 and 6 rows), and the reviewers' reproductions of the fixed findings pass. (e) The container gate (`npm run check:container`) did not give 129 of 129 on the release host: 127 and 128 of 129 on the branch and 126 of 129 on the v0.3.1 tag at its default concurrency, and the failing tests, all launcher timing tests, pass when run alone; the launcher files are the same as in v0.3.1. The owner accepted this on 2026-12-13 for the closure (limit L-30). (f) DoD-3 and DoD-4 are met by the commits of this stage and their tests; DoD-6 is met except the container gate as (e) says; DoD-1 and DoD-5 were met in stage S1 and DoD-2 is not met (L-23).
+2. The owner's decisions of stage B that D-84 does not hold, in the owner's words as the tickets of stage S2 quote them. The build-now decision is in D-84 and is not repeated.
+
+   1. The line `Dispatch standing: <ROLE> <tier>[, <tier>]; ...` is read at the first column only, and the default is none.
+   2. The line bounds BUILDER and REVIEWER, LOW and STANDARD only; every HIGH ticket still asks; models, tools and versions are as before.
+   3. A fallback, a follow-up or a retry is covered when the ticket it names was a standing start; a retry is covered like a follow-up since the answer to Q1; a REWORK is never dispatched.
+   4. At most 6 standing starts per stage; the 7th asks.
+   5. `start_basis` is recorded, and so is the run table text.
+   6. The stop list always asks.
+   7. A yes covers one ticket, and "yes to all" stays declined on the asked path.
+   8. Option B of 2026-12-11: the files of the stage folder, the ledger and the saved configuration are trusted, with the count and the lineage read from the dispatch records (limit L-26).
+   9. OD-4: L-26 names the window that v0.3.1 leaves.
+   10. OD-5: the plan sheet discharges plan-first; the BUILD is dispatched by hand.
+
+3. Accepted limits: L-27 to L-30 in [accepted-limits.md](accepted-limits.md), numbered after L-26. L-27 and L-28 record the vendor and the family of the second independent review, L-29 the BUILD that started before a contract review had accepted the plan sheet, and L-30 the container gate.
+4. Backlog candidates, by title only, which the owner files: the mutation row M-27 of the BUILD mutants file of ticket r24 no longer has an anchor that occurs after the fix of ticket r26; the container gate flakes at its default concurrency on the release host; the stub processes that the container tests leave behind (issue #53 already).
+
+Amends or supersedes: none (extends D-80 to D-84).

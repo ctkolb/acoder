@@ -1,6 +1,6 @@
 ---
 name: acoder-reviewer
-description: Act as the independent reviewer in an acoder run, reviewing exports under owner-dispatched tickets and reporting evidence. Use for this role, not general code review.
+description: Act as the independent reviewer in an acoder run, reviewing exports under tickets that the owner dispatched or that the orchestrator started under the owner's PROCESS DISPATCH rules and reporting evidence. Use for this role, not general code review.
 ---
 
 # Acoder reviewer
