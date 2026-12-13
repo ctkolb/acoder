@@ -181,7 +181,7 @@ If the provider's filter stops a review (it can happen when a review looks like 
 
 ## Stage close
 
-At a stage close the orchestrator asks you once to paste what `/usage` shows for each tool you used (or say `no paste`). It writes `usage-<stage>.json` in the mailbox with identifiers and counts only; it never stores your paste, and it writes null for anything it cannot read with certainty. The orchestrator uses this file when it checks what is left.
+At a stage close the orchestrator writes `usage-<stage>.json` in the mailbox with identifiers and counts only, and asks you for nothing. The reading covers the tokens of the processes that the orchestrator dispatched and the tool calls of builder reports; it does not cover a session that you started by hand (it has no token figure), and a plan percentage is not a cost, so none is read. The orchestrator uses this file when it checks what is left.
 
 When a stage meets the closure conditions the orchestrator writes the handoff, re-reads it and checks it against the ledger and Git, refreshes the CURRENT STATE lines of the saved configuration when that file is inside the mailbox (and tells you which; for a file outside the mailbox it edits nothing and prints the lines for you to change), and prints a `STAGE CLOSED` block with the full handoff path, the exact line to start a fresh orchestrator, the run table (with each ticket's session id and actual model, flagging any difference from the plan) and the decisions it needs from you. It prepares no ticket and gives no `TICKET` pointer; the fresh orchestrator issues the next stage's ticket. Then:
 

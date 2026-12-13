@@ -1347,7 +1347,7 @@ test('#59: no text of the skills, the README, project-block.md or the docs (exce
     'docs/container-mode.md'];
   for (const file of files) {
     const text = squash(await read(file));
-    assert.doesNotMatch(text, /\/usage\b|owner-pasted|no paste|paste what/i, file);
+    assert.doesNotMatch(text, /\/usage(?![-\w])|owner-pasted|no paste|paste what/i, file);
   }
   const five = await itemFive();
   assert.ok(five.length > 1500, 'item 5 is read');

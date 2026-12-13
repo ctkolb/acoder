@@ -1111,3 +1111,13 @@ Decision, by the owner on 2026-12-13, as the PROJECT block of the v0.4.1 run sta
 5. Tiers and models. #65, #57, #58 and #53 are LOW; #59, #61 and #62 are STANDARD; none is planned as HIGH. The builder is Claude Sonnet 5.5 at effort high; the reviewer is one independent reviewer of another vendor. The base is the v0.4.0 squash commit, and the owner pushes, merges and tags.
 
 Amends or supersedes: none (a new run after v0.4.0; extends D-80 to D-85).
+
+## D-87 (2026-12-13): #59, the usage paste is removed; the usage reading keeps two sources
+
+Decision, by the owner on 2026-12-13, as definition of done DoD-2 of the brief of D-86 states it and the BUILD ticket acoder-S1-B-BUILD-r1 records it:
+
+1. At a stage close the orchestrator no longer asks the owner to paste what `/usage` shows. The source `owner-pasted` is removed from the orchestrator text and from the usage-reading checker. A plan percentage does not measure what the work cost: it shows one moment of the plan, other work draws on the same plan, and the windows reset and overlap.
+2. The `process-reported` and `report-counted` entries stay as they were, and so does the `Budget:` check: it takes only the source that carries the unit and never added a pasted entry, so no figure changes. A usage file that still holds an `owner-pasted` entry is refused by the checker with one line that names the closed rule (the source must be one of the two kept). A null `tag` or `model` is refused in every entry, since the exemption was for the pasted entry only. The twelve keys of an entry stay.
+3. The STAGE CLOSED block says what the reading covers (the tokens of dispatched processes and the tool calls of builder reports) and what it does not (a session started by hand has no token figure; a plan percentage is not a cost). The README, L-18 of the accepted limits and the release notes agree.
+
+Amends or supersedes: amends D-68 (Q1, the question of the paste and the source `owner-pasted`) and the usage-reading items of D-40 and D-69 (the paste rule of F-6), whose texts stay as history; extends D-86.

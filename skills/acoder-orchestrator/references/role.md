@@ -1158,8 +1158,7 @@ the question of PROCESS DISPATCH step 2). In this order:
 2. For each entry of the line, compute used and the remainder (amount minus used). Used is the sum, for the entry's
    scope, of (a) the figures of the entries of the usage readings, taking only the entries of the source that carries
    the unit: `report-counted` entries for `tool calls` (their `tool_calls`) and `process-reported` entries for `tokens`
-   (input_tokens + output_tokens + cache_write_tokens; cache_read_tokens are not counted); `owner-pasted` entries are
-   never added; and (b) for each dispatched ticket of the scope (not the ticket you are checking, and not a ticket that
+   (input_tokens + output_tokens + cache_write_tokens; cache_read_tokens are not counted); and (b) for each dispatched ticket of the scope (not the ticket you are checking, and not a ticket that
    was never dispatched) that has no figure in the unit (no entry of that source, or a null in its entry), its reported
    count in that unit when its report has one and otherwise the figure of its own Estimate in that unit. The scope `project` is
    every reading and ticket of this run; `stage` is those of this stage.
@@ -1394,6 +1393,7 @@ SESSION HYGIENE
      RUN TABLE: <the run table, one row per ticket, with planned and actual builder and effort; a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the reason of its ledger entry: `provider filter`, or the other cause that a standing start kept beside a provider block, with the block named beside it; and for a standing start the words `dispatched by the orchestrator, standing`, its `standing.n` and its `offered` value, as in the row of step 9> | HIGH BUILD counter: <which model the next HIGH BUILD gets> (when the PROJECT block keeps them)
      SESSIONS: <ticket, session id, actual model and effort> per ticket, and any difference from the planned model flagged, and for a dispatched process the model, effort and session id of its dispatch record, with the record's path; the same tickets as the run table, a blocked attempt, its fallback and the follow-ups included
      USAGE READING: <full absolute path of usage-<stage>.json, and `usage-reading: no problems`> | not written: <reason>
+       The reading covers the tokens of dispatched processes and the tool calls of builder reports. It does not cover a session that the owner started by hand (it has no token figure), and a plan percentage is not a cost.
      DECISIONS NEEDED FROM YOU BEFORE THE NEXT STAGE (numbered; each has the
      question, my recommendation, and why it is asked; write "none" if there are none):
        1. <question> | Recommend: <answer> | Why asked: <what it changes>
@@ -1417,23 +1417,19 @@ SESSION HYGIENE
    it and check it against the ledger and Git, and say STAGE PAUSED with the full
    absolute handoff path. Recommend a fresh orchestrator only after that check.
    If the owner chooses to compact instead, write the handoff first.
-5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, ask the owner once: "Paste what
-   /usage shows for each tool you used in this stage, or say `no paste`." The question adds no approval and moves no gate.
-   Then write `<mailbox>/<stage>/usage-<stage>.json`, one file for the stage, and run
+5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write
+   `<mailbox>/<stage>/usage-<stage>.json`, one file for the stage, and run
    `node <this skill's directory>/scripts/usage-reading.mjs --file <that file>` (it reads one file, writes nothing, prints
-   `usage-reading: no problems` or one line for each problem; exit 0, 1 for problems, 2 for a usage error). Rely on the
+   `usage-reading: no problems` or one line for each problem; exit 0, 1 for problems, 2 for a usage error). The reading
+   asks the owner nothing, adds no approval and moves no gate. Rely on the
    reading only when it prints no problems; on a problem, correct the file and run it again; never weaken the file to
    pass. The file is one JSON object with exactly the keys `format` (the text `acoder-usage-reading/1`), `stage`,
    `taken_at` (the UTC time of the writing, `YYYY-MM-DDTHH:MM:SSZ`) and `entries`, a list of at least one entry. An entry
    has exactly the keys `source`, `tool`, `session_id`, `tag`, `model`, `tool_calls`, `input_tokens`, `output_tokens`,
-   `cache_read_tokens`, `cache_write_tokens`, `plan_percent_used`, `plan_window`. Only identifiers and counts are written:
+   `cache_read_tokens`, `cache_write_tokens`, `plan_percent_used`, `plan_window`. The source is `process-reported` or `report-counted`; the checker refuses any
+   other source; the plan keys `plan_percent_used` and `plan_window` are null in every entry, because a plan percentage is
+   not a cost and none is read. Only identifiers and counts are written:
    no other text, no name, no email address, no path, no money. What an entry holds, by source:
-   - `owner-pasted`: from the owner's paste, one entry for each tool that the paste covers: `tool`, `plan_percent_used`
-     (a whole number from 0 to 100, copied only when the paste labels it as used) and `plan_window` (`session` or `week`,
-     only when the paste says so); `session_id`, `tag` and `model` are null; every count is null. Copy nothing else. When
-     the paste does not show a figure you can read with certainty, write null for it and say so to the owner. The paste
-     itself stays in the conversation: never write it, a line of it, or anything else it shows, into a file, the ledger, a
-     ticket or the handoff.
    - `process-reported`: for a ticket you started under PROCESS DISPATCH, from the standard output of its run
      (`dispatch-<tag>.log`; the record `dispatch-<tag>.json` holds no counts): the whole numbers of the tool's final result,
      claude `usage.input_tokens`, `usage.output_tokens`, `usage.cache_creation_input_tokens` (written as
