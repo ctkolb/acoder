@@ -11,6 +11,12 @@ import { fileURLToPath } from 'node:url';
 import { checkReading } from '../skills/acoder-orchestrator/scripts/usage-reading.mjs';
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-orchestrator/scripts/usage-reading.mjs', import.meta.url));
+// #59 (v0.4.1): the source `owner-pasted` is gone. The entry that stood first in the base file is now a second process-reported entry (a claude one),
+// so the indexes of the entries (0, 1, 2) and the places the tests name stay the same. PASTED is the entry of a file that v0.4.0 wrote: it is refused.
+const FIRST = {
+  source: 'process-reported', tool: 'claude', session_id: 'demo-0001-wxyz', tag: 'demo-S7-B-BUILD-r7', model: 'demo-model-1', tool_calls: null, input_tokens: 900,
+  output_tokens: 200, cache_read_tokens: 600, cache_write_tokens: 40, plan_percent_used: null, plan_window: null,
+};
 const PASTED = {
   source: 'owner-pasted', tool: 'claude', session_id: null, tag: null, model: null, tool_calls: null, input_tokens: null, output_tokens: null,
   cache_read_tokens: null, cache_write_tokens: null, plan_percent_used: 42, plan_window: 'week',
@@ -23,7 +29,7 @@ const COUNTED = {
   source: 'report-counted', tool: 'claude', session_id: null, tag: 'demo-S7-B-BUILD-r8', model: 'demo-model-2', tool_calls: 41, input_tokens: null, output_tokens: null,
   cache_read_tokens: null, cache_write_tokens: null, plan_percent_used: null, plan_window: null,
 };
-const base = () => ({ format: 'acoder-usage-reading/1', stage: 'S7', taken_at: '2026-12-06T16:57:00Z', entries: [{ ...PASTED }, { ...PROCESS }, { ...COUNTED }] });
+const base = () => ({ format: 'acoder-usage-reading/1', stage: 'S7', taken_at: '2026-12-06T16:57:00Z', entries: [{ ...FIRST }, { ...PROCESS }, { ...COUNTED }] });
 const text = object => JSON.stringify(object);
 const withEntry = (index, patch) => { const file = base(); Object.assign(file.entries[index], patch); return file; };
 const problems = input => checkReading(typeof input === 'string' ? input : text(input));
@@ -40,7 +46,7 @@ const single = (input, place, fragment) => {
 
 test('a file with one entry of each source is valid; so is each entry alone', () => {
   assert.deepEqual(problems(base()), []);
-  for (const entry of [PASTED, PROCESS, COUNTED]) assert.deepEqual(problems({ ...base(), entries: [entry] }), []);
+  for (const entry of [FIRST, PROCESS, COUNTED]) assert.deepEqual(problems({ ...base(), entries: [entry] }), []);
 });
 
 test('the bounds that are valid: a count of 0 and of 2^53 - 1, a percentage of 0 and of 100, both windows and null, a null session id', () => {
@@ -85,7 +91,7 @@ test('`entries` is a list of at least one entry', () => {
 
 test('a repeated key is refused at the top level, inside an entry, and when one spelling uses an escape; the first value stays the one that is checked', () => {
   single(edit('"stage":"S7"', '"stage":"S7","stage":"S8"'), '$.stage', 'repeated key');
-  single(edit('"source":"owner-pasted"', '"source":"owner-pasted","source":"owner-pasted"'), '$.entries[0].source', 'repeated key');
+  single(edit('"source":"process-reported"', '"source":"process-reported","source":"process-reported"'), '$.entries[0].source', 'repeated key');
   single(edit('"tool":"codex"', '"tool":"codex","tool":"claude"'), '$.entries[1].tool', 'repeated key');
   single(edit('"stage":"S7"', '"stage":"S7","\\u0073tage":"S7"'), '$.stage', 'repeated key');
   single(edit('"format":"acoder-usage-reading/1"', '"format":"acoder-usage-reading/1","format":"acoder-usage-reading/1"'), '$.format', 'repeated key');
@@ -127,9 +133,26 @@ test('taken_at is a UTC time of the form YYYY-MM-DDTHH:MM:SSZ and a real calenda
   single({ ...base(), taken_at: 20261206 }, '$.taken_at', 'must be a string');
 });
 
-test('source is one of three values', () => {
-  for (const bad of ['owner pasted', 'Owner-Pasted', 'process', 'manual', '']) single(withEntry(1, { source: bad }), '$.entries[1].source', 'source');
-  for (const bad of [null, 1, true]) single(withEntry(1, { source: bad }), '$.entries[1].source');
+test('source is one of two values, and the closed rule names exactly those two', () => {
+  for (const bad of ['owner pasted', 'Owner-Pasted', 'process', 'manual', '']) single(withEntry(1, { source: bad }), '$.entries[1].source', 'source must be one of process-reported, report-counted');
+  for (const bad of [null, 1, true]) single(withEntry(1, { source: bad }), '$.entries[1].source', 'source must be one of process-reported, report-counted');
+  for (const good of ['process-reported', 'report-counted']) assert.deepEqual(problems(withEntry(1, { source: good })), [], good);
+});
+
+test('#59: an entry of the source owner-pasted, as v0.4.0 wrote it, is refused with one clear line that names the closed rule, and nothing else is said about that entry', () => {
+  const found = problems(withEntry(0, PASTED));
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0], '$.entries[0].source: source must be one of process-reported, report-counted (owner-pasted is no longer accepted)');
+  // a whole v0.4.0 file: the two kept entries are still read, the pasted one is one line
+  const old = { ...base(), entries: [{ ...PASTED }, { ...PROCESS }, { ...COUNTED }] };
+  assert.deepEqual(problems(old), ['$.entries[0].source: source must be one of process-reported, report-counted (owner-pasted is no longer accepted)']);
+  // the pasted entry alone, and in the last place
+  assert.deepEqual(problems({ ...base(), entries: [{ ...PASTED }] }), ['$.entries[0].source: source must be one of process-reported, report-counted (owner-pasted is no longer accepted)']);
+  assert.deepEqual(problems({ ...base(), entries: [{ ...PROCESS }, { ...COUNTED }, { ...PASTED }] }), ['$.entries[2].source: source must be one of process-reported, report-counted (owner-pasted is no longer accepted)']);
+  // a problem in a kept entry beside the pasted one is still reported, so the one line hides nothing
+  assert.equal(problems({ ...base(), entries: [{ ...PASTED }, { ...PROCESS, tool: 'opencode' }] }).length, 2);
+  // the words are spelled exactly: another spelling is the plain closed rule, without the note
+  assert.deepEqual(problems(withEntry(0, { source: 'owner-Pasted' })), ['$.entries[0].source: source must be one of process-reported, report-counted']);
 });
 
 test('tool is claude or codex; opencode and everything else is refused', () => {
@@ -158,13 +181,13 @@ test('model follows the launcher\'s model-id rule: segments of [A-Za-z0-9._:-], 
   single(withEntry(1, { model: 9 }), '$.entries[1].model');
 });
 
-test('tag and model may be null only in an owner-pasted entry', () => {
-  assert.deepEqual(problems(withEntry(0, { tag: 'demo-S7-B-BUILD-r8', model: 'demo-model' })), [], 'a paste may carry them');
-  for (const index of [1, 2]) {
+test('tag and model are never null: the exemption of the owner-pasted entry is gone', () => {
+  for (const index of [0, 1, 2]) {
     single(withEntry(index, { tag: null }), `$.entries[${index}].tag`, 'null');
     single(withEntry(index, { model: null }), `$.entries[${index}].model`, 'null');
   }
   assert.equal(problems(withEntry(1, { tag: null, model: null })).length, 2);
+  for (const line of [...problems(withEntry(1, { tag: null })), ...problems(withEntry(1, { model: null }))]) assert.doesNotMatch(line, /owner-pasted/, 'the old reason is gone');
 });
 
 test('the five counts are JSON integers written without sign, fraction, exponent or leading zero, at most 2^53 - 1, or null', () => {
@@ -184,8 +207,9 @@ test('the five counts are JSON integers written without sign, fraction, exponent
 test('plan_percent_used is a whole number from 0 to 100, or null', () => {
   for (const bad of [101, 1000, -1, 12.5]) single(withEntry(0, { plan_percent_used: bad }), '$.entries[0].plan_percent_used');
   for (const bad of ['50%', '50', true]) single(withEntry(0, { plan_percent_used: bad }), '$.entries[0].plan_percent_used');
-  single(edit('"plan_percent_used":42', '"plan_percent_used":42.0'), '$.entries[0].plan_percent_used');
-  single(edit('"plan_percent_used":42', '"plan_percent_used":4.2e1'), '$.entries[0].plan_percent_used');
+  const raw = text(withEntry(0, { plan_percent_used: 42 }));
+  single(raw.replace('"plan_percent_used":42', '"plan_percent_used":42.0'), '$.entries[0].plan_percent_used');
+  single(raw.replace('"plan_percent_used":42', '"plan_percent_used":4.2e1'), '$.entries[0].plan_percent_used');
 });
 
 test('plan_window is session, week or null', () => {
