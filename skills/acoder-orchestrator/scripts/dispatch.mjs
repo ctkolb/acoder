@@ -308,8 +308,9 @@ function recordAt(file) {
     return value !== null && BASES.includes(value.start_basis) ? { basis: value.start_basis, value } : { basis: null, value: null };
   } catch { return { basis: null, value: null }; }
 }
-// S15: a launched standing start: a standing record that says ended with an exit code and no signal, or a signal and no exit code (F6 of r23).
-const launchedStanding = ({ basis, value }) => basis === 'standing' && value.state === 'ended'
+// S15: a launched standing start of the named ticket: a standing record whose tag is exactly that ticket's tag (F1 of r25) and that says ended with an exit
+// code and no signal, or a signal and no exit code (F6 of r23).
+const launchedStanding = ({ basis, value }, named) => basis === 'standing' && value.tag === named && value.state === 'ended'
   && ((Number.isInteger(value.exit_code) && value.signal === null) || (value.exit_code === null && typeof value.signal === 'string' && value.signal !== ''));
 // S15a: the link of the named ticket, read from its ticket file in the stage folder (a regular file, never a link): its line, or null when the header
 // is not a valid header of that tag (an invalid header equals no required value).
@@ -396,7 +397,7 @@ function standingProblem(c, ids) {
     },
     'control-in-repository': () => [c.mailbox, c.config, HELPER_FILE, c.rolePath].some(p => under(c.repository, p)) || under(c.mailbox, c.repository),
     'control-in-stage': () => [c.config, HELPER_FILE, c.rolePath].some(p => inStage(c.mailbox, p)),
-    'original-not-standing': () => c.named !== undefined && !launchedStanding(recordAt(path.join(c.stageFolder, `dispatch-${c.named}.json`))),
+    'original-not-standing': () => c.named !== undefined && !launchedStanding(recordAt(path.join(c.stageFolder, `dispatch-${c.named}.json`)), c.named),
     'chain-not-allowed': () => c.named !== undefined && namedLink(c.stageFolder, c.named) !== PROVIDER_LINES[c.line],
     'cap-reached': () => (c.count = standingCount(c.mailboxOfStage, c.stage)) >= STANDING_CAP,
   };
@@ -418,8 +419,9 @@ function parseFlags(argv, flags, repeatable = []) {
 
 // ---- Files ----
 const linesOfText = text => text.split('\n');
+// Only a regular file is read (a link to one is followed): a named pipe or a device is never opened, so a read cannot wait for a writer (F2 of r25).
 function readLines(file) {
-  try { return linesOfText(readFileSync(file, 'utf8')); } catch { return null; }
+  try { return statSync(file).isFile() ? linesOfText(readFileSync(file, 'utf8')) : null; } catch { return null; }
 }
 // The PROJECT part of a saved configuration: the lines before the first CURRENT STATE line.
 function projectLines(file) {
