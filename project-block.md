@@ -68,9 +68,10 @@ Tooling and process settings (defaults shown):
     then refuses the start, the orchestrator tells you the reason. After a first refusal that a new look at the
     tool and the model can answer it asks once more, with the values that hold then. When the ledger no longer
     shows the ticket as pending, it reconciles the ledger; when a process of the ticket was started after all, it
-    waits for its end or takes the end in; when only a dispatch log is left, it records the ticket blocked and asks
-    you; in every other case it issues the ticket again for you to dispatch by hand. A standing start exists only
-    through the `Dispatch standing:` line below. A line such as
+    waits for its end or takes the end in; when only a dispatch log is left, or a dispatch record that cannot be
+    read or is not the ticket's own (another tag or state, or not a regular file), it removes nothing, records the
+    ticket blocked and asks you; in every other case it issues the ticket again for you to dispatch by hand. A
+    standing start exists only through the `Dispatch standing:` line below. A line such as
     `standing`, `yes`, `always`, `auto`, `ask; ORCHESTRATOR: ask`, a repeated role or a
     lower-case role is declined: it counts as manual, and the orchestrator says
     "Dispatch line not used: <reason>" once. With `Reviewer dispatch: container` a

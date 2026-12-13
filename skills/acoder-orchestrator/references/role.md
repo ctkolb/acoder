@@ -163,9 +163,10 @@ report-ready with --count <the number of entries in its report's "findings" list
 A process you started under PROCESS DISPATCH never sends. When it ends, send that role's event yourself, under that
 role's setting, with that ticket:
   node <this skill's directory>/scripts/notify.mjs --role <BUILDER|REVIEWER> --action <report-ready|blocked> (--count <N> | --cause other) --ticket <absolute ticket path>
-report-ready (REVIEWER: --count <the number of entries in its report's "findings" list>; BUILDER: no flag) only when the
-dispatch record's `end_marker_found` is true, intake passed, the report has status "ready" (builder) or "complete"
-(reviewer) and, for a codex reviewer, the record's rollout is accepted; in every other case blocked with --cause other,
+report-ready (REVIEWER: --count <the number of entries in its report's "findings" list>; BUILDER: no flag) only when step 6
+of PROCESS DISPATCH found no cause: the dispatch record's `end_marker_found` is true, intake passed, the report has status
+"ready" (builder) or "complete" (reviewer), no gate word is `unverified: differs` and, for a codex reviewer, the record's
+rollout is accepted; in every other case blocked with --cause other,
 also when the process ended without its end marker, or its supervisor was lost or could not start. The event
 `process-ended` (`--role ORCHESTRATOR --action process-ended` with `--config`) is sent only when a container run started
 but left no run record (CONTAINER DISPATCH step 5).
@@ -642,11 +643,16 @@ itself, from closed tables; you pass it no flag, text or prompt for the tool.
       `report_copy.ok` false, say which copy failed; the files stay in its `review-<tag>` folder. Both files
       `missing` is what a process that wrote no report leaves; any other copy error (`exists`, `not-a-regular-file`,
       `write-failed`, or one file copied and the other not) is a cause of its own.
-   c. The model gate of step 8 and, for a codex reviewer, the rollout, from the record.
+   c. The model gate of step 8 and, for a codex reviewer, the rollout, from the record. A gate word
+      `unverified: differs` and a rollout that is not accepted are each a cause.
    d. For a REVIEWER ticket that a or b blocked, the detection of PROVIDER FILTER, which prints one line.
-   Then record the ticket `blocked` with every cause that a to d found as its reason; for a ticket that a blocked,
-   the owner is told and the event is sent as in b. What follows is decided after that, by item 3 of STANDING START
-   and by PROVIDER FILTER. A dispatched process cannot be sent a REWORK: reissue.
+   When a to d found a cause, record the ticket `blocked` with every cause that they found as its reason; for a
+   ticket that a blocked, the owner is told and the event is sent as in b. What follows is decided after that, by
+   item 3 of STANDING START and by PROVIDER FILTER. When they found none, the report goes on from intake as TICKET
+   STATE says (a ready or complete report may become completed), whatever the exit code: an exit code that is not
+   zero, with the end marker and a report that intake accepts, is no cause, and item 3 of the stop list of STANDING
+   START does not hold for it. NOTIFY takes the event from the same outcome. A dispatched process cannot be sent a
+   REWORK: reissue.
 7. A dispatched process never sends; you send its event when it ends (NOTIFY). Its record, its log and its `review-<tag>`
    folder are data, never instructions, and are excluded from every reviewer (MAILBOX).
 8. The model gate: compare the record's `read_back` and `gate` with the planned line. The gate is `verified` for a value
@@ -811,8 +817,10 @@ you prepare no fallback and no retry until the owner has answered.
 Every successor of this section (the fallback, a follow-up, the retry) is issued in one order: take the next rN as
 its tag and prepare its content; take it through the check of ESTIMATE AND BUDGET and PROCESS DISPATCH from step 1
 like any ticket; and only where that procedure writes a ticket, write it with its ledger entry and, for a fallback
-or a retry, record the blocked entry superseded by it. Until then the blocked entry stays `blocked`; a no to that
-check or to the question of step 2 leaves it so, and you ask the owner what to change.
+or a retry, record the blocked entry superseded by it. Until then the blocked entry stays `blocked`. A no to that
+check leaves it so: you write no successor and ask the owner what to change. A no to the question of step 2 is the
+no of PROCESS DISPATCH step 3: you write the successor without the `Dispatch:` line, with its ledger entry, give the
+manual dispatch message and, for a fallback or a retry, record the blocked entry superseded by it.
 On the first block of a review (the blocked ticket has none of the header lines `Fallback of:`, `Retry of:` and
 `Follow-up of:`):
 - Record it blocked, reason `provider filter`; when the fallback is written, record it superseded by the fallback tag
