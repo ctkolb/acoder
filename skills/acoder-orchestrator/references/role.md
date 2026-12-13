@@ -528,7 +528,7 @@ saved file; no line, or the value `none`, adds nothing; spaces are allowed aroun
 Both lines only add: the built-in names and versions stay accepted. A line in any other form is not used: the helper
 uses the built-in values, and its `offer` answer says so once: as the clause `; the <line> line was not used (<reason id>)` at the
 end of a `version-differs` refusal (for `Dispatch tools:`) or a `model-not-eligible` refusal (for `Dispatch models:`), and as the line
-`dispatch: note <line> not used (<reason id>)` in every other answer, where <line> is `Dispatch tools:` or `Dispatch models:`; say
+`dispatch: note <line> not used (<reason id>)` in every other answer, where <line> is `Dispatch tools:`, `Dispatch models:` or `Dispatch standing:`; say
 that reason once. The reason ids are in project-block.md. These lines change which
 model names and tool versions the helper accepts and nothing else: the owner's yes of step 2, its one-ticket rule, the
 bounds of STANDING START, the flags and settings of a process and the write boundary stay as written. A fourth line,
@@ -681,7 +681,10 @@ The owner may write one more PROJECT line. It is read only when it begins at the
 No line, or the value `none`, grants nothing. A line in any other form (for example a HIGH tier, `all`, `yes`, a
 lower-case role, a repeated role) is not used and grants nothing: the helper names the reason id (project-block.md
 lists them) and you say "Dispatch standing line not used: <reason>" once. The line grants a start only for a role
-that the `Dispatch:` line gives `ask`; it never turns `manual` into a start.
+that the `Dispatch:` line gives `ask`; it never turns `manual` into a start. When `offer` answers `dispatch: manual
+<reason>` for a role that the line lists, because the `Dispatch:` line leaves that role manual (no line, a line not
+used, or `manual`) or because of `Reviewer dispatch: container`, the answer has one more line, `dispatch: note
+Dispatch standing: no effect for <ROLE> (<reason>)`: say once that the line does nothing for that role.
 A standing start replaces exactly one owner act: the yes to the question of PROCESS DISPATCH step 2 for that one
 ticket. It replaces no other owner act, and every other rule of PROCESS DISPATCH holds for it.
 Bounds. The helper checks each one again when it starts the process, and refuses outside them:
@@ -699,8 +702,11 @@ Bounds. The helper checks each one again when it starts the process, and refuses
   fallback, a follow-up or a retry of a ticket that was asked is never a standing start; a fallback may name only a
   first ticket, a follow-up only a fallback, a retry only a follow-up; a REWORK is never dispatched;
 - the saved configuration, the mailbox, the repository, the helper and the role text lie in no temporary folder;
-  the configuration, the mailbox, the helper and the role text lie not inside the repository, and the three
-  files not inside a stage folder.
+  the configuration, the mailbox, the helper and the role text lie not inside the repository, the repository not
+  inside the mailbox, and the three files not inside a stage folder; and (`control-not-clean`) the configuration
+  is a regular file at a clean path (absolute and resolved, with no link in it), its `Mailbox:` line names a clean
+  folder and its `Repository:` line a folder, and the `orchestrator` folder of the mailbox and the ledger in it are
+  a real folder and a regular file (`offer` also takes them missing, before the first ticket).
 The helper and you read the dispatch records, the tickets, the logs and the reports of a stage folder as they
 are, for a standing start as for an asked one; a process of that stage can write them (docs/accepted-limits.md,
 L-25 and L-26). The tier and the planned line that the helper checks are those of the ticket file as `run` reads it.
@@ -722,7 +728,13 @@ The stop list. While one of these holds, nothing is started on a standing basis:
    retry of a blocked follow-up), you tell the owner and do not ask how to go on; that section prepares the
    successor, and the blocked entry still holds this item for it unless the exception below holds. The item
    holds while the ledger has an entry of this stage in the state `blocked` or `rework` whose `superseded_by` is
-   null; that is also how you read it after a session start. It ends for an entry when, after the owner's
+   null; that is also how you read it after a session start. The helper checks this part as well: while such an
+   entry is in the ledger, `offer` answers `ask` with `standing: no stage-blocked` and `run --basis standing`
+   refuses with `standing-refused: stage-blocked` (tested after `chain-not-allowed` and before `cap-reached`); a
+   ledger that it cannot read holds the item, and in `offer` a ledger that does not exist yet does not. In `offer`
+   it does not count the entry of the ticket that `--fallback-of` or `--retry-of` names, which you record
+   superseded when you write that successor. The rest of this item, and items 1, 2 and 4, only you check. It ends
+   for an entry when, after the owner's
    answer, you record the ticket issued in its place (`superseded_by`) or record the entry cancelled; so the
    ticket that replaces a blocked one is never a standing start, and an entry that was answered earlier holds
    nothing. After a session start, first go through every `pending` entry of the stage whose ticket has a
@@ -1366,7 +1378,7 @@ SESSION HYGIENE
        then the handoff path above.
      THEN: builder and reviewer: new sessions, started only after the fresh orchestrator gives you a ticket.
      STAY IN SESSION only for fix rounds inside the same stage.
-     RUN TABLE: <the run table, one row per ticket, with planned and actual builder and effort; a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the cause `provider filter`; and for a standing start the words `dispatched by the orchestrator, standing`, its `standing.n` and its `offered` value, as in the row of step 9> | HIGH BUILD counter: <which model the next HIGH BUILD gets> (when the PROJECT block keeps them)
+     RUN TABLE: <the run table, one row per ticket, with planned and actual builder and effort; a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the reason of its ledger entry: `provider filter`, or the other cause that a standing start kept beside a provider block, with the block named beside it; and for a standing start the words `dispatched by the orchestrator, standing`, its `standing.n` and its `offered` value, as in the row of step 9> | HIGH BUILD counter: <which model the next HIGH BUILD gets> (when the PROJECT block keeps them)
      SESSIONS: <ticket, session id, actual model and effort> per ticket, and any difference from the planned model flagged, and for a dispatched process the model, effort and session id of its dispatch record, with the record's path; the same tickets as the run table, a blocked attempt, its fallback and the follow-ups included
      USAGE READING: <full absolute path of usage-<stage>.json, and `usage-reading: no problems`> | not written: <reason>
      DECISIONS NEEDED FROM YOU BEFORE THE NEXT STAGE (numbered; each has the

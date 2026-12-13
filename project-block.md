@@ -111,18 +111,27 @@ Tooling and process settings (defaults shown):
     asked about is never started this way, and is asked or dispatched by hand as before; when a fallback or a retry
     is itself blocked, the stage stops and you are asked; a REWORK is never dispatched. A standing start is refused,
     and you are asked, when the saved configuration, the mailbox, the repository or the installed skill lies in a
-    temporary folder, when the configuration, the mailbox or the skill lies inside the repository, or the
-    configuration or the skill inside a stage folder. The line is read under the same rules as `Dispatch tools:`
+    temporary folder, when the configuration, the mailbox or the skill lies inside the repository, when the
+    repository lies inside the mailbox, or the configuration or the skill inside a stage folder; and, as
+    `control-not-clean`, when the configuration is not a regular file at a clean path (absolute and resolved, with no
+    link in it), its `Mailbox:` line names no clean folder or its `Repository:` line no folder, or the `orchestrator`
+    folder of the mailbox or the ledger in it is not a real folder and a regular file (`offer` also takes them
+    missing, before the first ticket). The line is read under the same rules as `Dispatch tools:`
     (first column, exactly `Dispatch standing:`, above the first CURRENT STATE line). A line in any other form is not
     used and grants nothing; the reason ids are `not-read-form`, `duplicate-line`, `empty-value`, `empty-entry`,
     `missing-tiers`, `unknown-role`, `duplicate-role`, `empty-tier`, `high-tier`, `unknown-tier`, `duplicate-tier`.
     When the helper answers `ask` although the line is there, its line `standing: no <reason id>` says why:
     `line-declined`, `role-not-listed`, `tier-high`, `tier-not-listed`, `control-not-clean`, `control-temporary`,
-    `control-in-repository`, `control-in-stage`, `original-not-standing`, `chain-not-allowed`, `cap-reached`. When it
+    `control-in-repository`, `control-in-stage`, `original-not-standing`, `chain-not-allowed`, `stage-blocked`, `cap-reached`. When it
     refuses a standing start at `run` (`standing-refused: <reason id>`), the reason is one of those or
     `no-standing-line`, `tier-unreadable`, `header-lines`, `plan-mismatch`, `skills-dir-flag`, `stage-mismatch`. The
     dispatch record says `start_basis: standing` or `asked`, and the run table row says "dispatched by the
-    orchestrator, standing".
+    orchestrator, standing". `stage-blocked` is the helper's own check of a blocked or failed process: it holds while
+    the ledger has an entry of the stage that is `blocked` or `rework` and that no ticket supersedes, and it is tested
+    after `chain-not-allowed` and before `cap-reached`; in `offer` the entry that a fallback or a retry replaces does
+    not count. When the line lists a role that `Dispatch:` leaves manual, or a reviewer under `Reviewer dispatch:
+    container`, the `dispatch: manual` answer of `offer` ends with the line `dispatch: note Dispatch standing: no
+    effect for <ROLE> (<reason>)`, and the orchestrator says once that the line does nothing for that role.
   Dispatch tools: optional, `none` (the same as no line) or `<tool> <x.y.z>[; <tool> <x.y.z>]`. It adds an exact
     version of `claude` or `codex` that the helper accepts besides the one it was recorded with; it never removes the
     recorded one. The tool is `claude` or `codex`, each at most once, then one space and the version: three numbers

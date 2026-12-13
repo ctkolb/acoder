@@ -242,11 +242,11 @@ export function parseStandingLine(lines) {
 }
 
 // ---- The standing evaluation (K-1 to K-4) ----
-// The reason ids, in the order they are tested. `offer` tests the ones marked for it; `run` tests the first fourteen at its step 5b and the last three at
-// its step 11 (section 5.3 of the stage B sheet).
+// The reason ids, in the order they are tested. `offer` tests the ones marked for it; `run` tests the first fourteen at its step 5b and the last four at
+// its step 11 (section 5.3 of the stage B sheet; `stage-blocked` was added by r29 F2).
 export const STANDING_REASONS = Object.freeze(['line-declined', 'no-standing-line', 'role-not-listed', 'tier-unreadable', 'tier-high', 'tier-not-listed',
   'header-lines', 'plan-mismatch', 'skills-dir-flag', 'stage-mismatch', 'control-not-clean', 'control-temporary', 'control-in-repository', 'control-in-stage',
-  'original-not-standing', 'chain-not-allowed', 'cap-reached']);
+  'original-not-standing', 'chain-not-allowed', 'stage-blocked', 'cap-reached']);
 export const STANDING_CAP = 6;
 const OFFER_STANDING = STANDING_REASONS.filter(id => !['tier-unreadable', 'header-lines', 'plan-mismatch', 'skills-dir-flag', 'stage-mismatch'].includes(id));
 const RUN_EARLY = STANDING_REASONS.slice(0, 14);
@@ -343,6 +343,21 @@ function standingCount(mailbox, stage) {
   return count;
 }
 
+// Item 3 of the stop list, as far as the ledger shows it (r29 F2): an entry of this stage in the state `blocked` or `rework` that no ticket supersedes
+// (`superseded_by` is not a tag). A ledger that cannot be read holds it; in `offer` a ledger that does not exist yet does not, and neither does the entry
+// that `--fallback-of` or `--retry-of` names, which the orchestrator records superseded when it writes that successor. It only adds a refusal.
+function stageBlocked(c) {
+  let list;
+  try { list = JSON.parse(regularText(path.join(c.mailbox, 'orchestrator', 'tickets.json')))?.tickets; } catch (error) { return !(c.offer && error?.code === 'ENOENT'); }
+  if (!Array.isArray(list)) return true;
+  const exempt = c.offer && ['Fallback of:', 'Retry of:'].includes(c.line) ? c.named : undefined;
+  return list.some(entry => {
+    const parts = typeof entry?.tag === 'string' && TAG_CHARACTERS.test(entry.tag) ? entry.tag.match(TAG) : null;
+    return parts !== null && sameStage(parts[2], c.stage) && ['blocked', 'rework'].includes(entry.state)
+      && !(typeof entry.superseded_by === 'string' && entry.superseded_by !== '') && entry.tag !== exempt;
+  });
+}
+
 // The resolved form of a path: its own real path, or that of its nearest existing ancestor joined with the rest; null when nothing resolves.
 function resolvedForm(p) {
   const rest = [];
@@ -399,6 +414,7 @@ function standingProblem(c, ids) {
     'control-in-stage': () => [c.config, HELPER_FILE, c.rolePath].some(p => inStage(c.mailbox, p)),
     'original-not-standing': () => c.named !== undefined && !launchedStanding(recordAt(path.join(c.stageFolder, `dispatch-${c.named}.json`)), c.named),
     'chain-not-allowed': () => c.named !== undefined && namedLink(c.stageFolder, c.named) !== PROVIDER_LINES[c.line],
+    'stage-blocked': () => stageBlocked(c),
     'cap-reached': () => (c.count = standingCount(c.mailboxOfStage, c.stage)) >= STANDING_CAP,
   };
   return STANDING_REASONS.find(id => ids.includes(id) && tests[id]()) ?? null;
@@ -422,6 +438,12 @@ const linesOfText = text => text.split('\n');
 // Only a regular file is read (a link to one is followed): a named pipe or a device is never opened, so a read cannot wait for a writer (F2 of r25).
 function readLines(file) {
   try { return statSync(file).isFile() ? linesOfText(readFileSync(file, 'utf8')) : null; } catch { return null; }
+}
+// The text of a regular file (a link to one is followed), for the ticket and the ledger: a named pipe, a device or a folder is never opened, so a read
+// cannot wait for a writer (r29 F1); it throws instead, as a read that fails does.
+function regularText(file) {
+  if (!statSync(file).isFile()) throw Object.assign(new Error('not a regular file'), { code: 'ENOTREG' });
+  return readFileSync(file, 'utf8');
 }
 // The PROJECT part of a saved configuration: the lines before the first CURRENT STATE line.
 function projectLines(file) {
@@ -591,7 +613,7 @@ const shownPrompt = prompt => `<prompt ${Buffer.byteLength(prompt)} bytes sha256
 // The ledger entry of a tag: the one entry with that tag, or null when there is none or more than one (v0.4.0).
 function readLedgerEntry(ledger, tag) {
   try {
-    const list = JSON.parse(readFileSync(ledger, 'utf8'))?.tickets;
+    const list = JSON.parse(regularText(ledger))?.tickets;
     const entries = Array.isArray(list) ? list.filter(entry => entry?.tag === tag) : [];
     return entries.length === 1 ? entries[0] : null;
   } catch { return null; }
@@ -641,7 +663,7 @@ export async function run(argv, env, options = {}) {
 
   // The ticket (step 2).
   let ticketLines;
-  try { ticketLines = ticketLinesOf(readFileSync(values.ticket, 'utf8')); } catch { return refuse('ticket-unreadable'); }
+  try { ticketLines = ticketLinesOf(regularText(values.ticket)); } catch { return refuse('ticket-unreadable'); }
   if (!isClean(values.ticket)) return refuse('path-not-clean');
   const first = ticketLines[0].match(/^TICKET ([^ ]+)$/);
   if (first === null) return refuse('ticket-header');
