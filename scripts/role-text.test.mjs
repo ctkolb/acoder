@@ -491,8 +491,8 @@ const PINS = [
     '   (MAILBOX).',
     '5. The helper detaches the process and stays as its supervisor; it has no timer. The ledger entry stays pending while the',
     '   process runs. The record `dispatch-<tag>.json` says `ended` when it has ended; that is an observed wait (OWNER',
-    '   INTERACTION): say what you wait for and what resumes you, or where the client has no monitor, ask the owner to say',
-    '   when it ended. A record that still says `running`, or that says `starting` with no `supervisor_pid` (the supervisor',
+    '   INTERACTION): wait for it by the rule of WAITING, say what you wait for and what resumes you, and do not ask the',
+    '   owner to say when it ended. A record that still says `running`, or that says `starting` with no `supervisor_pid` (the supervisor',
     '   died before its first write), while its `supervisor_pid` is gone or was never written, is blocked, reason',
     '   `supervisor lost`, and the role\'s `blocked` event is sent (NOTIFY); the tool may still run then, so check `tool_pid`',
     '   and ask the owner to stop that process before the ticket is reissued. To stop a process the owner sends SIGTERM to',
@@ -1992,4 +1992,70 @@ test('r30 F2 to F5, r28 F3: stage-blocked, the repository inside the mailbox, co
   const { STANDING_REASONS } = await dispatchHelper();
   const order = STANDING_REASONS.slice(STANDING_REASONS.indexOf('chain-not-allowed'), STANDING_REASONS.indexOf('cap-reached') + 1);
   assert.deepEqual(order, ['chain-not-allowed', 'stage-blocked', 'cap-reached'], 'the order that the texts state');
+});
+
+// ---- v0.4.1, S1, #65 (D-86, DoD-1): one rule for every observed wait ----
+// The section WAITING of the orchestrator text holds the rule; OWNER INTERACTION, MAILBOX, PROCESS DISPATCH step 5 and CONTAINER DISPATCH step 5 point
+// to it. The old wording that handed the wait back to the owner when "the client has no monitor" is gone, and a deferred tool counts as available.
+const waiting = async () => squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nWAITING\n', '\nNOTIFY\n'));
+const ORCHESTRATOR_WAITS = [
+  'a manual report\'s end marker: the last non-empty line of `report-<tag>.md` is exactly `END OF REPORT <tag> <revision>` and `report-<tag>.json` parses (MAILBOX);',
+  'a process that you started: the `state` of `dispatch-<tag>.json` reaching `ended` (PROCESS DISPATCH step 5);',
+  'a container run that you were told to watch: its run record `run-<tag>.json` (CONTAINER DISPATCH step 5);',
+  'a gate or a mutants run of your own that takes long: the end of that process and its exit status.',
+];
+
+test('#65 (a): WAITING says that a deferred tool counts as available, and how to find it before concluding there is none', async () => {
+  const body = await waiting();
+  assert.ok(body.length > 400, 'the section WAITING exists');
+  assert.ok(body.includes('A deferred tool counts as available: before you conclude that there is no monitor tool, search for it and load it with the client\'s tool search (in Claude Code, ToolSearch with `select:Monitor`), and say once what you tried when none is found.'));
+});
+
+test('#65 (b): WAITING gives the background shell command as the fallback that needs no monitor tool', async () => {
+  assert.ok((await waiting()).includes('The fallback is a background shell command that waits for the same condition and ends.'));
+});
+
+test('#65 (c): WAITING asks the owner only when neither is possible, and names what was tried', async () => {
+  assert.ok((await waiting()).includes('Only when neither is possible, ask the owner to say when it ended, and name what you tried.'));
+});
+
+test('#65 (d): WAITING covers the failure states and re-arms a watch that expired', async () => {
+  const body = await waiting();
+  assert.ok(body.includes('The watch covers the failure states too: a record that ends without its end marker, a supervisor that is gone, a run that ends without its final record, a command that exits with an error.'));
+  assert.ok(body.includes('A watch that expires is armed again.'));
+});
+
+test('#65: WAITING lists the four observed waits, each with its condition, and says that the watch asks nothing and moves no gate', async () => {
+  const body = await waiting();
+  for (const wait of ORCHESTRATOR_WAITS) assert.ok(body.includes(wait), wait);
+  assert.ok(body.includes('The watch asks the owner nothing and moves no gate: a wait never lets you go past an owner gate (OWNER INTERACTION).'));
+});
+
+test('#65: each place that describes a wait points to WAITING, and the old owner action is gone', async () => {
+  const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+  const interaction = squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nOWNER INTERACTION\n', '\nWAITING\n'));
+  assert.ok(interaction.includes('The one other ending is a wait you can observe yourself (WAITING): say what you wait for and what resumes you, and ask nothing.'));
+  assert.ok(text.includes('tell the owner it is not finished and wait for the marker by the rule of WAITING, which asks the owner nothing; that is the observed wait of OWNER INTERACTION.'));
+  assert.ok(text.includes('keep watching by the rule of WAITING, as OWNER INTERACTION allows for an observable wait'));
+  for (const old of ['where the client supports monitors', 'where the client has no monitor', 'the owner action is to say when the report is finished', 'a monitor on a report marker, or a container run you were told to watch']) {
+    assert.ok(!text.includes(old), `the old wording is gone: ${old}`);
+  }
+  // the one sentence that asks the owner to say when something ended is the third rule of WAITING
+  assert.equal(text.split('ask the owner to say when it ended').length - 1, 1, 'only the rule (c) of WAITING asks the owner');
+  assert.ok(!/ask the owner to say when (it|the report|the process|the run) (ended|is finished|has ended)/.test(text.replace('Only when neither is possible, ask the owner to say when it ended,', '')));
+});
+
+test('#65: the docs that describe the wait agree with WAITING', async () => {
+  const readme = squash(await read('README.md'));
+  assert.ok(readme.includes('It watches for the completion marker itself, with a monitor tool or a background wait, and asks you to say when a report is finished only when neither is possible.'));
+  const container = squash(await read('docs/container-mode.md'));
+  assert.ok(container.includes('It watches for the run record by the rule of WAITING in the orchestrator text (a monitor tool, else a background wait) and asks you only when neither is possible.'));
+  const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.1', '\n## v0.4.0'));
+  assert.ok(notes.includes('#65:') && notes.includes('ToolSearch with `select:Monitor`'), 'the release notes of v0.4.1 describe #65');
+});
+
+test('#65: the builder and the reviewer text carry none of the old wait wording, and no role text names a path or an amount in the new passages', async () => {
+  for (const role of ['BUILDER', 'REVIEWER']) assert.doesNotMatch(await roleText(role), /where the client (supports|has no) monitors?/, role);
+  const text = (await waiting()) + squash(await read('docs/release-notes.md')).slice(0, 4000);
+  assert.doesNotMatch(text, /\/Users\/|\/home\/|\$[0-9]/);
 });
