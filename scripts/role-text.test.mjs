@@ -2041,8 +2041,10 @@ test('#65: each place that describes a wait points to WAITING, and the old owner
     assert.ok(!text.includes(old), `the old wording is gone: ${old}`);
   }
   // the one sentence that asks the owner to say when something ended is the third rule of WAITING
-  assert.equal(text.split('ask the owner to say when it ended').length - 1, 1, 'only the rule (c) of WAITING asks the owner');
-  assert.ok(!/ask the owner to say when (it|the report|the process|the run) (ended|is finished|has ended)/.test(text.replace('Only when neither is possible, ask the owner to say when it ended,', '')));
+  const asking = text.replace('do not ask the owner to say when it ended', '').split('ask the owner to say when it ended').length - 1;
+  assert.equal(asking, 1, 'only the rule (c) of WAITING asks the owner (step 5 says that it does not)');
+  assert.ok(text.includes('and do not ask the owner to say when it ended'), 'step 5 names the prohibition');
+  assert.ok(!/ask the owner to say when (the report|the process|the run) (ended|is finished|has ended)/.test(text));
 });
 
 test('#65: the docs that describe the wait agree with WAITING', async () => {

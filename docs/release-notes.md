@@ -2,6 +2,12 @@
 
 Newest first.
 
+## v0.4.1
+
+A short housekeeping release after v0.4.0: small items that make every later release cheaper.
+
+- #65: the orchestrator no longer hands a wait back to the owner while it can watch itself. One section, WAITING, holds the rule for every observed wait (a manual report's end marker, the dispatch record reaching `ended`, a container run record, and a long gate or mutants run of the orchestrator's own). A deferred tool counts as available: before it concludes that it has no monitor tool, the session searches for it and loads it with the client's tool search (in Claude Code, ToolSearch with `select:Monitor`) and says once what it tried. The fallback is a background shell command that waits for the same condition and ends; only when neither is possible is the owner asked, and the text names what was tried. The watch covers the failure states (a record that ends without its end marker, a lost supervisor) and an expired watch is armed again. It moves no owner approval gate and changes no flag or setting of a dispatched process.
+
 ## v0.4.0
 
 The owner can give the yes of process dispatch in advance for LOW and STANDARD tickets, with a closed PROJECT line, and the question for every other ticket now names the exact tool version and model id it covers.
