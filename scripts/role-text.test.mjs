@@ -1953,7 +1953,8 @@ test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and
   assert.ok(entry('L-16').includes('Reviewed for v0.4.0 (D-84): the release adds checks before a start and fields in the dispatch record; the code of the three gaps is unchanged and the gaps stand as written.'));
   assert.ok(entry('L-17').includes('At the end of a dispatched process, standing or asked, the orchestrator sends that role\'s `report-ready` or `blocked` event; `process-ended` is sent only for a container run that left no run record (NOTIFY).'));
   assert.ok(entry('L-19').includes('Added 2026-12-12 (D-84): with a `Dispatch standing:` line the fallback of such a review can be a standing start'));
-  assert.ok(!limits.includes('\n## L-27'), 'no L-27');
+  for (const id of ['L-27', 'L-28', 'L-29', 'L-30']) assert.ok(limits.includes(`\n## ${id}:`), `the file holds ${id}`);
+  assert.ok(!limits.includes('\n## L-31'), 'no L-31');
   const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.0', '\n## v0.3.1'));
   assert.ok(notes.includes('`Dispatch standing:'), 'the release notes name the line');
   const architecture = squash(await read('docs/architecture.md'));
