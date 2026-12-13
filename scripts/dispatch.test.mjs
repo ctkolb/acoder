@@ -3,7 +3,7 @@
 // answers as the test tells it through STUB_* variables. No real tool, no real model call, no Pushover message. Waiting is by polling for a
 // condition with a deadline, never by a fixed sleep.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
@@ -2365,7 +2365,8 @@ async function refusedIn(w, call, reason, label) {
   assert.deepEqual(snapshot(w.mailbox), before, `${label}: the mailbox is unchanged`);
   assert.equal(w.runs().length, runs, `${label}: the tool never ran`);
 }
-const seedRecord = (folder, tag, content) => writeFileSync(recordAt(folder, tag), typeof content === 'string' ? content : JSON.stringify(content));
+// A seeded record carries the tag of its file name unless `content` names another one (F1 of r25).
+const seedRecord = (folder, tag, content) => writeFileSync(recordAt(folder, tag), typeof content === 'string' ? content : JSON.stringify({ tag, ...content }));
 // The answer of offer, built from the declared inputs only.
 function answerText({ first, tool = 'claude', role = 'BUILDER', offered, source = '', standing = '', notes = '' }) {
   if (first.startsWith('dispatch: manual')) return `${first}\n${notes}`;
@@ -2422,6 +2423,7 @@ test('20 G-1: only a first-column line above CURRENT STATE is read; a near form 
   const answer = async options => (await offerIn(world(t, options))).stdout;
   assert.equal(await answer({ configExtra: [STANDING] }), answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'above the state line');
   assert.equal(await answer({ afterState: [STANDING] }), ASK('claude'), 'below the state line: not read');
+  assert.equal(await answer({ afterState: [STANDING, 'CURRENT STATE (second)'] }), ASK('claude'), 'below the first state line and above a second one: the first one cuts');
   assert.equal(await answer({ configExtra: [STANDING, 'Dispatch standing is described below'] }),
     answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'prose beside the line');
   assert.equal(await answer({ configExtra: [STANDING, ' Dispatch standing: BUILDER LOW'] }),
@@ -2634,6 +2636,8 @@ test('20 R-3: a standing run is refused, byte for byte unchanged, for: a decline
     ['no Tier:', ['Stage / round: S4 / r1      Run type: DIRECTED', DISPATCH, PLAN]],
     ['an empty value', ['Stage / round: S4 / r1      Tier:      Run type: DIRECTED', DISPATCH, PLAN]],
     ['a tier in other letters', ['Stage / round: S4 / r1      Tier: low      Run type: DIRECTED', DISPATCH, PLAN]],
+    ['the word tier in lower case', ['Stage / round: S4 / r1      tier: LOW      Run type: DIRECTED', DISPATCH, PLAN]],
+    ['the word tier in capitals', ['Stage / round: S4 / r1      TIER: LOW      Run type: DIRECTED', DISPATCH, PLAN]],
   ]) {
     writeFileSync(b.ticket, builderHeader(b.tag, lines));
     await refusedIn(b, {}, 'standing-refused: tier-unreadable', label);
@@ -2663,6 +2667,8 @@ test('20 R-3: a standing run is refused, byte for byte unchanged, for: a decline
   const s = standingWorld(t);
   const elsewhere = addTicket(s, 'demo-S4-B-BUILD-r60', { folder: s.other, ledger: false });
   await refusedIn(s, { tag: 'demo-S4-B-BUILD-r60', ticket: elsewhere }, 'standing-refused: stage-mismatch', 'a stage folder of another name');
+  const otherLetters = addTicket(s, 'demo-s4-B-BUILD-r62', { ledger: false });
+  await refusedIn(s, { tag: 'demo-s4-B-BUILD-r62', ticket: otherLetters }, 'standing-refused: stage-mismatch', 'the stage of the tag in other letters than the folder');
   mkdirSync(path.join(s.mailbox, 'Checkouts'), { recursive: true });
   for (const [folder, tag] of [[s.orchestrator, 'demo-orchestrator-B-BUILD-r1'], [s.checkouts, 'demo-checkouts-B-BUILD-r1'], [path.join(s.mailbox, 'Checkouts'), 'demo-Checkouts-B-BUILD-r1']]) {
     const ticket = addTicket(s, tag, { folder, ledger: false });
@@ -3073,6 +3079,12 @@ test('20 DoD-4: the record of a standing start and of an asked start: start_basi
     await asked.start(envExtra(asked));
     const record = await asked.ended();
     assert.deepEqual({ start_basis: record.start_basis, offered: record.offered, standing: record.standing }, { start_basis: 'asked', offered: 'claude 2.1.325 claude-sonnet-5-5 high', standing: null }, `${label}: asked`);
+    // An asked start of a ticket whose header has the standing form: the basis is the one of --basis, never the header's.
+    const askedStanding = standingWorld(t);
+    await askedStanding.start(envExtra(askedStanding));
+    const kept = await askedStanding.ended();
+    assert.deepEqual({ start_basis: kept.start_basis, offered: kept.offered, standing: kept.standing }, { start_basis: 'asked', offered: 'claude 2.1.325 claude-sonnet-5-5 high', standing: null },
+      `${label}: asked with the standing header`);
   }
 });
 
@@ -3197,4 +3209,43 @@ test('20 S15a: the chain: a fallback of a fallback, of a follow-up and of a retr
   await refusedIn(y, { tag: R(42) }, 'standing-refused: chain-not-allowed', 'S15a with S16');
   addTicket(y, R(43), { header: linkTo('Fallback of:', 61) });
   await refusedIn(y, { tag: R(43) }, 'standing-refused: original-not-standing', 'S15 with S16');
+});
+
+test('r25 F1: offer and run refuse a fallback whose parent record names another ticket or no ticket; the record of the parent itself passes', async t => {
+  const w = standingWorld(t, { role: 'REVIEWER' });
+  const parent = w.tag;
+  const successor = R(29);
+  const record = await launch(w, parent);
+  addTicket(w, successor, { header: [`Fallback of: ${parent}`] });
+  const ask = answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no original-not-standing\n' });
+  const { tag: _, ...untagged } = record;
+  for (const [label, content] of [['the record names another ticket', { ...record, tag: R(1) }], ['the record names no ticket', JSON.stringify(untagged)],
+    ['the tag of the record in other letters', { ...record, tag: parent.toLowerCase() }]]) {
+    seedRecord(w.stage, parent, content);
+    assert.equal((await offerIn(w, { tag: successor, extra: ['--fallback-of', parent] })).stdout, ask, `offer: ${label}`);
+    await refusedIn(w, { tag: successor }, 'standing-refused: original-not-standing', `run: ${label}`);
+  }
+  seedRecord(w.stage, parent, record);
+  assert.equal((await offerIn(w, { tag: successor, extra: ['--fallback-of', parent] })).stdout,
+    answerText({ first: 'dispatch: standing claude', role: 'REVIEWER', standing: 'standing: start 2 of 6 in S4\n' }), 'offer: the record of the parent');
+  assert.equal((await inProcess(w, 'standing', { tag: successor })).stdout, `dispatch: started ${successor}\nstanding: start 2 of 6 in S4\n`, 'run: the record of the parent');
+  await endedAt(w.stage, successor);
+});
+
+test('r25 F2: offer and run decline a configuration that is a named pipe with config-unreadable, without waiting for a writer', { skip: process.platform === 'win32' && 'mkfifo is POSIX' }, t => {
+  const w = standingWorld(t);
+  const fifo = path.join(w.cfg, 'project.fifo');
+  assert.equal(spawnSync('mkfifo', [fifo], { timeout: 3000 }).status, 0, 'mkfifo');
+  const common = ['--config', fifo, '--model', w.model, '--effort', w.effort, '--tag', w.tag];
+  const before = snapshot(w.mailbox);
+  for (const [command, flags, status, stdout] of [
+    ['offer', ['--role', 'BUILDER', '--tier', 'LOW'], 0, 'dispatch: manual config-unreadable\n'],
+    ['run', ['--ticket', w.ticket, '--basis', 'standing', '--offered', w.offeredValue()], 3, 'dispatch: refused: config-unreadable\n'],
+    ['run', ['--ticket', w.ticket, '--basis', 'asked', '--offered', w.offeredValue()], 3, 'dispatch: refused: config-unreadable\n'],
+  ]) {
+    const result = spawnSync(process.execPath, [HELPER, command, ...common, ...flags], { encoding: 'utf8', env: w.env(), timeout: 5000 });
+    assert.deepEqual([result.error?.code, result.signal, result.status, result.stdout], [undefined, null, status, stdout], `${command} ${flags.join(' ')}`);
+  }
+  assert.deepEqual(snapshot(w.mailbox), before, 'the mailbox is unchanged');
+  assert.equal(w.runs().length, 0, 'the tool never ran');
 });
