@@ -3249,3 +3249,96 @@ test('r25 F2: offer and run decline a configuration that is a named pipe with co
   assert.deepEqual(snapshot(w.mailbox), before, 'the mailbox is unchanged');
   assert.equal(w.runs().length, 0, 'the tool never ran');
 });
+
+test('r30 F1: run refuses a ticket or a ledger that is a named pipe, ticket-unreadable or not-pending, without waiting for a writer', { skip: process.platform === 'win32' && 'mkfifo is POSIX' }, t => {
+  const pipeAt = file => { rmSync(file); assert.equal(spawnSync('mkfifo', [file], { timeout: 3000 }).status, 0, `mkfifo ${file}`); };
+  const runCli = (w, basis) => spawnSync(process.execPath, [HELPER, 'run', '--config', w.config, '--ticket', w.ticket, '--tag', w.tag, '--model', w.model, '--effort', w.effort,
+    '--basis', basis, '--offered', w.offeredValue()], { encoding: 'utf8', env: w.env(), timeout: 5000 });
+  for (const [label, pick, rows] of [
+    ['the ticket', w => w.ticket, [['asked', 'dispatch: refused: ticket-unreadable\n'], ['standing', 'dispatch: refused: ticket-unreadable\n']]],
+    ['the ledger', w => w.ledger, [['asked', 'dispatch: refused: not-pending\n'], ['standing', 'dispatch: refused: standing-refused: control-not-clean\n']]],
+  ]) {
+    const w = standingWorld(t);
+    pipeAt(pick(w));
+    const before = readdirSync(w.stage).sort();
+    for (const [basis, stdout] of rows) {
+      const result = runCli(w, basis);
+      assert.deepEqual([result.error?.code, result.signal, result.status, result.stdout], [undefined, null, 3, stdout], `${label} is a named pipe, --basis ${basis}`);
+    }
+    assert.deepEqual(readdirSync(w.stage).sort(), before, `${label}: no record, log or other file is made`);
+    assert.equal(w.runs().length, 0, `${label}: the tool never ran`);
+  }
+});
+
+test('r30 F2: stage-blocked: a standing start is refused, and offer says ask, while the ledger holds a blocked or rework entry of the stage that nothing supersedes; the order chain-not-allowed, stage-blocked, cap-reached; an asked start is not touched', async t => {
+  guard('STANDING_REASONS');
+  assert.deepEqual(helper.STANDING_REASONS.slice(-3), ['chain-not-allowed', 'stage-blocked', 'cap-reached'], 'stage-blocked is tested after chain-not-allowed and before cap-reached');
+  assert.equal(helper.STANDING_REASONS.length, 18, 'eighteen standing reason ids');
+  const book = w => JSON.parse(readFileSync(w.ledger, 'utf8'));
+  const store = (w, value) => writeFileSync(w.ledger, JSON.stringify(value, null, 1));
+  const push = (w, ...entries) => { const value = book(w); value.tickets.push(...entries); store(w, value); };
+  const setEntry = (w, tag, fields) => { const value = book(w); Object.assign(value.tickets.find(entry => entry.tag === tag), fields); store(w, value); };
+  const held = (tag, state, extra = {}) => ({ tag, role: roleOfTag(tag), state, revision: 0, report: null, superseded_by: null, reason: 'process exited 1 without end marker', ...extra });
+  const askBlocked = (role = 'BUILDER') => answerText({ first: 'dispatch: ask claude', role, standing: 'standing: no stage-blocked\n' });
+  for (const state of ['blocked', 'rework']) {
+    for (const tag of ['demo-S4-B-BUILD-r20', 'demo-S4-R-CODE-r20', 'demo-s4-B-BUILD-r21']) {
+      const w = standingWorld(t);
+      push(w, held(tag, state));
+      await refusedIn(w, {}, 'standing-refused: stage-blocked', `${tag} ${state}`);
+      assert.equal((await offerIn(w)).stdout, askBlocked(), `offer: ${tag} ${state}`);
+      const missing = held(tag, state);
+      delete missing.superseded_by;
+      store(w, { ...book(w), tickets: [...book(w).tickets.filter(entry => entry.tag !== tag), missing] });
+      await refusedIn(w, {}, 'standing-refused: stage-blocked', `${tag} ${state}, no superseded_by field`);
+    }
+  }
+  // Nothing holds: an entry that a ticket supersedes, an entry of another stage or of no tag, and the other states.
+  const free = standingWorld(t);
+  push(free, held('demo-S4-B-BUILD-r20', 'blocked', { superseded_by: 'demo-S4-B-BUILD-r21' }), held('demo-S3-B-BUILD-r2', 'blocked'), held('demo-S4-R-CODE-r9', 'rework', { superseded_by: 'demo-S4-R-CODE-r10' }),
+    { state: 'blocked', superseded_by: null }, held('not a tag', 'blocked'), ...['active', 'completed', 'cancelled', 'superseded', 'pending'].map((state, i) => held(`demo-S4-B-BUILD-r${70 + i}`, state)));
+  assert.equal((await offerIn(free)).stdout, answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'offer: nothing holds');
+  await launch(free, free.tag);
+  // An asked start is not touched.
+  const asked = standingWorld(t, { dispatchLine: 'Dispatch: process claude' });
+  push(asked, held('demo-S4-B-BUILD-r20', 'blocked'));
+  assert.equal((await inProcess(asked, 'asked')).stdout, `dispatch: started ${asked.tag}\n`, 'asked');
+  await endedAt(asked.stage, asked.tag);
+  // In offer: a ledger that does not exist yet passes; one that cannot be read holds it.
+  const noLedger = standingWorld(t);
+  rmSync(noLedger.ledger);
+  assert.equal((await offerIn(noLedger)).stdout, answerText({ first: 'dispatch: standing claude', standing: 'standing: start 1 of 6 in S4\n' }), 'offer: no ledger yet');
+  for (const [label, text] of [['not JSON', '{'], ['no list', '{"tickets":{}}'], ['an array', '[]']]) {
+    writeFileSync(noLedger.ledger, text);
+    assert.equal((await offerIn(noLedger)).stdout, askBlocked(), `offer: a ledger that is ${label}`);
+  }
+  // The chain: in offer the entry that --fallback-of or --retry-of names does not hold it (its successor supersedes it when it is written); the one that
+  // --follow-up-of names and every other entry do; in run nothing is exempt.
+  const w = standingWorld(t, { role: 'REVIEWER' });
+  await launch(w, w.tag);
+  await launch(w, R(29), { header: linkTo('Fallback of:', 28) });
+  await launch(w, R(30), { header: linkTo('Follow-up of:', 29) });
+  const offerFor = (flag, named, tag = R(40)) => offerIn(w, { tag, extra: [flag, named] }).then(result => result.stdout);
+  const standingAnswer = n => answerText({ first: 'dispatch: standing claude', role: 'REVIEWER', standing: `standing: start ${n} of 6 in S4\n` });
+  setEntry(w, w.tag, { state: 'blocked', reason: 'provider filter' });
+  assert.equal(await offerFor('--fallback-of', w.tag), standingAnswer(4), 'offer: the fallback of the blocked entry it names');
+  assert.equal(await offerFor('--follow-up-of', R(29)), askBlocked('REVIEWER'), 'offer: another entry still holds it');
+  assert.equal(await offerFor('--follow-up-of', w.tag), answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no chain-not-allowed\n' }), 'chain-not-allowed comes first');
+  setEntry(w, w.tag, { superseded_by: R(29) });
+  setEntry(w, R(29), { state: 'blocked' });
+  assert.equal(await offerFor('--follow-up-of', R(29)), askBlocked('REVIEWER'), 'offer: --follow-up-of exempts nothing');
+  setEntry(w, R(29), { state: 'completed' });
+  setEntry(w, R(30), { state: 'blocked', reason: 'provider filter' });
+  assert.equal(await offerFor('--retry-of', R(30)), standingAnswer(4), 'offer: the retry of the blocked entry it names');
+  addTicket(w, R(31), { header: linkTo('Retry of:', 30) });
+  await refusedIn(w, { tag: R(31) }, 'standing-refused: stage-blocked', 'run: the named entry not yet superseded');
+  setEntry(w, R(30), { superseded_by: R(31) });
+  assert.equal((await inProcess(w, 'standing', { tag: R(31) })).stdout, `dispatch: started ${R(31)}\nstanding: start 4 of 6 in S4\n`, 'run: superseded by the retry, it starts');
+  await endedAt(w.stage, R(31));
+  // stage-blocked comes before cap-reached.
+  for (let n = 1; n <= 2; n += 1) await launch(w, `demo-S4-B-BUILD-r${n}`);
+  addTicket(w, 'demo-S4-B-BUILD-r3');
+  await refusedIn(w, { tag: 'demo-S4-B-BUILD-r3' }, 'standing-refused: cap-reached', 'a full count');
+  push(w, held('demo-S4-B-BUILD-r9', 'rework'));
+  await refusedIn(w, { tag: 'demo-S4-B-BUILD-r3' }, 'standing-refused: stage-blocked', 'a full count and a rework entry');
+  assert.equal((await offerIn(w, { role: 'BUILDER', tag: 'demo-S4-B-BUILD-r3' })).stdout, askBlocked(), 'offer: a full count and a rework entry');
+});

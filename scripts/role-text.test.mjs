@@ -397,7 +397,7 @@ const PINS = [
     'Both lines only add: the built-in names and versions stay accepted. A line in any other form is not used: the helper',
     'uses the built-in values, and its `offer` answer says so once: as the clause `; the <line> line was not used (<reason id>)` at the',
     'end of a `version-differs` refusal (for `Dispatch tools:`) or a `model-not-eligible` refusal (for `Dispatch models:`), and as the line',
-    '`dispatch: note <line> not used (<reason id>)` in every other answer, where <line> is `Dispatch tools:` or `Dispatch models:`; say',
+    '`dispatch: note <line> not used (<reason id>)` in every other answer, where <line> is `Dispatch tools:`, `Dispatch models:` or `Dispatch standing:`; say',
     'that reason once. The reason ids are in project-block.md. These lines change which',
     'model names and tool versions the helper accepts and nothing else: the owner\'s yes of step 2, its one-ticket rule, the',
     'bounds of STANDING START, the flags and settings of a process and the write boundary stay as written. A fourth line,',
@@ -1257,7 +1257,7 @@ test('S6: the STAGE TICKET header names Fallback of, Retry of and Follow-up of, 
 
 test('S6: the run table and sessions lines of the stage close name the blocked attempt, the fallback and the follow-ups', async () => {
   const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
-  assert.ok(text.includes('a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the cause `provider filter`'));
+  assert.ok(text.includes('a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the reason of its ledger entry: `provider filter`, or the other cause that a standing start kept beside a provider block, with the block named beside it'));
   assert.ok(text.includes('the same tickets'));
 });
 
@@ -1594,7 +1594,10 @@ const STANDING_SECTION = [
   'No line, or the value `none`, grants nothing. A line in any other form (for example a HIGH tier, `all`, `yes`, a',
   'lower-case role, a repeated role) is not used and grants nothing: the helper names the reason id (project-block.md',
   'lists them) and you say "Dispatch standing line not used: <reason>" once. The line grants a start only for a role',
-  'that the `Dispatch:` line gives `ask`; it never turns `manual` into a start.',
+  'that the `Dispatch:` line gives `ask`; it never turns `manual` into a start. When `offer` answers `dispatch: manual',
+  '<reason>` for a role that the line lists, because the `Dispatch:` line leaves that role manual (no line, a line not',
+  'used, or `manual`) or because of `Reviewer dispatch: container`, the answer has one more line, `dispatch: note',
+  'Dispatch standing: no effect for <ROLE> (<reason>)`: say once that the line does nothing for that role.',
   'A standing start replaces exactly one owner act: the yes to the question of PROCESS DISPATCH step 2 for that one',
   'ticket. It replaces no other owner act, and every other rule of PROCESS DISPATCH holds for it.',
   'Bounds. The helper checks each one again when it starts the process, and refuses outside them:',
@@ -1612,8 +1615,11 @@ const STANDING_SECTION = [
   '  fallback, a follow-up or a retry of a ticket that was asked is never a standing start; a fallback may name only a',
   '  first ticket, a follow-up only a fallback, a retry only a follow-up; a REWORK is never dispatched;',
   '- the saved configuration, the mailbox, the repository, the helper and the role text lie in no temporary folder;',
-  '  the configuration, the mailbox, the helper and the role text lie not inside the repository, and the three',
-  '  files not inside a stage folder.',
+  '  the configuration, the mailbox, the helper and the role text lie not inside the repository, the repository not',
+  '  inside the mailbox, and the three files not inside a stage folder; and (`control-not-clean`) the configuration',
+  '  is a regular file at a clean path (absolute and resolved, with no link in it), its `Mailbox:` line names a clean',
+  '  folder and its `Repository:` line a folder, and the `orchestrator` folder of the mailbox and the ledger in it are',
+  '  a real folder and a regular file (`offer` also takes them missing, before the first ticket).',
   'The helper and you read the dispatch records, the tickets, the logs and the reports of a stage folder as they',
   'are, for a standing start as for an asked one; a process of that stage can write them (docs/accepted-limits.md,',
   'L-25 and L-26). The tier and the planned line that the helper checks are those of the ticket file as `run` reads it.',
@@ -1635,7 +1641,13 @@ const STANDING_SECTION = [
   '   retry of a blocked follow-up), you tell the owner and do not ask how to go on; that section prepares the',
   '   successor, and the blocked entry still holds this item for it unless the exception below holds. The item',
   '   holds while the ledger has an entry of this stage in the state `blocked` or `rework` whose `superseded_by` is',
-  '   null; that is also how you read it after a session start. It ends for an entry when, after the owner\'s',
+  '   null; that is also how you read it after a session start. The helper checks this part as well: while such an',
+  '   entry is in the ledger, `offer` answers `ask` with `standing: no stage-blocked` and `run --basis standing`',
+  '   refuses with `standing-refused: stage-blocked` (tested after `chain-not-allowed` and before `cap-reached`); a',
+  '   ledger that it cannot read holds the item, and in `offer` a ledger that does not exist yet does not. In `offer`',
+  '   it does not count the entry of the ticket that `--fallback-of` or `--retry-of` names, which you record',
+  '   superseded when you write that successor. The rest of this item, and items 1, 2 and 4, only you check. It ends',
+  '   for an entry when, after the owner\'s',
   '   answer, you record the ticket issued in its place (`superseded_by`) or record the entry cancelled; so the',
   '   ticket that replaces a blocked one is never a standing start, and an entry that was answered earlier holds',
   '   nothing. After a session start, first go through every `pending` entry of the stage whose ticket has a',
@@ -1894,8 +1906,8 @@ test('S2B T-35: project-block.md describes the Dispatch standing line, its templ
   const ids = piece => [...piece.matchAll(/`([a-z-]+)`/g)].map(match => match[1]);
   assert.deepEqual(ids(section(paragraph, 'the reason ids are', 'When the helper answers')), STANDING_LINE_REASONS.map(([id]) => id), 'the reason ids of the line');
   const offerIds = STANDING_REASONS.filter(id => !['no-standing-line', 'tier-unreadable', 'header-lines', 'plan-mismatch', 'skills-dir-flag', 'stage-mismatch'].includes(id));
-  assert.equal(offerIds.length, 11);
-  assert.deepEqual(ids(section(paragraph, 'says why:', 'When it refuses')), offerIds, 'after "says why": the eleven ids of offer');
+  assert.equal(offerIds.length, 12);
+  assert.deepEqual(ids(section(paragraph, 'says why:', 'When it refuses')), offerIds, 'after "says why": the twelve ids of offer (r29 F2: stage-blocked)');
   assert.deepEqual(ids(section(paragraph, 'one of those or', '. The dispatch record')), STANDING_REASONS.filter(id => !offerIds.includes(id)), 'after "one of those or": the other six');
 });
 
@@ -1948,4 +1960,35 @@ test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and
   assert.ok(architecture.includes('The owner carries the handoffs between three sessions'));
   assert.ok(architecture.includes('With `Dispatch: ask` the orchestrator can start a builder or a reviewer process itself, after the owner\'s yes for that ticket or under the owner\'s `Dispatch standing:` line (README.md, project-block.md).'));
   assert.ok(squash(await read('docs/container-mode.md')).includes('and in container mode nothing launches by itself.'));
+});
+
+// ---- r30: the findings F2 to F5 of review r29 and F3 of review r28 (stage B fix, round 2) ----
+test('r30 F2 to F5, r28 F3: stage-blocked, the repository inside the mailbox, control-not-clean and the no-effect note in project-block.md and the release notes; one date for the notes of D-84; the cause of a blocked row of the run table', async () => {
+  const block = squash(section(await read('project-block.md'), '\n  Dispatch standing:', '\n  Dispatch tools:'));
+  for (const sentence of [
+    'when the configuration, the mailbox or the skill lies inside the repository, when the repository lies inside the mailbox, or the configuration or the skill inside a stage folder;',
+    'and, as `control-not-clean`, when the configuration is not a regular file at a clean path (absolute and resolved, with no link in it), its `Mailbox:` line names no clean folder or its `Repository:` line no folder, or the `orchestrator` folder of the mailbox or the ledger in it is not a real folder and a regular file (`offer` also takes them missing, before the first ticket).',
+    '`stage-blocked` is the helper\'s own check of a blocked or failed process: it holds while the ledger has an entry of the stage that is `blocked` or `rework` and that no ticket supersedes, and it is tested after `chain-not-allowed` and before `cap-reached`; in `offer` the entry that a fallback or a retry replaces does not count.',
+    'When the line lists a role that `Dispatch:` leaves manual, or a reviewer under `Reviewer dispatch: container`, the `dispatch: manual` answer of `offer` ends with the line `dispatch: note Dispatch standing: no effect for <ROLE> (<reason>)`, and the orchestrator says once that the line does nothing for that role.',
+  ]) assert.ok(block.includes(squash(sentence)), sentence);
+  const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.0', '\n## v0.3.1'));
+  for (const sentence of [
+    'not inside the repository, the repository not inside the mailbox, and the control files not inside a stage folder; a configuration that is not a regular file at a clean path, a `Mailbox:` or `Repository:` line that names no such folder, or an `orchestrator` folder or ledger that is not a real folder and a regular file is refused as `control-not-clean`.',
+    'The stop list, in the orchestrator\'s text, with one part also checked by the helper:',
+    'The helper refuses a standing start, and `offer` answers `ask`, with the reason id `stage-blocked` while the ledger holds an entry of the stage in the state `blocked` or `rework` that no ticket supersedes (in `offer` the entry that a fallback or a retry replaces does not count). The rest stays with the orchestrator\'s text: a missing owner act, a disputed finding, the check of ESTIMATE AND BUDGET, a blocked or failed process before its entry is recorded, the exception after a provider block, and the pending tickets after a session start.',
+  ]) assert.ok(notes.includes(squash(sentence)), sentence);
+  assert.ok(!notes.includes('The stop list, in the orchestrator\'s text:'), 'the release notes no longer say that only the text enforces the stop list');
+  // F5: every dated note that cites D-84 carries the date of D-84.
+  const decided = (await read('docs/decisions.md')).match(/^## D-84 \(([0-9-]+)\)/m)?.[1];
+  assert.match(decided ?? '', /^2026-12-[0-9]{2}$/, 'the date of D-84');
+  const cited = [...(await read('docs/accepted-limits.md')).matchAll(/Added ([0-9-]+) \(D-84\)/g)].map(match => match[1]);
+  assert.ok(cited.length >= 2, 'the notes of L-17 and L-19 cite D-84');
+  assert.deepEqual([...new Set(cited)], [decided], 'one date, that of D-84');
+  // r28 F3: the run table keeps the cause of the ledger entry.
+  const role = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+  assert.ok(!role.includes('for the blocked one, the cause `provider filter`'), 'the run table does not fix the cause to provider filter');
+  // The order that the texts state is the helper's.
+  const { STANDING_REASONS } = await dispatchHelper();
+  const order = STANDING_REASONS.slice(STANDING_REASONS.indexOf('chain-not-allowed'), STANDING_REASONS.indexOf('cap-reached') + 1);
+  assert.deepEqual(order, ['chain-not-allowed', 'stage-blocked', 'cap-reached'], 'the order that the texts state');
 });
