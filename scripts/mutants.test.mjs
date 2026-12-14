@@ -812,7 +812,8 @@ test('mutants-flaky: baseline runs that disagree in counts make dependent mutant
     mutant('depends-on-count', { modules: [CALC, 'test/count.test.mjs'] }),
     mutant('independent'),
   ] });
-  const run = await execute(fx);
+  // The scenario is that the second baseline run sees what the first one left behind: the runs go one after the other.
+  const run = await execute(fx, [...standard(fx), '--jobs', '1']);
   const result = await resultOf(fx, run);
   assert.equal(byName(result, 'depends-on-count').result, 'INVALID');
   assert.equal(byName(result, 'depends-on-count').detail, 'baseline');
@@ -828,7 +829,8 @@ test('mutants-flaky: baseline counts that move in opposite directions are compar
     mutant('depends-on-shrink', { modules: [CALC, SHRINK] }),
     mutant('independent'),
   ] });
-  const run = await execute(fx);
+  // As above: the second baseline run must come after the first.
+  const run = await execute(fx, [...standard(fx), '--jobs', '1']);
   const result = await resultOf(fx, run);
   const [first, second] = result.baseline;
   assert.equal(first.tests, second.tests, 'the totals over all modules are equal, so only a per-module comparison can notice');
@@ -1220,6 +1222,28 @@ test('mutants: the stop rule reads the first failing test of the events and name
   assert.deepEqual(stopDecision([event('x', { file: null })], modules, '/r'), { index: 0, assertion: true, named: false }, 'no file at all');
   assert.deepEqual(stopDecision([event('t', { assertion: false, failureType: 'testCodeFailure' })], modules, '/r'), { index: 0, assertion: false, named: true }, 'an error of the harness is not an assertion failure');
   assert.deepEqual(stopDecision([event('first'), event('second')], modules, '/r'), { index: 0, assertion: true, named: true }, 'the first one decides');
+});
+
+test('mutants: the verdict of a run that was stopped at its first failing test', { timeout: 10_000 }, () => {
+  const judge = need('judge');
+  const counts = { tests: 1, pass: 0, fail: 1, skipped: 0, cancelled: 0 };
+  const run = (stopped, patch = {}, summary = {}) => ({
+    hook: null, timedOut: false, error: null, exit_code: -1, stopped,
+    summary: { ...counts, failing_tests: ['test/a.test.mjs > t'], assertion_failures: 1, other_failures: 0, first_failure: 'test/a.test.mjs > t: x', ...summary }, ...patch,
+  });
+  const expected = { tests: 10 };
+  const asserted = { index: 0, assertion: true, named: true };
+  assert.deepEqual(judge(run(asserted), expected, 120), { kind: 'failed', failing: ['test/a.test.mjs > t'] }, 'an assertion failure of a named module kills, and the count of the baseline does not apply');
+  assert.equal(judge(run({ ...asserted, named: false }), expected, 120).detail, 'setup', 'a file the row does not name');
+  assert.equal(judge(run({ ...asserted, assertion: false }), expected, 120).detail, 'setup', 'not an assertion failure');
+  assert.equal(judge(run(asserted, {}, { other_failures: 1, assertion_failures: 0 }), expected, 120).detail, 'setup', 'an error of the harness');
+  assert.equal(judge(run(asserted, {}, { skipped: 1 }), expected, 120).detail, 'setup', 'a skipped test before the failure');
+  assert.equal(judge(run(asserted, {}, { cancelled: 1 }), expected, 120).detail, 'setup', 'a cancelled test before the failure');
+  assert.equal(judge(run(asserted, { timedOut: true }), expected, 120).detail, 'timeout');
+  assert.equal(judge(run(asserted, { hook: 'npm run hook exited with 3' }), expected, 120).kind, 'invalid', 'a failing hook');
+  assert.equal(judge(run(asserted, { error: 'could not start' }), expected, 120).detail, 'setup');
+  assert.equal(judge(run(null, { exit_code: 1 }), expected, 120).detail, 'setup', 'a run that was not stopped still has to run as many tests as the baseline');
+  assert.deepEqual(judge(run(null, { exit_code: 1 }, { tests: 10 }), expected, 120), { kind: 'failed', failing: ['test/a.test.mjs > t'] });
 });
 
 // Priority 4 of the ticket: documentation that drifts from the code. Every flag, every accepted value of the new ones, and the printed lines are in docs/ci.md.
