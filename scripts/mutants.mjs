@@ -14,8 +14,6 @@ const DEFAULT_HEARTBEAT_SECONDS = 60;
 const MAX_HEARTBEAT_SECONDS = 3600;
 const MAX_JOBS = 8;
 const MAX_AUTO_JOBS = 4;
-// A further test run is started only while the 1-minute load average of the host is below this; one run is always allowed.
-export const LOAD_LIMIT = 10;
 const LOAD_POLL_MILLISECONDS = 2000;
 const WATCH_MILLISECONDS = 200;
 const FLAGS = {
@@ -59,6 +57,9 @@ export function parseArguments(argv) {
     stopAtFirstKill: stop === 'on', heartbeatSeconds: Number(heartbeat),
   };
 }
+
+// A further test run is started only while the 1-minute load average of the host is below the number of cores; one run is always allowed.
+export const loadLimit = () => os.availableParallelism();
 
 // Half the cores, at least 1 and at most MAX_AUTO_JOBS: a test run is not one core, and the host has other work.
 export const autoJobs = cores => Math.min(MAX_AUTO_JOBS, Math.max(1, Math.floor(cores / 2)));
@@ -213,9 +214,9 @@ function launch(command, args, { cwd, env, log, timeoutSeconds, watch = null }) 
 // ---- Pool -------------------------------------------------------------------------------------------------------------
 
 // Runs tasks in the order given, at most `jobs` at a time. A further task starts only while the 1-minute load average is
-// below `loadLimit`; with nothing running one always starts, so a busy host slows the run and never stops it. `wait` is the
+// below the load limit; with nothing running one always starts, so a busy host slows the run and never stops it. `wait` is the
 // pause before the load is looked at again.
-export function createPool({ jobs, loadAverage = () => os.loadavg()[0], loadLimit = LOAD_LIMIT, wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) }) {
+export function createPool({ jobs, loadAverage = () => os.loadavg()[0], loadLimit: limit = loadLimit(), wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) }) {
   const queue = [];
   let active = 0, throttled = false, polling = false, aborted = null;
   const start = ({ task, resolve, reject }) => {
@@ -227,7 +228,7 @@ export function createPool({ jobs, loadAverage = () => os.loadavg()[0], loadLimi
   function pump() {
     throttled = false;
     while (queue.length > 0 && active < jobs) {
-      if (active > 0 && loadAverage() >= loadLimit) { throttled = true; break; }
+      if (active > 0 && loadAverage() >= limit) { throttled = true; break; }
       start(queue.shift());
     }
     if (throttled && !polling) {
@@ -282,11 +283,11 @@ function childEnvironment(name) {
   return environment;
 }
 
-// The complete lines of the events file as events, or null when one is not JSON. A killed run may end in half a line: with
-// `complete` that line is left out.
-const parseEvents = (text, complete) => {
+// The lines of the events file as events, or null when one is not JSON. A killed run may end in half a line: with
+// `dropLast` that last piece is left out.
+export const parseEvents = (text, dropLast) => {
   const lines = text.split('\n');
-  if (complete) lines.pop();
+  if (dropLast) lines.pop();
   try { return lines.filter(Boolean).map(line => JSON.parse(line)); } catch { return null; }
 };
 
