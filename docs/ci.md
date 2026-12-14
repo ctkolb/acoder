@@ -60,6 +60,17 @@ not run it on real reports. Passing CI does not establish that evidence is true
 or prompts behave as intended. Agent behavior evaluations and semantic protocol
 review remain separate.
 
+`node scripts/validate.mjs --builder-report <file>...` looks at the `run` object of real
+builder reports (harness, session_id, model, effort, started_at, finished_at) and
+nothing else. A missing `run` object, or a key of it that is missing, null, blank or not
+text, is one line on stderr, `warning: run_missing: <file name>: run` or `...: run.<field>`,
+one line per missing item, in the order of the six fields; the exit code stays 0. A file that
+cannot be read, does not parse or is not a JSON object is a failure: one line naming it and
+exit code 1. The mode writes nothing, never prints the success line of the repository check,
+and is not a report validator: it does not replace the report validator of the PROJECT block,
+which fails builder reports by design. `npm run check` does not run it, because the repository
+holds no real report; the example reports use the same rule through `npm run validate`.
+
 ## Releasing
 
 `main` is protected by an active ruleset: a pull request is required and can
