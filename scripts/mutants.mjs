@@ -524,7 +524,8 @@ export async function run(options, mutants) {
   await refuseTemporaryDirectoryInRoot(options.root);
   const session = await mkdtemp(path.join(os.tmpdir(), 'acoder-mutants-'));
   sessions.add(session);
-  const pool = createPool({ jobs: options.jobs ?? 1 });
+  // `options.loadAverage` is for the self-tests: the pool then reads the load from it instead of the host.
+  const pool = createPool({ jobs: options.jobs ?? 1, ...(options.loadAverage ? { loadAverage: options.loadAverage } : {}) });
   const progress = { done: 0, total: mutants.length };
   const heartbeat = startHeartbeat({ heartbeatSeconds: options.heartbeatSeconds ?? DEFAULT_HEARTBEAT_SECONDS }, pool, progress);
   try {
