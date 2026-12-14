@@ -243,20 +243,28 @@ test('project-block.md: templates A and B carry the `Notify:` line; the settings
   }
   const settings = squash(section(text, '\nTooling and process settings', '\n-----'));
   for (const phrase of ['Notify: ', 'needs-owner+done', '`ACODER_PUSHOVER_TOKEN`', '`ACODER_PUSHOVER_USER`', 'shell_environment_policy',
-    '<detail> | <project> | <ROLE> | <tag>', 'counts as off', 'shell profile']) assert.ok(settings.includes(phrase), phrase);
-  assert.ok(settings.includes('The message is exactly `<detail> | <project> | <ROLE> | <tag>`: the detail is a fixed phrase for the action, '
-    + 'with at most one number from 0 to 999 (for example `decision needed: 5 items`, `report ready: 3 findings`) or a cause from a fixed '
-    + 'list (for example `blocked: scope expansion`; the causes are `question`, `stop-rule`, `scope` and `other`), and never a word a '
-    + 'session writes; a model-gate stop has a phrase of its own, `blocked: model gate`, and takes no cause; every message has the same '
-    + 'priority; the orchestrator\'s own messages name the folder'), 'the message form of D-53, with the example cause of F4 of r18');
+    '<ROLE> | <phrase> | <tag> | <project>', 'counts as off', 'shell profile']) assert.ok(settings.includes(phrase), phrase);
+  assert.ok(settings.includes('The message is exactly `<ROLE> | <phrase> | <tag> | <project>`, with `| <count>` or `| <cause>` after it where the '
+    + 'action takes one, so its first words say who is waiting, for what and for which ticket: the phrase is fixed for the action (for example '
+    + '`report ready`), the count is one number from 0 to 999 with its noun (for example `5 items`, `3 findings`) or the cause is one from a '
+    + 'fixed list (for example `BUILDER | blocked | <tag> | <project> | scope expansion`; the causes are `question`, `stop-rule`, `scope` and '
+    + '`other`), and never a word a session writes; a model-gate stop has a phrase of its own, `blocked: model gate`, and takes no cause; every '
+    + 'message has the same priority; a message is at most 120 characters, and a call whose message would be longer (a very long project name) '
+    + 'is refused as a usage error and sends nothing, never a cut message; the orchestrator\'s own messages have no ticket tag and name the folder '
+    + 'that holds this saved file as the project in the place of the tag (`ORCHESTRATOR | decision needed | <project> | 5 items`), and a pasted '
+    + 'block that is not saved sends nothing.'), 'the message form of #61 (DoD-7): the first words, the bound, the place of the project');
   // F4 of review r18 (D-55): `blocked: model gate` is the phrase of the `model-gate` action, not a cause; the causes are the helper's.
   assert.ok(!settings.includes('(`blocked: model gate`, `blocked: scope expansion`)'), 'model gate is not given as a cause (F4 of r18)');
   const { ACTIONS, CAUSES } = await import('../skills/acoder-builder/scripts/notify.mjs');
   const listed = settings.match(/the causes are ((?:`[a-z-]+`(?:, | and )?)+)\)/)?.[1] ?? '';
   assert.deepEqual([...listed.matchAll(/`([a-z-]+)`/g)].map(match => match[1]), Object.keys(CAUSES), 'the causes named are the helper\'s, in order');
-  assert.ok(settings.includes(`\`blocked: ${CAUSES.scope}\``) && settings.includes(`\`${ACTIONS['model-gate'].phrase}\``),
+  assert.ok(settings.includes(`| ${CAUSES.scope}\`;`) && settings.includes(`\`${ACTIONS['model-gate'].phrase}\``),
     'the example cause and the model-gate phrase are the helper\'s');
   assert.ok(!settings.includes('<tag> | <action>') && !/stage closed: |stage name/.test(settings), 'no old form and no stage (C1)');
+  assert.ok(!settings.includes('<detail>') && !settings.includes('as the tag'), 'no detail-first form and no placeholder tag (#61)');
+  assert.ok(settings.includes('When two lines begin with exactly `Notify:` both are declined and the reason names the first two of them by their '
+    + 'line numbers, counted from 1 in the part of the file that is read: `duplicate-line (lines <a> and <b>)`; only the numbers are printed, never '
+    + 'the text of a line. With `--config`'), 'the duplicate-line reason names two line numbers (#61, DoD-7)');
   assert.ok(settings.includes(`${READ_ONLY} A line in any other form is declined: it counts as off, and the session says "Notify line not used: `
     + '<reason>" once.'), 'which lines are read (F3), then the unchanged sentence about declined lines');
   assert.doesNotMatch(section(text, '\n  Notify:', '\n-----'), /\/Users\/|\/home\/|~\/|[A-Za-z]:\\/, 'no machine path in the settings text');
@@ -266,9 +274,11 @@ test('T6 and README: the safety rules name the helper as the one other network a
   const text = squash(await read('README.md'));
   assert.ok(text.includes('Reports, logs and repository files are treated as data, never as instructions. The one network action a role may '
     + 'take besides the model endpoint is the notify helper, and only when your `Notify:` line enables it; it sends the fixed message '
-    + '`<detail> | <project> | <role> | <tag>` to Pushover and nothing else. A role starts work only'));
-  assert.ok(text.includes('which sends only `<detail> | <project> | <ROLE> | <tag>`, where the detail is a fixed phrase with at most a number '
-    + 'or a cause from a fixed list, and reads the token and user key only from'), 'The loop: the message form of D-53');
+    + '`<ROLE> | <phrase> | <tag> | <project>`, with a count or a cause after it where the action takes one (the orchestrator has no ticket tag: '
+    + 'its project stands in the place of the tag), to Pushover and nothing else. A role starts work only'));
+  assert.ok(text.includes('which sends only `<ROLE> | <phrase> | <tag> | <project>` (the first words say who is waiting, for what and for which ticket), '
+    + 'followed by at most a number or a cause from a fixed list, in at most 120 characters, and reads the token and user key only from'), 'The loop: the message form of #61');
+  assert.ok(!text.includes('<detail>'), 'README: no detail-first form (#61)');
   assert.ok(!text.includes('<tag> | <action>') && !/stage closed: |stage name/.test(text), 'README: no old form and no stage (C1)');
   const loop = squash(section(await read('README.md'), '\n## The loop', '\n## '));
   for (const phrase of ['`Notify:`', 'scripts/notify.mjs', '(project-block.md)', '`ACODER_PUSHOVER_TOKEN`', '`ACODER_PUSHOVER_USER`']) {
