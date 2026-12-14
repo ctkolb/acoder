@@ -453,19 +453,29 @@ test('the flags are checked in step 1: a bad count or cause is a usage error eve
   }
 });
 
-test('a message of 120 characters is sent; one of 121 is a usage error that sends nothing (generated long tag)', async () => {
-  // `REVIEWER | plan sheet ready | <tag> | <project> | N question(s)` with a project of 30 characters (the tag adds `-S3-R-CODE-r1`)
-  // is 119 characters at N = 1, 120 at N = 0 or 2 (the plural noun is one character longer), 121 at N = 10 and 122 at N = 999.
-  const project = `${'p'.repeat(14)}.${'q'.repeat(15)}`;
-  const tag = `${project}-S3-R-CODE-r1`;
+// The longest tag the helper accepts (#61, the owner's decision of 2026-12-14): the largest N that keeps every message of every role,
+// action, count and cause within 120 characters. The longest message is REVIEWER `plan sheet ready` with 999 questions, 49 characters
+// without the tag and the project; the project is the tag without its shortest suffix `-S-R-FIX-r1` (11 characters), so the message is
+// 49 + N + (N - 11) = 2N + 38 characters at worst, which is 120 at N = 41 and 122 at N = 42.
+const TAG_LIMIT = 41;
+const SHORTEST_SUFFIX = 11;
+// The tag of `length` characters whose project is as long as the tag allows (the worst case of the message): `<project>-S-<B|R>-FIX-r1`.
+const widest = (role, length) => `${'p'.repeat(length - SHORTEST_SUFFIX)}-S-${role === 'BUILDER' ? 'B' : 'R'}-FIX-r1`;
+
+test('a message of 120 characters is sent; a tag one character longer than the limit is a usage error that sends nothing', async () => {
+  // `REVIEWER | plan sheet ready | <tag> | <project> | 999 questions` with the widest tag of 41 characters is 120 characters; with a tag
+  // of 42 it would be 122, and with a count of 0 it would be 120 again: the refusal is of the tag, not of the message.
+  const tag = widest('REVIEWER', TAG_LIMIT);
+  const project = tag.slice(0, -SHORTEST_SUFFIX);
   const path_ = await ticket({ tag, notify: ALL_DUE });
-  const sent = await call(worker('REVIEWER', 'sheet', path_, ['--count', '0']));
+  const sent = await call(worker('REVIEWER', 'sheet', path_, ['--count', '999']));
   assert.deepEqual(sent.result, SENT);
   const message = new URLSearchParams(sent.requests[0].body).get('message');
-  assert.equal(message, `REVIEWER | plan sheet ready | ${tag} | ${project} | 0 questions`);
+  assert.equal(message, `REVIEWER | plan sheet ready | ${tag} | ${project} | 999 questions`);
   assert.equal(message.length, 120);
-  for (const count of ['10', '999']) {
-    const { result, requests, reads } = await call(worker('REVIEWER', 'sheet', path_, ['--count', count]));
+  const longer = await ticket({ tag: widest('REVIEWER', TAG_LIMIT + 1), notify: ALL_DUE });
+  for (const count of ['0', '1', '10', '999']) {
+    const { result, requests, reads } = await call(worker('REVIEWER', 'sheet', longer, ['--count', count]));
     assert.deepEqual(result, REFUSED, count);
     assert.equal(requests.length, 0, count);
     assert.deepEqual(reads, [], count);
@@ -540,22 +550,84 @@ test('a count from 0 to 999 follows the project without a stub, with the singula
   }
 });
 
-test('the bound is 120 characters: one of 120 is sent, one of 121 is a usage error and is never cut, without a stub', async () => {
-  const project = `${'p'.repeat(14)}.${'q'.repeat(15)}`;
-  const tag = `${project}-S3-R-CODE-r1`;
+test('the bound is 120 characters: one of 120 is sent with a tag of the limit, a tag one longer is a usage error and is never cut, without a stub', async () => {
+  const tag = widest('REVIEWER', TAG_LIMIT);
+  const project = tag.slice(0, -SHORTEST_SUFFIX);
   const path_ = await ticket({ tag, notify: ALL_DUE });
-  const sent = await offline(worker('REVIEWER', 'sheet', path_, ['--count', '0']));
-  assert.deepEqual(sent.messages, [`REVIEWER | plan sheet ready | ${tag} | ${project} | 0 questions`]);
+  const sent = await offline(worker('REVIEWER', 'sheet', path_, ['--count', '999']));
+  assert.deepEqual(sent.messages, [`REVIEWER | plan sheet ready | ${tag} | ${project} | 999 questions`]);
   assert.equal(sent.messages[0].length, 120);
-  assert.equal((await offline(worker('REVIEWER', 'sheet', path_, ['--count', '1']))).messages[0].length, 119, 'one character under the bound is sent too');
-  for (const count of ['10', '999']) {
-    const { result, forms } = await offline(worker('REVIEWER', 'sheet', path_, ['--count', count]));
+  assert.equal((await offline(worker('REVIEWER', 'sheet', path_, ['--count', '1']))).messages[0].length, 117, 'a shorter message of the same tag is sent too');
+  const longer = await ticket({ tag: widest('REVIEWER', TAG_LIMIT + 1), notify: ALL_DUE });
+  for (const count of ['0', '1', '10', '999']) {
+    const { result, forms } = await offline(worker('REVIEWER', 'sheet', longer, ['--count', count]));
     assert.deepEqual(result, REFUSED, count);
     assert.equal(forms.length, 0, `${count}: nothing is sent, not even a cut message`);
   }
-  // The same bound holds for a cause and for a call that is not due: the refusal is a step-1 usage error.
-  const long = await ticket({ tag: `${'p'.repeat(40)}-S3-B-BUILD-r1`, notify: 'Notify: off' });
+  // The same limit holds for a cause and for a call that is not due: the refusal is a step-1 usage error.
+  const long = await ticket({ tag: widest('BUILDER', TAG_LIMIT + 1), notify: 'Notify: off' });
   assert.deepEqual((await offline(worker('BUILDER', 'blocked', long, ['--cause', 'stop-rule']))).result, REFUSED);
+});
+
+// What each call of every worker role and action says at its longest: a count of 999, or each of the causes (the orchestrator's calls
+// have no ticket tag, so their longest message has the longest folder name, 64 characters).
+const callsOf = (action, role) => {
+  const { count, cause } = EXPECTED_ACTIONS[action];
+  if (cause) return Object.entries(EXPECTED_CAUSES).map(([name, phrase]) => ({ flags: ['--cause', name], extra: phrase }));
+  const noun = count[role];
+  return noun === null ? [{ flags: [], extra: null }] : [{ flags: ['--count', '999'], extra: `999 ${noun.plural}` }];
+};
+const wholeMessage = (role, phrase, tag, extra) => [role, phrase, tag, tag.slice(0, -SHORTEST_SUFFIX), ...(extra === null ? [] : [extra])].join(' | ');
+
+test('a tag of exactly the limit is sent for the longest message of every role and action, all within 120 characters; one character more is refused (the table of the sheet of r11)', async () => {
+  assert.equal(TAG_LIMIT, 41);
+  let longest = 0;
+  for (const [action, { phrase, roles }] of Object.entries(EXPECTED_ACTIONS)) {
+    for (const role of roles.filter(name => name !== 'ORCHESTRATOR')) {
+      const tag = widest(role, TAG_LIMIT);
+      const refusedTag = widest(role, TAG_LIMIT + 1);
+      assert.equal(tag.length, 41);
+      for (const { flags, extra } of callsOf(action, role)) {
+        const label = `${role} ${action} ${flags}`;
+        const { result, messages } = await offline(worker(role, action, await ticket({ tag, notify: ALL_DUE }), flags));
+        assert.deepEqual(result, SENT, label);
+        assert.deepEqual(messages, [wholeMessage(role, phrase, tag, extra)], label);
+        assert.ok(messages[0].length <= 120, `${label}: ${messages[0].length} characters`);
+        longest = Math.max(longest, messages[0].length);
+        const { result: refused, forms } = await offline(worker(role, action, await ticket({ tag: refusedTag, notify: ALL_DUE }), flags));
+        assert.deepEqual(refused, REFUSED, `${label}: a tag of 42 characters`);
+        assert.equal(forms.length, 0, `${label}: nothing is sent for a tag of 42 characters`);
+      }
+    }
+  }
+  assert.equal(longest, 120, 'the limit is the largest that keeps every message within 120: one message of the table is exactly 120');
+  // The orchestrator has no ticket tag: its longest messages (a folder name of 64 characters) are within the bound without the limit.
+  for (const [action, { phrase }] of Object.entries(EXPECTED_ACTIONS).filter(([, { roles }]) => roles.includes('ORCHESTRATOR'))) {
+    for (const { flags, extra } of callsOf(action, 'ORCHESTRATOR')) {
+      const folder = 'f'.repeat(64);
+      const { result, messages } = await offline(orchestrator(action, await config({ notify: ALL_DUE, folder }), 'ORCHESTRATOR', flags));
+      assert.deepEqual(result, SENT, `ORCHESTRATOR ${action}`);
+      assert.deepEqual(messages, [['ORCHESTRATOR', phrase, folder, ...(extra === null ? [] : [extra])].join(' | ')], `ORCHESTRATOR ${action}`);
+      assert.ok(messages[0].length <= 120, `ORCHESTRATOR ${action}: ${messages[0].length} characters`);
+    }
+  }
+});
+
+test('the limit is on the tag, whatever its shape and whatever its message: 41 characters are sent, 42 are refused, with no read of the environment', async () => {
+  const shapes = [length => widest('BUILDER', length), length => `p-${'S'.repeat(length - 13)}-B-BUILD-r1`,
+    length => `${'q'.repeat(length - 16)}-S3-B-PREPARE-r9`];
+  for (const shape of shapes) {
+    const accepted = shape(TAG_LIMIT);
+    const over = shape(TAG_LIMIT + 1);
+    assert.equal(accepted.length, 41);
+    assert.equal(over.length, 42);
+    assert.deepEqual((await offline(worker('BUILDER', 'past-estimate', await ticket({ tag: accepted, notify: ALL_DUE })))).result, SENT, accepted);
+    const recorded = recording(SECRETS);
+    const refused = await offline(worker('BUILDER', 'past-estimate', await ticket({ tag: over, notify: ALL_DUE })), recorded.env);
+    assert.deepEqual(refused.result, REFUSED, over);
+    assert.equal(refused.forms.length, 0, over);
+    assert.deepEqual(recorded.reads, [], over);
+  }
 });
 
 // The longest message of each role and action with a tag of the usual shape at its longest usual size: a project of 16
@@ -963,10 +1035,10 @@ test('every action and role pair outside the table is a usage error', async () =
 
 test('the ticket form: line 1 is `TICKET <tag>`, the tag fits the pattern and the length, and its role letter is the role', async () => {
   const line = 'Notify: pushover; BUILDER: needs-owner+done; REVIEWER: needs-owner+done';
-  // A tag of `length` characters with a short project, so that the message stays under 200 characters (C4).
+  // A tag of `length` characters with a short project, so that the message stays short (C4); the longest tag is TAG_LIMIT (41, #61).
   const long = length => `p-${'S'.repeat(length - 13)}-B-BUILD-r1`;
   const accepted = [
-    ['BUILDER', { tag: long(100) }],
+    ['BUILDER', { tag: long(TAG_LIMIT) }],
     ['BUILDER', { tag: 'a-1-B-PREPARE-r9' }],
     ['REVIEWER', { tag: 'proj.x_y-S2-R-CONFIRM_FIX-r12' }],
     ['REVIEWER', { tag: 'p-S1-R-DIGEST-r1' }],
@@ -975,10 +1047,10 @@ test('the ticket form: line 1 is `TICKET <tag>`, the tag fits the pattern and th
   for (const [role, fields] of accepted) {
     const { result } = await call(worker(role, 'report-ready', await ticket({ ...fields, notify: line })));
     assert.deepEqual(result, SENT, fields.tag);
-    assert.ok(fields.tag.length <= 100, fields.tag);
+    assert.ok(fields.tag.length <= TAG_LIMIT, fields.tag);
   }
   const refused = [
-    ['BUILDER', { tag: long(101) }],
+    ['BUILDER', { tag: long(TAG_LIMIT + 1) }],
     ['BUILDER', { tag: 'acoder/x-S3-B-BUILD-r1' }],
     ['BUILDER', { tag: 'acoder x-S3-B-BUILD-r1' }],
     ['BUILDER', { tag: 'acoder-S3-B-BUILD-r0' }],
