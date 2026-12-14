@@ -1246,6 +1246,20 @@ test('mutants: the verdict of a run that was stopped at its first failing test',
   assert.deepEqual(judge(run(null, { exit_code: 1 }, { tests: 10 }), expected, 120), { kind: 'failed', failing: ['test/a.test.mjs > t'] });
 });
 
+test('mutants: the load limit of the pool is the number of cores of the host', { timeout: 10_000 }, () => {
+  assert.equal(need('loadLimit')(), os.availableParallelism());
+});
+
+test('mutants: the events of a killed run may end in half a line, and only then is that line left out', { timeout: 10_000 }, () => {
+  const parseEvents = need('parseEvents');
+  assert.deepEqual(parseEvents('{"a":1}\n{"b":2}\n', false), [{ a: 1 }, { b: 2 }]);
+  assert.deepEqual(parseEvents('{"a":1}\n{"b"', true), [{ a: 1 }], 'the half line of a killed run is left out');
+  assert.equal(parseEvents('{"a":1}\n{"b"', false), null, 'a half line in a run that was not killed is an unreadable file');
+  assert.equal(parseEvents('not json\n{"b"', true), null, 'a complete line that is not JSON is still unreadable');
+  assert.deepEqual(parseEvents('', true), []);
+  assert.deepEqual(parseEvents('', false), []);
+});
+
 // Priority 4 of the ticket: documentation that drifts from the code. Every flag, every accepted value of the new ones, and the printed lines are in docs/ci.md.
 test('mutants: docs/ci.md describes every flag, the printed lines and the cost, and no longer says the set takes hours', { timeout: 10_000 }, async () => {
   const repository = path.resolve(path.dirname(runnerPath), '..');
