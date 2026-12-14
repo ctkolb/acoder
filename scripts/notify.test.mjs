@@ -454,17 +454,17 @@ test('the flags are checked in step 1: a bad count or cause is a usage error eve
 });
 
 test('a message of 120 characters is sent; one of 121 is a usage error that sends nothing (generated long tag)', async () => {
-  // `REVIEWER | plan sheet ready | <tag> | <project> | N question(s)` is 60 + 2 * 30 = 120 characters at N = 1 and a project of
-  // 30 characters (the tag adds `-S3-R-CODE-r1`), and 121 at N = 0 (the plural noun is one character longer).
+  // `REVIEWER | plan sheet ready | <tag> | <project> | N question(s)` with a project of 30 characters (the tag adds `-S3-R-CODE-r1`)
+  // is 119 characters at N = 1, 120 at N = 0 or 2 (the plural noun is one character longer), 121 at N = 10 and 122 at N = 999.
   const project = `${'p'.repeat(14)}.${'q'.repeat(15)}`;
   const tag = `${project}-S3-R-CODE-r1`;
   const path_ = await ticket({ tag, notify: ALL_DUE });
-  const sent = await call(worker('REVIEWER', 'sheet', path_, ['--count', '1']));
+  const sent = await call(worker('REVIEWER', 'sheet', path_, ['--count', '0']));
   assert.deepEqual(sent.result, SENT);
   const message = new URLSearchParams(sent.requests[0].body).get('message');
-  assert.equal(message, `REVIEWER | plan sheet ready | ${tag} | ${project} | 1 question`);
+  assert.equal(message, `REVIEWER | plan sheet ready | ${tag} | ${project} | 0 questions`);
   assert.equal(message.length, 120);
-  for (const count of ['0', '2', '10', '999']) {
+  for (const count of ['10', '999']) {
     const { result, requests, reads } = await call(worker('REVIEWER', 'sheet', path_, ['--count', count]));
     assert.deepEqual(result, REFUSED, count);
     assert.equal(requests.length, 0, count);
@@ -544,10 +544,11 @@ test('the bound is 120 characters: one of 120 is sent, one of 121 is a usage err
   const project = `${'p'.repeat(14)}.${'q'.repeat(15)}`;
   const tag = `${project}-S3-R-CODE-r1`;
   const path_ = await ticket({ tag, notify: ALL_DUE });
-  const sent = await offline(worker('REVIEWER', 'sheet', path_, ['--count', '1']));
-  assert.deepEqual(sent.messages, [`REVIEWER | plan sheet ready | ${tag} | ${project} | 1 question`]);
+  const sent = await offline(worker('REVIEWER', 'sheet', path_, ['--count', '0']));
+  assert.deepEqual(sent.messages, [`REVIEWER | plan sheet ready | ${tag} | ${project} | 0 questions`]);
   assert.equal(sent.messages[0].length, 120);
-  for (const count of ['0', '2', '10', '999']) {
+  assert.equal((await offline(worker('REVIEWER', 'sheet', path_, ['--count', '1']))).messages[0].length, 119, 'one character under the bound is sent too');
+  for (const count of ['10', '999']) {
     const { result, forms } = await offline(worker('REVIEWER', 'sheet', path_, ['--count', count]));
     assert.deepEqual(result, REFUSED, count);
     assert.equal(forms.length, 0, `${count}: nothing is sent, not even a cut message`);
@@ -697,7 +698,8 @@ test('with the two variables set to marker strings, the command line prints neit
   const duplicate = await ticket({ notify: ['Notify: off', 'Notify: off'] });
   const declinedTicket = await ticket({ notify: 'Notify: pushover; BUILDER: done' });
   const quiet = await ticket({ notify: 'Notify: pushover; BUILDER: needs-owner' });
-  // A due call with both markers set would reach the real endpoint, so a due call here has only one variable set.
+  // A due call with both markers set would reach the real endpoint: every call with both set is a usage error, declined or not
+  // due (`report-ready` under `needs-owner`), and a call with one variable set stops at step 4, before any network call.
   const both = { HOME, ...MARKERS };
   const cases = [
     [[], both, { code: 2, stdout: USAGE, stderr: '' }],
@@ -705,7 +707,7 @@ test('with the two variables set to marker strings, the command line prints neit
     [worker('BUILDER', 'blocked', usage, ['--cause', MARKERS[TOKEN_NAME]]), both, { code: 2, stdout: USAGE, stderr: '' }],
     [worker('BUILDER', 'blocked', duplicate, ['--cause', 'other']), both, { code: 0, stdout: 'notify: line not used: duplicate-line (lines 5 and 6)\n', stderr: '' }],
     [worker('BUILDER', 'blocked', declinedTicket, ['--cause', 'other']), both, { code: 0, stdout: 'notify: line not used: unknown-setting\n', stderr: '' }],
-    [worker('BUILDER', 'blocked', quiet, ['--cause', 'other']), both, { code: 0, stdout: '', stderr: '' }],
+    [worker('BUILDER', 'report-ready', quiet), both, { code: 0, stdout: '', stderr: '' }],
     [worker('BUILDER', 'blocked', usage, ['--cause', 'other']), { HOME, [TOKEN_NAME]: MARKERS[TOKEN_NAME] },
       { code: 3, stdout: `notify: not sent: ${USER_NAME} not set\n`, stderr: '' }],
     [worker('BUILDER', 'blocked', usage, ['--cause', 'other']), { HOME, [USER_NAME]: MARKERS[USER_NAME] },
