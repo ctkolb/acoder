@@ -237,9 +237,10 @@ Tooling and process settings (defaults shown):
     `BUILDER | blocked | <tag> | <project> | scope expansion`; the causes are `question`,
     `stop-rule`, `scope` and `other`), and never a word a session writes; a
     model-gate stop has a phrase of its own, `blocked: model gate`, and takes no
-    cause; every message has the same priority; a message is at most 120 characters, and
-    a call whose message would be longer (a very long project name) is refused as a usage
-    error and sends nothing, never a cut message; the orchestrator's own
+    cause; every message has the same priority; a message is at most 120 characters, which
+    a ticket tag of at most 41 characters (real tags are about 20 to 30) guarantees; a call
+    whose ticket tag is longer is refused as a usage error and sends nothing, never a cut
+    message; the orchestrator's own
     messages have no ticket tag and name the folder that holds this saved file as the project
     in the place of the tag (`ORCHESTRATOR | decision needed | <project> | 5 items`), and a
     pasted block that is not saved sends nothing. The orchestrator

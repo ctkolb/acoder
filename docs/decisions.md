@@ -1121,3 +1121,14 @@ Decision, by the owner on 2026-12-13, as definition of done DoD-2 of the brief o
 3. The STAGE CLOSED block says what the reading covers (the tokens of dispatched processes and the tool calls of builder reports) and what it does not (a session started by hand has no token figure; a plan percentage is not a cost). The README, L-18 of the accepted limits and the release notes agree.
 
 Amends or supersedes: amends D-68 (Q1, the question of the paste and the source `owner-pasted`) and the usage-reading items of D-40 and D-69 (the paste rule of F-6), whose texts stay as history; extends D-86.
+
+## D-88 (2026-12-14): #61, the notify helper takes a ticket tag of at most 41 characters
+
+Decision, by the owner on 2026-12-14, as the FIX ticket acoder-S4-B-FIX-r11 records it, after the orchestrator's gate on ticket r10 found that a tag of 100 characters, which the helper accepted, gave a message longer than the bound of 120 characters:
+
+1. The bound of 120 characters of a message (DoD-7 of D-86) stays. The helper's own limit on the length of a ticket tag is lowered from 100 to 41 characters, the largest length that keeps every message of every role, action, count and cause within 120. The longest closed message of a ticket call is `REVIEWER | plan sheet ready | <tag> | <project> | 999 questions`, 49 characters without the tag and the project; the project is the tag without its shortest suffix, `-S-R-FIX-r1` (11 characters), so a message is at most 2 x tag length + 38 characters: 120 at 41, 122 at 42. The orchestrator's calls have no ticket tag and are at most 111 characters, with a folder name of 64.
+2. A tag longer than 41 characters is a usage error: nothing is sent and the usage line is printed, as for any other refusal, whatever the message of that tag would be. The pattern of tag characters is unchanged.
+3. This narrows what the helper accepts; real tags are about 20 to 30 characters, so no tag in use is affected. The helper of the dispatch and the usage reading still accept tags of up to 100 characters; they are not changed.
+4. The release notes of v0.4.1 say so, and so do project-block.md and its pin.
+
+Amends or supersedes: amends the message bound of D-86 (DoD-7) only in how it is kept; extends D-86.
