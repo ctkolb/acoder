@@ -189,6 +189,101 @@ test('the command line exits 1 and names the report when a completion marker is 
   assert.doesNotMatch(result.stdout, /Validated/);
 });
 
+// #57: a real builder report without a run field gives a warning on the command line, never a failure.
+const builderRun = { harness: 'claude', session_id: 's-1', model: 'm', effort: 'high', started_at: '2026-01-01T00:00:00Z', finished_at: '2026-01-01T00:10:00Z' };
+const builderRunFields = Object.keys(builderRun);
+const builderName = 'report-acoder-S2-B-BUILD-r3.json';
+
+async function builderReport(t, value, text = JSON.stringify(value)) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'acoder-builder-report-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, builderName);
+  await writeFile(file, text);
+  return file;
+}
+
+const checkBuilderReport = (...files) => spawnSync(process.execPath, [path.join(root, 'scripts/validate.mjs'), '--builder-report', ...files], { encoding: 'utf8' });
+const warningLines = stderr => stderr.split('\n').filter(line => line !== '');
+
+test('#57: a builder report without a run object gives one warning and exit code 0', async t => {
+  const file = await builderReport(t, { session: 'acoder-S2-B-BUILD-r3', status: 'ready' });
+  const result = checkBuilderReport(file);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(warningLines(result.stderr), [`warning: run_missing: ${builderName}: run`]);
+});
+
+test('#57: a run that is not an object is one missing item, whatever it is', async t => {
+  for (const run of [null, [], 'claude', 7, true]) {
+    const result = checkBuilderReport(await builderReport(t, { session: 'x', run }));
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(warningLines(result.stderr), [`warning: run_missing: ${builderName}: run`], JSON.stringify(run));
+  }
+});
+
+test('#57: each missing, null, blank or non-text key of the run object gives its own warning line', async t => {
+  for (const field of builderRunFields) {
+    for (const change of [object => { delete object[field]; }, object => { object[field] = null; }, object => { object[field] = '  '; }, object => { object[field] = 5; }]) {
+      const run = { ...builderRun };
+      change(run);
+      const result = checkBuilderReport(await builderReport(t, { session: 'x', run }));
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(warningLines(result.stderr), [`warning: run_missing: ${builderName}: run.${field}`], `${field}: ${JSON.stringify(run[field])}`);
+    }
+  }
+});
+
+test('#57: several missing keys give one line each, in the order of the run fields', async t => {
+  const run = { ...builderRun };
+  for (const field of ['finished_at', 'model', 'harness']) delete run[field];
+  const result = checkBuilderReport(await builderReport(t, { session: 'x', run }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(warningLines(result.stderr), ['harness', 'model', 'finished_at'].map(field => `warning: run_missing: ${builderName}: run.${field}`));
+});
+
+test('#57: a complete run object gives no warning, and the exit code is the same with and without warnings', async t => {
+  const complete = checkBuilderReport(await builderReport(t, { session: 'x', run: builderRun }));
+  const missing = checkBuilderReport(await builderReport(t, { session: 'x' }));
+  assert.equal(complete.status, 0, complete.stderr);
+  assert.equal(warningLines(complete.stderr).length, 0, complete.stderr);
+  assert.equal(missing.status, complete.status);
+});
+
+test('#57: a report that cannot be checked fails with one fixed line and no warning, and is not changed', async t => {
+  const cases = [
+    ['{"session": "x"', `${builderName}: report JSON does not parse`],
+    ['[]', `${builderName}: a report must be a JSON object`],
+    ['null', `${builderName}: a report must be a JSON object`],
+    ['"text"', `${builderName}: a report must be a JSON object`],
+  ];
+  for (const [text, line] of cases) {
+    const file = await builderReport(t, null, text);
+    const result = checkBuilderReport(file);
+    assert.equal(result.status, 1, `${text}: ${result.stdout}`);
+    assert.deepEqual(warningLines(result.stderr), [line], text);
+    assert.equal(await readFile(file, 'utf8'), text, 'the report is the same after');
+  }
+  const absent = path.join(path.dirname(await builderReport(t, {})), 'report-absent.json');
+  const result = checkBuilderReport(absent);
+  assert.equal(result.status, 1);
+  assert.deepEqual(warningLines(result.stderr), ['report-absent.json: cannot read the report']);
+});
+
+test('#57: a failure of one report does not hide the warnings of another, and the exit code is 1', async t => {
+  const broken = await builderReport(t, null, '{');
+  const missing = await builderReport(t, { session: 'x' });
+  const result = checkBuilderReport(missing, broken);
+  assert.equal(result.status, 1, result.stdout);
+  assert.deepEqual(warningLines(result.stderr), [`warning: run_missing: ${builderName}: run`, `${builderName}: report JSON does not parse`]);
+});
+
+test('#57: the flag needs a file, and it never prints the success line of the repository check', async t => {
+  const none = checkBuilderReport();
+  assert.equal(none.status, 1);
+  assert.deepEqual(warningLines(none.stderr), ['--builder-report needs at least one report file']);
+  const ok = checkBuilderReport(await builderReport(t, { session: 'x', run: builderRun }));
+  assert.doesNotMatch(ok.stdout, /Validated/);
+});
+
 // #44 (C1.1, C1.2, C1.8): the verdicts a reviewer report may carry depend on the mode in the ticket's tag, and the statuses depend on the role.
 const reviewerRole = path.join(root, 'skills/acoder-reviewer/references/role.md');
 const builderRole = path.join(root, 'skills/acoder-builder/references/role.md');
