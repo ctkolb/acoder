@@ -709,6 +709,13 @@ test('two `Notify:` lines: a line outside the part that is read is not counted o
   }
 });
 
+test('the first two duplicate Notify lines are named with more than three lines and no final line break', async () => {
+  const target = await file(PROJECT_FOLDER, ['PROJECT', 'Notify: off', 'Notify: off', 'Rules: x', 'Notify: off', 'Notify: off'].join('\n'));
+  const outcome = await duplicateOutcome(orchestrator('dispatch', target));
+  assert.deepEqual(outcome.result, declined('duplicate-line (lines 2 and 3)'));
+  assert.equal(outcome.forms.length, 0);
+});
+
 test('every other refusal reason keeps its line, with the reason alone, from a ticket and from a configuration (DoD-7)', async () => {
   const rows = [['Notify:', 'empty-value'], ['Notify: Pushover', 'unknown-base'], ['Notify: off; BUILDER: needs-owner', 'overrides-after-off'],
     ['Notify: pushover;', 'empty-part'], ['Notify: pushover; BUILDER', 'missing-setting'], ['Notify: pushover; builder: off', 'unknown-role'],
