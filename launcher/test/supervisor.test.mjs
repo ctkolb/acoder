@@ -20,6 +20,14 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The cleanup of a run waits at most this long for the supervisor to end and for its output to be read, each (it ends at once when healthy).
 const CLEANUP_WAIT_MS = 2000;
 
+// #53: the stub agent writes the marker file with one plain write, so a read can meet a part of it. A file that is absent or does not
+// parse (yet) is "not written yet": null, and the wait that asked goes on until its own limit and then fails by its own message. The
+// absent file is answered before the parse, so the tolerance of a partly written file is the one catch of this function.
+const readMarker = file => {
+  if (!fs.existsSync(file)) return null;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+};
+
 // S4-AC6, the unit part: entry.mjs as a plain process. scenario: the stub agent's scenario; releaseWaitMs: the release wait seam.
 async function withSupervisor({ scenario = 'marker', releaseWaitMs = 20000 } = {}, fn) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'asv-')));
@@ -62,10 +70,8 @@ async function withSupervisor({ scenario = 'marker', releaseWaitMs = 20000 } = {
   const ofKind = kind => events.filter(event => event.event === kind);
   const exitWithin = async ms => { await until(() => exit !== null, ms, 'the supervisor exited'); return exit; };
   const send = line => child.stdin.write(`${line}\n`);
-  // #53: the stub agent writes the marker file with one plain write, so a read can meet a part of it. A file that is absent or does
-  // not parse (yet) is "not written yet": null, and the wait that asked goes on until its own limit and then fails by its own message.
   // A test that needs "no agent was ever started" checks that the file does not exist, which a partial file does not satisfy.
-  const marker = () => { try { return JSON.parse(fs.readFileSync(markerFile, 'utf8')); } catch { return null; } };
+  const marker = () => readMarker(markerFile);
   try {
     await until(() => ofKind('probes').length === 1, 10000, 'the probes event');
     return await fn({ child, send, events, other, ofKind, until, exitWithin, marker, markerFile, exited, base });
@@ -235,6 +241,7 @@ t('supervisor: marker() reads a partly written marker file as not written yet, a
   try {
     await withSupervisor({}, async ({ marker, markerFile, until }) => {
       fs.writeFileSync(markerFile, PARTIAL_MARKER);
+      assert.doesNotThrow(() => marker(), 'reading a partly written file is not an error');
       assert.equal(marker(), null, 'a partly written file is not written yet');
       timer = setTimeout(() => { try { fs.writeFileSync(markerFile, `${JSON.stringify({ scenario: 'fake' })}\n`); } catch { /* the run is over */ } }, 200);
       await until(() => marker() !== null, 5000, 'the agent marker');
@@ -257,6 +264,51 @@ t('supervisor: a marker file that never becomes valid fails the wait by its own 
 // does not exist any more (ESRCH).
 const groupExists = pid => { try { process.kill(-pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; } };
 const killGroup = pid => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } };
+// The groups of these pids that still exist after a wait of up to five seconds for their processes to end (a killed process is gone
+// a moment later, when its parent or the system has collected it).
+async function groupsLeft(pids) {
+  const end = Date.now() + 5000;
+  while (pids.some(groupExists) && Date.now() < end) await wait(25);
+  return pids.filter(groupExists);
+}
+
+t('supervisor: the wait for the end of the processes of a failing run lasts until they are gone', async () => {
+  const lingering = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 400)'], { detached: true, stdio: 'ignore' });
+  try {
+    assert.equal(groupExists(lingering.pid), true, 'the group exists when the wait starts');
+    assert.deepEqual(await groupsLeft([lingering.pid]), [], 'the wait went on until the process ended by itself');
+  } finally { killGroup(lingering.pid); }
+});
+
+// The bound of the cleanup: a supervisor that ended while its agent still holds the output open (the agent inherited it) never closes
+// its output, so only the bound lets the cleanup go on to stop the agent's group by the pid of the agent_started event. The test ends the
+// supervisor by a kill after the agent started, measures from the failing step, and stops the group itself whatever happens.
+t('supervisor: the cleanup of a supervisor whose output stays open after its end is bounded, and then stops the agent', async () => {
+  const seen = { pids: [], cause: new Error('the test failed here on purpose'), failedAt: null };
+  try {
+    const run = withSupervisor({ scenario: 'sleep' }, async ({ send, ofKind, until, child, exited }) => {
+      send('CLOCK');
+      await until(() => ofKind('clock').length === 1, 5000, 'the clock event');
+      send(`RELEASE ${RUN_ID} ${Date.now() + 60000}`);
+      await until(() => ofKind('agent_started').length === 1, 10000, 'the agent_started event');
+      seen.pids.push(ofKind('agent_started')[0].pid);
+      child.kill('SIGKILL');
+      await exited;
+      seen.failedAt = Date.now();
+      throw seen.cause;
+    });
+    const settled = run.then(() => 'returned', error => error);
+    const failing = new Promise((resolve, reject) => {
+      const timer = setInterval(() => { if (seen.failedAt !== null) { clearInterval(timer); resolve(); } }, 25);
+      settled.then(value => { clearInterval(timer); reject(new Error('the run ended before its failing step', { cause: value })); });
+    });
+    await failing;
+    const outcome = await Promise.race([settled, wait(CLEANUP_WAIT_MS + 3000).then(() => 'the cleanup did not end')]);
+    assert.equal(outcome, seen.cause, 'the cleanup ended and the run failed by the error of its step');
+    assert.ok(Date.now() - seen.failedAt >= CLEANUP_WAIT_MS - 200, 'the output was held open by the agent until the bound of the cleanup');
+    assert.deepEqual(await groupsLeft(seen.pids), [], 'no process of the run is left in the process group of the agent');
+  } finally { seen.pids.forEach(killGroup); }
+});
 
 // The test owns the pids it saw and kills them itself, so a run that shows the defect leaves nothing behind either.
 async function failingRun(scenario, fn) {
@@ -273,13 +325,10 @@ async function failingRun(scenario, fn) {
       await fn.after(context);
       throw seen.cause;
     }), error => error === seen.cause);
-    const end = Date.now() + 5000;
-    while (seen.pids.some(groupExists) && Date.now() < end) await wait(25);
-    assert.deepEqual(seen.pids.filter(groupExists), [], 'no process of the run is left in the process group of the agent');
+    assert.deepEqual(await groupsLeft(seen.pids), [], 'no process of the run is left in the process group of the agent');
   } finally { seen.pids.forEach(killGroup); }
 }
 
-const readMarker = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 for (const [what, damage] of [['partly written', file => fs.writeFileSync(file, PARTIAL_MARKER)], ['deleted', file => fs.rmSync(file)]]) {
   t(`supervisor: a run that fails after the agent started leaves no process when its marker file is ${what}`, async () => {
     await failingRun('sleep', {
