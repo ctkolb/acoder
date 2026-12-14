@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodeTest, { describe } from 'node:test';
+import * as runner from './mutants.mjs';
 import { parseArguments, summarizeEvents, validateMutants } from './mutants.mjs';
 
 // Self-tests only share the machine (each builds its own package and TMPDIR), so they run four at a time. Registering
@@ -96,6 +97,54 @@ if (!again) writeFileSync(seen, '1');
 test('shrink base', () => {});
 if (!again) test('shrink extra', () => {});
 `,
+  // The next four files are the synthetic suites of the parallel run, the live lines, the heartbeat and the early stop.
+  'test/rendezvous.test.mjs': `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
+test('rendezvous', () => {
+  const peers = (process.env.PEERS ?? '').split(',').filter(Boolean);
+  const me = process.env.MUTANT_NAME;
+  if (!peers.includes(me)) return;
+  writeFileSync(process.env.FLAKE + '/here-' + me, '1');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const missing = () => peers.filter(peer => !existsSync(process.env.FLAKE + '/here-' + peer));
+  for (const deadline = Date.now() + 20000; missing().length > 0 && Date.now() < deadline;) Atomics.wait(pause, 0, 0, 20);
+  assert.deepEqual(missing(), [], 'a peer never ran at the same time');
+});
+`,
+  'test/gate.test.mjs': `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
+test('gate', () => {
+  if (process.env.MUTANT_NAME !== process.env.GATED) return;
+  const release = process.env.FLAKE + '/release';
+  writeFileSync(process.env.FLAKE + '/gate-waiting', '1');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const deadline = Date.now() + 15000; !existsSync(release) && Date.now() < deadline;) Atomics.wait(pause, 0, 0, 20);
+  assert.ok(existsSync(release), 'nothing was printed while this row ran');
+});
+`,
+  'test/ordered.test.mjs': `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { add, SKIP } from '../src/calc.mjs';
+test('ordered zero', { skip: SKIP }, () => {});
+test('ordered first', () => assert.equal(add(2, 3), 5));
+test('ordered second', async () => {
+  // A wait that lets the event loop run, so the failure of the test before it reaches the runner while this one hangs.
+  if (process.env.HANG === process.env.MUTANT_NAME) await new Promise(resolve => setTimeout(resolve, 600000));
+});
+test('ordered third', () => {});
+`,
+  'test/pair.test.mjs': `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
+const mine = process.env.MUTANT_NAME === process.env.PAIR;
+const flag = process.env.FLAKE + '/pair-' + process.env.MUTANT_NAME;
+const again = existsSync(flag);
+if (mine && !again) writeFileSync(flag, '1');
+test('pair a', () => { if (mine && !again) assert.fail('the first run fails a'); });
+test('pair b', () => { if (mine && again) assert.fail('the second run fails b'); });
+`,
   'test/other.test.mjs': `import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -110,6 +159,7 @@ test('unrelated', () => {
 };
 
 const CALC = 'test/calc.test.mjs';
+const RENDEZVOUS = 'test/rendezvous.test.mjs', GATE = 'test/gate.test.mjs', ORDERED = 'test/ordered.test.mjs', PAIR = 'test/pair.test.mjs';
 const mutant = (name, patch = {}) => ({
   name, file: 'src/calc.mjs', anchor: 'a + b', replacement: 'a - b', modules: [CALC], expect: 'KILLED', why: 'add is asserted', ...patch,
 });
@@ -158,14 +208,14 @@ test('source is pristine', () => {
 const standard = fx => ['--mutants', fx.mutantsFile, '--out', fx.out, '--root', fx.root];
 
 // Runs the runner asynchronously: a blocking spawnSync would stop the other self-tests (and their time limits) running.
-function execute(fx, args = standard(fx), { env = {}, cwd = fx.work } = {}) {
+function execute(fx, args = standard(fx), { env = {}, cwd = fx.work, onOutput = null } = {}) {
   const inherited = { ...process.env }; // Under `node --test` this includes NODE_TEST_CONTEXT, which the runner must drop.
   return new Promise(resolve => {
     const child = spawn(process.execPath, [runnerPath, ...args], {
       cwd, env: { ...inherited, TMPDIR: fx.tmp, OBS: fx.obs, FLAKE: fx.flake, HOOKS: fx.hooks, PIDS: fx.pids, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
     });
     const output = { stdout: '', stderr: '' };
-    for (const stream of ['stdout', 'stderr']) child[stream].setEncoding('utf8').on('data', chunk => { output[stream] += chunk; });
+    for (const stream of ['stdout', 'stderr']) child[stream].setEncoding('utf8').on('data', chunk => { output[stream] += chunk; if (stream === 'stdout') onOutput?.(output.stdout); });
     const timer = setTimeout(() => child.kill('SIGTERM'), 100_000);
     child.on('close', (status, signal) => { clearTimeout(timer); resolve({ status, signal, ...output }); });
   });
@@ -650,7 +700,8 @@ function assertSchema(result, fx) {
     assert.ok(found.failing_tests.every(name => typeof name === 'string'));
     for (const field of ['tests', 'assertion_failures', 'reruns']) assert.equal(Number.isInteger(found[field]), true, field);
     for (const entry of found.runs) {
-      assert.deepEqual(keys(entry), ['assertion_failures', 'cancelled', 'exit_code', 'fail', 'failing_tests', 'pass', 'skipped', 'tests']);
+      assert.deepEqual(keys(entry), ['assertion_failures', 'cancelled', 'exit_code', 'fail', 'failing_tests', 'pass', 'skipped', 'stopped_early', 'tests']);
+      assert.equal(typeof entry.stopped_early, 'boolean', 'stopped_early');
       for (const field of [...counts, 'exit_code', 'assertion_failures']) assert.equal(Number.isInteger(entry[field]), true, field);
     }
   }
@@ -825,6 +876,364 @@ test('the tracked row set of the dispatch helper passes the runner\'s rules, and
   assert.deepEqual(stale, [], 'repair these rows (new anchor, same name) or retire them with a reason in docs/ci.md');
   assert.ok(rows.length > 0);
   assert.match(await readFile(path.join(repository, 'docs/ci.md'), 'utf8'), /`scripts\/mutants\/dispatch\.json` is the one current row set for the dispatch helper/);
+});
+
+// ---- #62: the options that make a run fast, and what they must not change ------------------------------------------
+
+const need = name => { assert.equal(typeof runner[name], 'function', `scripts/mutants.mjs exports ${name}`); return runner[name]; };
+const base = ['--mutants', 'm.json', '--out', 'o.json'];
+const lines = text => text.split('\n').filter(Boolean);
+const rowLine = (name, result) => new RegExp(`^${result}\\s+${name}(?: \\([a-z]+\\))? \\d+\\.\\ds$`, 'm');
+const sameRows = result => result.mutants.map(found => ({ ...found }));
+
+test('mutants: --jobs, --stop-at-first-kill and --heartbeat-seconds take only the documented values', { timeout: 10_000 }, () => {
+  const parse = extra => attempt(() => parseArguments([...base, ...extra]));
+  const cores = os.availableParallelism();
+  assert.equal(parse([]).jobs, need('autoJobs')(cores), 'the default is auto');
+  assert.equal(parse(['--jobs', 'auto']).jobs, need('autoJobs')(cores));
+  for (const jobs of ['1', '2', '4', '8']) assert.equal(parse(['--jobs', jobs]).jobs, Number(jobs), `--jobs ${jobs}`);
+  for (const jobs of ['0', '9', '16', '-1', '1.5', 'four', '', 'AUTO', ' 2', '02', '2 ', '1e1', '0x2', 'auto,2']) {
+    assert.match(parse(['--jobs', jobs]).thrown ?? '', /--jobs must be auto or a whole number from 1 to 8/, `--jobs ${JSON.stringify(jobs)} is declined`);
+  }
+  assert.equal(parse([]).stopAtFirstKill, false, 'the default is off');
+  assert.equal(parse(['--stop-at-first-kill', 'on']).stopAtFirstKill, true);
+  assert.equal(parse(['--stop-at-first-kill', 'off']).stopAtFirstKill, false);
+  for (const value of ['ON', 'Off', 'yes', 'true', '1', '0', '', 'on ', 'of']) {
+    assert.match(parse(['--stop-at-first-kill', value]).thrown ?? '', /--stop-at-first-kill must be on or off/, `--stop-at-first-kill ${JSON.stringify(value)} is declined`);
+  }
+  assert.equal(parse([]).heartbeatSeconds, 60);
+  for (const value of ['1', '60', '3600']) assert.equal(parse(['--heartbeat-seconds', value]).heartbeatSeconds, Number(value));
+  for (const value of ['0', '3601', '-5', '1.5', 'often', '', '01']) {
+    assert.match(parse(['--heartbeat-seconds', value]).thrown ?? '', /--heartbeat-seconds must be a whole number from 1 to 3600/, `--heartbeat-seconds ${JSON.stringify(value)} is declined`);
+  }
+  for (const flag of ['--jobs', '--stop-at-first-kill', '--heartbeat-seconds']) {
+    assert.match(parse([flag, 'auto', flag, 'auto']).thrown ?? '', /given twice/, `${flag} twice`);
+  }
+});
+
+test('mutants: a hook runs in the root, so --after-each-script allows one run at a time', { timeout: 10_000 }, () => {
+  const parse = extra => attempt(() => parseArguments([...base, '--after-each-script', 'hook', ...extra]));
+  assert.equal(parse([]).jobs, 1, 'auto becomes 1');
+  assert.equal(parse(['--jobs', 'auto']).jobs, 1);
+  assert.equal(parse(['--jobs', '1']).jobs, 1);
+  for (const jobs of ['2', '4', '8']) assert.match(parse(['--jobs', jobs]).thrown ?? '', /--jobs .* --after-each-script/, `--jobs ${jobs} with a hook is declined`);
+});
+
+test('mutants: auto takes half the cores, at least 1 and at most 4', { timeout: 10_000 }, () => {
+  const autoJobs = need('autoJobs');
+  assert.deepEqual([1, 2, 3, 4, 5, 8, 9, 12, 64].map(autoJobs), [1, 1, 1, 2, 2, 4, 4, 4, 4]);
+});
+
+test('mutants: the new flags with a bad value are exit code 2 with one line and no other effect', { timeout: 60_000 }, async t => {
+  const fx = await fixture(t, { mutants: [mutant('kill')] });
+  const before = await snapshot(fx.root);
+  const cases = {
+    'jobs zero': ['--jobs', '0'], 'jobs nine': ['--jobs', '9'], 'jobs word': ['--jobs', 'many'],
+    'jobs with a hook': ['--jobs', '2', '--after-each-script', 'hook'],
+    'stop uppercase': ['--stop-at-first-kill', 'ON'], 'stop word': ['--stop-at-first-kill', 'yes'],
+    'heartbeat zero': ['--heartbeat-seconds', '0'], 'heartbeat too long': ['--heartbeat-seconds', '3601'],
+  };
+  for (const [label, extra] of Object.entries(cases)) {
+    const run = await execute(fx, [...standard(fx), ...extra]);
+    assertRefused(fx, run, before, await snapshot(fx.root));
+    assert.deepEqual(await readdir(fx.tmp), [], `${label}: temporary copies were left behind`);
+    assert.equal(existsSync(fx.out), false, `${label}: wrote the result file`);
+  }
+  const accepted = await execute(fx, [...standard(fx), '--jobs', '2', '--stop-at-first-kill', 'off', '--heartbeat-seconds', '5']);
+  assert.equal(accepted.status, 0, `the documented values are accepted: ${accepted.stderr}`);
+});
+
+test('mutants: the pool never runs more than --jobs and always lets one run', { timeout: 10_000 }, async () => {
+  const createPool = need('createPool');
+  const pool = createPool({ jobs: 3, loadAverage: () => 0, loadLimit: 10, wait: () => new Promise(() => {}) });
+  let active = 0, most = 0;
+  const gates = [];
+  const started = [];
+  const tasks = Array.from({ length: 7 }, (_, index) => pool.run(async () => {
+    active++; most = Math.max(most, active); started.push(index);
+    await new Promise(resolve => gates.push(resolve));
+    active--;
+    return index * 2;
+  }));
+  assert.deepEqual(started, [0, 1, 2], 'three start at once, in order');
+  while (started.length < 7 || gates.length > 0) { gates.shift()?.(); await new Promise(resolve => setImmediate(resolve)); }
+  assert.deepEqual(await Promise.all(tasks), [0, 2, 4, 6, 8, 10, 12], 'each task gives its own result, in the order given');
+  assert.equal(most, 3);
+  assert.deepEqual(started, [0, 1, 2, 3, 4, 5, 6], 'tasks start in the order they were given');
+  const failing = createPool({ jobs: 1, loadAverage: () => 0, loadLimit: 10, wait: () => new Promise(() => {}) });
+  const first = failing.run(async () => { throw new Error('boom'); });
+  const second = failing.run(async () => 'after');
+  await assert.rejects(first, /boom/);
+  assert.equal(await second, 'after', 'a failed task frees its slot');
+});
+
+test('mutants: the pool starts no further run while the load is at the limit, and resumes when it falls', { timeout: 10_000 }, async () => {
+  const createPool = need('createPool');
+  let load = 20;
+  const waits = [];
+  const pool = createPool({ jobs: 4, loadAverage: () => load, loadLimit: 10, wait: () => new Promise(resolve => waits.push(resolve)) });
+  const started = [];
+  const gates = [];
+  const tasks = [0, 1, 2, 3, 4].map(index => pool.run(async () => { started.push(index); await new Promise(resolve => gates.push(resolve)); }));
+  assert.deepEqual(started, [0], 'one run is always allowed, and no more at a load of 20');
+  assert.equal(waits.length, 1, 'the pool waits and looks again');
+  waits.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [0], 'still no more while the load stays at the limit');
+  assert.equal(waits.length, 1);
+  load = 10;
+  waits.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [0], 'a load equal to the limit is not below it');
+  load = 9.9;
+  waits.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [0, 1, 2, 3], 'at most --jobs runs once the load is below the limit');
+  while (gates.length > 0 || started.length < 5) { gates.shift()?.(); await new Promise(resolve => setImmediate(resolve)); }
+  await Promise.all(tasks);
+  load = 20;
+  const alone = pool.run(async () => 'one');
+  assert.equal(await alone, 'one', 'with nothing running a task starts at any load');
+});
+
+test('mutants: an aborted pool starts nothing more and rejects what is waiting', { timeout: 10_000 }, async () => {
+  const createPool = need('createPool');
+  const pool = createPool({ jobs: 1, loadAverage: () => 0, loadLimit: 10, wait: () => new Promise(() => {}) });
+  let release;
+  const running = pool.run(() => new Promise(resolve => { release = resolve; }));
+  const queued = pool.run(async () => 'never');
+  pool.abort(new Error('stopped by test'));
+  await assert.rejects(queued, /stopped by test/);
+  await assert.rejects(pool.run(async () => 'late'), /stopped by test/);
+  release('finished');
+  assert.equal(await running, 'finished', 'a run that had started is not interrupted by the pool');
+});
+
+test('mutants: rows run in parallel with --jobs 2', { timeout: 100_000 }, async t => {
+  const peer = name => survivor(name, { modules: [RENDEZVOUS], expect: 'EQUIVALENT', why: 'mul has no caller' });
+  const fx = await fixture(t, { mutants: [peer('peer-a'), peer('peer-b')] });
+  const run = await execute(fx, [...standard(fx), '--jobs', '2'], { env: { PEERS: 'peer-a,peer-b' } });
+  const result = await resultOf(fx, run);
+  for (const name of ['peer-a', 'peer-b']) {
+    assert.equal(byName(result, name).result, 'EQUIVALENT', `${name} ran at the same time as its peer`);
+    assert.equal(byName(result, name).reruns, 1);
+  }
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(await readdir(fx.tmp), [], 'the copies were removed');
+});
+
+test('mutants: a parallel run gives the same result as a serial one, in the order of the file', { timeout: 120_000 }, async t => {
+  const mixed = [
+    mutant('kill'), survivor('survive'), mutant('bad-anchor', { anchor: 'nothing like it' }), mutant('bad-load', { replacement: 'a +* b' }),
+    mutant('throws-in-test', { anchor: 'work = () => 1;', replacement: "work = () => { throw new TypeError('not an assertion'); };" }),
+    flaky('assertion', 'fails-once'), flaky('setup', 'second-setup'), mutant('kill-two', { modules: [CALC, 'test/other.test.mjs'] }),
+    mutant('missing-module', { modules: ['test/absent.test.mjs'] }), survivor('equivalent', { expect: 'EQUIVALENT', why: 'mul has no caller' }),
+  ];
+  const fx = await fixture(t, { mutants: mixed });
+  const before = await snapshot(fx.root);
+  const serial = await execute(fx, [...standard(fx), '--jobs', '1']);
+  const serialResult = await resultOf(fx, serial);
+  await rm(fx.out);
+  await rm(fx.flake, { recursive: true });
+  await mkdir(fx.flake);
+  const parallel = await execute(fx, [...standard(fx), '--jobs', '3']);
+  const parallelResult = await resultOf(fx, parallel);
+  assert.deepEqual(parallelResult.mutants.map(found => found.name), mixed.map(row => row.name), 'the list keeps the order of the file');
+  assert.deepEqual(sameRows(parallelResult), sameRows(serialResult));
+  assert.deepEqual(parallelResult.baseline, serialResult.baseline);
+  assert.deepEqual(parallelResult.control, serialResult.control);
+  assert.deepEqual(parallelResult.summary, serialResult.summary);
+  assert.equal(parallel.status, serial.status);
+  assert.equal(parallelResult.baseline.length, 2);
+  assert.deepEqual(await snapshot(fx.root), before, 'the root is unchanged');
+  assert.deepEqual(await readdir(fx.tmp), [], 'the copies were removed');
+});
+
+test('mutants: a hanging row of a parallel run is INVALID by timeout and its processes are gone', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [
+    mutant('hang', { anchor: 'work = () => 1;', replacement: `work = () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  writeFileSync(process.env.PIDS, process.pid + ' ' + child.pid);
+  for (;;) {}
+};` }),
+    mutant('kill'), mutant('kill-again', { modules: [CALC, 'test/other.test.mjs'] }),
+  ] });
+  const run = await execute(fx, [...standard(fx), '--jobs', '3', '--timeout-seconds', '5']);
+  const result = await resultOf(fx, run);
+  assert.equal(byName(result, 'hang').result, 'INVALID');
+  assert.equal(byName(result, 'hang').detail, 'timeout');
+  assert.equal(byName(result, 'kill').result, 'KILLED');
+  assert.equal(byName(result, 'kill-again').result, 'KILLED');
+  for (const pid of (await readFile(fx.pids, 'utf8')).split(' ').map(Number)) {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && attempt(() => process.kill(pid, 0)) === true) await new Promise(r => setTimeout(r, 50));
+    assert.equal(attempt(() => process.kill(pid, 0)).thrown?.includes('ESRCH'), true, `process ${pid} of the hanging run is still alive`);
+  }
+  assert.deepEqual(await readdir(fx.tmp), [], 'the copies were removed');
+});
+
+test('mutants: the result of a row is printed when it is known, with its name and seconds', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [mutant('fast'), mutant('slow', { modules: [CALC, GATE] })] });
+  const run = await execute(fx, standard(fx), {
+    env: { GATED: 'slow' },
+    onOutput: output => { if (rowLine('fast', 'KILLED').test(output)) writeFileSync(path.join(fx.flake, 'release'), 'the line of fast was read'); },
+  });
+  const result = await resultOf(fx, run);
+  const slow = byName(result, 'slow');
+  assert.equal(slow.result, 'KILLED');
+  assert.equal(slow.failing_tests.some(name => name.includes('gate')), false, 'the line of the earlier row was on standard output while the later row ran');
+  const out = lines(run.stdout);
+  for (const name of ['fast', 'slow']) assert.equal(out.filter(line => rowLine(name, 'KILLED').test(line)).length, 1, `one line for ${name}: ${run.stdout}`);
+  assert.match(out.at(-1), /^killed 2, survived 0, equivalent 0, invalid 0, unexpected 0; result in /, 'the summary line stays last');
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test('mutants: a row that is INVALID before any run is printed too, and every row once', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [
+    mutant('kill'), survivor('survive', { expect: 'EQUIVALENT', why: 'mul has no caller' }), mutant('bad-anchor', { anchor: 'nothing like it' }),
+    mutant('bad-load', { replacement: 'a +* b' }),
+  ] });
+  const run = await execute(fx);
+  const result = await resultOf(fx, run);
+  const out = lines(run.stdout);
+  for (const found of result.mutants) {
+    const printed = out.filter(line => rowLine(found.name, found.result).test(line));
+    assert.equal(printed.length, 1, `${found.name} ${found.result}: ${run.stdout}`);
+    if (found.detail) assert.match(printed[0], new RegExp(`\\(${found.detail}\\)`), 'the detail of an INVALID row is shown');
+  }
+  assert.equal(out.filter(line => /^(KILLED|SURVIVED|EQUIVALENT|INVALID)\s/.test(line)).length, result.mutants.length);
+});
+
+test('mutants: a heartbeat line shows that a run is going while it takes long', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [mutant('slow', { modules: [CALC, GATE] })] });
+  let atGate = null;
+  const run = await execute(fx, [...standard(fx), '--heartbeat-seconds', '1'], {
+    env: { GATED: 'slow' },
+    onOutput: output => {
+      const beats = (output.match(/^running: /gm) ?? []).length;
+      if (!existsSync(path.join(fx.flake, 'gate-waiting'))) return;
+      atGate ??= beats;
+      if (beats > atGate) writeFileSync(path.join(fx.flake, 'release'), 'a heartbeat was read after the run began to wait');
+    },
+  });
+  const result = await resultOf(fx, run);
+  assert.equal(byName(result, 'slow').failing_tests.some(name => name.includes('gate')), false, 'a heartbeat line was printed while the run was going');
+  const beats = lines(run.stdout).filter(line => line.startsWith('running: '));
+  assert.ok(beats.length >= 1, run.stdout);
+  assert.match(beats[0], /^running: \d+ of 1 rows done; \d+ runs active, longest \d+s; load \d+(\.\d+)?(; waiting for load)?$/);
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test('mutants: --stop-at-first-kill on kills a row at its first assertion failure and records it', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [mutant('early', { modules: [ORDERED] })] });
+  const run = await execute(fx, [...standard(fx), '--stop-at-first-kill', 'on', '--timeout-seconds', '30'], { env: { HANG: 'early' } });
+  const found = byName(await resultOf(fx, run), 'early');
+  assert.equal(found.result, 'KILLED', `the later hanging test is not waited for: ${found.detail} ${found.first_failure}`);
+  assert.equal(found.runs.length, 2, 'both runs still have to agree');
+  for (const entry of found.runs) {
+    assert.equal(entry.stopped_early, true);
+    assert.equal(entry.tests, 2, 'the run saw only the test before the failing one and the failing one');
+    assert.equal(entry.assertion_failures, 1);
+    assert.deepEqual(entry.failing_tests, ['test/ordered.test.mjs > ordered first']);
+  }
+  assert.deepEqual(found.failing_tests, ['test/ordered.test.mjs > ordered first']);
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(await readdir(fx.tmp), [], 'the copies were removed');
+});
+
+test('mutants: without --stop-at-first-kill (the default, and off) a row runs to the end of its module', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [mutant('early', { modules: [ORDERED] })] });
+  for (const extra of [[], ['--stop-at-first-kill', 'off']]) {
+    const run = await execute(fx, [...standard(fx), ...extra, '--timeout-seconds', '5'], { env: { HANG: 'early' } });
+    const found = byName(await resultOf(fx, run), 'early');
+    assert.equal(found.result, 'INVALID', `${extra.join(' ') || 'default'}: the hanging test is reached`);
+    assert.equal(found.detail, 'timeout');
+    assert.equal(found.runs.every(entry => entry.stopped_early === false), true);
+    await rm(fx.out);
+  }
+});
+
+test('mutants: an early stop is KILLED only for an assertion failure, never for an error of the harness', { timeout: 100_000 }, async t => {
+  const wholeSource = calc.slice(calc.indexOf('export const add'));
+  const fx = await fixture(t, { mutants: [
+    mutant('throws-first', { anchor: 'work = () => 1;', replacement: "work = () => { throw new TypeError('not an assertion'); };" }),
+    mutant('forged-code', { anchor: 'work = () => 1;', replacement: "work = () => { const error = new Error('forged'); error.code = 'ERR_ASSERTION'; throw error; };" }),
+    mutant('syntax-error', { replacement: 'a +* b' }),
+    mutant('skipped-then-failed', { modules: [ORDERED], anchor: wholeSource, replacement: wholeSource.replace('a + b', 'a - b').replace('SKIP = false', 'SKIP = true') }),
+    mutant('fewer-tests', { anchor: 'CASES = 2;', replacement: 'CASES = 1;' }),
+    mutant('real-assertion'),
+  ] });
+  const run = await execute(fx, [...standard(fx), '--stop-at-first-kill', 'on']);
+  const result = await resultOf(fx, run);
+  for (const [name, detail] of Object.entries({ 'throws-first': 'setup', 'forged-code': 'setup', 'syntax-error': 'setup', 'skipped-then-failed': 'setup', 'fewer-tests': 'setup' })) {
+    assert.equal(byName(result, name).result, 'INVALID', name);
+    assert.equal(byName(result, name).detail, detail, name);
+    if (name !== 'skipped-then-failed') assert.equal(byName(result, name).assertion_failures, 0, `${name} counts no assertion failure`);
+  }
+  assert.equal(byName(result, 'skipped-then-failed').assertion_failures, 1, 'the failing assertion is seen, but a skipped test came before it');
+  assert.equal(byName(result, 'real-assertion').result, 'KILLED');
+  assert.equal(run.status, 1);
+});
+
+test('mutants: a stop at the first failure trades the later checks of the run, and only when asked to', { timeout: 100_000 }, async t => {
+  const both = 'export const add = (a, b) => a + b;\nexport const mul = (a, b) => a * b;\nexport const work = () => 1;';
+  const row = mutant('assertion-then-error', {
+    anchor: both, replacement: "export const add = (a, b) => a - b;\nexport const mul = (a, b) => a * b;\nexport const work = () => { throw new Error('not an assertion'); };",
+  });
+  const fx = await fixture(t, { mutants: [row] });
+  const early = await execute(fx, [...standard(fx), '--stop-at-first-kill', 'on']);
+  const stopped = byName(await resultOf(fx, early), 'assertion-then-error');
+  assert.equal(stopped.result, 'KILLED', 'the error after the first failing assertion is not seen');
+  assert.equal(stopped.runs.every(entry => entry.stopped_early), true);
+  assert.ok(stopped.tests < 6);
+  await rm(fx.out);
+  const full = await execute(fx, [...standard(fx), '--stop-at-first-kill', 'off']);
+  assert.equal(byName(await resultOf(fx, full), 'assertion-then-error').result, 'INVALID', 'a full run sees both and refuses the kill');
+});
+
+test('mutants: two early stops on different tests are INVALID unstable, and survivors and the control run in full', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [
+    survivor('flip', { modules: [PAIR] }),
+    survivor('stays-alive', { modules: [ORDERED], expect: 'EQUIVALENT', why: 'mul has no caller' }),
+  ] });
+  const run = await execute(fx, [...standard(fx), '--stop-at-first-kill', 'on'], { env: { PAIR: 'flip' } });
+  const result = await resultOf(fx, run);
+  assert.equal(byName(result, 'flip').result, 'INVALID');
+  assert.equal(byName(result, 'flip').detail, 'unstable');
+  assert.equal(byName(result, 'stays-alive').result, 'EQUIVALENT');
+  const full = result.mutants.find(found => found.name === 'stays-alive').runs;
+  assert.equal(full.every(entry => entry.stopped_early === false && entry.tests === 4 && entry.exit_code === 0), true, 'a run with no failing test is never cut');
+  assert.deepEqual(result.control, { result: 'SURVIVED' });
+  assert.equal(result.baseline.every(entry => entry.exit_code === 0 && entry.fail === 0), true);
+});
+
+test('mutants: the stop rule reads the first failing test of the events and names the module', { timeout: 10_000 }, () => {
+  const stopDecision = need('stopDecision');
+  const event = (name, extra = {}) => ({ type: 'fail', name, path: [name], nesting: 0, file: '/r/test/a.test.mjs', fileLevel: false, suite: false, skip: false, todo: false, failureType: 'testCodeFailure', assertion: true, message: 'm', ...extra });
+  const modules = ['test/a.test.mjs'];
+  assert.equal(stopDecision([], modules, '/r'), null, 'no events');
+  assert.equal(stopDecision([event('p', { type: 'pass' }), event('s', { type: 'pass', skip: true })], modules, '/r'), null, 'passes and skips do not stop');
+  assert.equal(stopDecision([event('c', { failureType: 'cancelledByParent', assertion: false })], modules, '/r'), null, 'a cancelled test does not stop');
+  const wrapper = event('w', { suite: true, failureType: 'subtestsFailed', assertion: false });
+  assert.deepEqual(stopDecision([event('p', { type: 'pass' }), wrapper, event('boom')], modules, '/r'), { index: 2, assertion: true, named: true }, 'a wrapper is not a failing test');
+  assert.deepEqual(stopDecision([event('x', { file: '/r/test/other.test.mjs' })], modules, '/r'), { index: 0, assertion: true, named: false }, 'an assertion failure of a file the row does not name');
+  assert.deepEqual(stopDecision([event('x', { file: null })], modules, '/r'), { index: 0, assertion: true, named: false }, 'no file at all');
+  assert.deepEqual(stopDecision([event('t', { assertion: false, failureType: 'testCodeFailure' })], modules, '/r'), { index: 0, assertion: false, named: true }, 'an error of the harness is not an assertion failure');
+  assert.deepEqual(stopDecision([event('first'), event('second')], modules, '/r'), { index: 0, assertion: true, named: true }, 'the first one decides');
+});
+
+// Priority 4 of the ticket: documentation that drifts from the code. Every flag, every accepted value of the new ones, and the printed lines are in docs/ci.md.
+test('mutants: docs/ci.md describes every flag, the printed lines and the cost, and no longer says the set takes hours', { timeout: 10_000 }, async () => {
+  const repository = path.resolve(path.dirname(runnerPath), '..');
+  const doc = await readFile(path.join(repository, 'docs/ci.md'), 'utf8');
+  const start = doc.indexOf('## Mutation runner');
+  const section = doc.slice(start, doc.indexOf('\n## ', start + 1));
+  assert.ok(start >= 0);
+  for (const flag of ['--mutants', '--out', '--root', '--timeout-seconds', '--after-each-script', '--jobs', '--stop-at-first-kill', '--heartbeat-seconds']) {
+    assert.ok(section.includes(`\`${flag}`), `${flag} is described in the Mutation runner section`);
+  }
+  for (const word of ['auto', 'on', 'off', 'running:', 'stopped_early', 'load', 'estimate']) assert.ok(section.includes(word), `the section says ${word}`);
+  assert.equal(/takes hours|the whole set takes hours/.test(doc), false, 'the old sentence about hours is corrected');
 });
 
 describe('mutants', { concurrency: 4 }, () => {
