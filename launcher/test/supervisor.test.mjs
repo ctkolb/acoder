@@ -206,3 +206,78 @@ t('clock-events: the largest safe integer is a valid deadline (the boundary of t
     assert.notEqual(marker(), null);
   });
 });
+
+// #53, the first part: a marker file that is partly written (the stub agent writes it with one plain write while the test reads it)
+// is "not written yet", never a failure of the test by itself.
+const PARTIAL_MARKER = '{"pid":12,"env_na';
+
+t('supervisor: marker() reads a partly written marker file as not written yet, and a wait on it goes on until the file is complete', async () => {
+  let timer = null;
+  try {
+    await withSupervisor({}, async ({ marker, markerFile, until }) => {
+      fs.writeFileSync(markerFile, PARTIAL_MARKER);
+      assert.equal(marker(), null, 'a partly written file is not written yet');
+      timer = setTimeout(() => { try { fs.writeFileSync(markerFile, `${JSON.stringify({ pid: 12 })}\n`); } catch { /* the run is over */ } }, 200);
+      await until(() => marker() !== null, 5000, 'the agent marker');
+      assert.deepEqual(marker(), { pid: 12 });
+    });
+  } finally { clearTimeout(timer); }
+});
+
+t('supervisor: a marker file that never becomes valid fails the wait by its own message within the limit of the wait', async () => {
+  await withSupervisor({}, async ({ marker, markerFile, until }) => {
+    fs.writeFileSync(markerFile, PARTIAL_MARKER);
+    const started = Date.now();
+    await assert.rejects(until(() => marker() !== null, 400, 'the agent marker'), { name: 'AssertionError', message: 'the agent marker within 400 ms' });
+    assert.ok(Date.now() - started < 3000, 'the wait ended at its own limit');
+  });
+});
+
+// #53, the second part: a failing run, in any step, leaves no agent process of its own. The agent leads its own process group
+// (detached), so the group of the pid in the agent_started event holds the agent and its child; a group that no process belongs to
+// does not exist any more (ESRCH).
+const groupExists = pid => { try { process.kill(-pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; } };
+const killGroup = pid => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } };
+
+// The test owns the pids it saw and kills them itself, so a run that shows the defect leaves nothing behind either.
+async function failingRun(scenario, fn) {
+  const seen = { pids: [], cause: new Error('the test failed here on purpose') };
+  try {
+    await assert.rejects(withSupervisor({ scenario }, async context => {
+      const { send, ofKind, until } = context;
+      send('CLOCK');
+      await until(() => ofKind('clock').length === 1, 5000, 'the clock event');
+      await fn.before?.(context);
+      send(`RELEASE ${RUN_ID} ${Date.now() + 60000}`);
+      await until(() => ofKind('agent_started').length === 1, 10000, 'the agent_started event');
+      seen.pids.push(ofKind('agent_started')[0].pid);
+      await fn.after(context);
+      throw seen.cause;
+    }), error => error === seen.cause);
+    const end = Date.now() + 5000;
+    while (seen.pids.some(groupExists) && Date.now() < end) await wait(25);
+    assert.deepEqual(seen.pids.filter(groupExists), [], 'no process of the run is left in the process group of the agent');
+  } finally { seen.pids.forEach(killGroup); }
+}
+
+const readMarker = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+for (const [what, damage] of [['partly written', file => fs.writeFileSync(file, PARTIAL_MARKER)], ['deleted', file => fs.rmSync(file)]]) {
+  t(`supervisor: a run that fails after the agent started leaves no process when its marker file is ${what}`, async () => {
+    await failingRun('sleep', {
+      after: async ({ until, markerFile }) => {
+        await until(() => readMarker(markerFile) !== null, 10000, 'the agent marker');
+        damage(markerFile);
+      },
+    });
+  });
+}
+
+t('supervisor: a run that fails after the agent started leaves no process when the agent could not write its marker file at all', async () => {
+  await failingRun('sleep', {
+    // The scratch folder is gone before the release: the stub starts its child, then fails to write the marker and ends; the child stays.
+    before: ({ markerFile }) => fs.rmSync(path.dirname(markerFile), { recursive: true }),
+    after: async ({ ofKind, until }) => {
+      await until(() => ofKind('agent_exit').length === 1, 10000, 'the agent_exit event');
+    },
+  });
+});
