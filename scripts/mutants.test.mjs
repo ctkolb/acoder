@@ -1005,8 +1005,10 @@ test('mutants: an aborted pool starts nothing more and rejects what is waiting',
   const running = pool.run(() => new Promise(resolve => { release = resolve; }));
   const queued = pool.run(async () => 'never');
   pool.abort(new Error('stopped by test'));
-  await assert.rejects(queued, /stopped by test/);
-  await assert.rejects(pool.run(async () => 'late'), /stopped by test/);
+  // A promise that never settles must fail this test by its own message, not by the time limit of the whole test.
+  const outcome = promise => Promise.race([promise.then(value => `resolved ${value}`, error => error.message), new Promise(resolve => setTimeout(resolve, 2000, 'still pending').unref())]);
+  assert.equal(await outcome(queued), 'stopped by test', 'a waiting task is rejected at once');
+  assert.equal(await outcome(pool.run(async () => 'late')), 'stopped by test', 'a task given after the abort is rejected at once');
   release('finished');
   assert.equal(await running, 'finished', 'a run that had started is not interrupted by the pool');
 });
