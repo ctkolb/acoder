@@ -154,6 +154,99 @@ anchor, a skipped test, a load error, fewer tests than the baseline or a timeout
 INVALID. The runner adds a neutral control and writes one JSON result file. It is
 repository tooling; other projects name their own runner in the PROJECT block.
 
+### Options
+
+Every option takes a closed set of values: anything else, a value given twice or a
+flag without a value is refused with one line on standard error and exit code 2,
+before anything runs and with the root and the temporary directory unchanged.
+
+| Flag | Accepted | Declined (examples) | Default |
+| --- | --- | --- | --- |
+| `--mutants <file>` | a JSON list of rows in the runner's format | a missing, unreadable or invalid file | required |
+| `--out <file>` | a path that does not exist yet, in a directory that does | an existing file | required |
+| `--root <dir>` | a directory that does not contain the temporary directory | a missing directory | the current directory |
+| `--timeout-seconds <n>` | a positive whole number, the limit of one test run | `0`, `-5`, `1.5`, `soon` | 120 |
+| `--after-each-script <name>` | an npm script name, run in the root after every test run | anything with a space or a quote | none |
+| `--jobs <n>` | `auto`, or a whole number from 1 to 8 | `0`, `9`, `1.5`, `AUTO`, `02`, a value with a space; a number above 1 with `--after-each-script` | `auto` |
+| `--stop-at-first-kill <v>` | `on` or `off` | `ON`, `yes`, `true`, `1`, an empty value | `off` |
+| `--heartbeat-seconds <n>` | a whole number from 1 to 3600 | `0`, `3601`, `1.5`, `01` | 60 |
+
+`--jobs` is the number of test runs that may go at the same time. `auto` is half the
+cores of the host, at least 1 and at most 4, and 1 when `--after-each-script` is given:
+the hook runs in the root after a run and cannot tell which of several concurrent runs
+it follows, so a number above 1 with a hook is refused. The load limit is fixed: a
+further test run is started only while fewer than `--jobs` runs are active and the
+1-minute load average of the host is below 10; one run is always allowed, so a busy
+host makes the run slower and never stops it. While the pool waits for the load, the
+heartbeat line says so. Every test run has its own copy of the root, so the runs share
+nothing but the host: a suite that uses a fixed port, a fixed file name in the
+temporary directory or the home folder cannot be run with more than one job (use
+`--jobs 1`). The two baseline runs and the two control runs overlap on purpose, so a
+suite that clashes with itself fails its baseline and every row of its file is INVALID
+instead of producing a wrong kill. The result does not depend on `--jobs`: the same
+file gives the same rows, runs and summary at `--jobs 1` and at `--jobs 8`, in the
+order of the file (a test run that is slowed by the load can still reach its time
+limit, which is INVALID, never KILLED).
+
+`--stop-at-first-kill on` stops a test run at the first test that fails and judges the
+run on the events up to it. The row is KILLED only when that test failed an assertion
+(an `AssertionError` by name and code) in one of the modules the row names. An error
+of the harness (a load error, a thrown error, a forged code), a failure in a file the
+row does not name, and a skipped or cancelled test before the failure make the row
+INVALID, as in a full run. What a stopped run cannot see is what comes after the first
+failure: a later error, a later skipped test or a different number of tests is not
+noticed, so a row that a full run would refuse as INVALID can be KILLED. For that
+reason the default is `off`, which runs every test of the modules and keeps all the
+checks of the full run. With `on`, both runs of a row must stop at the same test,
+otherwise the row is INVALID (`unstable`), so tests that run concurrently inside one
+file can make a row INVALID, never KILLED by a different failure. The baseline, the
+control and every run that has no failing test always run to the end. A run that was
+stopped has `"stopped_early": true` in its record in the result file, a partial `tests`
+count and, because the process was killed, `"exit_code": -1`; every run record has the
+field, `false` for a run that went to the end. The events reach the runner when the
+test process sends them: a test that blocks its process without yielding delays the
+stop until it yields.
+
+### What the runner prints
+
+One line on standard output for each fact, when it is known; the JSON result file is
+still written once, at the end.
+
+```text
+baseline 1 of 2: 145 tests, exit 0, 138.2s
+control: SURVIVED, 276.4s
+KILLED     m-exit-null 41.0s
+INVALID    some-row (anchor) 0.0s
+running: 3 of 20 rows done; 4 runs active, longest 61s; load 4.52
+killed 19, survived 0, equivalent 0, invalid 1, unexpected 0; result in <file>
+```
+
+A row line is the result, the name, the reason in parentheses for an INVALID row, and
+the seconds from the start of the row's own runs to its result. Rows appear in the
+order they finish, which with more than one job is not the order of the file; the
+result file keeps the order of the file. A `running:` line comes every
+`--heartbeat-seconds`: the rows done, the test runs active, how long the oldest has
+been going and the load average. A run that prints `running:` lines with a growing
+`longest` and no row line is working; one that prints nothing is stuck. The last line
+is the summary.
+
+### What a run costs
+
+A row costs two test runs of its modules (the second only while the first is valid),
+the baseline two and the control two, and each test run is one `node --test` run of
+the modules in a fresh copy of the root (the copy itself takes under a second). One
+run of `scripts/dispatch.test.mjs`, 145 tests, takes about 140 seconds on a 12-core
+development host at a load of about 5, and nothing overlapped before `--jobs`: the 20
+rows of a sample took 6235 seconds, 44 runs of about 142 seconds. With `--jobs 4` the
+wall time is about (2 + 2 x ceil(rows / 4)) runs instead of 4 + 2 x rows. These figures
+are estimates from that measurement, not guarantees: the 368 rows of the dispatch
+helper take about 29 hours at one job, about 7 hours at four jobs, and about 4 hours
+at four jobs with `--stop-at-first-kill on` (the first failing test of the 20 sample
+rows lay at 53 percent of the module on average, counted in tests). A fix round of 54
+rows is then about 70 minutes at four jobs, instead of the six hours it took in v0.4.0.
+The orchestrator's own timing of the sample is recorded with the stage that made the
+change.
+
 ### The row set of the dispatch helper
 
 `scripts/mutants/dispatch.json` is the one current row set for the dispatch helper
@@ -171,8 +264,9 @@ npm run mutants -- --mutants scripts/mutants/dispatch.json --out <result file> -
 ```
 
 The time limit is raised because one run of `scripts/dispatch.test.mjs` takes more than
-two minutes on a typical host, and the runner runs every row twice after a baseline and
-a control, so the whole set takes hours: run it in the background. To run a part, put the
+two minutes on a typical host. By the estimate of "What a run costs" the whole set still
+needs hours (about 7 at four jobs): run it in the background, and read the `running:`
+lines to see that it is going. To run a part, put the
 chosen rows in another file in the same format. Every row expects `KILLED` or, for the
 few rows that say why, `EQUIVALENT`; an expectation is never loosened to keep a row.
 The rows of v0.3.0 and v0.3.1 were killed at their own stage and have not been run again
