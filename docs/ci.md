@@ -176,8 +176,9 @@ cores of the host, at least 1 and at most 4, and 1 when `--after-each-script` is
 the hook runs in the root after a run and cannot tell which of several concurrent runs
 it follows, so a number above 1 with a hook is refused. The load limit is fixed: a
 further test run is started only while fewer than `--jobs` runs are active and the
-1-minute load average of the host is below 10; one run is always allowed, so a busy
-host makes the run slower and never stops it. While the pool waits for the load, the
+1-minute load average of the host is below its number of cores (12 on the host of the
+measurement below); one run is always allowed, so a busy host makes the run slower and
+never stops it. One run of the dispatch tests adds about 2 to the load average. While the pool waits for the load, the
 heartbeat line says so. Every test run has its own copy of the root, so the runs share
 nothing but the host: a suite that uses a fixed port, a fixed file name in the
 temporary directory or the home folder cannot be run with more than one job (use
