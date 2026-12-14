@@ -46,7 +46,9 @@ command for the container tests (see below).
   and ticket history to verify that the checks reject them.
 - GitHub Actions workflow syntax and expressions through actionlint.
 - The mutation runner's own tests: a known kill, a survivor, the neutral control and
-  the INVALID cases (missing anchor, load error, zero or skipped tests, timeout).
+  the INVALID cases (missing anchor, load error, zero or skipped tests, timeout), and
+  the validity of the tracked row set of the dispatch helper (see "The row set of the
+  dispatch helper" below). The rows themselves are not run by `npm run check`.
 - The container launcher's unit tests: arguments, path, home and mailbox rules, the
   input copy, manifest checks, the request forwarder's admission and counting, the
   run record, key redaction and the agent and provider interfaces. These need no
@@ -151,6 +153,44 @@ count, then applies each mutation in its own disposable copy. A run with a missi
 anchor, a skipped test, a load error, fewer tests than the baseline or a timeout is
 INVALID. The runner adds a neutral control and writes one JSON result file. It is
 repository tooling; other projects name their own runner in the PROJECT block.
+
+### The row set of the dispatch helper
+
+`scripts/mutants/dispatch.json` is the one current row set for the dispatch helper
+(`skills/acoder-orchestrator/scripts/dispatch.mjs` and the orchestrator role text it
+is tested against), in the runner's own format. A stage that changes that code extends
+this file: it adds rows for its new code and repairs the rows whose anchor its change
+moves, keeping each row's name, and it does not write a new mutants file for the
+stage. A row whose code is gone is retired: it is removed from the file and listed
+below with its reason. `npm test` holds the file to the runner's own rules (the fields
+and names pass `validateMutants`, every anchor occurs exactly once in its file, every
+module exists), so a change that moves an anchor fails there until the row is repaired.
+
+```sh
+npm run mutants -- --mutants scripts/mutants/dispatch.json --out <result file> --timeout-seconds 900
+```
+
+The time limit is raised because one run of `scripts/dispatch.test.mjs` takes more than
+two minutes on a typical host, and the runner runs every row twice after a baseline and
+a control, so the whole set takes hours: run it in the background. To run a part, put the
+chosen rows in another file in the same format. Every row expects `KILLED` or, for the
+few rows that say why, `EQUIVALENT`; an expectation is never loosened to keep a row.
+The rows of v0.3.0 and v0.3.1 were killed at their own stage and have not been run again
+since; a survivor of a later full run is a defect of a test or of a row to be settled in
+its own ticket.
+
+The set was built from the mutants files of the dispatch helper of v0.4.0 (stage S2
+r30, r26 and r24), of v0.3.1 (stage S2 r5 and stage S1 r1) and of v0.3.0 (stage S4
+r35), newest first; a name that two files share keeps the newest row. The rows of the
+v0.3.0 files for the notify helper, the refusal checker and the usage-reading checker
+have no row set here. These rows were retired because the code they mutate is gone:
+
+| Row | Source file | Reason |
+| --- | --- | --- |
+| refusal-shown-quotes | mutants-acoder-S1-B-BUILD-r1.json (v0.3.1) | The `SHOWN` character filter is gone: a shown version is now the number of the tool's fixed version text and must pass the three-part grammar `VERSION`, which has no quote or equals sign to allow. |
+| refusal-shown-length-65 | mutants-acoder-S1-B-BUILD-r1.json (v0.3.1) | The `SHOWN` filter with its 64-character limit is gone; `VERSION` limits each part to six digits, so the limit the row mutates no longer exists. |
+| refusal-shown-length-63 | mutants-acoder-S1-B-BUILD-r1.json (v0.3.1) | The same limit as the row above, from the other side. |
+| refusal-shown-empty | mutants-acoder-S1-B-BUILD-r1.json (v0.3.1) | The `SHOWN` filter is gone; an empty value cannot match the fixed version text of a tool, which needs a non-empty number before it is shown. |
 
 ## Secret and privacy scan in CI
 
