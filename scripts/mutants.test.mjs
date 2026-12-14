@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodeTest, { describe } from 'node:test';
-import { parseArguments, summarizeEvents } from './mutants.mjs';
+import { parseArguments, summarizeEvents, validateMutants } from './mutants.mjs';
 
 // Self-tests only share the machine (each builds its own package and TMPDIR), so they run four at a time. Registering
 // through this function keeps G11 checked: a test without a finite time limit of its own stops the file from loading.
@@ -806,6 +806,25 @@ test('mutants-flaky: a timeout, a setup failure and a hook failure in the second
     assert.equal(found.runs.length, 2, `${name} was run twice and both runs are recorded`);
   }
   assert.equal(run.status, 1);
+});
+
+// #58: the tracked row set of the dispatch helper stays valid. A change that moves an anchor fails here until the row is repaired in the same change
+// (docs/ci.md, "The row set of the dispatch helper"); the rows themselves are run by the runner, not by this test.
+test('the tracked row set of the dispatch helper passes the runner\'s rules, and every anchor occurs exactly once', { timeout: 60000 }, async () => {
+  const repository = path.resolve(path.dirname(runnerPath), '..');
+  const rows = validateMutants(await readFile(path.join(repository, 'scripts/mutants/dispatch.json'), 'utf8'));
+  const stale = [];
+  for (const row of rows) {
+    const text = await readFile(path.join(repository, row.file), 'utf8');
+    let occurrences = 0;
+    for (let at = text.indexOf(row.anchor); at !== -1; at = text.indexOf(row.anchor, at + 1)) occurrences++;
+    if (occurrences !== 1) stale.push(`${row.name}: the anchor occurs ${occurrences} times in ${row.file}`);
+    else if (row.replacement === row.anchor) stale.push(`${row.name}: the replacement equals the anchor`);
+    for (const module of row.modules) if (!existsSync(path.join(repository, module))) stale.push(`${row.name}: the module ${module} does not exist`);
+  }
+  assert.deepEqual(stale, [], 'repair these rows (new anchor, same name) or retire them with a reason in docs/ci.md');
+  assert.ok(rows.length > 0);
+  assert.match(await readFile(path.join(repository, 'docs/ci.md'), 'utf8'), /`scripts\/mutants\/dispatch\.json` is the one current row set for the dispatch helper/);
 });
 
 describe('mutants', { concurrency: 4 }, () => {
