@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
@@ -308,7 +309,7 @@ test('every declined form gives its reason from the closed list, checked in the 
   for (const [lines, reason] of rows) assert.deepEqual(parse(lines), { reason }, JSON.stringify(lines));
 });
 
-// ---- C3.3 and A12: the message `<detail> | <project> | <ROLE> | <tag>` and the whole request (A6) ---------------------
+// ---- C3.3 and A12: the message `<ROLE> | <phrase> | <tag> | <project> [| <count or cause>]` and the whole request (A6) ---------------------
 
 const requestOf = request => {
   const form = new URLSearchParams(request.body);
@@ -317,9 +318,9 @@ const requestOf = request => {
 
 test('the request is one POST to the path, with exactly the four form keys, for a LOW and a HIGH ticket with the same priority', async () => {
   const cases = [
-    [BUILD_TAG, 'BUILDER', 'report-ready', 'LOW', 'report ready | demo.run-1 | BUILDER | demo.run-1-S3-B-BUILD-r4'],
-    [CODE_TAG, 'REVIEWER', 'blocked', 'HIGH', 'blocked: other | demo.run-1 | REVIEWER | demo.run-1-S3-R-CODE-r7'],
-    ['x-S12-B-FIX-r30', 'BUILDER', 'model-gate', 'HIGH', 'blocked: model gate | x | BUILDER | x-S12-B-FIX-r30'],
+    [BUILD_TAG, 'BUILDER', 'report-ready', 'LOW', 'BUILDER | report ready | demo.run-1-S3-B-BUILD-r4 | demo.run-1'],
+    [CODE_TAG, 'REVIEWER', 'blocked', 'HIGH', 'REVIEWER | blocked | demo.run-1-S3-R-CODE-r7 | demo.run-1 | other'],
+    ['x-S12-B-FIX-r30', 'BUILDER', 'model-gate', 'HIGH', 'BUILDER | blocked: model gate | x-S12-B-FIX-r30 | x'],
   ];
   for (const [tag, role, action, tier, message] of cases) {
     const path_ = await ticket({ tag, tier, notify: `Notify: pushover; ${role}: needs-owner+done` });
@@ -333,34 +334,34 @@ test('the request is one POST to the path, with exactly the four form keys, for 
   }
 });
 
-test('the orchestrator\'s message names the folder of the saved configuration and the tag `-`', async () => {
+test('the orchestrator\'s message names the folder of the saved configuration in the place of the tag', async () => {
   const path_ = await config({ notify: 'Notify: pushover' });
   const { result, requests } = await call(orchestrator('decision', path_));
   assert.deepEqual(result, SENT);
   assert.equal(requests.length, 1);
-  assert.deepEqual(requestOf(requests[0]).form, { token: TOKEN, user: USER, message: 'decision needed: 2 items | acoder-demo_2 | ORCHESTRATOR | -', priority: '0' });
+  assert.deepEqual(requestOf(requests[0]).form, { token: TOKEN, user: USER, message: 'ORCHESTRATOR | decision needed | acoder-demo_2 | 2 items', priority: '0' });
 });
 
 // The table of D-53 row by row: every id for every role that may use it, with the flags its stop passes, and its whole detail.
 const DETAIL_ROWS = [
-  ['ORCHESTRATOR', 'decision', ['--count', '5'], 'decision needed: 5 items'],
-  ['ORCHESTRATOR', 'answer', ['--count', '3'], 'answer needed: 3 questions'],
-  ['ORCHESTRATOR', 'dispatch', [], 'dispatch a ticket'],
-  ['ORCHESTRATOR', 'stage-closed', [], 'stage closed'],
-  ['ORCHESTRATOR', 'run-complete', [], 'run complete'],
-  ['ORCHESTRATOR', 'process-ended', [], 'process ended without report'],
+  ['ORCHESTRATOR', 'decision', ['--count', '5'], 'decision needed', '5 items'],
+  ['ORCHESTRATOR', 'answer', ['--count', '3'], 'answer needed', '3 questions'],
+  ['ORCHESTRATOR', 'dispatch', [], 'dispatch a ticket', null],
+  ['ORCHESTRATOR', 'stage-closed', [], 'stage closed', null],
+  ['ORCHESTRATOR', 'run-complete', [], 'run complete', null],
+  ['ORCHESTRATOR', 'process-ended', [], 'process ended without report', null],
   ...WORKERS.flatMap(role => [
-    [role, 'model-gate', [], 'blocked: model gate'],
-    [role, 'blocked', ['--cause', 'question'], 'blocked: question'],
-    [role, 'blocked', ['--cause', 'stop-rule'], 'blocked: stop condition'],
-    [role, 'blocked', ['--cause', 'scope'], 'blocked: scope expansion'],
-    [role, 'blocked', ['--cause', 'other'], 'blocked: other'],
-    [role, 'sheet', ['--count', '4'], 'plan sheet ready: 4 questions'],
-    [role, 'no-progress', [], 'blocked: no progress'],
-    [role, 'past-estimate', [], 'past estimate'],
+    [role, 'model-gate', [], 'blocked: model gate', null],
+    [role, 'blocked', ['--cause', 'question'], 'blocked', 'question'],
+    [role, 'blocked', ['--cause', 'stop-rule'], 'blocked', 'stop condition'],
+    [role, 'blocked', ['--cause', 'scope'], 'blocked', 'scope expansion'],
+    [role, 'blocked', ['--cause', 'other'], 'blocked', 'other'],
+    [role, 'sheet', ['--count', '4'], 'plan sheet ready', '4 questions'],
+    [role, 'no-progress', [], 'blocked: no progress', null],
+    [role, 'past-estimate', [], 'past estimate', null],
   ]),
-  ['BUILDER', 'report-ready', [], 'report ready'],
-  ['REVIEWER', 'report-ready', ['--count', '3'], 'report ready: 3 findings'],
+  ['BUILDER', 'report-ready', [], 'report ready', null],
+  ['REVIEWER', 'report-ready', ['--count', '3'], 'report ready', '3 findings'],
 ];
 const ALL_DUE = 'Notify: pushover; ORCHESTRATOR: needs-owner+done; BUILDER: needs-owner+done; REVIEWER: needs-owner+done';
 const TAG_OF = { BUILDER: BUILD_TAG, REVIEWER: CODE_TAG };
@@ -372,20 +373,22 @@ async function messagesFor(role, action, flags, { notify = ALL_DUE } = {}) {
   const outcome = await call(argv);
   return { ...outcome, messages: outcome.requests.map(request => new URLSearchParams(request.body).get('message')) };
 }
-const messageOf = (role, detail) => (role === 'ORCHESTRATOR' ? `${detail} | acoder-demo_2 | ORCHESTRATOR | -` : `${detail} | demo.run-1 | ${role} | ${TAG_OF[role]}`);
+// The whole message: role, phrase, then the tag (the project in the place of the tag for the orchestrator), the project, the count or cause.
+const messageOf = (role, phrase, extra = null) => [role, phrase, ...(role === 'ORCHESTRATOR' ? ['acoder-demo_2'] : [TAG_OF[role], 'demo.run-1']),
+  ...(extra === null ? [] : [extra])].join(' | ');
 
-test('every id of every role gives its whole message, detail first, from the table of D-53', async () => {
+test('every id of every role gives its whole message, role, phrase and tag first, from the table of D-53', async () => {
   const pairs = Object.entries(EXPECTED_ACTIONS).flatMap(([action, { roles }]) => roles.map(role => `${role} ${action}`));
   assert.deepEqual([...new Set(DETAIL_ROWS.map(([role, action]) => `${role} ${action}`))].sort(), pairs.sort(), 'the rows cover every pair');
-  for (const [role, action, flags, detail] of DETAIL_ROWS) {
+  for (const [role, action, flags, phrase, extra] of DETAIL_ROWS) {
     const { result, messages } = await messagesFor(role, action, flags);
     assert.deepEqual(result, SENT, `${role} ${action} ${flags}`);
-    assert.deepEqual(messages, [messageOf(role, detail)], `${role} ${action} ${flags}`);
-    assert.equal(messages[0].split(' | ')[0], detail, 'the detail is the first field');
+    assert.deepEqual(messages, [messageOf(role, phrase, extra)], `${role} ${action} ${flags}`);
+    assert.deepEqual(messages[0].split(' | ').slice(0, 3), [role, phrase, role === 'ORCHESTRATOR' ? 'acoder-demo_2' : TAG_OF[role]], 'who, what and the tag come first');
   }
 });
 
-test('a count from 0 to 999 is placed in the phrase, with the singular noun at 1 only', async () => {
+test('a count from 0 to 999 follows the project, with the singular noun at 1 only', async () => {
   const counting = [['ORCHESTRATOR', 'decision', 'decision needed', ITEMS], ['ORCHESTRATOR', 'answer', 'answer needed', QUESTIONS],
     ['BUILDER', 'sheet', 'plan sheet ready', QUESTIONS], ['REVIEWER', 'sheet', 'plan sheet ready', QUESTIONS],
     ['REVIEWER', 'report-ready', 'report ready', FINDINGS]];
@@ -393,7 +396,7 @@ test('a count from 0 to 999 is placed in the phrase, with the singular noun at 1
     for (const [count, noun] of [['0', plural], ['1', singular], ['2', plural], ['10', plural], ['999', plural]]) {
       const { result, messages } = await messagesFor(role, action, ['--count', count]);
       assert.deepEqual(result, SENT, `${role} ${action} ${count}`);
-      assert.deepEqual(messages, [messageOf(role, `${phrase}: ${count} ${noun}`)], `${role} ${action} ${count}`);
+      assert.deepEqual(messages, [messageOf(role, phrase, `${count} ${noun}`)], `${role} ${action} ${count}`);
     }
   }
 });
@@ -450,21 +453,268 @@ test('the flags are checked in step 1: a bad count or cause is a usage error eve
   }
 });
 
-test('a message of 200 characters is sent; one of 201 is a usage error that sends nothing (generated long tag)', async () => {
-  // `plan sheet ready: N question(s) | <project> | BUILDER | <project>-S3-B-BUILD-r1` is 58 + 2 * 71 = 200 characters at N = 1.
-  const project = `${'p'.repeat(35)}.${'q'.repeat(35)}`;
-  const tag = `${project}-S3-B-BUILD-r1`;
+test('a message of 120 characters is sent; one of 121 is a usage error that sends nothing (generated long tag)', async () => {
+  // `REVIEWER | plan sheet ready | <tag> | <project> | N question(s)` is 60 + 2 * 30 = 120 characters at N = 1 and a project of
+  // 30 characters (the tag adds `-S3-R-CODE-r1`), and 121 at N = 0 (the plural noun is one character longer).
+  const project = `${'p'.repeat(14)}.${'q'.repeat(15)}`;
+  const tag = `${project}-S3-R-CODE-r1`;
   const path_ = await ticket({ tag, notify: ALL_DUE });
-  const sent = await call(worker('BUILDER', 'sheet', path_, ['--count', '1']));
+  const sent = await call(worker('REVIEWER', 'sheet', path_, ['--count', '1']));
   assert.deepEqual(sent.result, SENT);
   const message = new URLSearchParams(sent.requests[0].body).get('message');
-  assert.equal(message, `plan sheet ready: 1 question | ${project} | BUILDER | ${tag}`);
-  assert.equal(message.length, 200);
-  for (const count of ['2', '10', '999']) {
-    const { result, requests, reads } = await call(worker('BUILDER', 'sheet', path_, ['--count', count]));
+  assert.equal(message, `REVIEWER | plan sheet ready | ${tag} | ${project} | 1 question`);
+  assert.equal(message.length, 120);
+  for (const count of ['0', '2', '10', '999']) {
+    const { result, requests, reads } = await call(worker('REVIEWER', 'sheet', path_, ['--count', count]));
     assert.deepEqual(result, REFUSED, count);
     assert.equal(requests.length, 0, count);
     assert.deepEqual(reads, [], count);
+  }
+});
+
+// ---- #61 (DoD-7): tests that need no port. The transport of `run` is replaced by a capture of the form body; the message
+// builder, the bound and the refusals run for real, so the whole message is checked without a stub server. ----------------
+
+// One call of `run` whose request is captured and answered as `status` or `error` say; returns the result, every form that would
+// have been posted and the messages in them.
+async function offline(argv, env = SECRETS, { status = 200, error = null } = {}) {
+  const forms = [];
+  const original = http.request;
+  http.request = (url, settings, onResponse) => {
+    const request = new EventEmitter();
+    request.end = body => {
+      forms.push(new URLSearchParams(body));
+      setImmediate(() => (error === null ? onResponse({ statusCode: status }) : request.emit('error', error)));
+    };
+    request.destroy = () => {};
+    return request;
+  };
+  try {
+    const result = await run(argv, env, { endpoint: 'http://offline.invalid/1/messages.json', limitMs: 2000 });
+    return { result, forms, messages: forms.map(form => form.get('message')) };
+  } finally {
+    http.request = original;
+  }
+}
+const offlineFor = async (role, action, flags, { notify = ALL_DUE, tag = TAG_OF[role] } = {}) => offline(role === 'ORCHESTRATOR'
+  ? orchestrator(action, await config({ notify }), role, flags)
+  : worker(role, action, await ticket({ tag, notify }), flags));
+
+test('the closed table of message forms: role, the phrase of the event and the tag first; project, count and cause after (DoD-7)', async () => {
+  const forms = [
+    ['F1', 'BUILDER', 'past-estimate', [], 'BUILDER | past estimate | demo.run-1-S3-B-BUILD-r4 | demo.run-1'],
+    ['F2', 'REVIEWER', 'sheet', ['--count', '1'], 'REVIEWER | plan sheet ready | demo.run-1-S3-R-CODE-r7 | demo.run-1 | 1 question'],
+    ['F3', 'BUILDER', 'blocked', ['--cause', 'scope'], 'BUILDER | blocked | demo.run-1-S3-B-BUILD-r4 | demo.run-1 | scope expansion'],
+    ['F4', 'ORCHESTRATOR', 'stage-closed', [], 'ORCHESTRATOR | stage closed | acoder-demo_2'],
+    ['F5', 'ORCHESTRATOR', 'decision', ['--count', '5'], 'ORCHESTRATOR | decision needed | acoder-demo_2 | 5 items'],
+  ];
+  for (const [form, role, action, flags, expected] of forms) {
+    const { result, messages } = await offlineFor(role, action, flags);
+    assert.deepEqual(result, SENT, form);
+    assert.deepEqual(messages, [expected], form);
+  }
+});
+
+test('every id of every role gives its whole message without a stub: who, what and the tag are the first fields (DoD-7)', async () => {
+  const pairs = Object.entries(EXPECTED_ACTIONS).flatMap(([action, { roles }]) => roles.map(role => `${role} ${action}`));
+  assert.deepEqual([...new Set(DETAIL_ROWS.map(([role, action]) => `${role} ${action}`))].sort(), pairs.sort(), 'the rows cover every pair');
+  for (const [role, action, flags, phrase, extra] of DETAIL_ROWS) {
+    const { result, messages } = await offlineFor(role, action, flags);
+    const label = `${role} ${action} ${flags}`;
+    assert.deepEqual(result, SENT, label);
+    assert.deepEqual(messages, [messageOf(role, phrase, extra)], label);
+    assert.ok(messages[0].startsWith(`${role} | ${phrase} | ${role === 'ORCHESTRATOR' ? 'acoder-demo_2' : TAG_OF[role]}`), `${label}: the first words`);
+    assert.ok(!messages[0].split(' | ').includes('-'), `${label}: no placeholder tag`);
+  }
+});
+
+test('a count from 0 to 999 follows the project without a stub, with the singular noun at 1 only', async () => {
+  const counting = [['ORCHESTRATOR', 'decision', 'decision needed', ITEMS], ['ORCHESTRATOR', 'answer', 'answer needed', QUESTIONS],
+    ['BUILDER', 'sheet', 'plan sheet ready', QUESTIONS], ['REVIEWER', 'sheet', 'plan sheet ready', QUESTIONS],
+    ['REVIEWER', 'report-ready', 'report ready', FINDINGS]];
+  for (const [role, action, phrase, { singular, plural }] of counting) {
+    for (const [count, noun] of [['0', plural], ['1', singular], ['2', plural], ['10', plural], ['999', plural]]) {
+      const { messages } = await offlineFor(role, action, ['--count', count]);
+      assert.deepEqual(messages, [messageOf(role, phrase, `${count} ${noun}`)], `${role} ${action} ${count}`);
+    }
+  }
+});
+
+test('the bound is 120 characters: one of 120 is sent, one of 121 is a usage error and is never cut, without a stub', async () => {
+  const project = `${'p'.repeat(14)}.${'q'.repeat(15)}`;
+  const tag = `${project}-S3-R-CODE-r1`;
+  const path_ = await ticket({ tag, notify: ALL_DUE });
+  const sent = await offline(worker('REVIEWER', 'sheet', path_, ['--count', '1']));
+  assert.deepEqual(sent.messages, [`REVIEWER | plan sheet ready | ${tag} | ${project} | 1 question`]);
+  assert.equal(sent.messages[0].length, 120);
+  for (const count of ['0', '2', '10', '999']) {
+    const { result, forms } = await offline(worker('REVIEWER', 'sheet', path_, ['--count', count]));
+    assert.deepEqual(result, REFUSED, count);
+    assert.equal(forms.length, 0, `${count}: nothing is sent, not even a cut message`);
+  }
+  // The same bound holds for a cause and for a call that is not due: the refusal is a step-1 usage error.
+  const long = await ticket({ tag: `${'p'.repeat(40)}-S3-B-BUILD-r1`, notify: 'Notify: off' });
+  assert.deepEqual((await offline(worker('BUILDER', 'blocked', long, ['--cause', 'stop-rule']))).result, REFUSED);
+});
+
+// The longest message of each role and action with a tag of the usual shape at its longest usual size: a project of 16
+// characters, stage S12, the longest mode, round 999, the largest count and the longest cause (the sheet of r10 shows it).
+const LONGEST = {
+  ORCHESTRATOR: { decision: 61, dispatch: 51, 'stage-closed': 46, 'run-complete': 46, answer: 63, 'process-ended': 62 },
+  BUILDER: { 'model-gate': 90, blocked: 96, sheet: 103, 'no-progress': 91, 'past-estimate': 84, 'report-ready': 83 },
+  REVIEWER: { 'model-gate': 91, blocked: 97, sheet: 104, 'no-progress': 92, 'past-estimate': 85, 'report-ready': 99 },
+};
+test('the longest message of every role and action, with the longest usual tag, is within the bound (the table of the sheet)', async () => {
+  const project = 'p'.repeat(16);
+  for (const [action, { roles, count, cause }] of Object.entries(EXPECTED_ACTIONS)) {
+    for (const role of roles) {
+      const variants = cause ? Object.keys(EXPECTED_CAUSES).map(name => ['--cause', name])
+        : count[role] === null ? [[]] : [['--count', '999']];
+      const longest = [];
+      for (const flags of variants) {
+        const tag = `${project}-S12-${role === 'BUILDER' ? 'B' : 'R'}-CONFIRM_FIX-r999`;
+        const argv = role === 'ORCHESTRATOR'
+          ? orchestrator(action, await config({ notify: ALL_DUE, folder: project }), role, flags)
+          : worker(role, action, await ticket({ tag, notify: ALL_DUE }), flags);
+        const { result, messages } = await offline(argv);
+        assert.deepEqual(result, SENT, `${role} ${action} ${flags}`);
+        longest.push(messages[0].length);
+      }
+      assert.equal(Math.max(...longest), LONGEST[role][action], `${role} ${action}`);
+      assert.ok(Math.max(...longest) <= 120, `${role} ${action} is within the bound`);
+    }
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(LONGEST).map(([role, table]) => [role, Object.keys(table).length])), { ORCHESTRATOR: 6, BUILDER: 6, REVIEWER: 6 });
+});
+
+// ---- #61 (DoD-7): the refusal of two `Notify:` lines names where they are ---------------------------------------------
+
+const TEXT_OF_LINES = 'Notify: pushover; BUILDER: needs-owner+done; REVIEWER: off';
+async function duplicateOutcome(argv) {
+  const recorded = recording(SECRETS);
+  const { result, forms } = await offline(argv, recorded.env);
+  return { result, forms, reads: recorded.reads };
+}
+
+test('two `Notify:` lines: the refusal declines both and names the first two line numbers, never the text of a line (DoD-7)', async () => {
+  const cases = [
+    ['two header lines in a row', { notify: ['Notify: off', 'Notify: off'] }, 5, 6],
+    ['a line of another kind between them', { notify: ['Notify: off', 'Estimate: 3 tool calls', 'Notify: off'] }, 5, 7],
+    ['three lines: the first two', { notify: ['Notify: off', 'Notify: off', 'Notify: off'] }, 5, 6],
+    ['an indented line is not one of them', { notify: ['Notify: off', ' Notify: off', 'Notify: off'] }, 5, 7],
+    ['a line of other spelling is not one of them', { notify: ['notify: off', 'Notify: off', 'Notify : off', 'Notify: off'] }, 6, 8],
+    ['the text of the lines is not printed', { notify: [TEXT_OF_LINES, TEXT_OF_LINES] }, 5, 6],
+    ['CRLF line ends', { notify: ['Notify: off', 'Notify: off'], eol: '\r\n' }, 5, 6],
+  ];
+  for (const [label, fields, first, second] of cases) {
+    const { result, forms, reads } = await duplicateOutcome(worker('BUILDER', 'blocked', await ticket(fields)));
+    assert.deepEqual(result, declined(`duplicate-line (lines ${first} and ${second})`), label);
+    assert.equal(forms.length, 0, label);
+    assert.deepEqual(reads, [], `${label}: no variable is read`);
+    assert.ok(!result.stdout.includes('pushover') && !result.stdout.includes('needs-owner'), `${label}: no text of a line`);
+  }
+});
+
+test('two `Notify:` lines: a line outside the part that is read is not counted or numbered (DoD-7)', async () => {
+  // Header of a ticket: a third line after the first empty line is not one of them; one line in the header and one in the body is no duplicate.
+  let outcome = await duplicateOutcome(worker('BUILDER', 'blocked', await ticket({ notify: ['Notify: off', 'Notify: off'], rest: ['Notify: off'] })));
+  assert.deepEqual(outcome.result, declined('duplicate-line (lines 5 and 6)'), 'a third line in the body');
+  outcome = await duplicateOutcome(worker('BUILDER', 'blocked', await ticket({ notify: ['Notify: off'], rest: ['Notify: off'] })));
+  assert.deepEqual(outcome.result, QUIET, 'one in the header and one in the body is no duplicate');
+  // A saved configuration: counted from line 1 of the file, above the first CURRENT STATE line only.
+  const rows = [[['PROJECT', 'Notify: off', 'Mailbox: m', 'Notify: off', CURRENT_STATE, 'Notify: off'], 'duplicate-line (lines 2 and 4)'],
+    [['PROJECT', '', '', 'Notify: off', 'Rules: none', '', 'Notify: off', 'Notify: off', CURRENT_STATE, 'Notify: off'], 'duplicate-line (lines 4 and 7)'],
+    [['Notify: off', 'Notify: off'], 'duplicate-line (lines 1 and 2)'],
+    [['PROJECT', 'Notify: off', CURRENT_STATE, 'Notify: off', 'Notify: off'], null]];
+  for (const [content, expected] of rows) {
+    for (const eol of ['\n', '\r\n']) {
+      const argv = orchestrator('dispatch', await file(PROJECT_FOLDER, [...content, ''].join(eol)));
+      outcome = await duplicateOutcome(argv);
+      assert.deepEqual(outcome.result, expected === null ? QUIET : declined(expected), JSON.stringify([content, eol]));
+      assert.equal(outcome.forms.length, 0);
+    }
+  }
+});
+
+test('every other refusal reason keeps its line, with the reason alone, from a ticket and from a configuration (DoD-7)', async () => {
+  const rows = [['Notify:', 'empty-value'], ['Notify: Pushover', 'unknown-base'], ['Notify: off; BUILDER: needs-owner', 'overrides-after-off'],
+    ['Notify: pushover;', 'empty-part'], ['Notify: pushover; BUILDER', 'missing-setting'], ['Notify: pushover; builder: off', 'unknown-role'],
+    ['Notify: pushover; BUILDER: done', 'unknown-setting'], ['Notify: pushover; BUILDER: off; BUILDER: off', 'duplicate-role']];
+  assert.deepEqual(rows.map(([, reason]) => reason), EXPECTED_REASONS.slice(1), 'every reason but duplicate-line');
+  for (const [line, reason] of rows) {
+    for (const argv of [worker('BUILDER', 'blocked', await ticket({ notify: line })), orchestrator('dispatch', await config({ notify: line }))]) {
+      const outcome = await duplicateOutcome(argv);
+      assert.deepEqual(outcome.result, declined(reason), line);
+      assert.equal(outcome.result.stdout, `notify: line not used: ${reason}\n`);
+    }
+  }
+});
+
+// ---- #61 (DoD-7, requirement 3): no token or key in any output ------------------------------------------------------------
+
+const MARKERS = { [TOKEN_NAME]: 'MARKER-TOKEN-NOT-A-REAL-VALUE', [USER_NAME]: 'MARKER-USER-NOT-A-REAL-VALUE' };
+const marked = texts => texts.filter(text => Object.values(MARKERS).some(value => String(text).includes(value))).length;
+
+test('with the two variables set to marker strings, no message, refusal line or error line holds either marker (in process)', async () => {
+  const seen = [];
+  for (const [role, action, flags] of DETAIL_ROWS) {
+    const outcome = await offlineFor(role, action, flags);
+    seen.push(...outcome.messages, ...outcome.forms.map(form => [form.get('priority'), form.get('message')]).flat(), outcome.result.stdout);
+    const withMarkers = await offline(role === 'ORCHESTRATOR'
+      ? orchestrator(action, await config({ notify: ALL_DUE }), role, flags) : worker(role, action, await ticket({ tag: TAG_OF[role], notify: ALL_DUE }), flags), MARKERS);
+    assert.deepEqual(withMarkers.result, SENT, `${role} ${action}`);
+    assert.equal(withMarkers.forms.length, 1);
+    assert.equal(withMarkers.forms[0].get('token'), MARKERS[TOKEN_NAME], 'the markers are the values that are sent');
+    seen.push(withMarkers.forms[0].get('message'), withMarkers.result.stdout);
+  }
+  const path_ = await ticket({ notify: ALL_DUE });
+  const refusals = [['--role', 'BUILDER'], ['--role', 'BUILDER', '--action', 'decision', '--ticket', path_], worker('BUILDER', 'sheet', path_, ['--count', '1000']),
+    worker('BUILDER', 'blocked', path_, ['--cause', MARKERS[TOKEN_NAME]]), worker('BUILDER', 'sheet', path_, ['--count', MARKERS[USER_NAME]])];
+  for (const argv of refusals) seen.push((await offline(argv, MARKERS)).result.stdout);
+  for (const notify of ['Notify: off', 'Notify: pushover; BUILDER: done', ['Notify: off', 'Notify: off'], 'Notify: pushover; BUILDER: needs-owner']) {
+    seen.push((await offline(worker('BUILDER', 'report-ready', await ticket({ notify })), MARKERS)).result.stdout);
+  }
+  for (const missing of [{ [TOKEN_NAME]: MARKERS[TOKEN_NAME] }, { [USER_NAME]: MARKERS[USER_NAME] }, { [TOKEN_NAME]: MARKERS[TOKEN_NAME], [USER_NAME]: '' }]) {
+    const { result } = await offline(worker('BUILDER', 'blocked', path_, ['--cause', 'other']), missing);
+    assert.equal(result.exitCode, 3);
+    seen.push(result.stdout);
+  }
+  // Every failure of a send: a status, a timeout-like error whose message holds the markers, an error with a code, one without.
+  const text = `${MARKERS[TOKEN_NAME]} ${MARKERS[USER_NAME]}`;
+  for (const behavior of [{ status: 401 }, { status: 500 }, { error: Object.assign(new Error(text), { code: 'ECONNREFUSED' }) },
+    { error: new Error(text) }, { error: Object.assign(new Error(text), { code: text }) }]) {
+    const { result } = await offline(worker('BUILDER', 'blocked', path_, ['--cause', 'other']), MARKERS, behavior);
+    assert.equal(result.exitCode, 4);
+    seen.push(result.stdout);
+  }
+  assert.ok(seen.length > 60, 'the outputs were collected');
+  assert.equal(marked(seen), 0, 'a marker reached a message, a refusal line or an error line');
+  assert.equal(marked([...seen, ...await contents(MAILBOX)]), 0, 'no marker in a file of the mailbox');
+});
+
+test('with the two variables set to marker strings, the command line prints neither marker and writes none', async () => {
+  const usage = await ticket({ notify: 'Notify: pushover; BUILDER: needs-owner+done' });
+  const duplicate = await ticket({ notify: ['Notify: off', 'Notify: off'] });
+  const declinedTicket = await ticket({ notify: 'Notify: pushover; BUILDER: done' });
+  const quiet = await ticket({ notify: 'Notify: pushover; BUILDER: needs-owner' });
+  // A due call with both markers set would reach the real endpoint, so a due call here has only one variable set.
+  const both = { HOME, ...MARKERS };
+  const cases = [
+    [[], both, { code: 2, stdout: USAGE, stderr: '' }],
+    [worker('BUILDER', 'sheet', usage, ['--count', MARKERS[USER_NAME]]), both, { code: 2, stdout: USAGE, stderr: '' }],
+    [worker('BUILDER', 'blocked', usage, ['--cause', MARKERS[TOKEN_NAME]]), both, { code: 2, stdout: USAGE, stderr: '' }],
+    [worker('BUILDER', 'blocked', duplicate, ['--cause', 'other']), both, { code: 0, stdout: 'notify: line not used: duplicate-line (lines 5 and 6)\n', stderr: '' }],
+    [worker('BUILDER', 'blocked', declinedTicket, ['--cause', 'other']), both, { code: 0, stdout: 'notify: line not used: unknown-setting\n', stderr: '' }],
+    [worker('BUILDER', 'blocked', quiet, ['--cause', 'other']), both, { code: 0, stdout: '', stderr: '' }],
+    [worker('BUILDER', 'blocked', usage, ['--cause', 'other']), { HOME, [TOKEN_NAME]: MARKERS[TOKEN_NAME] },
+      { code: 3, stdout: `notify: not sent: ${USER_NAME} not set\n`, stderr: '' }],
+    [worker('BUILDER', 'blocked', usage, ['--cause', 'other']), { HOME, [USER_NAME]: MARKERS[USER_NAME] },
+      { code: 3, stdout: `notify: not sent: ${TOKEN_NAME} not set\n`, stderr: '' }],
+  ];
+  for (const [args, environment, expected] of cases) {
+    const outcome = await cli(args, environment);
+    assert.deepEqual(outcome, expected, JSON.stringify(args));
+    assert.equal(marked([outcome.stdout, outcome.stderr, ...await contents(HOME), ...await contents(MAILBOX)]), 0, 'a marker was printed or stored');
   }
 });
 
@@ -522,7 +772,7 @@ test('a role the line does not name gets needs-owner; `pushover` alone sends nee
 
 test('a declined line is reported with its reason, sends nothing and reads no variable', async () => {
   const cases = [
-    [{ notify: ['Notify: pushover', 'Notify: pushover; BUILDER: needs-owner+done'] }, 'duplicate-line'],
+    [{ notify: ['Notify: pushover', 'Notify: pushover; BUILDER: needs-owner+done'] }, 'duplicate-line (lines 5 and 6)'],
     [{ notify: 'Notify: pushover; builder: needs-owner+done' }, 'unknown-role'],
     [{ notify: 'Notify: off; BUILDER: needs-owner+done' }, 'overrides-after-off'],
     [{ notify: 'Notify:' }, 'empty-value'],
@@ -534,7 +784,7 @@ test('a declined line is reported with its reason, sends nothing and reads no va
     assert.deepEqual(reads, [], reason);
   }
   const { result, requests } = await call(orchestrator('decision', await config({ notify: ['Notify: pushover', 'Notify: off'] })));
-  assert.deepEqual(result, declined('duplicate-line'), 'two lines in a saved configuration');
+  assert.deepEqual(result, declined('duplicate-line (lines 4 and 5)'), 'two lines in a saved configuration');
   assert.equal(requests.length, 0);
 });
 
@@ -589,7 +839,7 @@ test('the CURRENT STATE line ends the part that is read, in each of its forms; a
   for (const other of ['CURRENT STATEMENT', 'CURRENT STATES', 'CURRENT STATE:', 'CURRENT STATE-1', ' CURRENT STATE', '\tCURRENT STATE',
     '## CURRENT STATE', 'Notes: CURRENT STATE (the orchestrator refreshes)', 'current state', 'Current State', 'CURRENT  STATE', 'CURRENT\tSTATE']) {
     const { result, requests, reads } = await call(orchestrator('dispatch', await saved('Notify: pushover', other, 'Notify: off')));
-    assert.deepEqual(result, declined('duplicate-line'), JSON.stringify(other));
+    assert.deepEqual(result, declined('duplicate-line (lines 4 and 12)'), JSON.stringify(other));
     assert.equal(requests.length, 0, JSON.stringify(other));
     assert.deepEqual(reads, [], JSON.stringify(other));
   }
@@ -614,7 +864,7 @@ test('only a space, a tab, `(` or the end of the line after CURRENT STATE makes 
   for (const other of ['CURRENT STATE (the orchestrator refreshes)', 'CURRENT STATE ', 'CURRENT STATE\f', 'CURRENT STATE\f(refreshed)',
     'CURRENT STATE\v', 'CURRENT STATE (refreshed)', 'CURRENT STATE\r\r']) {
     const { result, requests, reads } = await call(orchestrator('dispatch', await saved('Notify: pushover', other, 'Notify: off')));
-    assert.deepEqual(result, declined('duplicate-line'), JSON.stringify(other));
+    assert.deepEqual(result, declined('duplicate-line (lines 4 and 12)'), JSON.stringify(other));
     assert.equal(requests.length, 0, JSON.stringify(other));
     assert.deepEqual(reads, [], JSON.stringify(other));
   }
@@ -765,7 +1015,7 @@ test('the no-ticket form is the orchestrator\'s only; a ticket is never the orch
   for (const [folder, expected] of [['p', SENT], ['a'.repeat(64), SENT], ['A.b_c-9', SENT], ['a'.repeat(65), REFUSED], ['bad name', REFUSED], ['bad+name', REFUSED], ['naïve', REFUSED]]) {
     const { result, requests } = await call(orchestrator('decision', await config({ notify: line, folder })));
     assert.deepEqual(result, expected, folder);
-    if (expected === SENT) assert.equal(new URLSearchParams(requests[0].body).get('message'), `decision needed: 2 items | ${folder} | ORCHESTRATOR | -`);
+    if (expected === SENT) assert.equal(new URLSearchParams(requests[0].body).get('message'), `ORCHESTRATOR | decision needed | ${folder} | 2 items`);
   }
 });
 
