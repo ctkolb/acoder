@@ -10,9 +10,18 @@ import path from 'node:path';
 
 const FORMAT = 'acoder-mutants-result/1';
 const DEFAULT_TIMEOUT_SECONDS = 120;
+const DEFAULT_HEARTBEAT_SECONDS = 60;
+const MAX_HEARTBEAT_SECONDS = 3600;
+const MAX_JOBS = 8;
+const MAX_AUTO_JOBS = 4;
+// A further test run is started only while the 1-minute load average of the host is below this; one run is always allowed.
+export const LOAD_LIMIT = 10;
+const LOAD_POLL_MILLISECONDS = 2000;
+const WATCH_MILLISECONDS = 200;
 const FLAGS = {
   '--mutants': 'mutants', '--out': 'out', '--root': 'root',
   '--timeout-seconds': 'timeoutSeconds', '--after-each-script': 'afterEachScript',
+  '--jobs': 'jobs', '--stop-at-first-kill': 'stopAtFirstKill', '--heartbeat-seconds': 'heartbeatSeconds',
 };
 const FIELDS = ['anchor', 'expect', 'file', 'modules', 'name', 'replacement', 'why'];
 const GLOB_CHARACTERS = /[*?[\]{}()!]/;
@@ -35,11 +44,24 @@ export function parseArguments(argv) {
   if (!/^[1-9]\d*$/.test(seconds)) throw new UsageError('--timeout-seconds must be a positive whole number');
   const script = values.afterEachScript ?? null;
   if (script !== null && !/^[\w@:.\/][\w@:.\/-]*$/.test(script)) throw new UsageError('--after-each-script must be an npm script name');
+  const jobs = values.jobs ?? 'auto';
+  if (jobs !== 'auto' && !(/^[1-9]\d*$/.test(jobs) && Number(jobs) <= MAX_JOBS)) throw new UsageError(`--jobs must be auto or a whole number from 1 to ${MAX_JOBS}`);
+  // The hook runs in the root after a test run and cannot tell which of several concurrent runs it follows.
+  if (script !== null && jobs !== 'auto' && Number(jobs) > 1) throw new UsageError('--jobs above 1 cannot be combined with --after-each-script');
+  const stop = values.stopAtFirstKill ?? 'off';
+  if (stop !== 'on' && stop !== 'off') throw new UsageError('--stop-at-first-kill must be on or off');
+  const heartbeat = values.heartbeatSeconds ?? String(DEFAULT_HEARTBEAT_SECONDS);
+  if (!/^[1-9]\d*$/.test(heartbeat) || Number(heartbeat) > MAX_HEARTBEAT_SECONDS) throw new UsageError(`--heartbeat-seconds must be a whole number from 1 to ${MAX_HEARTBEAT_SECONDS}`);
   return {
     mutants: path.resolve(values.mutants), out: path.resolve(values.out), root: path.resolve(values.root ?? '.'),
     timeoutSeconds: Number(seconds), afterEachScript: script,
+    jobs: jobs === 'auto' ? (script === null ? autoJobs(os.availableParallelism()) : 1) : Number(jobs),
+    stopAtFirstKill: stop === 'on', heartbeatSeconds: Number(heartbeat),
   };
 }
+
+// Half the cores, at least 1 and at most MAX_AUTO_JOBS: a test run is not one core, and the host has other work.
+export const autoJobs = cores => Math.min(MAX_AUTO_JOBS, Math.max(1, Math.floor(cores / 2)));
 
 function relativePath(value, what) {
   if (typeof value !== 'string' || value === '' || value.includes('\0')) throw new UsageError(`${what} must be a non-empty relative path`);
@@ -107,19 +129,39 @@ export default async function* reporter(source) {
   }
 }
 
+// One line on standard output, written when the fact is known. Everything the runner prints goes through here.
+const report = line => process.stdout.write(`${line}\n`);
+const seconds = since => ((Date.now() - since) / 1000).toFixed(1);
+
 const emptyCounts = () => ({ tests: 0, pass: 0, fail: 0, skipped: 0, cancelled: 0 });
 
 // Turns reporter events into counts. A wrapper (suite, or a test whose subtests failed) is not a test; the synthetic
 // pass the runner reports for a file without tests is not a test; a todo test counts as skipped.
+// What one event is: null for a wrapper (not a test), else pass, skipped, cancelled or fail.
+function stateOf(event) {
+  const wrapper = event.type === 'fail' && (event.failureType === 'subtestsFailed' || (event.suite && event.failureType === 'cancelledByParent'));
+  if (wrapper || (event.type === 'pass' && (event.suite || event.fileLevel))) return null;
+  return event.skip || event.todo ? 'skipped' : event.type === 'pass' ? 'pass' : event.failureType === 'cancelledByParent' ? 'cancelled' : 'fail';
+}
+
+// The first test of the events that failed (a wrapper, a cancelled and a skipped test are not one), or null. `assertion` says it
+// was an assertion failure, `named` that it belongs to a module the row names; a run stopped there is KILLED only when both hold.
+export function stopDecision(events, modules, root) {
+  for (const [index, event] of events.entries()) {
+    if (stateOf(event) !== 'fail') continue;
+    return { index, assertion: Boolean(event.assertion), named: typeof event.file === 'string' && modules.includes(path.relative(root, event.file)) };
+  }
+  return null;
+}
+
 export function summarizeEvents(events, root = null) {
   const summary = { ...emptyCounts(), failing_tests: [], assertion_failures: 0, other_failures: 0, first_failure: null, files: {} };
   const label = event => [event.file === null ? '' : root === null ? event.file : path.relative(root, event.file), ...(event.path ?? [event.name])].filter(Boolean).join(' > ');
   for (const event of events) {
-    const wrapper = event.type === 'fail' && (event.failureType === 'subtestsFailed' || (event.suite && event.failureType === 'cancelledByParent'));
-    if (wrapper || (event.type === 'pass' && (event.suite || event.fileLevel))) continue;
+    const state = stateOf(event);
+    if (state === null) continue;
     const file = event.file === null ? '' : root === null ? event.file : path.relative(root, event.file);
     const counts = summary.files[file] ??= emptyCounts();
-    const state = event.skip || event.todo ? 'skipped' : event.type === 'pass' ? 'pass' : event.failureType === 'cancelledByParent' ? 'cancelled' : 'fail';
     for (const target of [summary, counts]) { target.tests++; target[state]++; }
     if (state !== 'fail') continue;
     summary.failing_tests.push(label(event));
@@ -132,7 +174,7 @@ export function summarizeEvents(events, root = null) {
 
 // ---- Processes and copies -----------------------------------------------------------------------------------------
 
-const live = new Set();
+const live = new Map(); // child process -> start time in milliseconds
 const sessions = new Set();
 
 function killGroup(child) {
@@ -140,16 +182,24 @@ function killGroup(child) {
 }
 
 // Runs a command in its own process group with output sent to a file; the group is killed at the time limit and
-// after the command exits, so nothing a test started outlives its run.
-function launch(command, args, { cwd, env, log, timeoutSeconds }) {
+// after the command exits, so nothing a test started outlives its run. `watch`, when given, is asked every
+// WATCH_MILLISECONDS while the command runs and kills the group when it answers true (the early stop).
+function launch(command, args, { cwd, env, log, timeoutSeconds, watch = null }) {
   return new Promise(resolve => {
     const fd = openSync(log, 'w');
-    let timedOut = false;
+    let timedOut = false, finished = false, asking = false;
     const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
-    live.add(child);
+    live.set(child, Date.now());
     const timer = setTimeout(() => { timedOut = true; killGroup(child); }, timeoutSeconds * 1000);
+    const watcher = watch === null ? null : setInterval(async () => {
+      if (asking) return;
+      asking = true;
+      try { if (await watch() && !finished) killGroup(child); } catch { /* the read of the events after the exit decides */ } finally { asking = false; }
+    }, WATCH_MILLISECONDS);
     const finish = (code, signal, error = null) => {
+      finished = true;
       clearTimeout(timer);
+      clearInterval(watcher);
       killGroup(child);
       live.delete(child);
       closeSync(fd);
@@ -158,6 +208,48 @@ function launch(command, args, { cwd, env, log, timeoutSeconds }) {
     child.on('error', error => finish(null, null, error));
     child.on('exit', (code, signal) => finish(code, signal));
   });
+}
+
+// ---- Pool -------------------------------------------------------------------------------------------------------------
+
+// Runs tasks in the order given, at most `jobs` at a time. A further task starts only while the 1-minute load average is
+// below `loadLimit`; with nothing running one always starts, so a busy host slows the run and never stops it. `wait` is the
+// pause before the load is looked at again.
+export function createPool({ jobs, loadAverage = () => os.loadavg()[0], loadLimit = LOAD_LIMIT, wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) }) {
+  const queue = [];
+  let active = 0, throttled = false, polling = false, aborted = null;
+  const start = ({ task, resolve, reject }) => {
+    active++;
+    let promise;
+    try { promise = Promise.resolve(task()); } catch (error) { promise = Promise.reject(error); }
+    promise.then(resolve, reject).finally(() => { active--; pump(); });
+  };
+  function pump() {
+    throttled = false;
+    while (queue.length > 0 && active < jobs) {
+      if (active > 0 && loadAverage() >= loadLimit) { throttled = true; break; }
+      start(queue.shift());
+    }
+    if (throttled && !polling) {
+      polling = true;
+      wait(LOAD_POLL_MILLISECONDS).then(() => { polling = false; pump(); });
+    }
+  }
+  return {
+    run: task => aborted !== null ? Promise.reject(aborted) : new Promise((resolve, reject) => { queue.push({ task, resolve, reject }); pump(); }),
+    // Nothing waiting starts any more and each waiting task is rejected with the error; a task that has started is left alone.
+    abort(error) { aborted ??= error; for (const { reject } of queue.splice(0)) reject(aborted); },
+    state: () => ({ active, queued: queue.length, throttled }),
+    jobs,
+  };
+}
+
+// Waits for every promise (so that no run is left going when the session is removed) and then throws the first failure.
+async function settleAll(pool, promises) {
+  const settled = await Promise.allSettled(promises.map(promise => promise.catch(error => { pool.abort(error); throw error; })));
+  const failure = settled.find(outcome => outcome.status === 'rejected');
+  if (failure) throw failure.reason;
+  return settled.map(outcome => outcome.value);
 }
 
 async function copyRoot(root, destination) {
@@ -190,31 +282,51 @@ function childEnvironment(name) {
   return environment;
 }
 
+// The complete lines of the events file as events, or null when one is not JSON. A killed run may end in half a line: with
+// `complete` that line is left out.
+const parseEvents = (text, complete) => {
+  const lines = text.split('\n');
+  if (complete) lines.pop();
+  try { return lines.filter(Boolean).map(line => JSON.parse(line)); } catch { return null; }
+};
+
 // One `node --test` run of `modules` in `directory` (module paths never start with `-`, see validateMutants); counts come from the reporter events, never from the console.
-async function testRun(context, { directory, modules, name, label }) {
+// With `stopAtFirstKill` the run is killed at its first failing test and judged on the events up to it (`stopped` says what that
+// test was); the poll only decides when to kill, the judged events are always cut at the first failing test of the file.
+async function testRun(context, { directory, modules, name, label, stopAtFirstKill = false }) {
   const events = path.join(context.session, `${label}.events`);
+  const real = await realpath(directory);
+  const watch = stopAtFirstKill ? async () => {
+    const text = await readFile(events, 'utf8').catch(() => '');
+    const seen = parseEvents(text.slice(0, text.lastIndexOf('\n') + 1), false);
+    return seen !== null && stopDecision(seen, modules, real) !== null;
+  } : null;
   const outcome = await launch(process.execPath, [
     '--test', `--test-reporter=${import.meta.filename}`, `--test-reporter-destination=${events}`, ...modules,
-  ], { cwd: directory, env: childEnvironment(name), log: path.join(context.session, `${label}.log`), timeoutSeconds: context.timeoutSeconds });
+  ], { cwd: directory, env: childEnvironment(name), log: path.join(context.session, `${label}.log`), timeoutSeconds: context.timeoutSeconds, watch });
   const hook = await afterEach(context, name, label);
-  const lines = (await readFile(events, 'utf8').catch(() => '')).split('\n').filter(Boolean);
-  let parsed;
-  try { parsed = lines.map(line => JSON.parse(line)); } catch { parsed = null; }
-  const summary = summarizeEvents(parsed ?? [], await realpath(directory));
-  return { exit_code: outcome.code ?? -1, timedOut: outcome.timedOut, hook, error: outcome.error?.message ?? (parsed === null ? 'unreadable test events' : null), summary };
+  const text = await readFile(events, 'utf8').catch(() => '');
+  let parsed = parseEvents(text, stopAtFirstKill && !text.endsWith('\n'));
+  const stopped = stopAtFirstKill && parsed !== null ? stopDecision(parsed, modules, real) : null;
+  if (stopped !== null) parsed = parsed.slice(0, stopped.index + 1);
+  const summary = summarizeEvents(parsed ?? [], real);
+  return { exit_code: outcome.code ?? -1, timedOut: outcome.timedOut, hook, error: outcome.error?.message ?? (parsed === null ? 'unreadable test events' : null), summary, stopped };
 }
 
 // ---- Baseline ---------------------------------------------------------------------------------------------------
 
-async function baselineRuns(context, modules) {
-  const runs = [];
-  for (const number of [1, 2]) {
+// The two clean runs of the whole file (never stopped early); with more than one job they overlap.
+async function baselineRuns(context, pool, modules) {
+  return settleAll(pool, [1, 2].map(number => pool.run(async () => {
+    const started = Date.now();
     const directory = path.join(context.session, `baseline-${number}`);
     await copyRoot(context.root, directory);
-    try { runs.push(await testRun(context, { directory, modules, name: `baseline-${number}`, label: `baseline-${number}` })); }
-    finally { await rm(directory, { recursive: true, force: true }); }
-  }
-  return runs;
+    try {
+      const run = await testRun(context, { directory, modules, name: `baseline-${number}`, label: `baseline-${number}` });
+      report(`baseline ${number} of 2: ${run.summary.tests} tests, exit ${run.exit_code}, ${seconds(started)}s`);
+      return run;
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  })));
 }
 
 const sameCounts = (a, b) => Object.keys(emptyCounts()).every(key => a[key] === b[key]);
@@ -279,7 +391,7 @@ async function mutatedText(root, mutant) {
 }
 
 // One run of a mutant in its own fresh copy of the root.
-async function mutantRun(context, mutant, text, label) {
+async function mutantRun(context, mutant, text, label, stopAtFirstKill) {
   const directory = path.join(context.session, label);
   await copyRoot(context.root, directory);
   try {
@@ -287,7 +399,7 @@ async function mutantRun(context, mutant, text, label) {
     const { mode } = await stat(target);
     await rm(target);
     await writeFile(target, text, { mode: mode & 0o777 });
-    return await testRun(context, { directory, modules: mutant.modules, name: mutant.name, label });
+    return await testRun(context, { directory, modules: mutant.modules, name: mutant.name, label, stopAtFirstKill });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -301,7 +413,7 @@ const sumCounts = (usable, modules) => modules.reduce((total, module) => {
 // Judges one run against the summed counts of the clean baseline of the same modules. A failing test that is not an
 // assertion failure (a load error, a thrown error, a timeout) is never evidence of a kill. The baseline modules have no
 // failing test in either clean run, so a failing test here is never one that already failed there.
-function judge(run, expected, timeoutSeconds) {
+export function judge(run, expected, timeoutSeconds) {
   const { summary } = run;
   if (run.hook) return { kind: 'invalid', detail: `hook: ${run.hook}`, explanation: run.hook };
   if (run.timedOut) return { kind: 'invalid', detail: 'timeout', explanation: `the run exceeded ${timeoutSeconds} seconds` };
@@ -309,22 +421,28 @@ function judge(run, expected, timeoutSeconds) {
   if (run.error) return setup(run.error);
   if (summary.other_failures > 0) return setup(summary.first_failure ?? 'a test failed without an assertion failure');
   if (summary.skipped > 0 || summary.cancelled > 0) return setup(`${summary.skipped} skipped and ${summary.cancelled} cancelled tests`);
+  // A run stopped at its first failing test is partial, so the count of the baseline does not apply to it; it kills only when
+  // that test failed an assertion in a module the row names (an error of the harness was caught above).
+  if (run.stopped) return run.stopped.assertion && run.stopped.named ? { kind: 'failed', failing: summary.failing_tests } : setup('the first failing test is not an assertion failure of a module the row names');
   if (summary.tests !== expected.tests) return setup(`${summary.tests} tests ran; the baseline ran ${expected.tests}`);
   if (run.exit_code === 0 && summary.fail === 0) return { kind: 'survived' };
   if (summary.assertion_failures > 0 && run.exit_code !== 0) return { kind: 'failed', failing: summary.failing_tests };
   return setup(`exit code ${run.exit_code} without a failing test`);
 }
 
-const runRecord = ({ exit_code, summary }) => ({
+const runRecord = ({ exit_code, summary, stopped }) => ({
   exit_code, tests: summary.tests, pass: summary.pass, fail: summary.fail, skipped: summary.skipped, cancelled: summary.cancelled,
-  failing_tests: summary.failing_tests, assertion_failures: summary.assertion_failures,
+  failing_tests: summary.failing_tests, assertion_failures: summary.assertion_failures, stopped_early: stopped !== null,
 });
 
-// Runs a mutant twice (a second time only while the first run is valid) and judges each run on its own.
-async function runTwice(context, mutant, text, expected, label) {
+// Runs a mutant twice (a second time only while the first run is valid) and judges each run on its own. With a pool both runs
+// are started at once and the second is dropped when the first is invalid, which gives the same runs and verdicts.
+async function runTwice(context, mutant, text, expected, label, { early = false, pool = null } = {}) {
   const runs = [], verdicts = [];
+  const both = pool === null ? null : [1, 2].map(number => pool.run(() => mutantRun(context, mutant, text, `${label}-${number}`, early)));
+  const finished = both === null ? null : await settleAll(pool, both);
   for (const number of [1, 2]) {
-    const run = await mutantRun(context, mutant, text, `${label}-${number}`);
+    const run = finished === null ? await mutantRun(context, mutant, text, `${label}-${number}`, early) : finished[number - 1];
     runs.push(run);
     verdicts.push(judge(run, expected, context.timeoutSeconds));
     if (verdicts.at(-1).kind === 'invalid') break;
@@ -346,7 +464,7 @@ function settle(verdicts) {
 async function evaluate(context, mutant, usable, index) {
   const prepared = await mutatedText(context.root, mutant);
   if (prepared.invalid) return invalidResult(mutant, 'anchor', prepared.invalid);
-  const { runs, verdicts } = await runTwice(context, mutant, prepared.text, sumCounts(usable, mutant.modules), `mutant-${index}`);
+  const { runs, verdicts } = await runTwice(context, mutant, prepared.text, sumCounts(usable, mutant.modules), `mutant-${index}`, { early: context.stopAtFirstKill });
   const { outcome, detail, explanation } = settle(verdicts);
   const equivalent = outcome === 'SURVIVED' && mutant.expect === 'EQUIVALENT' && mutant.why.trim() !== '';
   const { summary } = runs[0];
@@ -362,7 +480,7 @@ const HASH_COMMENTS = /\.(?:sh|bash|py|rb|ya?ml|toml|conf|ini)$/;
 // The neutral control appends one comment line to the first mutated file and must survive on every usable module.
 // It is not a mutant: it has no entry in the result list. It is INVALID when it cannot run because no module has a valid
 // baseline, and null when no mutated file can be read (every mutant is then INVALID on its own anchor).
-async function runControl(context, mutants, usable, modules) {
+async function runControl(context, pool, mutants, usable, modules) {
   const controlModules = modules.filter(module => usable.get(module) !== null);
   if (controlModules.length === 0) return { result: 'INVALID', explanation: 'the neutral control could not run: no module has a valid baseline' };
   for (const { file } of mutants) {
@@ -370,7 +488,7 @@ async function runControl(context, mutants, usable, modules) {
     if (source.invalid) continue;
     const comment = HASH_COMMENTS.test(file) ? '# acoder-mutants neutral control' : '// acoder-mutants neutral control';
     const text = `${source.text}${source.text.endsWith('\n') ? '' : '\n'}${comment}\n`;
-    const { verdicts } = await runTwice(context, { name: CONTROL_NAME, file, modules: controlModules }, text, sumCounts(usable, controlModules), 'control');
+    const { verdicts } = await runTwice(context, { name: CONTROL_NAME, file, modules: controlModules }, text, sumCounts(usable, controlModules), 'control', { pool: pool.jobs > 1 ? pool : null });
     const { outcome, explanation } = settle(verdicts);
     return { result: outcome, explanation: `the neutral control did not survive (${explanation ?? outcome})` };
   }
@@ -386,27 +504,49 @@ async function refuseTemporaryDirectoryInRoot(root) {
   }
 }
 
+// One line per row, written when its result is known: result, name, the reason when INVALID, and the seconds the row took.
+const rowLine = (result, since) => `${result.result.padEnd(10)} ${result.name}${result.detail ? ` (${result.detail})` : ''} ${seconds(since)}s`;
+
+// A line every `heartbeatSeconds` while the run is going, so that a long run can be told from a stuck one: how many rows are
+// done, how many test runs are active and for how long the oldest has been, and the load the pool looks at.
+function startHeartbeat(options, pool, progress) {
+  const timer = setInterval(() => {
+    const now = Date.now();
+    const longest = Math.max(0, ...[...live.values()].map(startedAt => Math.floor((now - startedAt) / 1000)));
+    report(`running: ${progress.done} of ${progress.total} rows done; ${live.size} runs active, longest ${longest}s; load ${os.loadavg()[0].toFixed(2)}${pool.state().throttled ? '; waiting for load' : ''}`);
+  }, options.heartbeatSeconds * 1000);
+  timer.unref();
+  return timer;
+}
+
 export async function run(options, mutants) {
   await refuseTemporaryDirectoryInRoot(options.root);
   const session = await mkdtemp(path.join(os.tmpdir(), 'acoder-mutants-'));
   sessions.add(session);
+  const pool = createPool({ jobs: options.jobs ?? 1 });
+  const progress = { done: 0, total: mutants.length };
+  const heartbeat = startHeartbeat({ heartbeatSeconds: options.heartbeatSeconds ?? DEFAULT_HEARTBEAT_SECONDS }, pool, progress);
   try {
-    const context = { root: options.root, session, timeoutSeconds: options.timeoutSeconds, afterEachScript: options.afterEachScript };
+    const context = { root: options.root, session, timeoutSeconds: options.timeoutSeconds, afterEachScript: options.afterEachScript, stopAtFirstKill: options.stopAtFirstKill ?? false };
     const modules = [...new Set(mutants.flatMap(mutant => mutant.modules))];
-    const runs = await baselineRuns(context, modules);
+    const runs = await baselineRuns(context, pool, modules);
     const usable = baselineModules(modules, runs);
-    const control = await runControl(context, mutants, usable, modules);
-    const results = [];
-    for (const [index, mutant] of mutants.entries()) {
-      if (control !== null && control.result !== 'SURVIVED') {
-        results.push(invalidResult(mutant, 'control', control.explanation));
-        continue;
-      }
-      const prepared = mutant.modules.some(module => usable.get(module) === null) ? null : true;
-      results.push(prepared === null ? invalidResult(mutant, 'baseline', 'a baseline of its modules is not valid') : await evaluate(context, mutant, usable, index));
-    }
+    const controlStarted = Date.now();
+    const control = await runControl(context, pool, mutants, usable, modules);
+    if (control !== null) report(`control: ${control.result}, ${seconds(controlStarted)}s`);
+    // A row whose prerequisites failed is settled at once; the others are tasks of the pool, started in the order of the file.
+    const results = await settleAll(pool, mutants.map((mutant, index) => {
+      const settled = (result, started) => { progress.done++; report(rowLine(result, started)); return result; };
+      if (control !== null && control.result !== 'SURVIVED') return Promise.resolve(settled(invalidResult(mutant, 'control', control.explanation), Date.now()));
+      if (mutant.modules.some(module => usable.get(module) === null)) return Promise.resolve(settled(invalidResult(mutant, 'baseline', 'a baseline of its modules is not valid'), Date.now()));
+      return pool.run(async () => {
+        const started = Date.now();
+        return settled(await evaluate(context, mutant, usable, index), started);
+      });
+    }));
     return await finish(options, runs, modules, control?.result ?? 'INVALID', results);
   } finally {
+    clearInterval(heartbeat);
     sessions.delete(session);
     await rm(session, { recursive: true, force: true });
   }
@@ -433,7 +573,6 @@ async function finish(options, runs, modules, control, mutants) {
   await writeFile(options.out, `${JSON.stringify(result, null, 2)}\n`, { flag: 'wx' }).catch(error => {
     throw new UsageError(`cannot create ${options.out}: ${error.code ?? error.message}`);
   });
-  for (const mutant of mutants) process.stdout.write(`${mutant.result.padEnd(10)} ${mutant.name}${mutant.detail ? ` (${mutant.detail})` : ''}\n`);
   process.stdout.write(`killed ${summary.killed}, survived ${summary.survived}, equivalent ${summary.equivalent}, invalid ${summary.invalid}, unexpected ${summary.unexpected}; result in ${options.out}\n`);
   return summary.invalid === 0 && summary.unexpected === 0 ? 0 : 1;
 }
@@ -451,7 +590,7 @@ async function main(argv) {
 }
 
 function interrupted(signal) {
-  for (const child of live) killGroup(child);
+  for (const child of live.keys()) killGroup(child);
   for (const session of sessions) rmSync(session, { recursive: true, force: true });
   process.exit(128 + os.constants.signals[signal]);
 }
