@@ -3,8 +3,8 @@
 // first words say who is waiting, for what and for which ticket: `<ROLE> | <phrase> | <tag>`, then `| <project>` and, where
 // the action takes one, `| <count and noun>` or `| <cause>`. A call with `--config` has no ticket tag: the project stands in
 // the place of the tag and is not repeated. Every field is built from the closed tables, the ticket or the folder of the
-// configuration, never from free text, and a message longer than MESSAGE_LIMIT characters is a usage error, never cut. The role
-// text's NOTIFY section says when to run it. The three skills hold identical copies of this file; node built-ins only.
+// configuration, never from free text; a tag longer than 41 characters and a message longer than MESSAGE_LIMIT characters are usage
+// errors, never cut. The role text's NOTIFY section says when to run it. The three skills hold identical copies of this file; node built-ins only.
 //
 //   node notify.mjs --role <ROLE> --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)
 //
@@ -63,7 +63,12 @@ export const REASONS = Object.freeze(['duplicate-line', 'empty-value', 'unknown-
 const USAGE = 'usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)\n';
 const FLAGS = { '--role': 'role', '--action': 'action', '--count': 'count', '--cause': 'cause', '--ticket': 'ticket', '--config': 'config' };
 const TAG = /^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$/;
-const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
+// The characters of a ticket tag and its longest length, 41 (the owner's decision of 2026-12-14). It is the largest length that keeps
+// every message within MESSAGE_LIMIT: the longest closed message of a ticket call, REVIEWER `plan sheet ready` with 999 questions, is 49
+// characters without its tag and project, and the project is the tag without its shortest suffix `-S-R-FIX-r1`, so a message is at most
+// 49 + N + (N - 11) = 2N + 38 characters, 120 at N = 41 and 122 at N = 42 (the table of scripts/notify.test.mjs). A longer tag is a
+// usage error, whatever its own message.
+const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;
 const PROJECT = /^[A-Za-z0-9._-]{1,64}$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const LETTER = { BUILDER: 'B', REVIEWER: 'R' };
@@ -71,8 +76,9 @@ const COUNT = /^(0|[1-9][0-9]*)$/;
 const COUNT_LIMIT = 999;
 // The first line of a saved configuration's CURRENT STATE block: only the lines before it are read (F1 of r18, D-55).
 const CURRENT_STATE = /^CURRENT STATE(?:[ \t(]|\r?$)/;
-// The bound of a message (#61): 120 characters, about two lines of a phone notification. The longest closed message of any role
-// and action, with a tag of the usual shape at its longest usual size, is 104 characters (the table of scripts/notify.test.mjs).
+// The bound of a message (#61): 120 characters, about two lines of a phone notification. The limit on the tag keeps every message of
+// every role and action within it (the orchestrator's longest, with a project of 64 characters, is 111), so this check cannot fire
+// from the closed tables; it stays as the guard of the bound, and a new phrase that breaks it fails the table test of the tag limit.
 const MESSAGE_LIMIT = 120;
 
 const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
