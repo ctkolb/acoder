@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The checker of the usage reading of acoder (S7, item 8, #24 item 3). The orchestrator writes `<mailbox>/<stage>/usage-<stage>.json` at a stage
+// The checker of the usage reading of acoder (S7, item 8, #24 item 3; the source owner-pasted removed in v0.4.1, #59). The orchestrator writes `<mailbox>/<stage>/usage-<stage>.json` at a stage
 // close and runs this checker before it relies on the file. The checker reads one file, prints one line per problem, and never writes, starts a
 // process, sends a message or reads the environment. Node built-ins only. The role text's SESSION HYGIENE (item 5) says when to run it.
 //
@@ -21,7 +21,10 @@ export const FORMAT = 'acoder-usage-reading/1';
 export const MAX_BYTES = 1024 * 1024;
 const MAX_DEPTH = 32;
 const MAX_COUNT = 9007199254740991n;
-const SOURCES = ['owner-pasted', 'process-reported', 'report-counted'];
+// The two sources that measure the work itself. `owner-pasted` (a paste of the plan screen, v0.3.0 and v0.4.0) is gone since v0.4.1 (#59): a plan
+// percentage is not a cost. A file that still holds such an entry is refused with one line, REMOVED_SOURCE below.
+const SOURCES = ['process-reported', 'report-counted'];
+const REMOVED_SOURCE = 'owner-pasted';
 const TOOLS = ['claude', 'codex'];
 const WINDOWS = ['session', 'week'];
 const TOP_KEYS = ['format', 'stage', 'taken_at', 'entries'];
@@ -167,7 +170,12 @@ function checkTop(map, place, problems) {
 function checkEntry(entry, place, problems) {
   const add = (where, reason) => problems.push(`${where}: ${reason}`);
   if (entry.type !== 'object') { add(place, 'an entry must be an object'); return; }
-  const pasted = entry.map.has('source') && isString(entry.map.get('source')) && entry.map.get('source').value === 'owner-pasted';
+  // An entry of the removed source is one line, the closed rule with a note, and nothing else is said about that entry.
+  const source = entry.map.get('source');
+  if (source !== undefined && isString(source) && source.value === REMOVED_SOURCE) {
+    add(`${place}.source`, `source must be one of ${SOURCES.join(', ')} (${REMOVED_SOURCE} is no longer accepted)`);
+    return;
+  }
   for (const [key, node] of entry.map) {
     const where = `${place}.${safe(key)}`;
     if (key === 'source') {
@@ -177,12 +185,10 @@ function checkEntry(entry, place, problems) {
     } else if (key === 'session_id') {
       if (!isNull(node) && !(isString(node) && SESSION_ID.test(node.value))) add(where, 'session_id must be 1 to 64 letters, digits, _ or -, or null');
     } else if (key === 'tag') {
-      if (isNull(node)) { if (!pasted) add(where, 'tag may be null only in an owner-pasted entry'); }
-      else if (!(isString(node) && TAG_CHARACTERS.test(node.value) && TAG.test(node.value))) add(where, 'tag must be a ticket tag');
+      if (!(isString(node) && TAG_CHARACTERS.test(node.value) && TAG.test(node.value))) add(where, isNull(node) ? 'tag must be a ticket tag, not null' : 'tag must be a ticket tag');
     } else if (key === 'model') {
       const value = isString(node) ? node.value : '';
-      if (isNull(node)) { if (!pasted) add(where, 'model may be null only in an owner-pasted entry'); }
-      else if (!(isString(node) && value.length <= MODEL_MAX && MODEL.test(value) && !value.includes('..') && !value.split('/').includes('.'))) add(where, 'model must be a model id');
+      if (!(isString(node) && value.length <= MODEL_MAX && MODEL.test(value) && !value.includes('..') && !value.split('/').includes('.'))) add(where, isNull(node) ? 'model must be a model id, not null' : 'model must be a model id');
     } else if (COUNT_KEYS.includes(key)) {
       if (!isNull(node) && !wholeNumber(node, MAX_COUNT)) add(where, `${key} must be a whole number written in digits, at most 9007199254740991, or null`);
     } else if (key === 'plan_percent_used') {

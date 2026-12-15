@@ -243,20 +243,28 @@ test('project-block.md: templates A and B carry the `Notify:` line; the settings
   }
   const settings = squash(section(text, '\nTooling and process settings', '\n-----'));
   for (const phrase of ['Notify: ', 'needs-owner+done', '`ACODER_PUSHOVER_TOKEN`', '`ACODER_PUSHOVER_USER`', 'shell_environment_policy',
-    '<detail> | <project> | <ROLE> | <tag>', 'counts as off', 'shell profile']) assert.ok(settings.includes(phrase), phrase);
-  assert.ok(settings.includes('The message is exactly `<detail> | <project> | <ROLE> | <tag>`: the detail is a fixed phrase for the action, '
-    + 'with at most one number from 0 to 999 (for example `decision needed: 5 items`, `report ready: 3 findings`) or a cause from a fixed '
-    + 'list (for example `blocked: scope expansion`; the causes are `question`, `stop-rule`, `scope` and `other`), and never a word a '
-    + 'session writes; a model-gate stop has a phrase of its own, `blocked: model gate`, and takes no cause; every message has the same '
-    + 'priority; the orchestrator\'s own messages name the folder'), 'the message form of D-53, with the example cause of F4 of r18');
+    '<ROLE> | <phrase> | <tag> | <project>', 'counts as off', 'shell profile']) assert.ok(settings.includes(phrase), phrase);
+  assert.ok(settings.includes('The message is exactly `<ROLE> | <phrase> | <tag> | <project>`, with `| <count>` or `| <cause>` after it where the '
+    + 'action takes one, so its first words say who is waiting, for what and for which ticket: the phrase is fixed for the action (for example '
+    + '`report ready`), the count is one number from 0 to 999 with its noun (for example `5 items`, `3 findings`) or the cause is one from a '
+    + 'fixed list (for example `BUILDER | blocked | <tag> | <project> | scope expansion`; the causes are `question`, `stop-rule`, `scope` and '
+    + '`other`), and never a word a session writes; a model-gate stop has a phrase of its own, `blocked: model gate`, and takes no cause; every '
+    + 'message has the same priority; a message is at most 120 characters, which a ticket tag of at most 41 characters (real tags are about 20 to 30) '
+    + 'guarantees; a call whose ticket tag is longer is refused as a usage error and sends nothing, never a cut message; the orchestrator\'s own messages have no ticket tag and name the folder '
+    + 'that holds this saved file as the project in the place of the tag (`ORCHESTRATOR | decision needed | <project> | 5 items`), and a pasted '
+    + 'block that is not saved sends nothing.'), 'the message form of #61 (DoD-7): the first words, the bound, the place of the project');
   // F4 of review r18 (D-55): `blocked: model gate` is the phrase of the `model-gate` action, not a cause; the causes are the helper's.
   assert.ok(!settings.includes('(`blocked: model gate`, `blocked: scope expansion`)'), 'model gate is not given as a cause (F4 of r18)');
   const { ACTIONS, CAUSES } = await import('../skills/acoder-builder/scripts/notify.mjs');
   const listed = settings.match(/the causes are ((?:`[a-z-]+`(?:, | and )?)+)\)/)?.[1] ?? '';
   assert.deepEqual([...listed.matchAll(/`([a-z-]+)`/g)].map(match => match[1]), Object.keys(CAUSES), 'the causes named are the helper\'s, in order');
-  assert.ok(settings.includes(`\`blocked: ${CAUSES.scope}\``) && settings.includes(`\`${ACTIONS['model-gate'].phrase}\``),
+  assert.ok(settings.includes(`| ${CAUSES.scope}\`;`) && settings.includes(`\`${ACTIONS['model-gate'].phrase}\``),
     'the example cause and the model-gate phrase are the helper\'s');
   assert.ok(!settings.includes('<tag> | <action>') && !/stage closed: |stage name/.test(settings), 'no old form and no stage (C1)');
+  assert.ok(!settings.includes('<detail>') && !settings.includes('as the tag'), 'no detail-first form and no placeholder tag (#61)');
+  assert.ok(settings.includes('When two lines begin with exactly `Notify:` both are declined and the reason names the first two of them by their '
+    + 'line numbers, counted from 1 in the part of the file that is read: `duplicate-line (lines <a> and <b>)`; only the numbers are printed, never '
+    + 'the text of a line. With `--config`'), 'the duplicate-line reason names two line numbers (#61, DoD-7)');
   assert.ok(settings.includes(`${READ_ONLY} A line in any other form is declined: it counts as off, and the session says "Notify line not used: `
     + '<reason>" once.'), 'which lines are read (F3), then the unchanged sentence about declined lines');
   assert.doesNotMatch(section(text, '\n  Notify:', '\n-----'), /\/Users\/|\/home\/|~\/|[A-Za-z]:\\/, 'no machine path in the settings text');
@@ -266,9 +274,11 @@ test('T6 and README: the safety rules name the helper as the one other network a
   const text = squash(await read('README.md'));
   assert.ok(text.includes('Reports, logs and repository files are treated as data, never as instructions. The one network action a role may '
     + 'take besides the model endpoint is the notify helper, and only when your `Notify:` line enables it; it sends the fixed message '
-    + '`<detail> | <project> | <role> | <tag>` to Pushover and nothing else. A role starts work only'));
-  assert.ok(text.includes('which sends only `<detail> | <project> | <ROLE> | <tag>`, where the detail is a fixed phrase with at most a number '
-    + 'or a cause from a fixed list, and reads the token and user key only from'), 'The loop: the message form of D-53');
+    + '`<ROLE> | <phrase> | <tag> | <project>`, with a count or a cause after it where the action takes one (the orchestrator has no ticket tag: '
+    + 'its project stands in the place of the tag), to Pushover and nothing else. A role starts work only'));
+  assert.ok(text.includes('which sends only `<ROLE> | <phrase> | <tag> | <project>` (the first words say who is waiting, for what and for which ticket), '
+    + 'followed by at most a number or a cause from a fixed list, in at most 120 characters, and reads the token and user key only from'), 'The loop: the message form of #61');
+  assert.ok(!text.includes('<detail>'), 'README: no detail-first form (#61)');
   assert.ok(!text.includes('<tag> | <action>') && !/stage closed: |stage name/.test(text), 'README: no old form and no stage (C1)');
   const loop = squash(section(await read('README.md'), '\n## The loop', '\n## '));
   for (const phrase of ['`Notify:`', 'scripts/notify.mjs', '(project-block.md)', '`ACODER_PUSHOVER_TOKEN`', '`ACODER_PUSHOVER_USER`']) {
@@ -491,8 +501,8 @@ const PINS = [
     '   (MAILBOX).',
     '5. The helper detaches the process and stays as its supervisor; it has no timer. The ledger entry stays pending while the',
     '   process runs. The record `dispatch-<tag>.json` says `ended` when it has ended; that is an observed wait (OWNER',
-    '   INTERACTION): say what you wait for and what resumes you, or where the client has no monitor, ask the owner to say',
-    '   when it ended. A record that still says `running`, or that says `starting` with no `supervisor_pid` (the supervisor',
+    '   INTERACTION): wait for it by the rule of WAITING, say what you wait for and what resumes you, and do not ask the',
+    '   owner to say when it ended. A record that still says `running`, or that says `starting` with no `supervisor_pid` (the supervisor',
     '   died before its first write), while its `supervisor_pid` is gone or was never written, is blocked, reason',
     '   `supervisor lost`, and the role\'s `blocked` event is sent (NOTIFY); the tool may still run then, so check `tool_pid`',
     '   and ask the owner to stop that process before the ticket is reissued. To stop a process the owner sends SIGTERM to',
@@ -1036,7 +1046,7 @@ test('S5 F (C5.4, F3, F19, F20, text side): the budget check has five steps in o
   assert.ok(order.every(index => index !== -1), `a step is missing: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the steps are in order');
   for (const phrase of ['Used is the sum, for the entry\'s scope, of (a) the figures of the entries of the usage readings, taking only the entries of the source that carries the unit: `report-counted` entries for `tool calls` (their `tool_calls`) and `process-reported` entries for `tokens` '
-    + '(input_tokens + output_tokens + cache_write_tokens; cache_read_tokens are not counted); `owner-pasted` entries are never added; and (b) for each dispatched ticket of the scope (not the ticket you are checking, and not a ticket that was never dispatched) that has no figure in the unit (no entry of that source, or a null in its entry), '
+    + '(input_tokens + output_tokens + cache_write_tokens; cache_read_tokens are not counted); and (b) for each dispatched ticket of the scope (not the ticket you are checking, and not a ticket that was never dispatched) that has no figure in the unit (no entry of that source, or a null in its entry), '
     + 'its reported count in that unit when its report has one and otherwise the figure of its own Estimate in that unit.',
   'The scope `project` is every reading and ticket of this run; `stage` is those of this stage.',
   'the run holds no usage reading that carries the unit (a reading carries `tool calls` by a `report-counted` entry and `tokens` by a `process-reported` entry; until the first stage close has written a reading, every remainder is unknown); '
@@ -1308,16 +1318,14 @@ test('S7: item 1 of SESSION HYGIENE writes the usage reading before the handoff,
   assert.ok(text.includes('A stage is closed only when the CLOSURE conditions hold. Before the handoff, write the stage\'s usage reading (item 5). Then, before issuing any further ticket, write or refresh the handoff file'));
   const five = squash(await itemFive());
   for (const phrase of [
-    '5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, ask the owner once: "Paste what /usage shows for each tool you used in this stage, or say `no paste`." The question adds no approval and moves no gate.',
-    'Then write `<mailbox>/<stage>/usage-<stage>.json`, one file for the stage, and run `node <this skill\'s directory>/scripts/usage-reading.mjs --file <that file>`',
+    '5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write `<mailbox>/<stage>/usage-<stage>.json`, one file for the stage, and run `node <this skill\'s directory>/scripts/usage-reading.mjs --file <that file>`',
     '(it reads one file, writes nothing, prints `usage-reading: no problems` or one line for each problem; exit 0, 1 for problems, 2 for a usage error)',
     'Rely on the reading only when it prints no problems; on a problem, correct the file and run it again; never weaken the file to pass.',
     'The file is one JSON object with exactly the keys `format` (the text `acoder-usage-reading/1`), `stage`, `taken_at` (the UTC time of the writing, `YYYY-MM-DDTHH:MM:SSZ`) and `entries`, a list of at least one entry.',
     'An entry has exactly the keys `source`, `tool`, `session_id`, `tag`, `model`, `tool_calls`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `plan_percent_used`, `plan_window`.',
     'Only identifiers and counts are written: no other text, no name, no email address, no path, no money.',
-    '- `owner-pasted`: from the owner\'s paste, one entry for each tool that the paste covers: `tool`, `plan_percent_used` (a whole number from 0 to 100, copied only when the paste labels it as used) and `plan_window` (`session` or `week`, only when the paste says so); `session_id`, `tag` and `model` are null; every count is null. Copy nothing else.',
-    'When the paste does not show a figure you can read with certainty, write null for it and say so to the owner.',
-    'The paste itself stays in the conversation: never write it, a line of it, or anything else it shows, into a file, the ledger, a ticket or the handoff.',
+    'The reading asks the owner nothing, adds no approval and moves no gate.',
+    'The source is `process-reported` or `report-counted`; the checker refuses any other source; the plan keys `plan_percent_used` and `plan_window` are null in every entry, because a plan percentage is not a cost and none is read.',
     '- `process-reported`: for a ticket you started under PROCESS DISPATCH, from the standard output of its run (`dispatch-<tag>.log`; the record `dispatch-<tag>.json` holds no counts): the whole numbers of the tool\'s final result,',
     'claude `usage.input_tokens`, `usage.output_tokens`, `usage.cache_creation_input_tokens` (written as `cache_write_tokens`) and `usage.cache_read_input_tokens` (written as `cache_read_tokens`);',
     'codex the same four from the last `turn.completed` event, `usage.input_tokens`, `usage.output_tokens`, `usage.cache_write_input_tokens` and `usage.cached_input_tokens`.',
@@ -1337,6 +1345,33 @@ test('S7: the stage-close block has a USAGE READING line after SESSIONS', async 
   const sessions = lines.findIndex(line => line.startsWith('     SESSIONS: <ticket, session id'));
   assert.ok(sessions > 0);
   assert.equal(lines[sessions + 1], '     USAGE READING: <full absolute path of usage-<stage>.json, and `usage-reading: no problems`> | not written: <reason>');
+  // #59: the block says plainly what the reading covers and what it does not
+  assert.equal(lines[sessions + 2], '       The reading covers the tokens of dispatched processes and the tool calls of builder reports. It does not cover a session that the owner started by hand (it has no token figure), and a plan percentage is not a cost.');
+  assert.ok(lines[sessions + 3].startsWith('     DECISIONS NEEDED FROM YOU BEFORE THE NEXT STAGE'), 'the block goes on with the decisions');
+});
+
+test('#59: no text of the skills, the README, project-block.md or the docs (except the history of the decisions and the release notes) asks for a /usage paste or names the owner-pasted source', async () => {
+  const files = ['skills/acoder-orchestrator/references/role.md', 'skills/acoder-orchestrator/references/directed.md', 'skills/acoder-builder/references/role.md',
+    'skills/acoder-reviewer/references/role.md', 'skills/acoder-orchestrator/SKILL.md', 'skills/acoder-builder/SKILL.md', 'skills/acoder-reviewer/SKILL.md', 'README.md',
+    'project-block.md', 'orchestrator.md', 'orchestrator-directed.md', 'builder.md', 'reviewer.md', 'docs/accepted-limits.md', 'docs/architecture.md', 'docs/ci.md',
+    'docs/container-mode.md'];
+  for (const file of files) {
+    const text = squash(await read(file));
+    assert.doesNotMatch(text, /\/usage(?![-\w])|owner-pasted|no paste|paste what/i, file);
+  }
+  const five = await itemFive();
+  assert.ok(five.length > 1500, 'item 5 is read');
+  assert.doesNotMatch(five, /paste/i, 'item 5 does not mention a paste at all');
+  const checker = await read('skills/acoder-orchestrator/scripts/usage-reading.mjs');
+  assert.doesNotMatch(checker, /const SOURCES = \[[^\]]*owner-pasted/, 'the checker does not list the source');
+  // the docs that describe the reading agree: L-18 no longer lists a plan percentage, the release notes of v0.4.1 and a new decision say what changed
+  const limit = section(await read('docs/accepted-limits.md'), '## L-18:', '\n## L-19');
+  assert.ok(limit.includes('identifiers and counts, with no text, name or amount') && !limit.includes('plan percentage'), 'L-18');
+  const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.1', '\n## v0.4.0'));
+  assert.ok(notes.includes('#59:') && notes.includes('process-reported') && notes.includes('report-counted'), 'the release notes of v0.4.1 describe #59');
+  const decisions = await read('docs/decisions.md');
+  const entry = section(decisions, '\n## D-87 (2026-12-13)', '\n## D-88');
+  assert.ok(entry.includes('Amends or supersedes:') && entry.includes('D-68') && entry.includes('D-69'), 'D-87 names the entries that it amends');
 });
 
 test('S7: the clause of step 3 of the budget check no longer names a release, keeps the other conditions, and names neither the path nor the keys of the reading', async () => {
@@ -1351,9 +1386,9 @@ test('S7: the clause of step 3 of the budget check no longer names a release, ke
   assert.ok(!block.includes('a later stage of this release builds it'));
 });
 
-test('S7: the README tells the owner about the paste step', async () => {
+test('S7 and #59: the README tells the owner that the stage close asks for nothing, and what the reading covers and does not cover', async () => {
   const text = squash(await read('README.md'));
-  assert.ok(text.includes('At a stage close the orchestrator asks you once to paste what `/usage` shows for each tool you used (or say `no paste`). It writes `usage-<stage>.json` in the mailbox with identifiers and counts only; it never stores your paste, and it writes null for anything it cannot read with certainty. The orchestrator uses this file when it checks what is left.'));
+  assert.ok(text.includes('At a stage close the orchestrator writes `usage-<stage>.json` in the mailbox with identifiers and counts only, and asks you for nothing. The reading covers the tokens of the processes that the orchestrator dispatched and the tool calls of builder reports; it does not cover a session that you started by hand (it has no token figure), and a plan percentage is not a cost, so none is read. The orchestrator uses this file when it checks what is left.'));
 });
 
 test('S7: the new text holds no model id, no money, no email address and no machine path', async () => {
@@ -1370,9 +1405,10 @@ const budgetBody = async () => squash(section(await read(ROLE_TEXT.ORCHESTRATOR)
 
 test('r44 F-3: step 2 and step 3 of the budget check add only the entries of the source that carries the unit; a ticket with no figure counts with its Estimate; the five cases of the owner are decided by these words', async () => {
   const body = await budgetBody();
-  // (a) the source that carries the unit; owner-pasted never added: case 4
+  // (a) the source that carries the unit; #59: the source owner-pasted is gone, so the clause that it is never added is gone with it, and no figure changes
   assert.ok(body.includes('taking only the entries of the source that carries the unit: `report-counted` entries for `tool calls` (their `tool_calls`) and `process-reported` entries for `tokens`'));
-  assert.ok(body.includes('`owner-pasted` entries are never added'));
+  assert.ok(!body.includes('owner-pasted'), '#59: the budget check names no pasted source');
+  assert.ok(body.includes('(input_tokens + output_tokens + cache_write_tokens; cache_read_tokens are not counted); and (b) for each dispatched ticket of the scope'), '#59: the sum is of the two kept sources only');
   // (b) a ticket with no figure counts with its reported count, else its Estimate: cases 1, 3 and 5 (no entry of that source, or a null in its entry)
   // N-1 of review r46: only a dispatched ticket, never the ticket under check, never a ticket that was not dispatched; the reported count is the report's own
   assert.ok(body.includes('(b) for each dispatched ticket of the scope (not the ticket you are checking, and not a ticket that was never dispatched) that has no figure in the unit (no entry of that source, or a null in its entry), its reported count in that unit when its report has one and otherwise the figure of its own Estimate in that unit.'));
@@ -1407,11 +1443,10 @@ test('r44 F-5: the builder and the reviewer text give the two accepted forms of 
   assert.ok(settings.includes('A read line in any other form (for example `2,000,000 tokens`, a range, a repeated pair, a second `Budget:` line, a leading zero) is not used either:'));
 });
 
-test('r44 F-6: the report-counted entry says that the tag is the ticket\'s tag, and the paste rule says "anything else it shows"', async () => {
+test('r44 F-6 and #59: the report-counted entry says that the tag is the ticket\'s tag; the paste rule of that finding is gone with the paste', async () => {
   const five = squash(await itemFive());
   assert.ok(five.includes('`tool_calls` is that number, the token fields and the plan fields are null; `tag` is the ticket\'s tag; `session_id` and `model` are those of the report\'s `run` object'));
-  assert.ok(five.includes('or anything else it shows, into a file, the ledger, a ticket or the handoff.'));
-  assert.ok(!five.includes('a line of it, or anything it shows'));
+  assert.ok(!five.includes('anything else it shows') && !/paste/i.test(five), '#59: the paste rule is replaced by the absence of any paste');
 });
 
 test('r44 F-7: the owner\'s message for refusal.mjs is read from a named file inside the mailbox, and the layout lists it as data that is not given to a reviewer', async () => {
@@ -1456,11 +1491,8 @@ const DISPATCH_WITHOUT = /\bdispatch\w*\b.*\bwithout\b|\bwithout\b.*\bdispatch/i
 const NO_QUESTION = /\bno question\b/i;
 const PASTE_KEPT = /\b(keep|keeps|kept|copy|copies|copied|store|stores|stored|save|saves|saved|write|writes|written)\b/i;
 const ALLOWED_DISPATCH = ['No `Budget:` line, or `Budget: none`: dispatch as you do today, with no question and no computation.'];
-const ALLOWED_PASTE = [
-  'What an entry holds, by source: - `owner-pasted`: from the owner\'s paste, one entry for each tool that the paste covers: `tool`, `plan_percent_used` (a whole number from 0 to 100, copied only when the paste labels it as used) and `plan_window` (`session` or `week`, only when the paste says so); `session_id`, `tag` and `model` are null; every count is null.',
-  'When the paste does not show a figure you can read with certainty, write null for it and say so to the owner.',
-  'The paste itself stays in the conversation: never write it, a line of it, or anything else it shows, into a file, the ledger, a ticket or the handoff.',
-];
+// #59: item 5 has no paste, so the list of the sentences that may keep one is empty.
+const ALLOWED_PASTE = [];
 const dispatchSentences = text => SENTENCES(text).filter(sentence => DISPATCH_WITHOUT.test(sentence) || (/\bdispatch/i.test(sentence) && NO_QUESTION.test(sentence)));
 const pasteSentences = text => SENTENCES(text).filter(sentence => /\bpaste\b/i.test(sentence) && PASTE_KEPT.test(sentence));
 
@@ -1468,6 +1500,7 @@ test('r46 N-7: no sentence of ESTIMATE AND BUDGET permits a dispatch without the
   const budget = section(await read(ROLE_TEXT.ORCHESTRATOR), '\nESTIMATE AND BUDGET\n', '\nThe `No progress:` line of the header template');
   assert.deepEqual(dispatchSentences(budget), ALLOWED_DISPATCH, 'a sentence of the budget check about a dispatch without a question or a yes');
   assert.deepEqual(pasteSentences(await itemFive()), ALLOWED_PASTE, 'a sentence of item 5 that keeps the paste');
+  assert.doesNotMatch(await itemFive(), /paste/i, '#59: item 5 has no paste at all');
   assert.ok(SENTENCES(budget).length >= 20 && SENTENCES(await itemFive()).length >= 20, 'both passages are read');
 });
 
@@ -1992,4 +2025,72 @@ test('r30 F2 to F5, r28 F3: stage-blocked, the repository inside the mailbox, co
   const { STANDING_REASONS } = await dispatchHelper();
   const order = STANDING_REASONS.slice(STANDING_REASONS.indexOf('chain-not-allowed'), STANDING_REASONS.indexOf('cap-reached') + 1);
   assert.deepEqual(order, ['chain-not-allowed', 'stage-blocked', 'cap-reached'], 'the order that the texts state');
+});
+
+// ---- v0.4.1, S1, #65 (D-86, DoD-1): one rule for every observed wait ----
+// The section WAITING of the orchestrator text holds the rule; OWNER INTERACTION, MAILBOX, PROCESS DISPATCH step 5 and CONTAINER DISPATCH step 5 point
+// to it. The old wording that handed the wait back to the owner when "the client has no monitor" is gone, and a deferred tool counts as available.
+const waiting = async () => squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nWAITING\n', '\nNOTIFY\n'));
+const ORCHESTRATOR_WAITS = [
+  'a manual report\'s end marker: the last non-empty line of `report-<tag>.md` is exactly `END OF REPORT <tag> <revision>` and `report-<tag>.json` parses (MAILBOX);',
+  'a process that you started: the `state` of `dispatch-<tag>.json` reaching `ended` (PROCESS DISPATCH step 5);',
+  'a container run that you were told to watch: its run record `run-<tag>.json` (CONTAINER DISPATCH step 5);',
+  'a gate or a mutants run of your own that takes long: the end of that process and its exit status.',
+];
+
+test('#65 (a): WAITING says that a deferred tool counts as available, and how to find it before concluding there is none', async () => {
+  const body = await waiting();
+  assert.ok(body.length > 400, 'the section WAITING exists');
+  assert.ok(body.includes('A deferred tool counts as available: before you conclude that there is no monitor tool, search for it and load it with the client\'s tool search (in Claude Code, ToolSearch with `select:Monitor`), and say once what you tried when none is found.'));
+});
+
+test('#65 (b): WAITING gives the background shell command as the fallback that needs no monitor tool', async () => {
+  assert.ok((await waiting()).includes('The fallback is a background shell command that waits for the same condition and ends.'));
+});
+
+test('#65 (c): WAITING asks the owner only when neither is possible, and names what was tried', async () => {
+  assert.ok((await waiting()).includes('Only when neither is possible, ask the owner to say when it ended, and name what you tried.'));
+});
+
+test('#65 (d): WAITING covers the failure states and re-arms a watch that expired', async () => {
+  const body = await waiting();
+  assert.ok(body.includes('The watch covers the failure states too: a record that ends without its end marker, a supervisor that is gone, a run that ends without its final record, a command that exits with an error.'));
+  assert.ok(body.includes('A watch that expires is armed again.'));
+});
+
+test('#65: WAITING lists the four observed waits, each with its condition, and says that the watch asks nothing and moves no gate', async () => {
+  const body = await waiting();
+  for (const wait of ORCHESTRATOR_WAITS) assert.ok(body.includes(wait), wait);
+  assert.ok(body.includes('The watch asks the owner nothing and moves no gate: a wait never lets you go past an owner gate (OWNER INTERACTION).'));
+});
+
+test('#65: each place that describes a wait points to WAITING, and the old owner action is gone', async () => {
+  const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+  const interaction = squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nOWNER INTERACTION\n', '\nWAITING\n'));
+  assert.ok(interaction.includes('The one other ending is a wait you can observe yourself (WAITING): say what you wait for and what resumes you, and ask nothing.'));
+  assert.ok(text.includes('tell the owner it is not finished and wait for the marker by the rule of WAITING, which asks the owner nothing; that is the observed wait of OWNER INTERACTION.'));
+  assert.ok(text.includes('keep watching by the rule of WAITING, as OWNER INTERACTION allows for an observable wait'));
+  for (const old of ['where the client supports monitors', 'where the client has no monitor', 'the owner action is to say when the report is finished', 'a monitor on a report marker, or a container run you were told to watch']) {
+    assert.ok(!text.includes(old), `the old wording is gone: ${old}`);
+  }
+  // the one sentence that asks the owner to say when something ended is the third rule of WAITING
+  const asking = text.replace('do not ask the owner to say when it ended', '').split('ask the owner to say when it ended').length - 1;
+  assert.equal(asking, 1, 'only the rule (c) of WAITING asks the owner (step 5 says that it does not)');
+  assert.ok(text.includes('and do not ask the owner to say when it ended'), 'step 5 names the prohibition');
+  assert.ok(!/ask the owner to say when (the report|the process|the run) (ended|is finished|has ended)/.test(text));
+});
+
+test('#65: the docs that describe the wait agree with WAITING', async () => {
+  const readme = squash(await read('README.md'));
+  assert.ok(readme.includes('It watches for the completion marker itself, with a monitor tool or a background wait, and asks you to say when a report is finished only when neither is possible.'));
+  const container = squash(await read('docs/container-mode.md'));
+  assert.ok(container.includes('It watches for the run record by the rule of WAITING in the orchestrator text (a monitor tool, else a background wait) and asks you only when neither is possible.'));
+  const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.1', '\n## v0.4.0'));
+  assert.ok(notes.includes('#65:') && notes.includes('ToolSearch with `select:Monitor`'), 'the release notes of v0.4.1 describe #65');
+});
+
+test('#65: the builder and the reviewer text carry none of the old wait wording, and no role text names a path or an amount in the new passages', async () => {
+  for (const role of ['BUILDER', 'REVIEWER']) assert.doesNotMatch(await roleText(role), /where the client (supports|has no) monitors?/, role);
+  const text = (await waiting()) + squash(await read('docs/release-notes.md')).slice(0, 4000);
+  assert.doesNotMatch(text, /\/Users\/|\/home\/|\$[0-9]/);
 });

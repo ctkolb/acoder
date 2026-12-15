@@ -317,7 +317,7 @@ without `--dry-run`. When you have told the orchestrator to watch for the run, i
 ask for the launcher's last line: the run record is `run-<tag>.json` in the ticket's stage
 folder whose `run_id` equals the one in `run-<tag>.started.json` and whose ticket hash is
 the one it recorded. It asks for the last line only when that fails (no record, a mismatch
-or more than one candidate) and says which. For a container run the run record, not the
+or more than one candidate) and says which. It watches for the run record by the rule of WAITING in the orchestrator text (a monitor tool, else a background wait) and asks you only when neither is possible. For a container run the run record, not the
 report marker, is the completion signal, and the stage-close listing comes from the run
 record; the reviewer's `run` object is optional.
 

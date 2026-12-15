@@ -1,0 +1,4050 @@
+[
+  {
+    "name": "r30-F2-stage-blocked-check-removed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'stage-blocked': () => stageBlocked(c),",
+    "replacement": "'stage-blocked': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "r29 F2: the new reason removed; a standing start must be refused, and offer must say ask, while the ledger holds a blocked or rework entry of the stage that no ticket supersedes"
+  },
+  {
+    "name": "r30-F1-file-type-check-removed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (!statSync(file).isFile()) throw Object.assign(new Error('not a regular file'), { code: 'ENOTREG' });",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "r29 F1: without the type check run opens a named pipe as the ticket or the ledger and waits for a writer instead of refusing ticket-unreadable or not-pending"
+  },
+  {
+    "name": "r30-F2-exempt-follow-up-too",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "c.offer && ['Fallback of:', 'Retry of:'].includes(c.line) ? c.named : undefined",
+    "replacement": "c.offer && c.line !== undefined ? c.named : undefined",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "only the entry that --fallback-of or --retry-of names is exempt in offer; the fallback that --follow-up-of names still holds the stop"
+  },
+  {
+    "name": "r30-F2-exempt-in-run",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "c.offer && ['Fallback of:', 'Retry of:'].includes(c.line) ? c.named : undefined",
+    "replacement": "['Fallback of:', 'Retry of:'].includes(c.line) ? c.named : undefined",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "in run nothing is exempt: the named entry must already be superseded when the successor is started"
+  },
+  {
+    "name": "r30-F2-unreadable-ledger-passes",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return !(c.offer && error?.code === 'ENOENT'); }",
+    "replacement": "return false; }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a ledger that cannot be read holds the stop; only a ledger that does not exist yet passes, and only in offer"
+  },
+  {
+    "name": "r30-F2-superseded-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "&& !(typeof entry.superseded_by === 'string' && entry.superseded_by !== '') && entry.tag !== exempt",
+    "replacement": "&& entry.tag !== exempt",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an entry that a ticket supersedes holds nothing; otherwise the successor of an answered block could never be a standing start"
+  },
+  {
+    "name": "state-marker-uses-last",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const state = lines.findIndex(line => CURRENT_STATE.test(line));",
+    "replacement": "const state = lines.findLastIndex(line => CURRENT_STATE.test(line));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Review r25 row (Only the first CURRENT STATE line delimits the saved PROJECT block.) Killing test: 20 G-1 (r26): a standing line between the first and a second CURRENT STATE line must not be read; with the last line cutting, offer answers standing instead of ask; the 17 D3 test (the first state line cuts, not the last) also fails"
+  },
+  {
+    "name": "basename-case-folds",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "c.folderName !== c.stage ||",
+    "replacement": "c.folderName.toLowerCase() !== c.stage.toLowerCase() ||",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Review r25 row (The run step compares the folder and tag spelling exactly, independent of the cap scan.) Killing test: 20 R-3 (r26): the tag demo-s4-B-BUILD-r62 in the stage folder S4 must be refused standing-refused: stage-mismatch"
+  },
+  {
+    "name": "lowercase-tier-declaration",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "declarations[0].text !== 'Tier:'",
+    "replacement": "declarations[0].text.toLowerCase() !== 'tier:'",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Review r25 row (Only the exact Tier: field is authoritative.) Killing test: 20 R-3 (r26): a header with tier: LOW or TIER: LOW must be refused standing-refused: tier-unreadable"
+  },
+  {
+    "name": "basis-record-follows-header",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "start_basis: values.basis, offered, standing: standingRecord,",
+    "replacement": "start_basis: line[2] === undefined ? 'asked' : 'standing', offered, standing: standingRecord,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Review r25 row (Asked recovery may retain a standing header and must still record an asked basis.) Killing test: 20 DoD-4 (r26): an asked start of a ticket whose header has the standing form must record start_basis asked; the 20 R-1, R-2 test also fails"
+  },
+  {
+    "name": "M-13",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'original-not-standing': () => c.named !== undefined && !launchedStanding(",
+    "replacement": "'original-not-standing': () => c.named !== undefined && c.line !== 'Retry of:' && !launchedStanding(",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-25 (20 decision 3): a retry of an asked follow-up whose chain is valid must be refused `standing-refused: original-not-standing` (re-run in r26: the line of its anchor changed for F1 of r25; the anchor is unchanged)"
+  },
+  {
+    "name": "M-27-r26",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'original-not-standing': () => c.named !== undefined && !launchedStanding(recordAt(path.join(c.stageFolder, `dispatch-${c.named}.json`)), c.named),",
+    "replacement": "'original-not-standing': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-25: a fallback, a follow-up and a retry of an asked ticket must be refused `standing-refused: original-not-standing` (r26: the same row with the anchor of the line as F1 of r25 changed it)"
+  },
+  {
+    "name": "F1-r26-tag-check-removed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "basis === 'standing' && value.tag === named && value.state === 'ended'",
+    "replacement": "basis === 'standing' && value.state === 'ended'",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "r25 F1 (r26): a parent record whose tag names another ticket, no ticket or the parent in other letters must be original-not-standing for offer and run"
+  },
+  {
+    "name": "F2-r26-regular-file-check-removed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "try { return statSync(file).isFile() ? linesOfText(readFileSync(file, 'utf8')) : null; } catch { return null; }",
+    "replacement": "try { return linesOfText(readFileSync(file, 'utf8')); } catch { return null; }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "r25 F2 (r26): a named-pipe configuration must give config-unreadable for offer and run without waiting; without the check the calls time out"
+  },
+  {
+    "name": "M-1",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "      if (tier === 'HIGH') return { reason: 'high-tier' };",
+    "replacement": "      if (tier === 'HIGH') { seen.push(tier); continue; }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-2 (20 G-3): `BUILDER HIGH` and `BUILDER LOW, HIGH` must give { reason: 'high-tier' }; with HIGH accepted they parse; T-4 (20 G-4) then expects the note `not used (high-tier)`"
+  },
+  {
+    "name": "M-2",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "      if (!STANDING_TIERS.includes(tier)) return { reason: 'unknown-tier' };\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-2: `BUILDER low`, `BUILDER all` and the others must give { reason: 'unknown-tier' }"
+  },
+  {
+    "name": "M-3",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "    if (listed.includes(role)) return { reason: 'duplicate-role' };\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-2: `BUILDER LOW; BUILDER STANDARD` must give { reason: 'duplicate-role' }"
+  },
+  {
+    "name": "M-4",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "      if (seen.includes(tier)) return { reason: 'duplicate-tier' };\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-2: `BUILDER LOW, LOW` must give { reason: 'duplicate-tier' }"
+  },
+  {
+    "name": "M-5",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "    if (!ROLES.includes(role)) return { reason: 'unknown-role' };\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-2: `builder LOW`, `ORCHESTRATOR LOW` and the others must give { reason: 'unknown-role' }"
+  },
+  {
+    "name": "M-6",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch standing', 'standing',",
+    "replacement": "ownerLine(lines, 'Dispatch standing', 'never-a-word',",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-3 (20 G-1): a near form beside the line must make offer answer ask with `standing: no line-declined` and the note `not used (not-read-form)`; T-2's near forms too"
+  },
+  {
+    "name": "M-7",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (found.length > 1) return { reason: 'duplicate-line' };\n  if (found.length === 0) return {};",
+    "replacement": "  if (found.length === 0) return {};",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-2: two `Dispatch standing:` lines must give { reason: 'duplicate-line' }"
+  },
+  {
+    "name": "M-8",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  const standing = parseStandingLine(lines);",
+    "replacement": "  const standing = parseStandingLine(readLines(values.config));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-3: a line below CURRENT STATE must leave offer's answer the plain ask answer"
+  },
+  {
+    "name": "M-9",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'role-not-listed': () => c.standing.grants[c.role].length === 0,",
+    "replacement": "'role-not-listed': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-4: offer must answer `standing: no role-not-listed` for a line without the role; T-12: run must refuse `standing-refused: role-not-listed`"
+  },
+  {
+    "name": "M-10",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'tier-not-listed': () => !c.standing.grants[c.role].includes(c.tier),",
+    "replacement": "'tier-not-listed': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-4: offer must answer `standing: no tier-not-listed`; T-12: run must refuse `standing-refused: tier-not-listed` for a STANDARD ticket under BUILDER LOW"
+  },
+  {
+    "name": "M-11",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'tier-high': () => c.tier === 'HIGH',",
+    "replacement": "'tier-high': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: a HIGH ticket must be refused `standing-refused: tier-high`"
+  },
+  {
+    "name": "M-12",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (declarations.length !== 1 || declarations[0].index !== rounds[0] || declarations[0].text !== 'Tier:') return null;",
+    "replacement": "  if (declarations.length === 0) return 'LOW';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: `Tier: high` beside `Tier: LOW`, `Tier :HIGH` in another line and no `Tier:` must be refused `standing-refused: tier-unreadable`"
+  },
+  {
+    "name": "M-14",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'header-lines': () => c.link === null,",
+    "replacement": "'header-lines': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: a provider line on a BUILDER ticket, another stage, another project part and the others must be refused `standing-refused: header-lines`"
+  },
+  {
+    "name": "M-15",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'skills-dir-flag': () => c.skillsDirFlag,",
+    "replacement": "'skills-dir-flag': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: --skills-dir must be refused `standing-refused: skills-dir-flag`"
+  },
+  {
+    "name": "M-16",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'stage-mismatch': () => c.folderName !== c.stage || ['orchestrator', 'checkouts'].includes(c.stage.toLowerCase()),",
+    "replacement": "'stage-mismatch': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: a ticket of stage S4 in the folder S3 must be refused `standing-refused: stage-mismatch`"
+  },
+  {
+    "name": "M-17",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'control-not-clean': () => !isClean(c.config)",
+    "replacement": "'control-not-clean': () => false && !isClean(c.config)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-18 (20 S11): a configuration that is a link must be refused `standing-refused: control-not-clean` and offer must answer `standing: no control-not-clean`"
+  },
+  {
+    "name": "M-18",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const roots = [...(c.temporaryRoots ?? TEMPORARY_ROOTS),",
+    "replacement": "const roots = [...(c.temporaryRoots ?? []),",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-20 (20 CF-1, the default roots): run and offer in process without temporaryRoots and without TMPDIR must give control-temporary for a world under os.tmpdir()"
+  },
+  {
+    "name": "M-19",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  return [...new Set([folder, real].filter(form => form !== null))].some(outer => formsOf(p).some(form => reaches(outer, form)));",
+    "replacement": "  return reaches(folder, p);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-16: the role text through a link whose target is under the root must be `standing-refused: control-temporary`; T-17: a skills link into the repository must be `control-in-repository`"
+  },
+  {
+    "name": "M-20",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "...(typeof c.env.TMPDIR === 'string' && path.isAbsolute(c.env.TMPDIR) ? [c.env.TMPDIR] : [])",
+    "replacement": "...[]",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-16 (TMPDIR alone, temporaryRoots empty): a TMPDIR that holds the configuration must be `standing-refused: control-temporary` (F8 of r23: credited at T-16, not T-15)"
+  },
+  {
+    "name": "M-21",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'control-in-repository': () => [c.mailbox, c.config, HELPER_FILE, c.rolePath].some(p => under(c.repository, p)) || under(c.mailbox, c.repository),",
+    "replacement": "'control-in-repository': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-17: a configuration inside the repository must be `standing-refused: control-in-repository`"
+  },
+  {
+    "name": "M-22",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'control-in-stage': () => [c.config, HELPER_FILE, c.rolePath].some(p => inStage(c.mailbox, p)),",
+    "replacement": "'control-in-stage': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-17: a configuration inside a stage folder must be `standing-refused: control-in-stage`"
+  },
+  {
+    "name": "M-23",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "(c.count = standingCount(c.mailboxOfStage, c.stage)) >= STANDING_CAP,",
+    "replacement": "(c.count = standingCount(c.mailboxOfStage, c.stage)) >= STANDING_CAP + 1,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-21 (20 decision 4): the seventh standing run must be `standing-refused: cap-reached`"
+  },
+  {
+    "name": "M-25",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  for (const name of names.filter(entry => sameStage(entry, stage))) {",
+    "replacement": "  for (const name of names) {",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-21: the run in stage S5 must start with `standing: start 1 of 6 in S5`"
+  },
+  {
+    "name": "M-26",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "recordAt(path.join(folder, file)).basis !== 'asked') count += 1;",
+    "replacement": "recordAt(path.join(folder, file)).basis !== 'never') count += 1;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-21: with a sixth record that says asked the next run must start with n 6, and the six runs after an asked start must have n 1 to 6"
+  },
+  {
+    "name": "M-27",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'original-not-standing': () => c.named !== undefined && !launchedStanding(recordAt(path.join(c.stageFolder, `dispatch-${c.named}.json`)), c.named),",
+    "replacement": "'original-not-standing': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-25: a fallback, a follow-up and a retry of an asked ticket must be refused `standing-refused: original-not-standing`"
+  },
+  {
+    "name": "M-30",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (standingBasis && line[2] === undefined) return refuse('basis-mismatch');\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-11 (20 R-1, R-2): --basis standing with the asked header must be refused `basis-mismatch`"
+  },
+  {
+    "name": "M-31",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (standingBasis) {\n    const problem = standingProblem(standingContext, RUN_EARLY);",
+    "replacement": "  if (true) {\n    const problem = standingProblem(standingContext, RUN_EARLY);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-15: the asked run in the same world must start with `dispatch: started <tag>` (it would be refused)"
+  },
+  {
+    "name": "M-32",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (standingBasis) {\n    const problem = standingProblem(standingContext, RUN_EARLY);",
+    "replacement": "  if (false) {\n    const problem = standingProblem(standingContext, RUN_EARLY);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: a declined line must be refused `standing-refused: line-declined`"
+  },
+  {
+    "name": "M-33",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (offered !== values.offered) return refuse('offer-changed');\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-9 (20 AB-3): a changed version, model id, effort or tool of --offered must be refused `offer-changed`"
+  },
+  {
+    "name": "M-34",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  if (offered !== values.offered) return refuse('offer-changed');",
+    "replacement": "  if (offered.split(' ').slice(0, 3).join(' ') !== values.offered.split(' ').slice(0, 3).join(' ')) return refuse('offer-changed');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-9, the effort case: --offered with effort low must be refused `offer-changed`"
+  },
+  {
+    "name": "M-35",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "    start_basis: values.basis, offered, standing: standingRecord,",
+    "replacement": "    start_basis: 'asked', offered, standing: standingRecord,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-26 (20 DoD-4): the record of a standing start must say start_basis `standing`"
+  },
+  {
+    "name": "M-36",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "    start_basis: values.basis, offered, standing: standingRecord,",
+    "replacement": "    start_basis: values.basis, offered,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-26: the record must hold standing { n, cap 6, stage, tier }"
+  },
+  {
+    "name": "M-39",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return say(`dispatch: ${problem === null ? 'standing' : 'ask'} ${tool}`",
+    "replacement": "return say(`dispatch: ${problem !== 'no-standing-line' ? 'standing' : 'ask'} ${tool}`",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-4: a line without the role, a tier not listed and HIGH must give the answer `dispatch: ask claude` with its `standing: no` line"
+  },
+  {
+    "name": "M-40",
+    "file": "skills/acoder-orchestrator/references/role.md",
+    "anchor": "3. a process of this stage, of either role, ended blocked or failed, and the owner has not answered it yet: no\n   end marker,",
+    "replacement": "   end marker,",
+    "modules": [
+      "scripts/role-text.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-32 (S2B): the stop list must hold item 3 in order (`3. a process of this stage`)"
+  },
+  {
+    "name": "M-41",
+    "file": "skills/acoder-orchestrator/references/role.md",
+    "anchor": "; a HIGH ticket is never a standing\n  start;",
+    "replacement": ";",
+    "modules": [
+      "scripts/role-text.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-32: the first bound must hold `a HIGH ticket is never a standing start`"
+  },
+  {
+    "name": "M-42",
+    "file": "skills/acoder-orchestrator/references/role.md",
+    "anchor": "   A yes covers that one ticket and exactly the offered value; \"yes to all\" and every other standing wording in an\n   answer are declined, and the next ticket asks again unless the `Dispatch standing:` line covers it.",
+    "replacement": "",
+    "modules": [
+      "scripts/role-text.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-37 (S2B): step 2 must hold the sentence that declines \"yes to all\""
+  },
+  {
+    "name": "M-44",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "`offered: ${offered}\\n${sources}${notEnforced}${standingLine}`",
+    "replacement": "`${sources}${notEnforced}${standingLine}`",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-5 (20 K-5): the exact answer must have the offered line second"
+  },
+  {
+    "name": "M-45",
+    "file": "skills/acoder-orchestrator/references/role.md",
+    "anchor": " A blocked ticket with `Fallback of:` or\n   `Retry of:` stops the stage, as PROVIDER FILTER says, and is outside the exception: it is recorded blocked, you\n   ask, and you start nothing on a standing basis in that stage until the owner has answered;",
+    "replacement": ";",
+    "modules": [
+      "scripts/role-text.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-32: item 3 must end with the sentence that a blocked fallback or retry stops the stage `and is outside the exception` (also DC-14)"
+  },
+  {
+    "name": "M-46",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'chain-not-allowed': () => c.named !== undefined && namedLink(c.stageFolder, c.named) !== PROVIDER_LINES[c.line],",
+    "replacement": "'chain-not-allowed': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-39 (20 S15a): a fallback of a fallback and the other eight wrong links must be refused `standing-refused: chain-not-allowed`"
+  },
+  {
+    "name": "M-47",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  return link === null ? undefined : link.line;",
+    "replacement": "  return link === null ? undefined : null;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-25: the follow-up of a launched fallback must start (it would be chain-not-allowed); T-39: a fallback of a fallback must be refused"
+  },
+  {
+    "name": "M-48",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'plan-mismatch': () => !planMatches(c.header, c.modelName, c.effort),",
+    "replacement": "'plan-mismatch': () => false,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: no planned line, another model, another effort must be refused `standing-refused: plan-mismatch`"
+  },
+  {
+    "name": "M-49",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  return letter === 'R' && project === own[1] && stage === own[2];",
+    "replacement": "  return true;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: a provider line that names a tag of another stage, another project part or the builder letter must be refused `standing-refused: header-lines`"
+  },
+  {
+    "name": "M-50",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": " || kindProblem(path.join(c.mailbox, 'orchestrator'), 'folder', c.offer)",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-18: an orchestrator folder that is a link to a stage folder must be `standing-refused: control-not-clean`"
+  },
+  {
+    "name": "M-51",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": " || kindProblem(path.join(c.mailbox, 'orchestrator', 'tickets.json'), 'file', c.offer)",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-18: a ledger that is a link must be `standing-refused: control-not-clean`"
+  },
+  {
+    "name": "M-55",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "|| (value.exit_code === null && typeof value.signal === 'string' && value.signal !== ''));",
+    "replacement": "|| (value.exit_code === null && (value.signal === null || typeof value.signal === 'string')));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-25: the fallback of a standing record with neither an exit code nor a signal (could-not-start-supervisor) must be refused `standing-refused: original-not-standing`"
+  },
+  {
+    "name": "M-58",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "  return [...new Set([folder, real].filter(form => form !== null))].some(outer => formsOf(p).some(form => reaches(outer, form)));",
+    "replacement": "  return [...new Set([folder, real].filter(form => form !== null))].some(outer => !present(p) || formsOf(p).some(form => reaches(outer, form)));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-10 (20 AB-3 order): a missing role text in a folder outside the roots must be refused `role-text-missing`, not control-temporary"
+  },
+  {
+    "name": "M-59",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": " || ['orchestrator', 'checkouts'].includes(c.stage.toLowerCase())",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-12: a ticket in the folder orchestrator with that stage part must be refused `standing-refused: stage-mismatch`"
+  },
+  {
+    "name": "M-60",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "export const sameStage = (a, b) => a.toLowerCase() === b.toLowerCase();",
+    "replacement": "export const sameStage = (a, b) => a === b;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-21: sameStage('s4', 'S4') must be true on every host (F8 of r23: a unit seam instead of a fixture the file system folds)"
+  },
+  {
+    "name": "M-64",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return [c.mailbox, c.config, HELPER_FILE, c.rolePath, c.repository].some(p => roots.some(root => under(root, p)));",
+    "replacement": "return [c.mailbox, c.config, HELPER_FILE, c.rolePath].some(p => roots.some(root => under(root, p)));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-16, the repository case: a repository under the injected root must be `standing-refused: control-temporary`"
+  },
+  {
+    "name": "M-65",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "recordAt(path.join(folder, file)).basis !== 'asked') count += 1;",
+    "replacement": "recordAt(path.join(folder, file)).basis === 'standing') count += 1;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-21: a record that is not JSON, of v0.3.1, with another start_basis or a folder must make the next run `standing-refused: cap-reached`"
+  },
+  {
+    "name": "M-66",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": " || entry.revision !== 0) return refuse('not-pending');",
+    "replacement": ") return refuse('not-pending');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-14: a ledger entry at revision 1 must be refused `not-pending` for both bases"
+  },
+  {
+    "name": "M-67",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "    return entries.length === 1 ? entries[0] : null;",
+    "replacement": "    return entries[0] ?? null;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-14: two entries of the tag, the first pending, must be refused `not-pending` for both bases"
+  },
+  {
+    "name": "M-68",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (lines[0] !== `TICKET ${named}` || !lines[1]?.startsWith('To: REVIEWER')) return undefined;",
+    "replacement": "if (lines[0] !== `TICKET ${named}` || !lines[1]?.startsWith('To: REVIEWER')) return null;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "T-39: a fallback of a ticket whose second line is `To: BUILDER` must be refused `standing-refused: chain-not-allowed`"
+  },
+  {
+    "name": "f1-tools-shape-never",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch tools', 'tools?', '\\\\s+(?:claude|codex)(?:\\\\s|$)')",
+    "replacement": "ownerLine(lines, 'Dispatch tools', 'tools?', '(?!)')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "With no no-colon shape a header such as \"Dispatch tools claude 4.5.7\" is ordinary text again (F1): the declines rows must fail."
+  },
+  {
+    "name": "f1-tools-shape-anything",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch tools', 'tools?', '\\\\s+(?:claude|codex)(?:\\\\s|$)')",
+    "replacement": "ownerLine(lines, 'Dispatch tools', 'tools?', '(?:\\\\s|$)')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A shape that matches any words makes prose such as \"Dispatch tools are described below\" decline the line: the prose rows must fail."
+  },
+  {
+    "name": "f1-tools-shape-claude-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch tools', 'tools?', '\\\\s+(?:claude|codex)(?:\\\\s|$)')",
+    "replacement": "ownerLine(lines, 'Dispatch tools', 'tools?', '\\\\s+claude(?:\\\\s|$)')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The shape must take both tools: \"dispatch TOOLS codex 0.174.0\" must decline."
+  },
+  {
+    "name": "f1-tools-shape-no-boundary",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch tools', 'tools?', '\\\\s+(?:claude|codex)(?:\\\\s|$)')",
+    "replacement": "ownerLine(lines, 'Dispatch tools', 'tools?', '\\\\s+(?:claude|codex)')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The tool word must end at a space or the end of the line: \"Dispatch tools claudex 1.0.0\" is ordinary text."
+  },
+  {
+    "name": "f1-models-shape-never",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:\\\\s*(?:claude|codex)\\\\s')",
+    "replacement": "ownerLine(lines, 'Dispatch models', 'models?', '(?!)')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "With no no-colon shape a header such as \"Dispatch models Field Alt: claude field-alt\" is ordinary text again (F1)."
+  },
+  {
+    "name": "f1-models-shape-anything",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:\\\\s*(?:claude|codex)\\\\s')",
+    "replacement": "ownerLine(lines, 'Dispatch models', 'models?', '(?:\\\\s|$)')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A shape that matches any words makes prose decline the models line: the prose rows must fail."
+  },
+  {
+    "name": "f1-models-shape-claude-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:\\\\s*(?:claude|codex)\\\\s')",
+    "replacement": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:\\\\s*claude\\\\s')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The shape must take both tools: \"  Dispatch models Field Alt: codex field-alt\" must decline."
+  },
+  {
+    "name": "f1-models-shape-no-boundary",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:\\\\s*(?:claude|codex)\\\\s')",
+    "replacement": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:\\\\s*(?:claude|codex)')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The tool word must end at a space: \"Dispatch models Field Alt: claudex x\" is ordinary text."
+  },
+  {
+    "name": "f1-models-shape-colon-optional",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:\\\\s*(?:claude|codex)\\\\s')",
+    "replacement": "ownerLine(lines, 'Dispatch models', 'models?', '\\\\s+[^:]*:?\\\\s*(?:claude|codex)\\\\s')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The shape needs the colon of the entry: \"Dispatch models are chosen, claude is the default\" is ordinary text."
+  },
+  {
+    "name": "f1-colon-branch-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "(?::|${shape})",
+    "replacement": "(?:${shape})",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A colon after the words must still decline the line (the existing near misses, such as a space before the colon)."
+  },
+  {
+    "name": "f1-near-no-case-fold",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "`^\\\\s*dispatch\\\\s+${word}\\\\s*(?::|${shape})`, 'i')",
+    "replacement": "`^\\\\s*dispatch\\\\s+${word}\\\\s*(?::|${shape})`)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The near-miss test ignores letter case: \"dispatch TOOLS codex 0.174.0\" and \"dispatch tools: x\" must decline."
+  },
+  {
+    "name": "f2-trim-all",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "String(result.stdout).replace(/\\r?\\n$/, '')",
+    "replacement": "String(result.stdout).trim()",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Trimming all surrounding space again accepts a padded version (F2)."
+  },
+  {
+    "name": "f2-no-removal",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "String(result.stdout).replace(/\\r?\\n$/, '')",
+    "replacement": "String(result.stdout)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "With no line ending removed no version equals the recorded text: every start is refused."
+  },
+  {
+    "name": "f2-newline-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "String(result.stdout).replace(/\\r?\\n$/, '')",
+    "replacement": "String(result.stdout).replace(/\\n$/, '')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A \\r\\n ending is a conventional line ending and is removed: a text that ends in \\r reaches the helper as \\r\\n."
+  },
+  {
+    "name": "f2-all-newlines",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "String(result.stdout).replace(/\\r?\\n$/, '')",
+    "replacement": "String(result.stdout).replace(/(?:\\r?\\n)+$/, '')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only one line ending is removed: a second one makes the text a different version."
+  },
+  {
+    "name": "f2-leading-trim",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "String(result.stdout).replace(/\\r?\\n$/, '')",
+    "replacement": "String(result.stdout).replace(/^\\s+/, '').replace(/\\r?\\n$/, '')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A leading space or tab makes the text a different version."
+  },
+  {
+    "name": "f2-trailing-space-trim",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "String(result.stdout).replace(/\\r?\\n$/, '')",
+    "replacement": "String(result.stdout).replace(/[ \\t]*\\r?\\n$/, '')",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A trailing space or tab before the line ending makes the text a different version."
+  },
+  {
+    "name": "f5-shown-always",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const shown = number !== undefined && VERSION.test(number);",
+    "replacement": "const shown = typeof found === 'string';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A found text is quoted only in the fixed shape with a valid number; an unstructured message must not be quoted."
+  },
+  {
+    "name": "f5-shown-number-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const shown = number !== undefined && VERSION.test(number);",
+    "replacement": "const shown = number !== undefined;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The number must be a valid three-part number: \"02.1.3 (Claude Code)\" must not be quoted."
+  },
+  {
+    "name": "f5-shown-never",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const shown = number !== undefined && VERSION.test(number);",
+    "replacement": "const shown = false;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A text of the fixed shape is quoted with the line to add."
+  },
+  {
+    "name": "f5-read-claude-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const number = typeof found === 'string' ? FIXED_TEXT[tool].read.exec(found)?.[1] : undefined;",
+    "replacement": "const number = typeof found === 'string' ? FIXED_TEXT.claude.read.exec(found)?.[1] : undefined;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The shape is the shape of the tool in question: a codex text must be quoted for codex."
+  },
+  {
+    "name": "f5-read-loose",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const number = typeof found === 'string' ? FIXED_TEXT[tool].read.exec(found)?.[1] : undefined;",
+    "replacement": "const number = typeof found === 'string' ? /(\\d+\\.\\d+\\.\\d+)/.exec(found)?.[1] : undefined;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A loose read of the number quotes any text that holds a number: \"2.1.326\" and \"v2.1.326 (Claude Code)\" must not be quoted."
+  },
+  {
+    "name": "f5-advice-other-tool",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "add the PROJECT line \"Dispatch tools: ${tool} ${number}\"",
+    "replacement": "add the PROJECT line \"Dispatch tools: claude ${number}\"",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The line to add names the tool of the refusal."
+  },
+  {
+    "name": "f5-type-check-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const number = typeof found === 'string' ? FIXED_TEXT[tool].read.exec(found)?.[1] : undefined;",
+    "replacement": "const number = FIXED_TEXT[tool].read.exec(found)?.[1];",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "EQUIVALENT: a found value that is not text is null (the tool printed nothing); the pattern is run on the string \"null\", which has no shape, so nothing is quoted either way."
+  },
+  {
+    "name": "version-owner-prefix",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "found === FIXED_TEXT[tool].make(versions[tool])",
+    "replacement": "typeof found === 'string' && found.startsWith(FIXED_TEXT[tool].make(versions[tool]))",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The owner's number must match the whole string; the neighbours 2.1.3320 and a suffix must be refused."
+  },
+  {
+    "name": "version-owner-substring",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "found === FIXED_TEXT[tool].make(versions[tool])",
+    "replacement": "String(found).includes(FIXED_TEXT[tool].make(versions[tool]))",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A substring of the printed text must not be accepted (a prefix, a suffix, another tool's text)."
+  },
+  {
+    "name": "version-owner-other-tool-number",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "FIXED_TEXT[tool].make(versions[tool])",
+    "replacement": "FIXED_TEXT[tool].make(versions.claude ?? versions[tool])",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The number of one tool must not be used for the other tool."
+  },
+  {
+    "name": "version-builtin-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (found === TOOL_VERSIONS[tool]) return 'built-in';",
+    "replacement": "if (false) return 'built-in';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The built-in version must stay accepted."
+  },
+  {
+    "name": "version-builtin-prefix",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (found === TOOL_VERSIONS[tool]) return 'built-in';",
+    "replacement": "if (typeof found === 'string' && found.startsWith(TOOL_VERSIONS[tool])) return 'built-in';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The built-in version is also compared as a whole string."
+  },
+  {
+    "name": "version-builtin-source-owner",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (found === TOOL_VERSIONS[tool]) return 'built-in';",
+    "replacement": "if (found === TOOL_VERSIONS[tool]) return 'owner-line';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The built-in version is recorded as built-in, also when an owner line exists."
+  },
+  {
+    "name": "version-owner-needs-line",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return own(versions, tool) && found ===",
+    "replacement": "return found ===",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Without an owner number for the tool, only the built-in string is accepted (the text made from a missing number must not match)."
+  },
+  {
+    "name": "version-claude-text-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "make: number => `${number} (Claude Code)`",
+    "replacement": "make: number => `${number}`",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The claude string carries the fixed text (Claude Code)."
+  },
+  {
+    "name": "version-codex-text-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "make: number => `codex-cli ${number}`",
+    "replacement": "make: number => `${number}`",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The codex string carries the fixed text codex-cli."
+  },
+  {
+    "name": "version-null-refusal-offer",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (versionFrom === null) return manual(versionRefusal(tool, version, tools));",
+    "replacement": "if (false) return manual(versionRefusal(tool, version, tools));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "offer must refuse a version that is not accepted."
+  },
+  {
+    "name": "version-null-refusal-run",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (versionFrom === null) return refuse(versionRefusal(tool, version, ownerTools));",
+    "replacement": "if (false) return refuse(versionRefusal(tool, version, ownerTools));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run must refuse a version that is not accepted."
+  },
+  {
+    "name": "version-owner-ignored-offer",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "versionSource(tool, version, tools.versions)",
+    "replacement": "versionSource(tool, version, {})",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "offer must use the owner's versions."
+  },
+  {
+    "name": "version-owner-ignored-run",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "versionSource(tool, version, ownerTools.versions)",
+    "replacement": "versionSource(tool, version, {})",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run must use the owner's versions."
+  },
+  {
+    "name": "line-second-line-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return { reason: 'not-read-form' };\n  if (found.length > 1) return { reason: 'duplicate-line' };",
+    "replacement": "return { reason: 'not-read-form' };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A second line is declined."
+  },
+  {
+    "name": "line-near-miss-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (lines.some(line => !line.startsWith(`${key}:`) && near.test(line))) return { reason: 'not-read-form' };",
+    "replacement": "if (false) return { reason: 'not-read-form' };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A line in another spelling or indented declines the line."
+  },
+  {
+    "name": "line-near-case-sensitive",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "${word}\\\\s*(?::|${shape})`, 'i');",
+    "replacement": "${word}\\\\s*(?::|${shape})`);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another letter case is a near miss."
+  },
+  {
+    "name": "line-near-space-before-colon",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "${word}\\\\s*(?::|${shape})`",
+    "replacement": "${word}(?::|${shape})`",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A space before the colon is a near miss."
+  },
+  {
+    "name": "line-near-doubled-space",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "dispatch\\\\s+${word}",
+    "replacement": "dispatch ${word}",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two spaces between the words, or a tab, are a near miss."
+  },
+  {
+    "name": "line-near-indent-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "`^\\\\s*dispatch",
+    "replacement": "`^dispatch",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An indented line is a near miss."
+  },
+  {
+    "name": "line-first-column-includes",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const found = lines.filter(line => line.startsWith(`${key}:`));",
+    "replacement": "const found = lines.filter(line => line.includes(`${key}:`));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A line is read only at the first column (a bullet or a prefix is not read)."
+  },
+  {
+    "name": "line-empty-value-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (value === '') return { reason: 'empty-value' };\n  return value === 'none'",
+    "replacement": "return value === 'none'",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty value is declined as empty-value."
+  },
+  {
+    "name": "line-none-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return value === 'none' ? {} : { entries: value.split(';').map(trimSpaces) };",
+    "replacement": "return { entries: value.split(';').map(trimSpaces) };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "`none` is accepted and equals no line."
+  },
+  {
+    "name": "line-entries-not-trimmed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "{ entries: value.split(';').map(trimSpaces) }",
+    "replacement": "{ entries: value.split(';') }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Spaces around a semicolon are allowed."
+  },
+  {
+    "name": "line-space-after-colon-kept",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "lineEnd(found[0]).slice(key.length + 1).replace(/^ +/, '')",
+    "replacement": "lineEnd(found[0]).slice(key.length + 1)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Spaces after the colon are allowed; a value of spaces is empty."
+  },
+  {
+    "name": "line-carriage-return-kept",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "lineEnd(found[0]).slice(key.length + 1)",
+    "replacement": "found[0].slice(key.length + 1)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A carriage return at the end of the line is removed."
+  },
+  {
+    "name": "state-line-never-cuts",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return state === -1 ? lines : lines.slice(0, state);",
+    "replacement": "return lines;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The lines from the CURRENT STATE line on are not read."
+  },
+  {
+    "name": "state-line-last",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const state = lines.findIndex(line => CURRENT_STATE.test(line));",
+    "replacement": "const state = lines.findLastIndex(line => CURRENT_STATE.test(line));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The first CURRENT STATE line cuts, not the last."
+  },
+  {
+    "name": "state-line-anchor-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const CURRENT_STATE = /^CURRENT STATE(?:[ \\t(]|\\r?$)/;",
+    "replacement": "const CURRENT_STATE = /CURRENT STATE(?:[ \\t(]|\\r?$)/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A line that merely contains CURRENT STATE does not cut."
+  },
+  {
+    "name": "state-line-end-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const CURRENT_STATE = /^CURRENT STATE(?:[ \\t(]|\\r?$)/;",
+    "replacement": "const CURRENT_STATE = /^CURRENT STATE(?:[ \\t(])/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CURRENT STATE alone on its line cuts."
+  },
+  {
+    "name": "state-line-any-suffix",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const CURRENT_STATE = /^CURRENT STATE(?:[ \\t(]|\\r?$)/;",
+    "replacement": "const CURRENT_STATE = /^CURRENT STATE/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CURRENT STATEMENT does not cut."
+  },
+  {
+    "name": "state-line-tab-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const CURRENT_STATE = /^CURRENT STATE(?:[ \\t(]|\\r?$)/;",
+    "replacement": "const CURRENT_STATE = /^CURRENT STATE(?:[ (]|\\r?$)/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CURRENT STATE followed by a tab cuts."
+  },
+  {
+    "name": "state-line-paren-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const CURRENT_STATE = /^CURRENT STATE(?:[ \\t(]|\\r?$)/;",
+    "replacement": "const CURRENT_STATE = /^CURRENT STATE(?:[ \\t]|\\r?$)/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CURRENT STATE followed by ( cuts."
+  },
+  {
+    "name": "tools-empty-entry-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (entry === '') return { reason: 'empty-entry' };\n    const parts = entry.split(' ');",
+    "replacement": "const parts = entry.split(' ');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty entry is declined (tools line)."
+  },
+  {
+    "name": "tools-entry-shape-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const parts = entry.split(' ');\n    if (parts.length !== 2) return { reason: 'bad-entry' };\n    const [tool, number] = parts;",
+    "replacement": "const parts = entry.split(' ');\n    const [tool, number] = parts;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry is exactly two words (tools line)."
+  },
+  {
+    "name": "tools-entry-split-any-space",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const parts = entry.split(' ');\n    if (parts.length !== 2) return { reason: 'bad-entry' };\n    const [tool, number] = parts;",
+    "replacement": "const parts = entry.split(/ +/);\n    if (parts.length !== 2) return { reason: 'bad-entry' };\n    const [tool, number] = parts;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Exactly one space between the tool and the number."
+  },
+  {
+    "name": "tools-unknown-tool-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const [tool, number] = parts;\n    if (!TOOLS.includes(tool)) return { reason: 'unknown-tool' };",
+    "replacement": "const [tool, number] = parts;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another tool name is declined."
+  },
+  {
+    "name": "tools-tool-case-insensitive",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const [tool, number] = parts;\n    if (!TOOLS.includes(tool)) return { reason: 'unknown-tool' };",
+    "replacement": "const [tool, number] = parts;\n    if (!TOOLS.includes(tool.toLowerCase())) return { reason: 'unknown-tool' };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A tool name in upper case is declined."
+  },
+  {
+    "name": "tools-repeated-tool-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (own(versions, tool)) return { reason: 'duplicate-tool' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A repeated tool is declined."
+  },
+  {
+    "name": "tools-version-check-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!VERSION.test(number)) return { reason: 'bad-version' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A version that is not x.y.z is declined."
+  },
+  {
+    "name": "version-pattern-leading-zero",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const VERSION_PART = '(?:0|[1-9][0-9]{0,5})';",
+    "replacement": "const VERSION_PART = '(?:[0-9]{1,6})';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A leading zero is declined."
+  },
+  {
+    "name": "version-pattern-seven-digits",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const VERSION_PART = '(?:0|[1-9][0-9]{0,5})';",
+    "replacement": "const VERSION_PART = '(?:0|[1-9][0-9]{0,6})';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A part longer than six digits is declined."
+  },
+  {
+    "name": "version-pattern-five-digits",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const VERSION_PART = '(?:0|[1-9][0-9]{0,5})';",
+    "replacement": "const VERSION_PART = '(?:0|[1-9][0-9]{0,4})';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A part of six digits is accepted."
+  },
+  {
+    "name": "version-pattern-zero-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const VERSION_PART = '(?:0|[1-9][0-9]{0,5})';",
+    "replacement": "const VERSION_PART = '(?:[1-9][0-9]{0,5})';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The part 0 is accepted."
+  },
+  {
+    "name": "version-pattern-unanchored-start",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "new RegExp(`^${VERSION_PART}",
+    "replacement": "new RegExp(`${VERSION_PART}",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A prefix (v, ^, ~) is declined."
+  },
+  {
+    "name": "version-pattern-unanchored-end",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "${VERSION_PART}$`);",
+    "replacement": "${VERSION_PART}`);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A suffix is declined."
+  },
+  {
+    "name": "version-pattern-four-parts",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "\\\\.${VERSION_PART}\\\\.${VERSION_PART}$`);",
+    "replacement": "(?:\\\\.${VERSION_PART}){2,3}$`);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A fourth part is declined."
+  },
+  {
+    "name": "version-pattern-two-parts",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "\\\\.${VERSION_PART}\\\\.${VERSION_PART}$`);",
+    "replacement": "(?:\\\\.${VERSION_PART}){1,2}$`);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two parts are declined."
+  },
+  {
+    "name": "models-empty-entry-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (entry === '') return { reason: 'empty-entry' };\n    const colon",
+    "replacement": "const colon",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty entry is declined (models line)."
+  },
+  {
+    "name": "models-colon-check-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (colon === -1) return { reason: 'missing-colon' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry without a colon is declined."
+  },
+  {
+    "name": "models-name-check-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!validName(name)) return { reason: 'bad-name' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name outside the pattern is declined."
+  },
+  {
+    "name": "models-name-underscore",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;",
+    "replacement": "const MODEL_NAME = /^[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An underscore is not in the name pattern."
+  },
+  {
+    "name": "models-name-doubled-space",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;",
+    "replacement": "const MODEL_NAME = /^[A-Za-z0-9.-]+(?: +[A-Za-z0-9.-]+)*$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A doubled space is declined."
+  },
+  {
+    "name": "models-name-trailing-space",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;",
+    "replacement": "const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)* *$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A trailing space is declined."
+  },
+  {
+    "name": "models-name-leading-space",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;",
+    "replacement": "const MODEL_NAME = /^ *[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A leading space is declined."
+  },
+  {
+    "name": "models-name-unanchored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_NAME = /^[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*$/;",
+    "replacement": "const MODEL_NAME = /[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A character outside the pattern anywhere in the name is declined."
+  },
+  {
+    "name": "models-name-length-49",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "name.length <= 48",
+    "replacement": "name.length <= 49",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name of 49 characters is declined."
+  },
+  {
+    "name": "models-name-length-47",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "name.length <= 48",
+    "replacement": "name.length <= 47",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name of 48 characters is accepted."
+  },
+  {
+    "name": "models-entry-shape-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (parts.length !== 2) return { reason: 'bad-entry' };\n    const [tool, id] = parts;",
+    "replacement": "const [tool, id] = parts;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry is a tool and an id, exactly two words (models line)."
+  },
+  {
+    "name": "models-space-after-colon-kept",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "entry.slice(colon + 1).replace(/^ +/, '')",
+    "replacement": "entry.slice(colon + 1)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Spaces after the colon are allowed."
+  },
+  {
+    "name": "models-unknown-tool-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const [tool, id] = parts;\n    if (!TOOLS.includes(tool)) return { reason: 'unknown-tool' };",
+    "replacement": "const [tool, id] = parts;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another tool name is declined (models line)."
+  },
+  {
+    "name": "models-id-check-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!MODEL_ID.test(id)) return { reason: 'bad-id' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An id outside the pattern is declined."
+  },
+  {
+    "name": "models-id-upper-case",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An upper-case id is declined."
+  },
+  {
+    "name": "models-id-underscore",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An underscore is not in the id pattern."
+  },
+  {
+    "name": "models-id-first-char",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9.-][a-z0-9.-]{0,63}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An id starts with a letter or a digit."
+  },
+  {
+    "name": "models-id-length-65",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,64}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An id of 65 characters is declined."
+  },
+  {
+    "name": "models-id-length-63",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,62}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An id of 64 characters is accepted."
+  },
+  {
+    "name": "models-id-unanchored-end",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A character outside the pattern after the id start is declined."
+  },
+  {
+    "name": "models-builtin-name-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (Object.keys(MODELS).some(builtIn => builtIn.toLowerCase() === folded)) return { reason: 'built-in-name' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A built-in name is declined, also restated."
+  },
+  {
+    "name": "models-builtin-name-case-sensitive",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "builtIn.toLowerCase() === folded",
+    "replacement": "builtIn === name",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A built-in name in other letter case is declined."
+  },
+  {
+    "name": "models-duplicate-name-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (Object.keys(models).some(known => known.toLowerCase() === folded)) return { reason: 'duplicate-name' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A repeated name is declined."
+  },
+  {
+    "name": "models-duplicate-name-case-sensitive",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "known.toLowerCase() === folded",
+    "replacement": "known === name",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name that repeats an earlier one in other letter case is declined."
+  },
+  {
+    "name": "models-store-tool-fixed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "models[name] = { tool, id };",
+    "replacement": "models[name] = { tool: 'claude', id };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The tool of the owner's mapping is the tool the line names."
+  },
+  {
+    "name": "models-store-id-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "models[name] = { tool, id };",
+    "replacement": "models[name] = { tool, id: 'x' };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The id of the owner's mapping is the id the line names."
+  },
+  {
+    "name": "resolve-builtin-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (own(MODELS, name)) return { ...MODELS[name], source: 'built-in' };",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A built-in name resolves from the built-in table."
+  },
+  {
+    "name": "resolve-builtin-source",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "{ ...MODELS[name], source: 'built-in' }",
+    "replacement": "{ ...MODELS[name], source: 'owner-line' }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A built-in model is recorded as built-in."
+  },
+  {
+    "name": "resolve-owner-source",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "{ ...owner[name], source: 'owner-line' }",
+    "replacement": "{ ...owner[name], source: 'built-in' }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An owner-mapped model is recorded as owner-line."
+  },
+  {
+    "name": "resolve-owner-in-operator",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return own(owner, name) ?",
+    "replacement": "return name in owner ?",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only an own name of the owner's table resolves (not toString or __proto__)."
+  },
+  {
+    "name": "resolve-owner-default-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "export function resolveModel(name, owner = {}) {",
+    "replacement": "export function resolveModel(name, owner) {",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing owner table is an empty one."
+  },
+  {
+    "name": "model-null-refusal-offer",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (mapping === null) return manual(modelRefusal(values.model, models));",
+    "replacement": "if (mapping === null) return manual(\"model-not-eligible\");",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "offer must refuse a model that is not accepted."
+  },
+  {
+    "name": "model-null-refusal-run",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (mapping === null) return refuse(modelRefusal(values.model, ownerModels));",
+    "replacement": "if (false) return refuse(modelRefusal(values.model, ownerModels));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run must refuse a model that is not accepted."
+  },
+  {
+    "name": "model-owner-ignored-offer",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "resolveModel(values.model, models.models)",
+    "replacement": "resolveModel(values.model, {})",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "offer must use the owner's models."
+  },
+  {
+    "name": "model-owner-ignored-run",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "resolveModel(values.model, ownerModels.models)",
+    "replacement": "resolveModel(values.model, {})",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run must use the owner's models."
+  },
+  {
+    "name": "model-id-from-name",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const model = mapping.id;",
+    "replacement": "const model = values.model;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The process gets the id of the mapping."
+  },
+  {
+    "name": "refusal-version-value-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "found \"${found}\"",
+    "replacement": "found",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The refusal names the version found."
+  },
+  {
+    "name": "refusal-version-unfiltered",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const shown = number !== undefined && VERSION.test(number);",
+    "replacement": "const shown = number !== undefined;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A version with other characters is not repeated."
+  },
+  {
+    "name": "refusal-version-advice-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "number !== undefined && VERSION.test(number)",
+    "replacement": "number !== undefined",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The proposed line holds only a valid number."
+  },
+  {
+    "name": "refusal-version-advice-line-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "add the PROJECT line \"Dispatch tools: ${tool} ${number}\"",
+    "replacement": "add the PROJECT line",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The refusal names the line the owner would add (version)."
+  },
+  {
+    "name": "refusal-declined-clause-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "(parsed.reason === undefined ? '' : `; the ${line} line was not used (${parsed.reason})`)",
+    "replacement": "''",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A declined line is named in the refusal."
+  },
+  {
+    "name": "refusal-model-name-unfiltered",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const advice = validName(name) ?",
+    "replacement": "const advice = true ?",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model name outside the pattern is not repeated."
+  },
+  {
+    "name": "refusal-model-line-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "add the PROJECT line \"Dispatch models: ${name}: <tool> <id>\"",
+    "replacement": "add the PROJECT line",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The refusal names the line the owner would add (model)."
+  },
+  {
+    "name": "refusal-note-always",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "!answer.includes(`the ${line} line was not used`)",
+    "replacement": "true",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A declined line is said once: not again as a note when the answer names it."
+  },
+  {
+    "name": "refusal-note-for-accepted",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "parsed.reason !== undefined && !answer.includes",
+    "replacement": "true && !answer.includes",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only a declined line gets a note."
+  },
+  {
+    "name": "refusal-note-models-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "{ line: 'Dispatch models:', parsed: models }, ",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A declined models line gets a note."
+  },
+  {
+    "name": "refusal-note-tools-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "[{ line: 'Dispatch tools:', parsed: tools }, ",
+    "replacement": "[",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A declined tools line gets a note."
+  },
+  {
+    "name": "record-tool-version-source-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "tool_version_source: versionFrom, ",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record says where the version came from."
+  },
+  {
+    "name": "record-tool-version-source-fixed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "tool_version_source: versionFrom,",
+    "replacement": "tool_version_source: 'built-in',",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record says owner-line for a version from the owner's line."
+  },
+  {
+    "name": "record-model-source-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "model_source: mapping.source,",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record says where the model came from."
+  },
+  {
+    "name": "record-model-source-fixed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "model_source: mapping.source,",
+    "replacement": "model_source: 'built-in',",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record says owner-line for a model from the owner's line."
+  },
+  {
+    "name": "record-owner-lines-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "owner_lines: { tools: ownerStatus(ownerTools, ownerTools.versions), models: ownerStatus(ownerModels, ownerModels.models) },",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record says what became of each owner line."
+  },
+  {
+    "name": "record-owner-lines-swapped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "models: ownerStatus(ownerModels, ownerModels.models)",
+    "replacement": "models: ownerStatus(ownerTools, ownerTools.versions)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record's models status is the models line's."
+  },
+  {
+    "name": "status-declined-reason-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "`declined: ${parsed.reason}`",
+    "replacement": "'declined'",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The status of a declined line holds its reason."
+  },
+  {
+    "name": "status-used-as-none",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "Object.keys(entries ?? {}).length > 0 ? 'used' : 'none'",
+    "replacement": "Object.keys(entries ?? {}).length >= 0 ? 'used' : 'none'",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A line with no entry is none, not used."
+  },
+  {
+    "name": "offer-source-always",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "versionFrom === 'owner-line' || mapping.source === 'owner-line' ?",
+    "replacement": "true ?",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source line is not printed when both come from the built-in tables."
+  },
+  {
+    "name": "offer-source-needs-both",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "versionFrom === 'owner-line' || mapping.source === 'owner-line' ?",
+    "replacement": "versionFrom === 'owner-line' && mapping.source === 'owner-line' ?",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source line is printed when either comes from an owner line."
+  },
+  {
+    "name": "offer-source-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "`offered: ${offered}\\n${sources}${notEnforced}${standingLine}`",
+    "replacement": "`offered: ${offered}\\n${notEnforced}${standingLine}`",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "offer says where the version and the model came from."
+  },
+  {
+    "name": "offer-source-order",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "${sources}${notEnforced}",
+    "replacement": "${notEnforced}${sources}",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source line comes before the not-enforced line."
+  },
+  {
+    "name": "offer-source-model-fixed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "model=${mapping.source}",
+    "replacement": "model=built-in",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source line names the model's source."
+  },
+  {
+    "name": "offer-source-version-fixed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "tool-version=${versionFrom}",
+    "replacement": "tool-version=built-in",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source line names the version's source."
+  },
+  {
+    "name": "m-extra-prompt-text",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "\\n\\nTICKET ${tag} at ${pointer}`;",
+    "replacement": "\\n\\nTICKET ${tag} at ${pointer}\\nAlso do this.`;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a line appended to the prompt: test 3 compares the exact vector"
+  },
+  {
+    "name": "m-prompt-trailing-breaks-kept",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "${roleText.replace(/[\\r\\n]+$/, '')}",
+    "replacement": "${roleText}",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the trailing line breaks of the role text kept: the stub text ends with two, the vector must not"
+  },
+  {
+    "name": "m-model-flag-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "['-p', prompt, '--model', model, '--effort', effort, ",
+    "replacement": "['-p', prompt, '--effort', effort, ",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the model flag dropped from the claude vector"
+  },
+  {
+    "name": "m-model-id-as-name",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const model = mapping.id;",
+    "replacement": "const model = values.model;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the model name passed where the id belongs"
+  },
+  {
+    "name": "m-effort-flag-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'--effort', effort, '--output-format'",
+    "replacement": "'--output-format'",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the effort flag dropped from the claude vector"
+  },
+  {
+    "name": "m-name-flag-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'--session-id', sessionId, '-n', tag,",
+    "replacement": "'--session-id', sessionId,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the session name flag dropped"
+  },
+  {
+    "name": "m-setting-sources-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'--setting-sources', 'project,local', ",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the setting-sources flag dropped"
+  },
+  {
+    "name": "m-session-id-not-chosen",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const sessionId = tool === 'claude' ? randomUUID() : null;",
+    "replacement": "const sessionId = tool === 'claude' ? 'not-a-uuid' : null;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a session id that is not a v4 uuid"
+  },
+  {
+    "name": "m-codex-profile-key-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'-c', 'default_permissions=\"acoder-review\"', ",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the default_permissions key of the codex profile dropped"
+  },
+  {
+    "name": "m-codex-ignore-user-config-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'--ignore-user-config', ",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the user configuration of the owner loaded by codex"
+  },
+  {
+    "name": "m-codex-approval-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "'-c', 'approval_policy=never', ",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the approval policy of the codex line dropped"
+  },
+  {
+    "name": "m-stdin-open",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "stdio: ['ignore', 'pipe', 'pipe']",
+    "replacement": "stdio: ['pipe', 'pipe', 'pipe']",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "standard input left open: the stub reports a pipe, not /dev/null"
+  },
+  {
+    "name": "m-reviewer-sandbox-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "sandbox: { ...SANDBOX_ON, filesystem: { allowWrite: [reportFolder], denyWrite",
+    "replacement": "sandbox: { filesystem: { allowWrite: [reportFolder], denyWrite",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the sandbox block missing from the reviewer file"
+  },
+  {
+    "name": "m-reviewer-deny-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "`Read(${permissionPath(p)})`, `Read(${permissionPath(p)}/**)`, ",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the forbidden-read deny missing from the reviewer file"
+  },
+  {
+    "name": "m-reviewer-edit-deny-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": ", `Edit(${permissionPath(p)})`, `Edit(${permissionPath(p)}/**)`])],",
+    "replacement": "])],",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the forbidden-edit deny missing from the reviewer file"
+  },
+  {
+    "name": "m-reviewer-gets-builder-flags",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "export function claudeSettings(role, { repository, reportFolder, forbidden }) {\n  if (role === 'REVIEWER') {",
+    "replacement": "export function claudeSettings(role, { repository, reportFolder, forbidden }) {\n  if (role === 'NEVER') {",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a reviewer given the builder file"
+  },
+  {
+    "name": "m-reviewer-network-open",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "network: { allowedDomains: [] } },\n    };",
+    "replacement": "network: { allowedDomains: ['example.invalid'] } },\n    };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a network domain in the reviewer file"
+  },
+  {
+    "name": "m-pushover-token-passed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "Object.freeze(['ACODER_PUSHOVER_TOKEN', 'ACODER_PUSHOVER_USER'])",
+    "replacement": "Object.freeze(['ACODER_PUSHOVER_USER'])",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the token variable passed through"
+  },
+  {
+    "name": "m-pushover-user-passed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "Object.freeze(['ACODER_PUSHOVER_TOKEN', 'ACODER_PUSHOVER_USER'])",
+    "replacement": "Object.freeze(['ACODER_PUSHOVER_TOKEN'])",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the user variable passed through"
+  },
+  {
+    "name": "m-env-read-at-load",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "export const toolEnv = env => Object.fromEntries(Object.entries(env)",
+    "replacement": "export const toolEnv = env => Object.fromEntries(Object.entries({ ...process.env, ...env })",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the environment read inside a function, not only in the entry"
+  },
+  {
+    "name": "m-manual-as-ask",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "for (const role of ROLES) settings[role] = base;",
+    "replacement": "for (const role of ROLES) settings[role] = 'ask';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the base manual treated as ask"
+  },
+  {
+    "name": "m-offer-manual-offered",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (parsed.settings[values.role] !== 'ask') return manual('role-manual');",
+    "replacement": "if (false) return manual('role-manual');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a role set to manual is still offered"
+  },
+  {
+    "name": "m-offer-codex-builder",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (tool === 'codex' && values.role === 'BUILDER') return manual('codex-builder');",
+    "replacement": "if (false) return manual('codex-builder');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a codex builder offered"
+  },
+  {
+    "name": "m-offer-version-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (versionFrom === null) return manual(versionRefusal(tool, version, tools));",
+    "replacement": "if (false) return manual(versionRefusal(tool, version, tools));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "offer does not compare the tool version"
+  },
+  {
+    "name": "m-offer-container-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');",
+    "replacement": "if (false) return manual('reviewer-container');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a container reviewer is offered for process dispatch"
+  },
+  {
+    "name": "m-offer-effort-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!EFFORT_WORD.test(values.effort)) return manual('effort-word');",
+    "replacement": "if (false) return manual('effort-word');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "offer does not check the effort word"
+  },
+  {
+    "name": "m-offer-not-enforced-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const notEnforced = values.role === 'REVIEWER' ? `not-enforced: ${NOT_ENFORCED[tool]}\\n` : '';",
+    "replacement": "const notEnforced = '';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a reviewer is asked without being told what is not enforced"
+  },
+  {
+    "name": "m-codex-builder-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');",
+    "replacement": "if (false) return refuse('pair-not-offered');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a codex builder started"
+  },
+  {
+    "name": "m-pair-table-open",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (mapping.tool !== tool) return refuse('tool-mismatch');",
+    "replacement": "if (false) return refuse('tool-mismatch');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a model of the other tool accepted"
+  },
+  {
+    "name": "m-model-not-eligible-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (mapping === null) return refuse(modelRefusal(values.model, ownerModels));",
+    "replacement": "if (false) return refuse(modelRefusal(values.model, ownerModels));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a model name outside the table: the lookup then throws, and the refusal is lost"
+  },
+  {
+    "name": "m-effort-word-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!EFFORT_WORD.test(values.effort)) return refuse('effort-word');",
+    "replacement": "if (false) return refuse('effort-word');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run does not check the effort word"
+  },
+  {
+    "name": "m-sandbox-accepted-with-profile",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (values.sandbox !== undefined) return tool === 'codex' ? refuse('sandbox-with-profile') : usage();",
+    "replacement": "if (values.sandbox !== undefined && tool !== 'codex') return usage();",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "-s or --sandbox accepted together with the profile"
+  },
+  {
+    "name": "m-pending-check-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (entry === null || entry.role !== role || entry.state !== 'pending' || entry.revision !== 0) return refuse('not-pending');",
+    "replacement": "if (entry === null || entry.role !== role || entry.revision !== 0) return refuse('not-pending');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a ticket that is not pending is started"
+  },
+  {
+    "name": "m-ledger-role-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (entry === null || entry.role !== role || entry.state !== 'pending' || entry.revision !== 0) return refuse('not-pending');",
+    "replacement": "if (entry === null || entry.state !== 'pending' || entry.revision !== 0) return refuse('not-pending');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a ledger entry of another role accepted"
+  },
+  {
+    "name": "m-version-check-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (versionFrom === null) return refuse(versionRefusal(tool, version, ownerTools));",
+    "replacement": "if (false) return refuse(versionRefusal(tool, version, ownerTools));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run does not compare the tool version"
+  },
+  {
+    "name": "m-tag-mismatch-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (first[1] !== tag || path.basename(values.ticket) !== `ticket-${tag}.md`) return refuse('tag-mismatch');",
+    "replacement": "if (false) return refuse('tag-mismatch');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a tag that differs from the first line or the file name"
+  },
+  {
+    "name": "m-container-line-accepted",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (line === null) return refuse('no-dispatch-line');",
+    "replacement": "if (line === null && !dispatchLines.some(entry => entry.startsWith('Dispatch: container'))) return refuse('no-dispatch-line');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a Dispatch: container line accepted"
+  },
+  {
+    "name": "m-config-mismatch-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "fold(path.resolve(configMailbox)) !== fold(mailbox)) return refuse('config-mismatch');",
+    "replacement": "false) return refuse('config-mismatch');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a mailbox line that differs from the ticket's mailbox"
+  },
+  {
+    "name": "m-forbid-unresolved-accepted",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (forbid.some(p => !isClean(p))) return 'path-not-clean';",
+    "replacement": "if (false) return 'path-not-clean';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an unresolved, quoted or relative forbidden path accepted"
+  },
+  {
+    "name": "m-record-overwritten",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "writeFileSync(record, data, { flag: 'wx' });",
+    "replacement": "writeFileSync(record, data, { flag: 'w' });",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the exclusive flag of the record changed to overwrite"
+  },
+  {
+    "name": "m-log-overwritten",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "writeFileSync(log, '', { flag: 'wx' });",
+    "replacement": "writeFileSync(log, '', { flag: 'w' });",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the exclusive flag of the log changed to overwrite"
+  },
+  {
+    "name": "m-forbid-file-accepted",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (forbid.some(p => !isFolder(p))) return 'forbid-not-a-folder';",
+    "replacement": "if (false) return 'forbid-not-a-folder';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a file in the forbid list of a codex reviewer"
+  },
+  {
+    "name": "m-checkouts-forbidden-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (forbid.some(p => reaches(p, checkouts) || reaches(checkouts, p))) return 'forbid-reaches-checkouts';",
+    "replacement": "if (false) return 'forbid-reaches-checkouts';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "checkouts (or a folder that holds it) in the forbid list"
+  },
+  {
+    "name": "m-review-dir-forbidden-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (forbid.some(p => reaches(p, reviewDir) || reaches(reviewDir, p))) return 'forbid-reaches-own-files';",
+    "replacement": "if (false) return 'forbid-reaches-own-files';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the reviewer's own report folder in the forbid list"
+  },
+  {
+    "name": "m-required-forbid-not-checked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (required.some(folder => !forbid.some(p => fold(p) === fold(folder)))) return 'forbid-missing-required';",
+    "replacement": "if (false) return 'forbid-missing-required';",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a codex reviewer started without the stage and orchestrator folders forbidden"
+  },
+  {
+    "name": "m-claude-forbid-own-files-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (forbid.some(p => reaches(p, ticket) || reaches(p, ledger) || reaches(p, stage) || reaches(p, scratch)",
+    "replacement": "if (forbid.some(p => false",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a claude reviewer's forbidden path may reach the ticket, the ledger or its own folder"
+  },
+  {
+    "name": "m-report-dir-exists-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (codexReviewer) { try { lstatSync(reviewDir); return refuse('report-dir-exists'); } catch { /* absent, as it must be */ } }",
+    "replacement": "if (false) { /* skipped */ }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "the early check of an existing report folder removed: the exclusive mkdir at creation (EEXIST, mapped to the same reason) still refuses, the record and the log made before it are removed again, and the refusal line and the final state of the mailbox are the same; only the transient creation of the two files differs, which no test or caller can see"
+  },
+  {
+    "name": "m-ticket-pointer-not-the-copy",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const pointer = codexReviewer ? ticketCopy : values.ticket;",
+    "replacement": "const pointer = values.ticket;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the pointer of a codex reviewer names the ticket in the denied folder"
+  },
+  {
+    "name": "m-ticket-copy-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "copyFileSync(values.ticket, ticketCopy, constants.COPYFILE_EXCL);",
+    "replacement": "/* skipped */",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the ticket not copied into the report folder"
+  },
+  {
+    "name": "m-report-copy-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "patch.report_copy = copyReports(record);\n        copied = patch.report_copy.ok;",
+    "replacement": "patch.report_copy = { ok: true, ticket: record.report_copy.ticket, files: [] };\n        copied = true;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the two report files not copied before the marker check"
+  },
+  {
+    "name": "m-copy-overwrites",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "writeFileSync(to, readFileSync(from), { flag: 'wx' });",
+    "replacement": "writeFileSync(to, readFileSync(from), { flag: 'w' });",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an existing report overwritten by the copy"
+  },
+  {
+    "name": "m-copy-follows-links",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!stat.isFile()) return { ...result, error: 'not-a-regular-file' };",
+    "replacement": "if (false) return { ...result, error: 'not-a-regular-file' };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a link in the report folder followed into the stage folder"
+  },
+  {
+    "name": "m-marker-after-failed-copy",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "patch.end_marker_found = copied && markerFound(record.stage, record.tag);",
+    "replacement": "patch.end_marker_found = markerFound(record.stage, record.tag);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a stale report in the stage taken for the reviewer's after a failed copy"
+  },
+  {
+    "name": "m-marker-always-true",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return lines.at(-1) === `END OF REPORT ${tag} 0` && asObject(readFileSync(path.join(stage, `report-${tag}.json`), 'utf8')) !== null;",
+    "replacement": "return true;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the end-marker check always true"
+  },
+  {
+    "name": "m-marker-json-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "&& asObject(readFileSync(path.join(stage, `report-${tag}.json`), 'utf8')) !== null;",
+    "replacement": ";",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the JSON of the report not parsed"
+  },
+  {
+    "name": "m-exit-null",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const patch = { exit_code: code, signal };",
+    "replacement": "const patch = { exit_code: null, signal };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the exit code recorded as null"
+  },
+  {
+    "name": "m-signal-reason-as-code",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": ": signal !== null ? `process ended by ${signal} without end marker` : `process exited ${code} without end marker`;",
+    "replacement": ": `process exited ${code} without end marker`;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a signal reported as an exit code"
+  },
+  {
+    "name": "m-version-not-recorded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "tool_version: version,",
+    "replacement": "tool_version: null,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the tool version not recorded"
+  },
+  {
+    "name": "m-prompt-shown-in-record",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "index === promptIndex ? shownPrompt(prompt) : arg",
+    "replacement": "arg",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the whole prompt in the record instead of its length and hash"
+  },
+  {
+    "name": "m-asked-copied-to-readback",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "patch.read_back = readBack;",
+    "replacement": "patch.read_back = { model: record.asked.model, effort: record.asked.effort };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the asked-for value copied into the read-back field"
+  },
+  {
+    "name": "m-claude-effort-read-back",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return { model: models.length === 1 ? models[0] : null, effort: null };",
+    "replacement": "return { model: models.length === 1 ? models[0] : null, effort: 'high' };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a made-up effort read back for claude"
+  },
+  {
+    "name": "m-differs-as-verified",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const gateOf = (asked, got) => (got === null ? 'unverified: not read back' : got === asked ? 'verified' : 'unverified: differs');",
+    "replacement": "const gateOf = (asked, got) => (got === null ? 'unverified: not read back' : 'verified');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a different value read back called verified"
+  },
+  {
+    "name": "m-rollout-check-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const checks = contexts.map(context => checkRollout(context, { forbidden: record.forbid, reportFolder: record.report_dir, repository: record.repository, asked: record.asked }));",
+    "replacement": "const checks = [{ failed: [], missing_deny: [], extra_write_entries: [] }];",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the rollout check skipped"
+  },
+  {
+    "name": "m-deny-entry-first-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const missingDeny = forbidden.filter(folder =>",
+    "replacement": "const missingDeny = forbidden.slice(0, 1).filter(folder =>",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the deny check covers only the first folder"
+  },
+  {
+    "name": "m-report-write-not-required",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!paths.some(entry => entry.path.path === reportFolder && entry.access === 'write')) failed.push('3-report-write');",
+    "replacement": "if (false) failed.push('3-report-write');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the report folder's write entry not required"
+  },
+  {
+    "name": "m-repo-write-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (writes.some(touchesRepository) || otherWrites.length > 0) failed.push('4-repo-write');",
+    "replacement": "if (otherWrites.length > 0) failed.push('4-repo-write');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a write entry that names the repository accepted"
+  },
+  {
+    "name": "m-network-not-checked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (profile?.network !== 'restricted') failed.push('5-network');",
+    "replacement": "if (false) failed.push('5-network');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the network setting not checked"
+  },
+  {
+    "name": "m-model-effort-not-checked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!(payload?.model === asked.model && payload?.effort === asked.effort)) failed.push('6-model-effort');",
+    "replacement": "if (false) failed.push('6-model-effort');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "model and effort not compared with the asked-for pair"
+  },
+  {
+    "name": "m-managed-not-checked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!(profile?.type === 'managed' && profile?.file_system?.type === 'restricted')) failed.push('1-managed-restricted');",
+    "replacement": "if (false) failed.push('1-managed-restricted');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the profile type not checked"
+  },
+  {
+    "name": "m-find-by-date",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return walk(path.join(codexHome, 'sessions'));",
+    "replacement": "return walk(path.join(codexHome, 'sessions', String(new Date().getFullYear())));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the rollout searched only in the folder of the current year, not by thread id"
+  },
+  {
+    "name": "m-detach-removed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "{ detached: true, stdio: 'ignore', env: toolEnv(env) }",
+    "replacement": "{ stdio: 'ignore', env: toolEnv(env) }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the supervisor not detached"
+  },
+  {
+    "name": "m-signal-not-forwarded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "for (const signal of SIGNALS) process.on(signal, () => child.kill(signal));",
+    "replacement": "for (const signal of SIGNALS) process.on(signal, () => {});",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a signal sent to the supervisor not forwarded to the tool"
+  },
+  {
+    "name": "m-stderr-not-logged",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "child.stderr.on('data', logWrite);",
+    "replacement": "child.stderr.on('data', () => {});",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "standard error not written to the log"
+  },
+  {
+    "name": "m-running-not-recorded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "Object.assign(record, { state: 'running', started_at: now(), supervisor_pid: process.pid, tool_pid: child.pid });\n    writeRecord(recordFile, record);",
+    "replacement": "Object.assign(record, { started_at: now(), supervisor_pid: process.pid, tool_pid: child.pid });",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the running state never written"
+  },
+  {
+    "name": "r-version-call-gets-all-variables",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "spawnSync(tool, ['--version'], { env: toolEnv(env),",
+    "replacement": "spawnSync(tool, ['--version'], { env,",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the --version call is a started process too: it must not get the two variables (check 1)"
+  },
+  {
+    "name": "r-tool-spawn-env-unfiltered",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "{ cwd: record.cwd, env: toolEnv(env), stdio:",
+    "replacement": "{ cwd: record.cwd, env, stdio:",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the supervisor passes its own environment to the tool unfiltered"
+  },
+  {
+    "name": "r-supervisor-env-unfiltered",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "{ detached: true, stdio: 'ignore', env: toolEnv(env) }",
+    "replacement": "{ detached: true, stdio: 'ignore', env }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the supervisor process itself keeps the two variables"
+  },
+  {
+    "name": "r-cleanup-after-failed-prepare-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "for (const file of created.reverse()) rmSync(file, { recursive: true, force: true });",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a failed preparation leaves the record and log behind"
+  },
+  {
+    "name": "r-marker-of-any-tag",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return lines.at(-1) === `END OF REPORT ${tag} 0` &&",
+    "replacement": "return /^END OF REPORT \\S+ 0$/.test(lines.at(-1) ?? '') &&",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the end marker of another tag is accepted"
+  },
+  {
+    "name": "r-marker-any-revision",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return lines.at(-1) === `END OF REPORT ${tag} 0` &&",
+    "replacement": "return (lines.at(-1) ?? '').startsWith(`END OF REPORT ${tag} `) &&",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the end marker with another revision is accepted"
+  },
+  {
+    "name": "r-parent-of-repository-writable",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const touchesRepository = p => reaches(repository, p) || reaches(p, repository);",
+    "replacement": "const touchesRepository = p => reaches(repository, p);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a write entry for a folder that holds the repository is not refused (rollout point 4)"
+  },
+  {
+    "name": "r-first-forbidden-folder-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const entries = forbidden.map(p =>",
+    "replacement": "const entries = forbidden.slice(1).map(p =>",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the profile of the codex reviewer loses one forbidden folder"
+  },
+  {
+    "name": "r-nothing-read-back-is-verified",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "(got === null ? 'unverified: not read back' :",
+    "replacement": "(got === null ? 'verified' :",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a value that was not read back counts as verified (F10)"
+  },
+  {
+    "name": "r-claude-forbid-ledger-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "reaches(p, ticket) || reaches(p, ledger) || reaches(p, stage)",
+    "replacement": "reaches(p, ticket) || reaches(p, stage)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a claude reviewer may be forbidden the ledger folder check dropped"
+  },
+  {
+    "name": "r-role-letter-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === undefined || tag.match(TAG)[3] !== LETTER[role]) return refuse('ticket-header');",
+    "replacement": "if (role === undefined) return refuse('ticket-header');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a builder ticket with a reviewer tag letter is accepted"
+  },
+  {
+    "name": "r-dispatch-line-anywhere",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const header = headerOf(ticketLines);",
+    "replacement": "const header = ticketLines;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a Dispatch: process line below the header block is accepted"
+  },
+  {
+    "name": "r-prompt-hash-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (sha256(prompt) !== record.prompt_source.sha256) return finish({ blocked_reason: 'role text changed before start' });",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a role text changed between run and start is used"
+  },
+  {
+    "name": "r-thread-id-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "typeof value.thread_id === 'string' && THREAD_ID.test(value.thread_id) ? value.thread_id : null",
+    "replacement": "typeof value.thread_id === 'string' ? value.thread_id : null",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "any thread id text from the tool output is taken"
+  },
+  {
+    "name": "r-settings-not-written",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "writeFileSync(settingsPath, settingsText, { flag: 'wx' });",
+    "replacement": "writeFileSync(settingsPath, \"{}\\n\", { flag: \"wx\" });",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the settings file a claude process is started with is never written"
+  },
+  {
+    "name": "m-config-not-ask-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (configured.reason !== undefined || configured.settings[role] !== 'ask') return refuse('config-not-ask');",
+    "replacement": "if (false) return refuse('config-not-ask');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run starts a role the PROJECT block does not give ask"
+  },
+  {
+    "name": "m-config-declined-as-ask",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (configured.reason !== undefined || configured.settings[role] !== 'ask') return refuse('config-not-ask');",
+    "replacement": "if (configured.reason === undefined && configured.settings[role] !== 'ask') return refuse('config-not-ask');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a declined Dispatch line read as ask"
+  },
+  {
+    "name": "m-reviewer-container-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');",
+    "replacement": "if (false) return refuse('reviewer-container');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a container reviewer run as a process"
+  },
+  {
+    "name": "m-other-writes-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (writes.some(touchesRepository) || otherWrites.length > 0) failed.push('4-repo-write');",
+    "replacement": "if (writes.some(touchesRepository)) failed.push('4-repo-write');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a write entry of a special kind such as root accepted"
+  },
+  {
+    "name": "m-temp-kinds-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "['slash_tmp', 'tmpdir'].includes(entry?.path?.value?.kind);",
+    "replacement": "[].includes(entry?.path?.value?.kind);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the two temporary kinds of :workspace refused"
+  },
+  {
+    "name": "m-reaches-trailing-separator",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "b.startsWith(a.endsWith(path.sep) ? a : `${a}${path.sep}`);",
+    "replacement": "b.startsWith(`${a}${path.sep}`);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a folder that ends with the separator (the root) holds nothing"
+  },
+  {
+    "name": "m-scratch-link-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (realpathSync(scratch) !== scratch) throw Object.assign(new Error('the scratch folder is a link'), { code: 'ELINK' });",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a scratch folder that is a link accepted"
+  },
+  {
+    "name": "m-settings-overwritten",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "writeFileSync(settingsPath, settingsText, { flag: 'wx' });",
+    "replacement": "writeFileSync(settingsPath, settingsText, { flag: 'w' });",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the settings file written through an existing link"
+  },
+  {
+    "name": "m-rollout-name-loose",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "`^rollout-\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}-\\\\d{2}-\\\\d{2}-${threadId",
+    "replacement": "`^rollout-.+-${threadId",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a rollout whose name only ends with the thread id taken"
+  },
+  {
+    "name": "m-first-turn-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const checks = contexts.map(context =>",
+    "replacement": "const checks = contexts.slice(0, 1).map(context =>",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "only the first turn_context checked"
+  },
+  {
+    "name": "m-report-exists-skipped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "lstatSync(path.join(stage, `report-${tag}.${extension}`)); return refuse('report-exists');",
+    "replacement": "lstatSync(path.join(stage, `report-${tag}.${extension}`));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a report that exists before the start accepted"
+  },
+  {
+    "name": "m-report-exists-md-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "for (const extension of ['md', 'json']) { try { lstatSync(path.join(stage",
+    "replacement": "for (const extension of ['md']) { try { lstatSync(path.join(stage",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "only the Markdown report checked"
+  },
+  {
+    "name": "m-claude-export-forbid-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return forbid.some(p => reaches(p, checkouts) || reaches(checkouts, p)) ? 'forbid-reaches-checkouts' : null;",
+    "replacement": "return null;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an export in the forbid list of a claude reviewer"
+  },
+  {
+    "name": "m-supervisor-waits-for-close",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "child.on('exit', (code, signal) => setImmediate(() => setImmediate(() => end(code, signal))));",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the run ends only when every holder of the output has closed it"
+  },
+  {
+    "name": "m-pipes-not-destroyed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "      child.stdout.destroy();\n      child.stderr.destroy();\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the supervisor keeps the pipes open after the end of the run"
+  },
+  {
+    "name": "m-supervise-restarts",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (record.state !== 'starting') return resolve();",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "supervise starts the tool again from a record that is not starting"
+  },
+  {
+    "name": "m-supervisor-start-hook-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const startSupervisor = options.spawnSupervisor ?? spawn;",
+    "replacement": "const startSupervisor = spawn;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the hook that shows how the supervisor is started ignored (a test seam)"
+  },
+  {
+    "name": "m-context-stage-claude-md-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (present(path.join(stage, 'CLAUDE.md'))) return refuse('reviewer-context-file');",
+    "replacement": "if (false) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CLAUDE.md of the stage folder not checked (condition 1)"
+  },
+  {
+    "name": "m-context-mailbox-claude-md-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (present(path.join(mailbox, 'CLAUDE.md'))) return refuse('reviewer-context-file');",
+    "replacement": "if (false) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CLAUDE.md of the mailbox folder not checked (condition 2)"
+  },
+  {
+    "name": "m-context-dotclaude-not-folder-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return !found.isDirectory() || namesIn(folder).some(name => fold(name) !== '.cc-writes' || !isRegularFile(path.join(folder, name)));",
+    "replacement": "return namesIn(folder).some(name => fold(name) !== '.cc-writes' || !isRegularFile(path.join(folder, name)));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a .claude that is a file or a link accepted (condition 3)"
+  },
+  {
+    "name": "m-context-other-entries-allowed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "|| namesIn(folder).some(name => fold(name) !== '.cc-writes' || !isRegularFile(path.join(folder, name)));",
+    "replacement": "|| false;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a .claude with other entries accepted (condition 4)"
+  },
+  {
+    "name": "m-context-every-entry-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "namesIn(folder).some(name => fold(name) !== '.cc-writes' ||",
+    "replacement": "namesIn(folder).some(name => true ||",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the exception for .cc-writes removed: every entry refused"
+  },
+  {
+    "name": "m-context-name-prefix-match",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "fold(name) !== '.cc-writes' ||",
+    "replacement": "!fold(name).startsWith('.cc-writes') ||",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a name that only starts like .cc-writes accepted"
+  },
+  {
+    "name": "m-context-name-suffix-match",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "fold(name) !== '.cc-writes' ||",
+    "replacement": "!fold(name).endsWith('.cc-writes') ||",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a name that only ends like .cc-writes accepted"
+  },
+  {
+    "name": "m-context-empty-folder-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return !found.isDirectory() || namesIn(folder).some(name => fold(name) !== '.cc-writes' || !isRegularFile(path.join(folder, name)));",
+    "replacement": "return true;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an empty .claude, or one with only .cc-writes, refused (the side effect of D-61)"
+  },
+  {
+    "name": "m-context-follows-links",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "try { found = lstatSync(folder); } catch { return false; }",
+    "replacement": "try { found = statSync(folder); } catch { return false; }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a .claude that is a link to a folder followed"
+  },
+  {
+    "name": "m-context-present-follows-links",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const present = p => { try { lstatSync(p); return true; }",
+    "replacement": "const present = p => { try { statSync(p); return true; }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a CLAUDE.md that is a dangling link counted as absent"
+  },
+  {
+    "name": "m-context-unreadable-ok",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return ['(unreadable)']",
+    "replacement": "return []",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a .claude folder that cannot be read counts as empty"
+  },
+  {
+    "name": "m-context-check-for-builder",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && tool === 'claude') {\n    if (present(path.join(stage, 'CLAUDE.md')))",
+    "replacement": "if (tool === 'claude') {\n    if (present(path.join(stage, 'CLAUDE.md')))",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a builder refused for a CLAUDE.md"
+  },
+  {
+    "name": "m-context-check-for-codex",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && tool === 'claude') {\n    if (present(path.join(stage, 'CLAUDE.md')))",
+    "replacement": "if (role === 'REVIEWER') {\n    if (present(path.join(stage, 'CLAUDE.md')))",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a codex reviewer refused for a CLAUDE.md"
+  },
+  {
+    "name": "o-report-exists-follows-link",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "lstatSync(path.join(stage, `report-${tag}.${extension}`)); return refuse('report-exists');",
+    "replacement": "statSync(path.join(stage, `report-${tag}.${extension}`)); return refuse('report-exists');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a report file that is a dangling link counted as absent (reviewer r32)"
+  },
+  {
+    "name": "o-write-entry-special-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "!plain(entry) && !temporary(entry));",
+    "replacement": "entry?.path?.type === 'special' && !temporary(entry));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "only a special write entry is a repository write; a path entry without a path string or another type accepted (reviewer r32)"
+  },
+  {
+    "name": "o-end-on-exit-without-reading",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "child.on('exit', (code, signal) => setImmediate(() => setImmediate(() => end(code, signal))));",
+    "replacement": "child.on('exit', (code, signal) => end(code, signal));",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "the run ends on exit without the two turns of the event loop that read the output still pending (reviewer r32). Two tests tried to tell the two apart and cannot: three megabytes of output pending at the exit, and a supervisor stopped by SIGSTOP while the tool writes its last line and exits, then continued so that the data and the exit wait for it together. On this host (macOS, Node 26, libuv) the readable data of the pipe is delivered before the exit event in both, so the immediate end loses nothing; the two turns guard an order that Node documents as possible (exit before the last output) and that no test here can produce. Kept as a defence, reported as not observable"
+  },
+  {
+    "name": "o-missing-deny-needs-every-context",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "missing_deny: record.forbid.filter(folder => checks.some(check => check.missing_deny.includes(folder))),",
+    "replacement": "missing_deny: record.forbid.filter(folder => checks.every(check => check.missing_deny.includes(folder))),",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a deny entry missing in one turn only is not listed (reviewer r32)"
+  },
+  {
+    "name": "o-read-back-from-last-context",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const readBack = { model: readField('model'), effort: readField('effort') };",
+    "replacement": "const readBack = { model: objects.at(-1).model ?? null, effort: objects.at(-1).effort ?? null };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the read-back is the last turn (reviewer r32)"
+  },
+  {
+    "name": "o-stage-claude-md-unchecked-when-dot-claude",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (present(path.join(stage, 'CLAUDE.md'))) return refuse('reviewer-context-file');",
+    "replacement": "if (present(path.join(stage, 'CLAUDE.md')) && !present(path.join(stage, '.claude'))) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a CLAUDE.md next to a .claude folder not refused (reviewer r32)"
+  },
+  {
+    "name": "m-log-link-followed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "else if (existing.isFile()) logFd = openSync(logFile, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);",
+    "replacement": "else if (true) logFd = openSync(logFile, constants.O_WRONLY | constants.O_APPEND);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a log that is a link opened through the link"
+  },
+  {
+    "name": "m-log-path-appended",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const logWrite = chunk => { try { writeSync(logFd, chunk); }",
+    "replacement": "const logWrite = chunk => { try { writeFileSync(logFile, chunk, { flag: 'a' }); }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "every chunk appended by the path of the log, as before: a link put there later is written through"
+  },
+  {
+    "name": "m-record-temp-name-pid",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const temporary = `${file}.tmp-${randomUUID()}`;",
+    "replacement": "const temporary = `${file}.tmp-${process.pid}`;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the temporary name of the record made of the pid of the supervisor"
+  },
+  {
+    "name": "m-record-temp-not-exclusive",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\\n`, { flag: 'wx' });",
+    "replacement": "writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\\n`);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the temporary file of the record made without exclusive create"
+  },
+  {
+    "name": "m-log-nofollow-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "constants.O_APPEND | constants.O_NOFOLLOW);",
+    "replacement": "constants.O_APPEND);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "O_NOFOLLOW dropped from the open of an existing log: the lstat just before it already refuses every link, so only a link put there between the two calls could tell; no test can make that"
+  },
+  {
+    "name": "m-log-excl-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "constants.O_CREAT | constants.O_EXCL);",
+    "replacement": "constants.O_CREAT);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "O_EXCL dropped from the creation of an absent log: the lstat just before it showed the name absent, so only a file put there between the two calls could tell; no test can make that"
+  },
+  {
+    "name": "m-log-fd-not-closed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "      closeSync(logFd);\n",
+    "replacement": "",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "the log handle not closed at the end of the run: the supervisor exits right after and the operating system closes it; nothing observable"
+  },
+  {
+    "name": "m-container-first-line-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const reviewerContainer = lines => lines.some(",
+    "replacement": "const reviewerContainer = lines => lines.slice(0, lines.findIndex(line => line.startsWith('Reviewer dispatch:')) + 1).some(",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "only the first Reviewer dispatch line read"
+  },
+  {
+    "name": "m-container-case-insensitive",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "/^container\\b/.test(lineEnd(line).slice('Reviewer dispatch:'.length)",
+    "replacement": "/^container\\b/i.test(lineEnd(line).slice('Reviewer dispatch:'.length)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Container read as container"
+  },
+  {
+    "name": "m-container-indented-read",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "line => line.startsWith('Reviewer dispatch:') && /^container\\b/.test(lineEnd(line).slice(",
+    "replacement": "line => line.trimStart().startsWith('Reviewer dispatch:') && /^container\\b/.test(lineEnd(line.trimStart()).slice(",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an indented Reviewer dispatch line read"
+  },
+  {
+    "name": "m-plain-path-not-resolved",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": " && path.resolve(entry.path.path) === entry.path.path;",
+    "replacement": ";",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a write path with .. or a doubled separator counted as plain"
+  },
+  {
+    "name": "m-plain-path-absolute-check",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "path.isAbsolute(entry.path.path) && path.resolve(entry.path.path) === entry.path.path",
+    "replacement": "path.resolve(entry.path.path) === entry.path.path",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "the absolute check dropped: path.resolve is always absolute, so equality with it already implies it"
+  },
+  {
+    "name": "m-other-writes-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const otherWrites = entries.filter(entry => entry?.access === 'write' && !plain(entry) && !temporary(entry));",
+    "replacement": "const otherWrites = [];",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a write entry that is not a plain path never fails point 4"
+  },
+  {
+    "name": "m-read-back-first-turn-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const readBack = { model: readField('model'), effort: readField('effort') };",
+    "replacement": "const readBack = { model: objects[0].model ?? null, effort: objects[0].effort ?? null };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "only the first turn is read back: a later turn that differs is called verified"
+  },
+  {
+    "name": "m-read-back-effort-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const readBack = { model: readField('model'), effort: readField('effort') };",
+    "replacement": "const readBack = { model: readField('model'), effort: objects[0].effort ?? null };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a turn with another effort is not looked for"
+  },
+  {
+    "name": "m-read-back-model-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const readBack = { model: readField('model'), effort: readField('effort') };",
+    "replacement": "const readBack = { model: objects[0].model ?? null, effort: readField('effort') };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a turn with another model is not looked for"
+  },
+  {
+    "name": "m-case-fold-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const fold = text => (FOLDS_CASE ? text.toLowerCase() : text);",
+    "replacement": "const fold = text => text;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "paths and names compared exactly on a file system that ignores letter case"
+  },
+  {
+    "name": "m-name-fold-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "fold(name) !== '.cc-writes' ||",
+    "replacement": "name !== '.cc-writes' ||",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": ".CC-WRITES not accepted as the file the tool makes"
+  },
+  {
+    "name": "m-mailbox-line-fold-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "fold(path.resolve(configMailbox)) !== fold(mailbox)) return refuse('config-mismatch');",
+    "replacement": "path.resolve(configMailbox) !== mailbox) return refuse('config-mismatch');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the mailbox line compared exactly where letter case is ignored"
+  },
+  {
+    "name": "m-required-fold-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "!forbid.some(p => fold(p) === fold(folder))",
+    "replacement": "!forbid.some(p => p === folder)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the stage folder in other letters not found in the forbid list"
+  },
+  {
+    "name": "m-clean-fold-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "try { return fold(realpathSync.native(p)) === fold(p); }",
+    "replacement": "try { return realpathSync.native(p) === p; }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a path in other letters refused as not clean"
+  },
+  {
+    "name": "m-context-local-stage-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (present(path.join(stage, 'CLAUDE.local.md'))) return refuse('reviewer-context-file');",
+    "replacement": "if (false) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CLAUDE.local.md of the stage folder not checked"
+  },
+  {
+    "name": "m-context-local-mailbox-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (present(path.join(mailbox, 'CLAUDE.local.md'))) return refuse('reviewer-context-file');",
+    "replacement": "if (false) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "CLAUDE.local.md of the mailbox folder not checked"
+  },
+  {
+    "name": "m-context-dotclaude-stage-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (holdsContext(path.join(stage, '.claude'))) return refuse('reviewer-context-file');",
+    "replacement": "if (false) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": ".claude of the stage folder not checked"
+  },
+  {
+    "name": "m-context-dotclaude-mailbox-dropped",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (holdsContext(path.join(mailbox, '.claude'))) return refuse('reviewer-context-file');",
+    "replacement": "if (false) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": ".claude of the mailbox folder not checked"
+  },
+  {
+    "name": "m-context-dotclaude-mailbox-any-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (holdsContext(path.join(mailbox, '.claude'))) return refuse('reviewer-context-file');",
+    "replacement": "if (present(path.join(mailbox, '.claude'))) return refuse('reviewer-context-file');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an empty mailbox .claude, or one with only .cc-writes, refused"
+  },
+  {
+    "name": "m-required-listing-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (fold(name) !== 'checkouts' && fold(folder) !== fold(reviewDir) && isFolder(folder)) required.push(folder);",
+    "replacement": "if (false) required.push(folder);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "only the stage and the orchestrator folder required: a prior stage folder, an earlier review folder or any other folder may be left readable"
+  },
+  {
+    "name": "m-required-checkouts-required",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (fold(name) !== 'checkouts' && fold(folder)",
+    "replacement": "if (fold(folder)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "checkouts required in the forbid list"
+  },
+  {
+    "name": "m-required-own-review-required",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "&& fold(folder) !== fold(reviewDir) && isFolder(folder)) required",
+    "replacement": "&& isFolder(folder)) required",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the reviewer's own review folder required in the forbid list"
+  },
+  {
+    "name": "m-required-files-required",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "fold(folder) !== fold(reviewDir) && isFolder(folder)) required.push(folder);",
+    "replacement": "fold(folder) !== fold(reviewDir)) required.push(folder);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a file in the mailbox folder required in the forbid list"
+  },
+  {
+    "name": "m-required-unreadable-mailbox-ok",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "catch { return 'forbid-missing-required'; }\n  const required",
+    "replacement": "catch { names = []; }\n  const required",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "a mailbox folder that cannot be listed accepted: the ticket lies in the mailbox, so a folder that cannot be listed would have failed at the read of the ticket long before"
+  },
+  {
+    "name": "m-supervisor-throw-treated-as-started",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "} catch (error) { return failed(error); }",
+    "replacement": "} catch (error) { child = { pid: 1, on() {}, once() {}, unref() {} }; }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a throw when the supervisor is started taken for a start"
+  },
+  {
+    "name": "m-supervisor-error-event-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const startError = child.pid !== undefined ? null : await new Promise(resolve => { child.once('error', resolve); child.once('spawn', () => resolve(null)); });",
+    "replacement": "const startError = null;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "an error event of the supervisor start ignored"
+  },
+  {
+    "name": "m-supervisor-pid-always-started",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "child.pid !== undefined ? null : await",
+    "replacement": "true ? null : await",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a start without a pid never waits for the error event"
+  },
+  {
+    "name": "m-supervisor-failed-record-not-ended",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "writeRecord(recordFile, { ...record, state: 'ended', finished_at",
+    "replacement": "writeRecord(recordFile, { ...record, state: 'starting', finished_at",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the record of a failed start left in the state starting"
+  },
+  {
+    "name": "m-supervisor-failed-message-leaked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "blocked_reason: `could-not-start-supervisor: ${errorLabel(error)}` });",
+    "replacement": "blocked_reason: `could-not-start-supervisor: ${error?.message}` });",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the message text of the error in the record"
+  },
+  {
+    "name": "m-error-label-code-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(error.code) ? error.code : 'ERROR');",
+    "replacement": "error?.code ?? 'ERROR');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a code that does not fit the pattern kept"
+  },
+  {
+    "name": "m-supervisor-failed-exit-zero",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return refuse('could-not-start-supervisor');",
+    "replacement": "return { exitCode: 0, stdout: 'dispatch: refused: could-not-start-supervisor\\n' };",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a failed start exits 0"
+  },
+  {
+    "name": "m-supervisor-failed-end-marker-true",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "end_marker_found: false, blocked_reason: `could-not-start-supervisor",
+    "replacement": "end_marker_found: true, blocked_reason: `could-not-start-supervisor",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a failed start with end_marker_found true"
+  },
+  {
+    "name": "m-context-regular-file-unchecked",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": " || !isRegularFile(path.join(folder, name)));",
+    "replacement": ");",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a folder or a link named .cc-writes accepted"
+  },
+  {
+    "name": "m-context-regular-file-follows-links",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "try { return lstatSync(p).isFile(); }",
+    "replacement": "try { return statSync(p).isFile(); }",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a link named .cc-writes to a file accepted"
+  },
+  {
+    "name": "m-read-field-difference-ignored",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "typeof value === 'string' && value !== record.asked[field]",
+    "replacement": "typeof value === 'string' && false",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a turn that differs from the plan never found"
+  },
+  {
+    "name": "m-read-field-last-difference",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const difference = values.find(value =>",
+    "replacement": "const difference = values.findLast(value =>",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "the last differing value read back, not the first"
+  },
+  {
+    "name": "m-read-field-missing-ok",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return values.every(value => typeof value === 'string') ? values[0] : null;",
+    "replacement": "return values[0] ?? null;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a turn without the field counted as agreeing"
+  }
+]

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// The notify helper of acoder: sends the owner one Pushover message, `<detail> | <project> | <ROLE> | <tag>`, when the
-// `Notify:` line enables the event for the role. The detail is built from closed tables only: the fixed phrase of the action,
-// with a count or a cause where the action takes one. The role text's NOTIFY section says when to run it. The three skills
-// hold identical copies of this file; node built-ins only.
+// The notify helper of acoder: sends the owner one Pushover message when the `Notify:` line enables the event for the role. The
+// first words say who is waiting, for what and for which ticket: `<ROLE> | <phrase> | <tag>`, then `| <project>` and, where
+// the action takes one, `| <count and noun>` or `| <cause>`. A call with `--config` has no ticket tag: the project stands in
+// the place of the tag and is not repeated. Every field is built from the closed tables, the ticket or the folder of the
+// configuration, never from free text; a tag longer than 41 characters and a message longer than MESSAGE_LIMIT characters are usage
+// errors, never cut. The role text's NOTIFY section says when to run it. The three skills hold identical copies of this file; node built-ins only.
 //
 //   node notify.mjs --role <ROLE> --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)
 //
@@ -61,7 +63,12 @@ export const REASONS = Object.freeze(['duplicate-line', 'empty-value', 'unknown-
 const USAGE = 'usage: notify.mjs --role ORCHESTRATOR|BUILDER|REVIEWER --action <id> [--count <N>] [--cause <id>] (--ticket <path> | --config <path>)\n';
 const FLAGS = { '--role': 'role', '--action': 'action', '--count': 'count', '--cause': 'cause', '--ticket': 'ticket', '--config': 'config' };
 const TAG = /^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$/;
-const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
+// The characters of a ticket tag and its longest length, 41 (the owner's decision of 2026-12-14). It is the largest length that keeps
+// every message within MESSAGE_LIMIT: the longest closed message of a ticket call, REVIEWER `plan sheet ready` with 999 questions, is 49
+// characters without its tag and project, and the project is the tag without its shortest suffix `-S-R-FIX-r1`, so a message is at most
+// 49 + N + (N - 11) = 2N + 38 characters, 120 at N = 41 and 122 at N = 42 (the table of scripts/notify.test.mjs). A longer tag is a
+// usage error, whatever its own message.
+const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;
 const PROJECT = /^[A-Za-z0-9._-]{1,64}$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const LETTER = { BUILDER: 'B', REVIEWER: 'R' };
@@ -69,11 +76,21 @@ const COUNT = /^(0|[1-9][0-9]*)$/;
 const COUNT_LIMIT = 999;
 // The first line of a saved configuration's CURRENT STATE block: only the lines before it are read (F1 of r18, D-55).
 const CURRENT_STATE = /^CURRENT STATE(?:[ \t(]|\r?$)/;
-const MESSAGE_LIMIT = 200;
+// The bound of a message (#61): 120 characters, about two lines of a phone notification. The limit on the tag keeps every message of
+// every role and action within it (the orchestrator's longest, with a project of 64 characters, is 111), so this check cannot fire
+// from the closed tables; it stays as the guard of the bound, and a new phrase that breaks it fails the table test of the tag limit.
+const MESSAGE_LIMIT = 120;
 
 const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
 const trimSpaces = text => text.replace(/^ +| +$/g, '');
 const lineEnd = line => line.replace(/\r$/, '').replace(/ +$/, '');
+
+// The numbers, counted from 1, of the first two lines that start with `Notify:`; only numbers, never the text of a line.
+export function duplicateLines(lines) {
+  const numbers = [];
+  lines.forEach((line, index) => { if (numbers.length < 2 && line.startsWith('Notify:')) numbers.push(index + 1); });
+  return numbers;
+}
 
 // The grammar of the `Notify:` line. `lines` are the lines that may hold it (a ticket's header block, or a saved
 // configuration up to its CURRENT STATE line); only a line that starts with `Notify:` counts. Returns { settings } or { reason }.
@@ -149,12 +166,12 @@ function resolveTarget(values, readFile) {
   // The PROJECT part only: the lines before the first line that starts with `CURRENT STATE` followed by a space, a tab, `(`
   // or the end of the line; the whole file when there is none.
   const state = lines.findIndex(line => CURRENT_STATE.test(line));
-  return { project, tag: '-', lines: state === -1 ? lines : lines.slice(0, state) };
+  return { project, tag: null, lines: state === -1 ? lines : lines.slice(0, state) };
 }
 
-// The detail of the message, from the tables only: the phrase, with the count and its noun, or the cause's phrase. A count
-// is taken exactly where the id counts for the role, a cause exactly for `blocked`; anything else is null (a usage error).
-function detailOf(entry, values) {
+// The last field of the message, from the tables only: the count with its noun, or the cause's phrase, or none (an empty list).
+// A count is taken exactly where the id counts for the role, a cause exactly for `blocked`; anything else is null (a usage error).
+function extraOf(entry, values) {
   const noun = entry.count[values.role];
   if ((noun === null) !== (values.count === undefined)) return null;
   if (entry.cause !== (values.cause !== undefined)) return null;
@@ -162,10 +179,10 @@ function detailOf(entry, values) {
     if (!COUNT.test(values.count)) return null;
     const count = Number(values.count);
     if (count > COUNT_LIMIT) return null;
-    return `${entry.phrase}: ${count} ${count === 1 ? noun.singular : noun.plural}`;
+    return [`${count} ${count === 1 ? noun.singular : noun.plural}`];
   }
-  if (entry.cause) return own(CAUSES, values.cause) ? `${entry.phrase}: ${CAUSES[values.cause]}` : null;
-  return entry.phrase;
+  if (entry.cause) return own(CAUSES, values.cause) ? [CAUSES[values.cause]] : null;
+  return [];
 }
 
 // Step 1: the arguments. Returns { role, entry, project, tag, message, lines } or null for a usage error.
@@ -176,9 +193,10 @@ function resolveCall(argv, readFile) {
   if (!entry.roles.includes(values.role)) return null;
   const target = resolveTarget(values, readFile);
   if (target === null) return null;
-  const detail = detailOf(entry, values);
-  if (detail === null) return null;
-  const message = `${detail} | ${target.project} | ${values.role} | ${target.tag}`;
+  const extra = extraOf(entry, values);
+  if (extra === null) return null;
+  // Who waits, for what and which ticket come first; the project stands in the place of a missing tag and is not repeated.
+  const message = [values.role, entry.phrase, ...(target.tag === null ? [] : [target.tag]), target.project, ...extra].join(' | ');
   if (message.length > MESSAGE_LIMIT) return null;
   return { role: values.role, entry, ...target, message };
 }
@@ -228,7 +246,11 @@ export async function run(argv, env, { endpoint, limitMs = SEND_LIMIT_MS, readFi
   const call = resolveCall(argv, readFile);
   if (call === null) return { exitCode: 2, stdout: USAGE };
   const parsed = parseNotifyLine(call.lines);
-  if (parsed.reason !== undefined) return { exitCode: 0, stdout: `notify: line not used: ${parsed.reason}\n` };
+  if (parsed.reason !== undefined) {
+    // Two lines are named by their numbers only; every other reason is printed alone.
+    const where = parsed.reason === 'duplicate-line' ? ` (lines ${duplicateLines(call.lines).join(' and ')})` : '';
+    return { exitCode: 0, stdout: `notify: line not used: ${parsed.reason}${where}\n` };
+  }
   if (!isDue(call.entry.event, parsed.settings[call.role])) return { exitCode: 0, stdout: '' };
   const token = env[TOKEN_NAME];
   const user = env[USER_NAME];

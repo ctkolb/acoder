@@ -229,21 +229,30 @@ Tooling and process settings (defaults shown):
     end of the run (orchestrator); a model-gate, plan-sheet, no-progress or blocked
     stop (builder and reviewer). `needs-owner+done` also sends one when a builder
     or reviewer report is ready. Nothing is sent for ordinary progress. The message
-    is exactly `<detail> | <project> | <ROLE> | <tag>`: the detail is a fixed phrase
-    for the action, with at most one number from 0 to 999 (for example
-    `decision needed: 5 items`, `report ready: 3 findings`) or a cause from a fixed
-    list (for example `blocked: scope expansion`; the causes are `question`,
+    is exactly `<ROLE> | <phrase> | <tag> | <project>`, with `| <count>` or `| <cause>` after
+    it where the action takes one, so its first words say who is waiting, for what and
+    for which ticket: the phrase is fixed for the action (for example `report ready`), the
+    count is one number from 0 to 999 with its noun (for example `5 items`, `3 findings`)
+    or the cause is one from a fixed list (for example
+    `BUILDER | blocked | <tag> | <project> | scope expansion`; the causes are `question`,
     `stop-rule`, `scope` and `other`), and never a word a session writes; a
     model-gate stop has a phrase of its own, `blocked: model gate`, and takes no
-    cause; every message has the same priority; the orchestrator's own
-    messages name the folder that holds this saved file as the project and `-` as
-    the tag, and a pasted block that is not saved sends nothing. The orchestrator
+    cause; every message has the same priority; a message is at most 120 characters, which
+    a ticket tag of at most 41 characters (real tags are about 20 to 30) guarantees; a call
+    whose ticket tag is longer is refused as a usage error and sends nothing, never a cut
+    message; the orchestrator's own
+    messages have no ticket tag and name the folder that holds this saved file as the project
+    in the place of the tag (`ORCHESTRATOR | decision needed | <project> | 5 items`), and a
+    pasted block that is not saved sends nothing. The orchestrator
     copies the line into every ticket header, so the builder and the reviewer read
     their setting from the ticket. A `Notify:` line is read only when it begins at
     the first column with exactly `Notify:` (capital N, then the colon); an
     indented line, another spelling or a space before the colon is not read and
     gives no message. A line in any other form is declined: it counts
-    as off, and the session says "Notify line not used: <reason>" once. With `--config`
+    as off, and the session says "Notify line not used: <reason>" once. When two lines begin
+    with exactly `Notify:` both are declined and the reason names the first two of them by
+    their line numbers, counted from 1 in the part of the file that is read: `duplicate-line
+    (lines <a> and <b>)`; only the numbers are printed, never the text of a line. With `--config`
     the helper reads the saved configuration file only up to its CURRENT STATE line: the
     first line that begins with `CURRENT STATE` followed by a space, a tab, `(` or the end
     of the line; a `Notify:` line after it is not read, and a file with no such line is

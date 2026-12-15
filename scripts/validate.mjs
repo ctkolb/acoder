@@ -23,6 +23,30 @@ const verdictsByMode = {
 const statusesByRole = { BUILDER: ['ready', 'blocked'], REVIEWER: ['complete', 'incomplete', 'blocked'] };
 const shown = value => (value === undefined ? 'missing' : JSON.stringify(value));
 
+// A missing `run` object or a missing key of it is one warning line, never a failure (#57). The one rule for the example reports and for real builder reports.
+function runWarnings(name, report) {
+  if (report.run === null || typeof report.run !== 'object' || Array.isArray(report.run)) return [`run_missing: ${name}: run`];
+  return runFields.filter(field => typeof report.run[field] !== 'string' || report.run[field].trim() === '').map(field => `run_missing: ${name}: run.${field}`);
+}
+
+// #57: the run object of real builder reports. Only the run object is looked at: a file that cannot be read, does not parse or is not a JSON object is a
+// failure (one fixed line), and a missing run field is a warning that never changes the outcome. Nothing is written. `lines` are in the order of the files.
+export async function checkBuilderReports(files) {
+  const lines = [];
+  let failed = false;
+  for (const file of files) {
+    const name = path.basename(file);
+    const failure = message => { failed = true; lines.push(`${name}: ${message}`); };
+    const text = await readFile(file, 'utf8').catch(() => null);
+    if (text === null) { failure('cannot read the report'); continue; }
+    let report;
+    try { report = JSON.parse(text); } catch { failure('report JSON does not parse'); continue; }
+    if (report === null || typeof report !== 'object' || Array.isArray(report)) { failure('a report must be a JSON object'); continue; }
+    lines.push(...runWarnings(name, report).map(warning => `warning: ${warning}`));
+  }
+  return { lines, failed };
+}
+
 async function filesUnder(root) {
   const entries = await readdir(root, { withFileTypes: true });
   const files = await Promise.all(entries.filter(e => !['.git', 'node_modules'].includes(e.name)).map(async e => {
@@ -163,11 +187,7 @@ export async function checkExamples(root) {
     const marker = `END OF REPORT ${match[1]} ${match[2] ?? '0'}`;
     requireThat((markdownLines.at(-1) ?? '').startsWith('END OF REPORT '), `${paired}: missing completion marker "${marker}"`);
     requireThat(markdownLines.at(-1) === marker, `${paired}: completion marker mismatch: expected "${marker}"`);
-    // A missing `run` or run field is a warning, never a failure.
-    if (report.run === null || typeof report.run !== 'object' || Array.isArray(report.run)) warnings.push(`run_missing: ${filename}: run`);
-    else for (const field of runFields) {
-      if (typeof report.run[field] !== 'string' || report.run[field].trim() === '') warnings.push(`run_missing: ${filename}: run.${field}`);
-    }
+    warnings.push(...runWarnings(filename, report));
     assert.equal(report.session, ticket.tag, `${filename}: session mismatch`);
     assert.equal(report.stage, 'S1');
     assert.equal(report.report_path, `<mailbox>/S1/${paired}`, `${filename}: report path mismatch`);
@@ -219,7 +239,17 @@ export async function validate(root) {
   return await checkExamples(root);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href && process.argv[2] === '--builder-report') {
+  const files = process.argv.slice(3);
+  if (files.length === 0) {
+    console.error('--builder-report needs at least one report file');
+    process.exitCode = 1;
+  } else {
+    const { lines, failed } = await checkBuilderReports(files);
+    for (const line of lines) console.error(line);
+    process.exitCode = failed ? 1 : 0;
+  }
+} else if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     for (const warning of await validate(path.resolve(process.argv[2] ?? '.'))) console.error(`warning: ${warning}`);
     console.log('Validated local links, isolated skill packages, metadata, and synthetic examples.');
