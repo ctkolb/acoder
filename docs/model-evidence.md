@@ -139,6 +139,8 @@ The Opus release had no plan-gap blocks, but it was a single, small release, so 
 
 Have the orchestrator state its model and effort at the start of each session, and check the session logs.
 
+The orchestrator's measured calls, tokens and list cost per ticket for v0.3.1, v0.4.0 and v0.4.1 (the v0.4.2 baseline) are in [orchestrator-baseline.md](orchestrator-baseline.md).
+
 ## Where the money goes
 
 Role shares of each finished release's list-price cost. Plan sheets count as builder work.
