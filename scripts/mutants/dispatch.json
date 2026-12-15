@@ -1862,7 +1862,7 @@
     "name": "model-null-refusal-offer",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
     "anchor": "if (mapping === null) return manual(modelRefusal(values.model, models));",
-    "replacement": "if (false) return manual(modelRefusal(values.model, models));",
+    "replacement": "if (mapping === null) return manual(\"model-not-eligible\");",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
@@ -2401,7 +2401,7 @@
     "name": "m-env-read-at-load",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
     "anchor": "export const toolEnv = env => Object.fromEntries(Object.entries(env)",
-    "replacement": "export const toolEnv = env => Object.fromEntries(Object.entries(process.env)",
+    "replacement": "export const toolEnv = env => Object.fromEntries(Object.entries({ ...process.env, ...env })",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
@@ -3160,7 +3160,7 @@
     "name": "r-settings-not-written",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
     "anchor": "writeFileSync(settingsPath, settingsText, { flag: 'wx' });",
-    "replacement": "",
+    "replacement": "writeFileSync(settingsPath, \"{}\\n\", { flag: \"wx\" });",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
