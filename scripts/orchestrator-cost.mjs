@@ -344,16 +344,36 @@ function readLedger(options) {
   return [...tickets.values()];
 }
 
-// The ticket file of a tag: `ticket-<tag>.md` in the release folder or one folder below it.
-function findTicketFile(mailbox, tag) {
+// The ticket file of a tag: `ticket-<tag>.md` in the release folder or one folder below it. The dispatch helper leaves a copy in a `review-<tag>`
+// folder beside the one in the stage folder, so several hits with identical bytes are ONE ticket: the copy in the stage folder (`S<n>`) is the
+// file when there is one, else the copy with the earliest time (the time the boundary uses: birth, or modification with --ignore-birth-time). The choice
+// is returned, for the boundary source. Copies that differ by a byte, or two copies in stage folders, are exit 4: they are not one ticket.
+const STAGE_FOLDER = /^S\d+$/;
+const fileTime = (info, options) => (!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0 ? { at: Math.floor(info.birthtimeMs), source: 'birth' } : { at: Math.floor(info.mtimeMs), source: 'mtime' });
+
+function findTicketFile(options, tag) {
+  const { mailbox } = options;
   const wanted = `ticket-${tag}.md`;
   const found = [];
   for (const entry of readdirSync(mailbox, { withFileTypes: true })) {
-    if (entry.isFile() && entry.name === wanted) found.push(path.join(mailbox, entry.name));
-    if (entry.isDirectory() && existsSync(path.join(mailbox, entry.name, wanted))) found.push(path.join(mailbox, entry.name, wanted));
+    if (entry.isFile() && entry.name === wanted) found.push({ file: path.join(mailbox, entry.name), folder: null });
+    if (entry.isDirectory() && existsSync(path.join(mailbox, entry.name, wanted))) found.push({ file: path.join(mailbox, entry.name, wanted), folder: entry.name });
   }
-  if (found.length > 1) refuse(STATUS.ledger, `the ticket file of ${tag} is in more than one folder`);
-  return found[0] ?? null;
+  if (found.length === 0) return null;
+  const several = `the ticket file of ${tag} is in more than one folder`;
+  if (found.length > 1) {
+    const bytes = file => { try { return readFileSync(file); } catch { return refuse(STATUS.input, 'a ticket file cannot be read'); } };
+    const first = bytes(found[0].file);
+    if (found.some(copy => !first.equals(bytes(copy.file)))) refuse(STATUS.ledger, `${several} and the copies differ`);
+  }
+  for (const copy of found) copy.time = fileTime(statSync(copy.file), options);
+  if (found.length === 1) return { ...found[0].time, copy: null };
+  const staged = found.filter(copy => copy.folder !== null && STAGE_FOLDER.test(copy.folder));
+  if (staged.length > 1) refuse(STATUS.ledger, `${several} (more than one stage folder)`);
+  const pool = staged.length === 1 ? staged : found;
+  // Copies of one time give the same boundary and the same label, so which of them is kept does not reach the output.
+  const chosen = pool.reduce((best, copy) => (copy.time.at < best.time.at ? copy : best));
+  return { ...chosen.time, copy: staged.length === 1 ? 'stage-copy' : 'earliest-copy' };
 }
 
 // Boundary of each ticket, in ledger order: the timed `from null to pending` event, else the birth time of the ticket file, else its modification
@@ -362,10 +382,10 @@ function boundaries(options) {
   const tickets = readLedger(options);
   for (const ticket of tickets) {
     if (ticket.issued !== null) { ticket.at = ticket.issued; ticket.source = 'ledger'; continue; }
-    const file = findTicketFile(options.mailbox, ticket.tag);
+    const file = findTicketFile(options, ticket.tag);
     if (file === null) refuse(STATUS.ledger, `${ticket.tag} has no timed ledger event and no ticket file: no boundary source`);
-    const info = statSync(file);
-    if (!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0) { ticket.at = Math.floor(info.birthtimeMs); ticket.source = 'birth'; } else { ticket.at = Math.floor(info.mtimeMs); ticket.source = 'mtime'; }
+    ticket.at = file.at;
+    ticket.source = file.copy === null ? file.source : `${file.source}:${file.copy}`;
   }
   for (let i = 1; i < tickets.length; i++) {
     if (tickets[i].at <= tickets[i - 1].at) refuse(STATUS.ledger, `ticket boundaries are not strictly increasing: ${tickets[i - 1].tag} then ${tickets[i].tag}`);
