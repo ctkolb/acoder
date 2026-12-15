@@ -158,6 +158,16 @@ test('usage: --start and --end must be ISO times with a zone, in order; a flag g
   assert.equal(run([...stub.args('tickets'), '--start', START]).status, 2);
 }));
 
+test('usage: --out must not be the price file, and its folder must exist', () => withStub(stub => {
+  stub.tickets([[T1, 100]]);
+  plainSession(stub, 's', [['x', 150]]);
+  const prices = stub.prices(PRICE_TABLE);
+  const before = readFileSync(prices, 'utf8');
+  assert.equal(run(stub.args('tickets', ['--prices', prices, '--out', prices])).status, 2);
+  assert.equal(readFileSync(prices, 'utf8'), before);
+  assert.equal(run(stub.args('tickets', ['--out', path.join(stub.root, 'no-such-folder', 'out.json')])).status, 2);
+}));
+
 test('usage: --require-prices needs --prices; calls needs --out', () => withStub(stub => {
   stub.tickets([[T1, 100]]);
   assert.equal(run(stub.args('tickets', ['--require-prices'])).status, 2);
@@ -174,6 +184,8 @@ test('M-6: the four conditions choose a session; each alone excludes one', () =>
   stub.session('no-orchestrator-record', calls(100).map(record => ({ ...record, attributionSkill: 'acoder-builder' })));
   stub.session('has-ticket-agent', calls(100), { agentName: ticketTag(1, 'B-BUILD', 7) });
   stub.session('other-release', [assistant({ id: 'o1', at: 100, blocks: [mentionBlock('x', 'acoder-v0.0.1')] }), assistant({ id: 'o2', at: 101 })], { mention: false });
+  stub.session('release-name-continues', [assistant({ id: 'n1', at: 100, blocks: [mentionBlock('x', `${RELEASE}9`)] }), assistant({ id: 'n2', at: 101 })], { mention: false });
+  stub.session('release-name-follows-a-word', [assistant({ id: 'w1', at: 100, blocks: [mentionBlock('x', `x${RELEASE}`)] }), assistant({ id: 'w2', at: 101 })], { mention: false });
   stub.session('outside-window-before', calls(-500));
   stub.session('outside-window-after', calls(1500));
   stub.tickets([[T1, 50]]);
@@ -182,9 +194,10 @@ test('M-6: the four conditions choose a session; each alone excludes one', () =>
   const failed = Object.fromEntries(result.excluded.map(entry => [entry.session, entry.failed]));
   assert.deepEqual(failed, {
     'no-orchestrator-record': ['orchestrator_records'], 'has-ticket-agent': ['ticket_agent_names'], 'other-release': ['mailbox_mentions'],
+    'release-name-continues': ['mailbox_mentions'], 'release-name-follows-a-word': ['mailbox_mentions'],
     'outside-window-before': ['overlaps_window'], 'outside-window-after': ['overlaps_window'],
   });
-  assert.equal(result.examined, 6);
+  assert.equal(result.examined, 8);
 }));
 
 test('M-6: a chosen session states how many records satisfied each condition', () => withStub(stub => {
@@ -328,6 +341,27 @@ test('M-4: ledger and tickets.json that name different tags are exit 4', () => w
   assert.ok(result.stderr.includes(T2), result.stderr);
 }));
 
+test('M-4: a tag issued twice, an event of a tag that was never issued, and a tag with its ticket file in two folders are exit 4', () => withStub(stub => {
+  plainSession(stub, 's', [['x', 150]]);
+  stub.ledger([issued(T1, 100), issued(T1, 200)], { ticketsJson: false });
+  writeFileSync(path.join(stub.mailbox, 'orchestrator', 'tickets.json'), JSON.stringify({ tickets: [{ tag: T1 }] }));
+  assert.equal(run(stub.args('tickets')).status, 4);
+  stub.ledger([issued(T1, 100), { ts: iso(150), tag: T2, from: 'pending', to: 'active', reason: 'dispatch' }], { ticketsJson: false });
+  // tickets.json names only the issued tag, so the refusal comes from the event of the tag that was never issued.
+  writeFileSync(path.join(stub.mailbox, 'orchestrator', 'tickets.json'), JSON.stringify({ tickets: [{ tag: T1 }] }));
+  const unissued = run(stub.args('tickets'));
+  assert.equal(unissued.status, 4);
+  assert.ok(unissued.stderr.includes(T2), unissued.stderr);
+  stub.ledger([{ at: '2026-03-01', tag: T1, from: null, to: 'pending' }]);
+  stub.ticketFile(T1, 'S1');
+  stub.ticketFile(T1, 'S2');
+  // The file times are those of now, so the window is placed around now; the refusal must be the one about two folders.
+  const around = { start: new Date(Date.now() - 3_600_000).toISOString(), end: new Date(Date.now() + 3_600_000).toISOString() };
+  const result = run(stub.args('tickets', [], around));
+  assert.equal(result.status, 4);
+  assert.ok(result.stderr.includes(T1) && /more than one folder/.test(result.stderr), result.stderr);
+}));
+
 test('M-5: the four usage sums, the cache-write split and the context formula use their own fields', () => withStub(stub => {
   // Distinct primes per field: input 2 and 11, output 3 and 13, cache write 5 and 17 (1h 10, 5m 7), cache read 7 and 19.
   stub.session('s', [assistant({ id: 'm1', at: 100, u: { i: 2, o: 3, c: 5, r: 7 } }), assistant({ id: 'm2', at: 110, u: { i: 11, o: 13, h: 10, m: 7, r: 19 } })]);
@@ -369,8 +403,8 @@ test('M-7: kind and stage come from the tag; a tag that does not follow the patt
   const result = stub.tickets_();
   assert.deepEqual([row(result, ticketTag(3, 'R-SPEC', 4)).kind, row(result, ticketTag(3, 'R-SPEC', 4)).stage], ['R-SPEC', 'S3']);
   assert.deepEqual([row(result, odd).kind, row(result, odd).stage], [null, null]);
-  assert.equal(result.medians['R-SPEC'].n, 1);
-  assert.equal(result.medians.unclassified.n, 1);
+  assert.equal(result.medians['R-SPEC']?.n, 1);
+  assert.equal(result.medians.unclassified?.n, 1);
 }));
 
 test('M-8: a stage closes at the first ticket of the next new stage; a later ticket of an earlier stage does not reopen it', () => withStub(stub => {
@@ -379,7 +413,8 @@ test('M-8: a stage closes at the first ticket of the next new stage; a later tic
   const s1fix = ticketTag(1, 'B-FIX', 3);
   const s3 = ticketTag(3, 'B-BUILD', 4);
   const context = r => ({ r });
-  plainSession(stub, 's', [['a', 150, context(1000)], ['b', 190, context(2000)], ['c', 250, context(3000)], ['d', 390, context(4000)], ['e', 450, context(5000)]]);
+  // The calls at 200 and 400 are at exactly the boundary of the ticket that closes the stage before: they belong to the next stage.
+  plainSession(stub, 's', [['a', 150, context(1000)], ['b', 190, context(2000)], ['b2', 200, context(2500)], ['c', 250, context(3000)], ['d', 390, context(4000)], ['d2', 400, context(4500)], ['e', 450, context(5000)]]);
   stub.tickets([[s1, 100], [s2, 200], [s1fix, 300], [s3, 400]]);
   assert.deepEqual(stub.tickets_().stage_close, [
     { stage: 'S1', closed_by: s2, context_tokens: 2000 },
@@ -389,10 +424,10 @@ test('M-8: a stage closes at the first ticket of the next new stage; a later tic
 }));
 
 test('M-8: calls_after_completed counts the calls of the ticket from its timed completed event, and is null without one', () => withStub(stub => {
-  plainSession(stub, 's', [['a', 120], ['b', 140], ['c', 160], ['d', 170], ['e', 250]]);
+  plainSession(stub, 's', [['a', 120], ['b', 140], ['c', 150], ['d', 160], ['e', 170], ['f', 250]]);
   stub.ledger([issued(T1, 100), { ts: iso(150), tag: T1, from: 'active', to: 'completed', reason: 'intake' }, issued(T2, 200), { at: '2026-03-01', tag: T2, from: 'active', to: 'completed', reason: 'intake' }]);
   const result = stub.tickets_();
-  assert.equal(row(result, T1).calls_after_completed, 2);
+  assert.equal(row(result, T1).calls_after_completed, 3, 'a call at exactly the completed time counts');
   assert.equal(row(result, T2).calls_after_completed, null);
 }));
 
@@ -478,7 +513,7 @@ test('M-11: a rewrite is a call whose cache write is above 50 percent of its con
     assistant({ id: 'equal', at: 100, u: { c: 500, r: 500 } }),
     assistant({ id: 'above', at: 110, u: { c: 501, r: 499 } }),
     assistant({ id: 'below', at: 120, u: { c: 499, r: 501 } }),
-    assistant({ id: 'with-input', at: 130, u: { i: 2, c: 501, r: 497 } }),
+    assistant({ id: 'with-input', at: 130, u: { i: 100, c: 500, r: 400 } }), // input counts in the context: 500 of 1000 is exactly 50, not above
   ]);
   stub.tickets([[T1, 50]]);
   const entry = row(stub.tickets_(), T1);
@@ -640,9 +675,10 @@ const makeRepo = stub => {
 
 // A load of a skill file: the call reads it, one result answers it, the next call's context grows by `tokens`.
 // The reading call has context 1000 and 20 output tokens, so the next call's context is 1020 + tokens.
-const loadRecords = (name, at, chars, tokens, { file = 'acoder-orchestrator/SKILL.md', input = {}, resultExtra = [], error = false, between = [], second = null } = {}) => [
+const loadRecords = (name, at, chars, tokens, { file = 'acoder-orchestrator/SKILL.md', input = {}, resultExtra = [], error = false, before = [], between = [], second = null, skipResult = false, resultId = `${name}-tu` } = {}) => [
   assistant({ id: `${name}-x`, at, u: { i: 100, o: 20, r: 900 }, blocks: [readUse(`${name}-tu`, file, input), ...(second ? [second] : [])] }),
-  toolResult(at + 1, `${name}-tu`, chars, { extra: resultExtra, error }),
+  ...before,
+  ...(skipResult ? [] : [toolResult(at + 1, resultId, chars, { extra: resultExtra, error })]),
   ...between,
   assistant({ id: `${name}-y`, at: at + 2, u: { c: tokens, r: 1020 } }),
 ];
@@ -696,7 +732,7 @@ test('C2: the estimate is bytes divided by the median ratio of the eligible load
   assert.equal(result.tags[0].skills.orchestrator.directed_module.tokens_est, 4);
 }));
 
-test('C2: a partial, concurrent, mixed, interleaved, errored or growth-less load is rejected and counted, not measured', () => withStub(stub => {
+test('C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured', () => withStub(stub => {
   const other = { type: 'tool_use', id: 'other-tu', name: 'Bash', input: { command: 'ls' } };
   stub.session('s', [
     assistant({ id: 'first', at: 90 }),
@@ -706,14 +742,17 @@ test('C2: a partial, concurrent, mixed, interleaved, errored or growth-less load
     ...loadRecords('concurrent', 300, 1000, 500, { second: other }),
     ...loadRecords('mixed', 400, 1000, 500, { resultExtra: [{ type: 'text', text: 'extra block' }] }),
     ...loadRecords('interleaved', 500, 1000, 500, { between: [human(502)] }),
+    ...loadRecords('interleaved-early', 550, 1000, 500, { before: [human(550.5)] }),
     ...loadRecords('errored', 600, 1000, 500, { error: true }),
     ...loadRecords('flat', 700, 1000, 0),
+    ...loadRecords('unanswered', 800, 1000, 500, { skipResult: true }),
+    ...loadRecords('other-result', 900, 1000, 500, { resultId: 'someone-else' }),
   ]);
   stub.tickets([[T1, 50]]);
   const result = parsed(run(stub.args('skill-size', ['--repo', makeRepo(stub), '--tags', 'v1'])));
   assert.equal(result.calibration.eligible_loads, 1);
-  assert.equal(result.calibration.rejected_loads, 7);
-  assert.deepEqual(result.calibration.rejected, { concurrent: 1, error_result: 1, interleaved: 1, mixed: 1, no_growth: 1, partial: 2 });
+  assert.equal(result.calibration.rejected_loads, 10);
+  assert.deepEqual(result.calibration.rejected, { concurrent: 1, error_result: 1, interleaved: 2, mixed: 2, no_growth: 1, no_result: 1, partial: 2 });
   assert.deepEqual(result.calibration.ratio, { median: 2, min: 2, max: 2 });
 }));
 
@@ -840,15 +879,15 @@ const leakyStub = stub => {
     toolResult(121, 'tu-a', 10),
     { ...assistant({ id: 'b', at: 130, u: { i: 1_000 }, blocks: [readUse('tu-b', 'acoder-orchestrator/SKILL.md'), { type: 'text', text: MARKERS.text }] }), cwd: MARKERS.home },
     { type: 'user', timestamp: iso(131), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-b', content: MARKERS.result }] } },
-    { type: 'user', timestamp: iso(132), origin: { kind: 'human' }, message: { role: 'user', content: MARKERS.prompt }, cwd: MARKERS.home },
     assistant({ id: 'c', at: 140, u: { i: 1_100 } }),
+    { type: 'user', timestamp: iso(150), origin: { kind: 'human' }, message: { role: 'user', content: MARKERS.prompt }, cwd: MARKERS.home },
   ];
   stub.session('s', calls);
   stub.ledger([{ ...issued(T1, 100), reason: MARKERS.reason }]);
   return calls;
 };
 const leakChecks = (stub, outputs) => {
-  const needles = [...Object.values(MARKERS), stub.root, os.tmpdir()];
+  const needles = [...Object.values(MARKERS), homeLike, stub.root, os.tmpdir()];
   for (const [what, text] of outputs) for (const needle of needles) assert.equal(text.includes(needle), false, `${what} holds ${needle}`);
 };
 
