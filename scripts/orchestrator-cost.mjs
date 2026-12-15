@@ -251,9 +251,13 @@ function readSession(file, mention) {
   return session;
 }
 
-// A load of a skill file is eligible when one assistant call reads the file in full and the one tool result that answers it follows, then the next
-// call, with no other tool result or user record in between. Anything else is rejected, with the reason. The tokens of the result are the growth of
-// the context from this call to the next, less this call's output.
+// A load of a skill file is eligible when one assistant message reads skill files in full and the tool results that answer it follow, then the next
+// call, with no other tool result or user record in between. The message may read several files in parallel: the records of one message id are
+// one call, whose results are the user records that follow it before the next call, and the group is ONE load: its characters are the sum over the
+// results, its tokens are the growth of the context from this call to the next, less this call's output. Anything else is rejected, with the reason:
+// a tool use that is not a full read of a skill file (concurrent), a read with an offset or a limit (partial), no result (no_result), a user record
+// that holds no result (interleaved), results that are not exactly those of the message's reads or another block beside them (mixed), an errored
+// result (error_result), no call after the results (no_next_call), no growth of the context (no_growth).
 function evaluateLoads(session) {
   for (const [index, event] of session.events.entries()) {
     if (event.kind !== 'call') continue;
@@ -262,19 +266,21 @@ function evaluateLoads(session) {
     if (skillUses.length === 0) continue;
     const file = skillUses[0].skill;
     const rejected = reject => { call.load = { file, eligible: false, reject, result_chars: null, result_tokens: null }; };
-    if (call.uses.length !== 1) { rejected('concurrent'); continue; }
-    if (skillUses[0].partial) { rejected('partial'); continue; }
-    const answer = session.events[index + 1];
-    if (answer === undefined || answer.kind !== 'user') { rejected('no_result'); continue; }
-    if (answer.results.length === 0) { rejected('interleaved'); continue; }
-    if (answer.results.length !== 1 || answer.other > 0 || answer.results[0].id !== skillUses[0].id) { rejected('mixed'); continue; }
-    if (answer.results[0].error) { rejected('error_result'); continue; }
-    const next = session.events[index + 2];
+    if (skillUses.length !== call.uses.length) { rejected('concurrent'); continue; }
+    if (skillUses.some(use => use.partial)) { rejected('partial'); continue; }
+    const answers = [];
+    for (let at = index + 1; session.events[at]?.kind === 'user'; at++) answers.push(session.events[at]);
+    if (answers.length === 0) { rejected('no_result'); continue; }
+    if (answers.some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }
+    const results = answers.flatMap(answer => answer.results);
+    const wanted = new Set(skillUses.map(use => use.id));
+    if (answers.some(answer => answer.other > 0) || results.length !== skillUses.length || !results.every(result => wanted.has(result.id)) || new Set(results.map(result => result.id)).size !== results.length) { rejected('mixed'); continue; }
+    if (results.some(result => result.error)) { rejected('error_result'); continue; }
+    const next = session.events[index + 1 + answers.length];
     if (next === undefined) { rejected('no_next_call'); continue; }
-    if (next.kind !== 'call') { rejected('interleaved'); continue; }
     const tokens = contextOf(next.call) - contextOf(call) - call.usage.output;
     if (tokens <= 0) { rejected('no_growth'); continue; }
-    call.load = { file, eligible: true, reject: null, result_chars: answer.results[0].chars, result_tokens: tokens };
+    call.load = { file, eligible: true, reject: null, result_chars: results.reduce((sum, result) => sum + result.chars, 0), result_tokens: tokens };
   }
 }
 
