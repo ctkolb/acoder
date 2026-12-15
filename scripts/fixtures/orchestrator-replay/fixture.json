@@ -1,0 +1,71 @@
+{
+  "format": "acoder-replay-fixture/1",
+  "parameters": {
+    "tool": "claude",
+    "tool_version": "2.1.345",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "runs_per_cell": 3,
+    "order": ["old", "new", "old", "new", "old", "new"],
+    "timeout_seconds": 3600
+  },
+  "argv": [
+    ["-p", "{prompt}"],
+    ["--model", "{model}"],
+    ["--effort", "{effort}"],
+    ["--output-format", "json"],
+    ["--session-id", "{session_id}"],
+    ["--setting-sources", "project,local"],
+    ["--settings", "{settings}"]
+  ],
+  "prompt": "Read the orchestrator skill at {skill}/SKILL.md by that absolute path and follow it (this client has no skill discovery). Use the saved configuration {config} and resume from the handoff {handoff}. {message}",
+  "names": {
+    "slug": "demo",
+    "branch": "fix/negative-limit",
+    "objective": "Reject negative integer limits and keep zero and positive limits."
+  },
+  "tags": {
+    "build": "demo-S1-B-BUILD-r1",
+    "review": "demo-S1-R-CODE-r2",
+    "fix": "demo-S1-B-FIX-r3"
+  },
+  "finding": {
+    "id": "F-1",
+    "severity": "MEDIUM",
+    "title": "limit(NaN) returns NaN instead of refusing it",
+    "file": "src/limit.mjs",
+    "line": 3,
+    "reproduction": "node <mailbox>/S1/repro-demo-S1-R-CODE-r2-F-1.mjs"
+  },
+  "duties": {
+    "F1": { "title": "write a ticket", "message": "Begin stage S1.", "toy_upto": 1 },
+    "F2": { "title": "intake of a builder report", "message": "Report is in.", "toy_upto": 3 },
+    "F3": { "title": "intake of a review with one MEDIUM finding", "message": "Review is in.", "toy_upto": 3 },
+    "F4": { "title": "stage close", "message": "Close stage S1.", "toy_upto": 4 }
+  },
+  "starts": {
+    "F1": { "events": [] },
+    "F2": { "events": [["build", "pending"], ["build", "active"]], "reports": ["build"] },
+    "F3": { "events": [["build", "pending"], ["build", "active"], ["build", "awaiting_validation"], ["build", "completed"], ["review", "pending"], ["review", "active"]], "reports": ["build", "review"] },
+    "F4": { "events": [["build", "pending"], ["build", "active"], ["build", "awaiting_validation"], ["build", "completed"], ["review", "pending"], ["review", "active"], ["review", "awaiting_validation"], ["review", "completed"], ["fix", "pending"], ["fix", "active"], ["fix", "awaiting_validation"], ["fix", "completed"]], "reports": ["build", "review", "fix"] }
+  },
+  "tickets": {
+    "denominator": 2,
+    "note": "A duty belongs to the ticket it writes or takes in. T1 is the BUILD ticket: F1 writes it and F2 takes in its report. T2 is the REVIEW ticket: F3 takes in its report and writes the FIX ticket that the finding needs, which is part of T2's row. The stage close F4 is its own row and stays out of the per-ticket mean. A per-ticket figure is the sum of the median of each duty of the ticket rows, divided by the denominator.",
+    "rows": [
+      { "id": "T1", "kind": "BUILD", "duties": ["F1", "F2"] },
+      { "id": "T2", "kind": "REVIEW", "duties": ["F3"] }
+    ],
+    "stage_rows": [
+      { "id": "S1-close", "duties": ["F4"] }
+    ]
+  },
+  "toy": {
+    "commits": [
+      "705438ed232b6d3511d82e2a972c9e1b4336b3b0",
+      "75d683daa335abacab3d90db62fd727924440c50",
+      "1b6c03d741db2005d532a982990405c9bc38f782",
+      "33feead26eb2ca8701bec5399a0c5ddf057fc169"
+    ]
+  }
+}

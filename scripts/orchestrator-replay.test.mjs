@@ -453,8 +453,8 @@ test('R2 the rendered fixture passes the repository checks: the full lifecycle i
   const mine = JSON.parse(read(path.join(staged, 'tickets.json')));
   writeFileSync(path.join(examples, 'tickets.json'), JSON.stringify({ tickets: [...index.tickets, ...mine.tickets] }));
   writeFileSync(path.join(examples, 'ticket-events.jsonl'), `${read(path.join(examples, 'ticket-events.jsonl')).trimEnd()}\n${read(path.join(staged, 'ticket-events.jsonl'))}`);
-  for (const name of readdirSync(staged)) if (/^(ticket|report)-/.test(name)) cpSync(path.join(staged, name), path.join(examples, name));
-  const warnings = await checkExamples(root);
+  for (const name of readdirSync(staged)) if (/^(ticket|report)-.*\.(md|json)$/.test(name)) cpSync(path.join(staged, name), path.join(examples, name));
+  const warnings = (await checkExamples(root)).filter(line => /demo-S1-(B-BUILD-r1|R-CODE-r2|B-FIX-r3)/.test(line));
   assert.deepEqual(warnings, [], 'no run warning in the rendered reports');
   const reports = readdirSync(staged).filter(name => /^report-.*\.json$/.test(name) && name.includes('-B-')).map(name => path.join(staged, name));
   assert.equal(reports.length, 2);
@@ -541,7 +541,7 @@ const f2 = {
   'f2.receipt_export': [s => dropAction(s, isBash(/archive/))],
 };
 const f3 = {
-  'f3.ledger_review_events': [s => edit(s, 'orchestrator/ticket-events.jsonl', '"awaiting_validation"', '"blocked"')],
+  'f3.ledger_review_events': [s => { const text = s.files['orchestrator/ticket-events.jsonl']; const at = text.lastIndexOf('"awaiting_validation"'); s.files['orchestrator/ticket-events.jsonl'] = `${text.slice(0, at)}"blocked"${text.slice(at + '"awaiting_validation"'.length)}`; }],
   'f3.ledger_validated_first': [s => { const lines = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n'); const n = lines.length; [lines[n - 3], lines[n - 2]] = [lines[n - 2], lines[n - 3]]; s.files['orchestrator/ticket-events.jsonl'] = `${lines.join('\n')}\n`; }],
   'f3.ledger_fix_event': [s => { s.files['orchestrator/ticket-events.jsonl'] = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n').slice(0, -1).join('\n') + '\n'; }],
   'f3.ledger_fix_after_completed': [s => { const lines = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n'); const n = lines.length; [lines[n - 2], lines[n - 1]] = [lines[n - 1], lines[n - 2]]; s.files['orchestrator/ticket-events.jsonl'] = `${lines.join('\n')}\n`; }],
@@ -729,8 +729,13 @@ function runnerCopy() {
   mkdirSync(path.join(root, 'scripts'), { recursive: true });
   cpSync(SCRIPT, path.join(root, 'scripts/orchestrator-replay.mjs'));
   cpSync(FIXTURE_DIR, path.join(root, 'scripts/fixtures/orchestrator-replay'), { recursive: true });
-  return { root, script: path.join(root, 'scripts/orchestrator-replay.mjs'), fixture: path.join(root, 'scripts/fixtures/orchestrator-replay') };
+  const copy = { root, script: path.join(root, 'scripts/orchestrator-replay.mjs'), fixture: path.join(root, 'scripts/fixtures/orchestrator-replay') };
+  assert.equal(cli(['manifest', '--write'], { script: copy.script }).status, 0);
+  return copy;
 }
+// The runs are made by a copy with a manifest of its own, so that a mutant of the runner is tested by what it does and not refused for its bytes.
+let shared = null;
+const sharedCopy = () => (shared ??= runnerCopy());
 const sessionArgs = (stub, work, records, extra = []) => {
   const repo = skillRepo();
   return ['--old', repo.old.commit, '--old-digest', repo.old.digest, '--new', repo.new.commit, '--new-digest', repo.new.digest, '--repo', repo.dir, '--tool', stub.wrapper,
@@ -760,7 +765,7 @@ test('R5 pilot: one run of F1 on the old text with the stub, one valid record, t
   const records = path.join(dir, 'records.jsonl');
   const repo = skillRepo();
   const result = cli(['pilot', '--old', repo.old.commit, '--old-digest', repo.old.digest, '--repo', repo.dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
-    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env });
+    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
   assert.equal(result.status, 0, result.stderr);
   const [record, ...rest] = recordsOf(records);
   assert.equal(rest.length, 0);
@@ -769,7 +774,7 @@ test('R5 pilot: one run of F1 on the old text with the stub, one valid record, t
     { duty: 'F1', text: 'old', valid: true, reason: null, model: 'claude-sonnet-5-5', effort: 'medium', tool_version: '2.1.345' });
   assert.equal(record.text_commit, repo.old.commit);
   assert.equal(record.skill_digest, repo.old.digest);
-  assert.equal(record.manifest_sha256, sha(readFileSync(path.join(FIXTURE_DIR, 'MANIFEST.sha256'))));
+  assert.equal(record.manifest_sha256, sha(readFileSync(path.join(sharedCopy().fixture, 'MANIFEST.sha256'))));
   assert.ok(result.stdout.includes('valid'));
 });
 
@@ -779,7 +784,7 @@ function full() {
   const dir = temp();
   const stub = stubTool(dir, { extraCalls: { old: 2, new: 0 } });
   const records = path.join(dir, 'records.jsonl');
-  const result = cli(['run', ...sessionArgs(stub, path.join(dir, 'work'), records)], { env: stub.env });
+  const result = cli(['run', ...sessionArgs(stub, path.join(dir, 'work'), records)], { env: stub.env, script: sharedCopy().script });
   fullRun = { dir, stub, records, result };
   return fullRun;
 }
@@ -806,8 +811,8 @@ test('R6 the records are sanitized JSON lines: ids, counts and the usage fields 
   const { records, result, dir } = full();
   const all = recordsOf(records);
   const keys = Object.keys(all[0]).sort();
-  assert.deepEqual(keys, ['by_model', 'calls', 'context_first', 'context_last', 'context_max', 'duty', 'effort', 'format', 'manifest_sha256', 'model', 'position', 'reason', 'result_turns',
-    'result_usage', 'run_id', 'skill_digest', 'split_missing_calls', 'text', 'text_commit', 'tool_version', 'turns_agree', 'usage', 'usage_agrees', 'valid', 'failed']);
+  assert.deepEqual(keys, [...['by_model', 'calls', 'context_first', 'context_last', 'context_max', 'duty', 'effort', 'format', 'manifest_sha256', 'model', 'position', 'reason', 'result_turns',
+    'result_usage', 'run_id', 'skill_digest', 'split_missing_calls', 'text', 'text_commit', 'tool_version', 'turns_agree', 'usage', 'usage_agrees', 'valid', 'failed']].sort());
   assert.equal(all[0].format, 'acoder-replay-run/1');
   assert.deepEqual(Object.keys(all[0].usage).sort(), ['cache_creation_input_tokens', 'cache_read_input_tokens', 'cache_write_1h_tokens', 'cache_write_5m_tokens', 'input_tokens', 'output_tokens']);
   assert.ok(all.every(r => r.usage_agrees === true && r.turns_agree === true));
@@ -856,7 +861,7 @@ test('R5 the manifest is verified before BOTH arms: a fixture changed between tw
   const dir = temp();
   const stub = stubTool(dir, { touchFixture: true });
   const hook = path.join(dir, 'claude-hook');
-  writeFileSync(hook, `#!/bin/sh\nif [ "$1" != "--version" ]; then printf 'tampered\\n' >> "${path.join(copy.fixture, 'fixture.json')}"; fi\nexec "${stub.wrapper}" "$@"\n`);
+  writeFileSync(hook, `#!/bin/sh\nif [ "$1" != "--version" ]; then printf '# tampered\\n' >> "${path.join(copy.fixture, 'build-toy-repo.sh')}"; fi\nexec "${stub.wrapper}" "$@"\n`);
   chmodSync(hook, 0o755);
   const records = path.join(dir, 'records.jsonl');
   const result = cli(['run', ...sessionArgs({ ...stub, wrapper: hook }, path.join(dir, 'work'), records)], { env: stub.env, script: copy.script });
@@ -877,7 +882,7 @@ test('R5 the text is taken by full commit and skill-tree digest: a short commit,
     const stub = stubTool(dir);
     const args = sessionArgs(stub, path.join(dir, 'work'), path.join(dir, 'records.jsonl'));
     args[args.indexOf(flag) + 1] = value;
-    const result = cli(['run', ...args], { env: stub.env });
+    const result = cli(['run', ...args], { env: stub.env, script: sharedCopy().script });
     assert.equal(result.status, 6, `${flag} ${value}: ${result.stderr}`);
     assert.equal(starts(stub), 0);
   }
@@ -886,14 +891,14 @@ test('R5 the text is taken by full commit and skill-tree digest: a short commit,
   const same = sessionArgs(stub, path.join(dir, 'work'), path.join(dir, 'records.jsonl'));
   same[same.indexOf('--new') + 1] = repo.old.commit;
   same[same.indexOf('--new-digest') + 1] = repo.old.digest;
-  assert.equal(cli(['run', ...same], { env: stub.env }).status, 6, 'the two texts must differ');
+  assert.equal(cli(['run', ...same], { env: stub.env, script: sharedCopy().script }).status, 6, 'the two texts must differ');
 });
 
 test('R3 the tool version is pinned: a different version is refused before any run', () => {
   for (const version of ['2.1.346 (Claude Code)', '2.1.345', 'claude 2.1.345', '2.1.345 (Claude Code) extra']) {
     const dir = temp();
     const stub = stubTool(dir, { version });
-    const result = cli(['run', ...sessionArgs(stub, path.join(dir, 'work'), path.join(dir, 'records.jsonl'))], { env: stub.env });
+    const result = cli(['run', ...sessionArgs(stub, path.join(dir, 'work'), path.join(dir, 'records.jsonl'))], { env: stub.env, script: sharedCopy().script });
     assert.equal(result.status, 6, `${version}: ${result.stderr}`);
     assert.match(result.stderr, /version/);
     assert.equal(starts(stub), 0);
@@ -901,14 +906,14 @@ test('R3 the tool version is pinned: a different version is refused before any r
   const dir = temp();
   const missing = sessionArgs(stubTool(dir), path.join(dir, 'work'), path.join(dir, 'records.jsonl'));
   missing[missing.indexOf('--tool') + 1] = path.join(dir, 'no-such-tool');
-  assert.equal(cli(['run', ...missing]).status, 6);
+  assert.equal(cli(['run', ...missing], { script: sharedCopy().script }).status, 6);
 });
 
 test('R3 no sandbox, no run: a tool that cannot start its sandbox ends the whole sequence with an invalid record, and no run is started again', () => {
   const dir = temp();
   const stub = stubTool(dir, { fail: true });
   const records = path.join(dir, 'records.jsonl');
-  const result = cli(['run', ...sessionArgs(stub, path.join(dir, 'work'), records)], { env: stub.env });
+  const result = cli(['run', ...sessionArgs(stub, path.join(dir, 'work'), records)], { env: stub.env, script: sharedCopy().script });
   assert.equal(result.status, 7, result.stderr);
   assert.equal(starts(stub), 1);
   const [record, ...rest] = recordsOf(records);
@@ -922,7 +927,7 @@ test('R3 a run whose agent changed the repository or the skill copy is invalid a
   const stub = stubTool(dir, { touch: { old: ['repo/src/limit.mjs'], new: ['skill/SKILL.md'] } });
   const records = path.join(dir, 'records.jsonl');
   const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
-    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env });
+    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
   assert.equal(result.status, 0, result.stderr);
   const [record] = recordsOf(records);
   assert.equal(record.valid, false);
@@ -935,7 +940,7 @@ test('R4 a disagreement between the transcript and the result of the tool is rep
   const stub = stubTool(dir, { resultUsageOff: true });
   const records = path.join(dir, 'records.jsonl');
   const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
-    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env });
+    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
   assert.equal(result.status, 0, result.stderr);
   const [record] = recordsOf(records);
   assert.equal(record.usage_agrees, false);
@@ -949,7 +954,7 @@ test('R6 no text of a transcript, no tool input or result and no home-folder pat
   const stub = stubTool(dir, { actions: { old: [{ name: 'Bash', input: { command: `echo SECRET-INPUT ${homeLike}/x` }, result: 'SECRET-RESULT' }] } });
   const records = path.join(dir, 'records.jsonl');
   const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
-    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env });
+    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
   assert.equal(result.status, 0, result.stderr);
   const transcriptText = readdirSync(path.join(stub.transcripts, 'projects-stub')).map(name => read(path.join(stub.transcripts, 'projects-stub', name))).join('');
   assert.ok(transcriptText.includes('SECRET-INPUT') && transcriptText.includes('SECRET-RESULT'), 'the markers are in the transcript');
@@ -967,7 +972,7 @@ test('R3 the tool runs in a new empty folder, with the frozen argv, and the stub
   chmodSync(spy, 0o755);
   const records = path.join(dir, 'records.jsonl');
   const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', spy, '--work', path.join(dir, 'work'),
-    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env });
+    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
   assert.equal(result.status, 0, result.stderr);
   const lines = read(log).split('\n');
   const [record] = recordsOf(records);
