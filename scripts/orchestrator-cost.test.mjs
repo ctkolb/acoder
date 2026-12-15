@@ -1115,11 +1115,12 @@ const groupRecords = (name, at, reads, tokens, { layout = 'interleaved', between
 };
 
 test('F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message\'s', () => withStub(stub => {
+  const repo = makeRepo(stub);
   for (const layout of ['interleaved', 'records-first', 'joined']) {
     const session = [assistant({ id: 'first', at: 90 }), ...groupRecords('g', 100, [{ chars: 1000 }, { chars: 1500, file: 'acoder-orchestrator/references/role.md' }], 1000, { layout }), ...loadRecords('single', 200, 1000, 500)];
     stub.session('s', session);
     stub.tickets([[T1, 50]]);
-    const result = parsed(run(stub.args('skill-size', ['--repo', makeRepo(stub), '--tags', 'v1'])));
+    const result = parsed(run(stub.args('skill-size', ['--repo', repo, '--tags', 'v1'])));
     assert.equal(result.calibration.eligible_loads, 2, layout);
     assert.equal(result.calibration.rejected_loads, 0, layout);
     assert.deepEqual(result.calibration.ratio, { median: 2.25, min: 2, max: 2.5 }, layout);
@@ -1150,21 +1151,25 @@ test('F-2: a parallel group with a read that is not a skill file is rejected (co
 test('F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows', () => withStub(stub => {
   const group = (name, at, options = {}) => groupRecords(name, at, [{ chars: 1000 }, { chars: 1500, file: 'acoder-orchestrator/references/role.md' }], 1000, options);
   const errored = records => records.map(record => (record.type === 'user' ? { ...record, message: { ...record.message, content: record.message.content.map(block => ({ ...block, is_error: true })) } } : record));
-  const strangers = records => records.map(record => (record.type === 'user' ? { ...record, message: { ...record.message, content: record.message.content.map(block => ({ ...block, tool_use_id: 'someone-else' })) } } : record));
-  const tail = group('tail', 700); tail.pop();
+  let stranger = 0;
+  const strangers = records => records.map(record => (record.type === 'user' ? { ...record, message: { ...record.message, content: record.message.content.map(block => ({ ...block, tool_use_id: `someone-else-${stranger++}` })) } } : record));
+  // Two results that both answer the first read: as many results as reads, each of them a known id, and still not the results of the two reads.
+  const twice = records => records.map(record => (record.type === 'user' ? { ...record, message: { ...record.message, content: record.message.content.map(block => ({ ...block, tool_use_id: READ_ID('twice', 0) })) } } : record));
+  const tail = group('tail', 800); tail.pop();
   stub.session('s', [
     assistant({ id: 'first', at: 90 }),
     ...group('prompt', 100, { between: [human(104)] }),
     ...group('missing', 200).filter((record, index, all) => index !== all.findIndex(other => other.type === 'user')),
     ...errored(group('error', 300)),
     ...strangers(group('strangers', 400)),
+    ...twice(group('twice', 600)),
     ...group('ok', 500),
     ...tail,
   ]);
   stub.tickets([[T1, 50]]);
   const result = parsed(run(stub.args('skill-size', ['--repo', makeRepo(stub), '--tags', 'v1'])));
   assert.equal(result.calibration.eligible_loads, 1);
-  assert.deepEqual(result.calibration.rejected, { error_result: 1, interleaved: 1, mixed: 2, no_next_call: 1 });
+  assert.deepEqual(result.calibration.rejected, { error_result: 1, interleaved: 1, mixed: 3, no_next_call: 1 });
 }));
 
 test('F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing', () => withStub(stub => {
@@ -1194,4 +1199,13 @@ test('F-3: an excluded session that fails several conditions is counted once, un
   const result = parsed(run(stub.args('sessions')));
   assert.deepEqual(result.excluded, { total: 2, by_reason: { ticket_agent_names: 1, orchestrator_records: 0, overlaps_window: 1, mailbox_mentions: 0 } });
   assert.equal(result.examined, 3);
+}));
+
+test('F-1: a copy that cannot be read (here a folder of that name) is exit 3 with a fixed line, not an internal error and not a guess', () => withStub(stub => {
+  copiesScenario(stub, [['S1', 100]]);
+  mkdirSync(path.join(stub.mailbox, `review-${T1}`, `ticket-${T1}.md`), { recursive: true });
+  const result = run(stub.args('tickets', ['--ignore-birth-time']));
+  assert.equal(result.status, 3, result.stderr);
+  assert.equal(result.stderr.trim(), 'orchestrator-cost: a ticket file cannot be read');
+  assert.equal(result.stdout, '');
 }));
