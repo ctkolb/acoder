@@ -43,6 +43,7 @@ const KIND = /^[A-Za-z0-9._-]+?-(S\d+)-([A-Z]+-[A-Z_]+)-r\d+$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 const SKILL_FILE = /(?:^|\/)skills\/(acoder-(?:orchestrator|builder|reviewer))\/(SKILL\.md|references\/(?:role|directed)\.md)$/;
 const SKILLS = ['orchestrator', 'builder', 'reviewer'];
+const EXCLUSION_ORDER = ['ticket_agent_names', 'orchestrator_records', 'overlaps_window', 'mailbox_mentions'];
 
 // ---- Arguments --------------------------------------------------------------------------------------------------------
 
@@ -292,7 +293,10 @@ function chooseSessions(options) {
   const mention = new RegExp(`(?<![\\w.-])${escapeRegExp(path.basename(path.resolve(options.mailbox)))}(?![\\w.-])`);
   const files = readdirSync(options.transcripts, { withFileTypes: true }).filter(entry => entry.isFile() && entry.name.endsWith('.jsonl')).map(entry => entry.name).sort();
   const chosen = [];
-  const excluded = [];
+  // An excluded session is only counted, once, under the first of its failed conditions in the order of EXCLUSION_ORDER: the order puts first the
+  // conditions that a transcript keeps as it grows (an agent name stays), and last the one that growth can change (a tool input that names the
+  // folder, as the running tool's own transcript does). No per-session detail is kept, so what a growing excluded transcript does cannot reach the output.
+  const excluded = Object.fromEntries(EXCLUSION_ORDER.map(reason => [reason, 0]));
   for (const name of files) {
     const session = readSession(path.join(options.transcripts, name), mention);
     session.conditions = {
@@ -300,14 +304,14 @@ function chooseSessions(options) {
       overlaps_window: session.first !== null && session.first < options.endMs && session.last >= options.startMs,
     };
     const failed = [];
-    if (session.conditions.orchestrator_records === 0) failed.push('orchestrator_records');
     if (session.conditions.ticket_agent_names > 0) failed.push('ticket_agent_names');
-    if (session.conditions.mailbox_mentions === 0) failed.push('mailbox_mentions');
+    if (session.conditions.orchestrator_records === 0) failed.push('orchestrator_records');
     if (!session.conditions.overlaps_window) failed.push('overlaps_window');
+    if (session.conditions.mailbox_mentions === 0) failed.push('mailbox_mentions');
     const all = [...session.calls.values()];
     session.included = all.filter(call => call.at >= options.startMs && call.at < options.endMs);
     session.gaps = { before_start: all.filter(call => call.at < options.startMs).length, at_or_after_end: all.filter(call => call.at >= options.endMs).length };
-    if (failed.length === 0) chosen.push(session); else excluded.push({ session: session.name, failed });
+    if (failed.length === 0) chosen.push(session); else excluded[failed[0]]++;
   }
   return { chosen, excluded, examined: files.length };
 }
@@ -599,7 +603,7 @@ function sessionsCommand(options) {
       session: session.name, first: new Date(session.first).toISOString(), last: new Date(session.last).toISOString(), calls: session.included.length, calls_total: session.calls.size,
       ...session.gaps, conditions: session.conditions,
     })),
-    excluded,
+    excluded: { total: Object.values(excluded).reduce((sum, count) => sum + count, 0), by_reason: excluded },
   };
 }
 
