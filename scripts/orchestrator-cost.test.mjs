@@ -191,12 +191,9 @@ test('M-6: the four conditions choose a session; each alone excludes one', () =>
   stub.tickets([[T1, 50]]);
   const result = parsed(run(stub.args('sessions')));
   assert.deepEqual(sessionNames(result), ['control']);
-  const failed = Object.fromEntries(result.excluded.map(entry => [entry.session, entry.failed]));
-  assert.deepEqual(failed, {
-    'no-orchestrator-record': ['orchestrator_records'], 'has-ticket-agent': ['ticket_agent_names'], 'other-release': ['mailbox_mentions'],
-    'release-name-continues': ['mailbox_mentions'], 'release-name-follows-a-word': ['mailbox_mentions'],
-    'outside-window-before': ['overlaps_window'], 'outside-window-after': ['overlaps_window'],
-  });
+  // F-3 (fix round): an excluded session is no longer listed with its own failed conditions; the output holds counts by reason. Every session
+  // above fails exactly one condition, so the counts say the same as the former per-session lists: each condition alone excludes its sessions.
+  assert.deepEqual(result.excluded, { total: 7, by_reason: { ticket_agent_names: 1, orchestrator_records: 1, overlaps_window: 2, mailbox_mentions: 3 } });
   assert.equal(result.examined, 8);
 }));
 
@@ -1027,4 +1024,174 @@ test('M-10: --out works for sessions, tickets and skill-size, writing the same J
     assert.equal(written.stdout, '');
     assert.equal(readFileSync(target, 'utf8'), plain.stdout);
   }
+}));
+
+// ---- Fix round (ticket acoder-S1-B-FIX-r5): F-1 identical ticket copies, F-2 parallel skill loads, F-3 a stable sessions output ------------
+
+const LEDGER_DATE_ONLY = tag => [{ at: '2026-03-01', tag, from: null, to: 'pending', reason: 'issued' }];
+
+// A ticket file with explicit bytes in a folder of the mailbox, its modification time set to `seconds` of the window (the tests that place a
+// boundary use --ignore-birth-time, so the time a copy is born at cannot decide the result).
+const copyOf = (stub, tag, folder, seconds, tail = '') => {
+  const file = path.join(stub.mailbox, folder, `ticket-${tag}.md`);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `TICKET ${tag}\nTo: BUILDER\n${tail}`);
+  utimesSync(file, new Date(BASE + seconds * 1000), new Date(BASE + seconds * 1000));
+  return file;
+};
+
+// One ticket with no timed ledger event (its boundary is a file time) and calls at 90, 150 and 160 seconds.
+const copiesScenario = (stub, copies) => {
+  stub.ledger(LEDGER_DATE_ONLY(T1));
+  plainSession(stub, 's', [['pre', 90], ['a', 150], ['b', 160]]);
+  for (const [folder, seconds, tail] of copies) copyOf(stub, T1, folder, seconds, tail);
+};
+
+test('F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so', () => withStub(stub => {
+  const single = withStub(alone => { copiesScenario(alone, [['S1', 100]]); return alone.tickets_(['--ignore-birth-time']); });
+  // The review copy is the older one: a rule that took the earliest copy would put the boundary at 50 seconds and the 90-second call into the ticket.
+  copiesScenario(stub, [['review-' + T1, 50], ['S1', 100]]);
+  const result = stub.tickets_(['--ignore-birth-time']);
+  assert.equal(row(result, T1).boundary, iso(100));
+  assert.equal(row(result, T1).boundary_source, 'mtime:stage-copy');
+  assert.equal(result.pre.calls, 1);
+  assert.equal(row(result, T1).calls, 2);
+  // The same numbers as the one copy; only the boundary source differs.
+  const strip = value => ({ ...value, tickets: value.tickets.map(entry => ({ ...entry, boundary_source: null })) });
+  assert.deepEqual(strip(result), strip(single));
+  ok(run(stub.args('calls', ['--ignore-birth-time', '--out', stub.output])));
+  const sources = new Set(readLines(stub.output).filter(record => record.type === 'call' && record.ticket === T1).map(record => record.boundary_source));
+  assert.deepEqual([...sources], ['mtime:stage-copy']);
+}));
+
+test('F-1: with the born-at time of the files the source names the choice too (birth or modification time, by the file system)', () => withStub(stub => {
+  stub.ledger(LEDGER_DATE_ONLY(T1));
+  stub.ticketFile(T1, `review-${T1}`);
+  stub.ticketFile(T1, 'S1');
+  const around = { start: new Date(Date.now() - 3_600_000).toISOString(), end: new Date(Date.now() + 3_600_000).toISOString() };
+  const result = parsed(run(stub.args('tickets', [], around)));
+  assert.match(row(result, T1).boundary_source, /^(birth|mtime):stage-copy$/);
+}));
+
+test('F-1: identical copies and no stage folder: the earliest copy sets the boundary, and the source says so', () => withStub(stub => {
+  // The later folder name sorts first, so neither the order of the folders nor the order of their names can be the reason for the choice.
+  copiesScenario(stub, [['review-a', 120], ['review-b', 100]]);
+  const result = stub.tickets_(['--ignore-birth-time']);
+  assert.equal(row(result, T1).boundary, iso(100));
+  assert.equal(row(result, T1).boundary_source, 'mtime:earliest-copy');
+}));
+
+test('F-1: copies that differ in a byte are exit 4 naming the tag, and the inputs are left as they were', () => withStub(stub => {
+  copiesScenario(stub, [['S1', 100], ['review-' + T1, 100, 'one more line\n']]);
+  const before = snapshot(stub.root);
+  for (const command of [stub.args('tickets', ['--ignore-birth-time']), stub.args('calls', ['--ignore-birth-time', '--out', stub.output])]) {
+    const result = run(command);
+    assert.equal(result.status, 4, result.stderr);
+    assert.ok(result.stderr.includes(T1) && /more than one folder/.test(result.stderr), result.stderr);
+    assert.equal(result.stdout, '');
+  }
+  assert.deepEqual(snapshot(stub.root), before);
+}));
+
+// The reading call has context 1000 (input 100 + cache read 900) and 20 output tokens, so the next call's context is 1020 + tokens and the
+// context step of the message is tokens. By hand, for the test below: two reads of 1000 and 1500 characters answered in one step of 1000
+// tokens give 2500 / 1000 = 2.5 characters per token; a single load of 1000 characters and 500 tokens gives 2.0; the median of [2.5, 2.0] is 2.25.
+const READ_ID = (name, index) => `${name}-tu${index}`;
+const otherRead = id => ({ type: 'tool_use', id, name: 'Read', input: { file_path: `${homeLike}/docs/not-a-skill.md` } });
+// The layouts the client writes for parallel tool calls: the records of one message id with each result after its record (as in the real
+// transcripts), the records first and the results after, or one user record that holds every result.
+const groupRecords = (name, at, reads, tokens, { layout = 'interleaved', between = [] } = {}) => {
+  const u = { i: 100, o: 20, r: 900 };
+  const blocks = reads.map((read, index) => read.block ?? readUse(READ_ID(name, index), read.file ?? 'acoder-orchestrator/SKILL.md', read.input));
+  const results = reads.map((read, index) => ({ type: 'tool_result', tool_use_id: READ_ID(name, index), content: 'r'.repeat(read.chars) }));
+  const next = assistant({ id: `${name}-y`, at: at + 3, u: { c: tokens, r: 1020 } });
+  const record = (index, extra = {}) => assistant({ id: `${name}-x`, at, u, blocks: [blocks[index]], ...extra });
+  const answer = (index, seconds) => ({ type: 'user', timestamp: iso(seconds), message: { role: 'user', content: [results[index]] } });
+  if (layout === 'joined') {
+    return [assistant({ id: `${name}-x`, at, u, blocks }), { type: 'user', timestamp: iso(at + 1), message: { role: 'user', content: results } }, ...between, next];
+  }
+  if (layout === 'records-first') return [...blocks.map((_, index) => record(index)), ...results.map((_, index) => answer(index, at + 1 + index / 10)), ...between, next];
+  return [...blocks.flatMap((_, index) => [record(index), answer(index, at + 1 + index / 10)]), ...between, next];
+};
+
+test('F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message\'s', () => withStub(stub => {
+  for (const layout of ['interleaved', 'records-first', 'joined']) {
+    const session = [assistant({ id: 'first', at: 90 }), ...groupRecords('g', 100, [{ chars: 1000 }, { chars: 1500, file: 'acoder-orchestrator/references/role.md' }], 1000, { layout }), ...loadRecords('single', 200, 1000, 500)];
+    stub.session('s', session);
+    stub.tickets([[T1, 50]]);
+    const result = parsed(run(stub.args('skill-size', ['--repo', makeRepo(stub), '--tags', 'v1'])));
+    assert.equal(result.calibration.eligible_loads, 2, layout);
+    assert.equal(result.calibration.rejected_loads, 0, layout);
+    assert.deepEqual(result.calibration.ratio, { median: 2.25, min: 2, max: 2.5 }, layout);
+    // On the ticket the group is one load and its measured tokens are the one step.
+    assert.deepEqual(row(stub.tickets_(), T1).skill_loads, { loads: 2, eligible: 2, rejected: 0, measured_tokens: 1500 }, layout);
+    ok(run(stub.args('calls', ['--out', stub.output])));
+    const loads = readLines(stub.output).filter(record => record.type === 'call' && record.load !== null).map(record => record.load);
+    assert.deepEqual(loads.map(load => [load.eligible, load.result_chars, load.result_tokens]), [[true, 2500, 1000], [true, 1000, 500]], layout);
+  }
+}));
+
+test('F-2: a parallel group with a read that is not a skill file is rejected (concurrent), and so is a group that holds a partial read (partial)', () => withStub(stub => {
+  stub.session('s', [
+    assistant({ id: 'first', at: 90 }),
+    ...groupRecords('foreign', 100, [{ chars: 1000 }, { chars: 400, block: otherRead(READ_ID('foreign', 1)) }], 800),
+    ...groupRecords('partial', 200, [{ chars: 1000 }, { chars: 400, file: 'acoder-orchestrator/references/role.md', input: { offset: 3 } }], 800),
+    ...groupRecords('limited', 300, [{ chars: 1000, input: { limit: 20 } }, { chars: 400, file: 'acoder-orchestrator/references/role.md' }], 800, { layout: 'joined' }),
+  ]);
+  stub.tickets([[T1, 50]]);
+  const result = parsed(run(stub.args('skill-size', ['--repo', makeRepo(stub), '--tags', 'v1'])));
+  assert.equal(result.calibration.eligible_loads, 0);
+  assert.equal(result.calibration.rejected_loads, 3);
+  assert.deepEqual(result.calibration.rejected, { concurrent: 1, partial: 2 });
+  assert.equal(result.calibration.ratio, null);
+  assert.equal(result.tags[0].skills.orchestrator.always_loaded.tokens_est, null);
+}));
+
+test('F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows', () => withStub(stub => {
+  const group = (name, at, options = {}) => groupRecords(name, at, [{ chars: 1000 }, { chars: 1500, file: 'acoder-orchestrator/references/role.md' }], 1000, options);
+  const errored = records => records.map(record => (record.type === 'user' ? { ...record, message: { ...record.message, content: record.message.content.map(block => ({ ...block, is_error: true })) } } : record));
+  const strangers = records => records.map(record => (record.type === 'user' ? { ...record, message: { ...record.message, content: record.message.content.map(block => ({ ...block, tool_use_id: 'someone-else' })) } } : record));
+  const tail = group('tail', 700); tail.pop();
+  stub.session('s', [
+    assistant({ id: 'first', at: 90 }),
+    ...group('prompt', 100, { between: [human(104)] }),
+    ...group('missing', 200).filter((record, index, all) => index !== all.findIndex(other => other.type === 'user')),
+    ...errored(group('error', 300)),
+    ...strangers(group('strangers', 400)),
+    ...group('ok', 500),
+    ...tail,
+  ]);
+  stub.tickets([[T1, 50]]);
+  const result = parsed(run(stub.args('skill-size', ['--repo', makeRepo(stub), '--tags', 'v1'])));
+  assert.equal(result.calibration.eligible_loads, 1);
+  assert.deepEqual(result.calibration.rejected, { error_result: 1, interleaved: 1, mixed: 2, no_next_call: 1 });
+}));
+
+test('F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing', () => withStub(stub => {
+  const records = at => [assistant({ id: 'e1', at }), assistant({ id: 'e2', at: at + 1 })];
+  stub.session('control', records(100));
+  // An excluded session (it has the agent name of a dispatched ticket) that so far never names the release folder.
+  stub.session('growing-excluded-session', records(100), { mention: false, agentName: ticketTag(1, 'B-BUILD', 7) });
+  stub.tickets([[T1, 50]]);
+  const first = ok(run(stub.args('sessions')));
+  // The session goes on: more records, and now a tool input that names the release folder (this is what the running builder's own transcript does).
+  stub.session('growing-excluded-session', [...records(100), assistant({ id: 'e3', at: 102, blocks: [mentionBlock('x')] }), assistant({ id: 'e4', at: 103 })], { mention: false, agentName: ticketTag(1, 'B-BUILD', 7) });
+  const second = ok(run(stub.args('sessions')));
+  assert.equal(second.stdout, first.stdout);
+  const result = JSON.parse(first.stdout);
+  assert.deepEqual(sessionNames(result), ['control']);
+  assert.deepEqual(result.excluded, { total: 1, by_reason: { ticket_agent_names: 1, orchestrator_records: 0, overlaps_window: 0, mailbox_mentions: 0 } });
+  assert.equal(first.stdout.includes('growing-excluded-session'), false);
+}));
+
+test('F-3: an excluded session that fails several conditions is counted once, under the first of the four in a fixed order', () => withStub(stub => {
+  stub.session('control', [assistant({ id: 'a1', at: 100 }), assistant({ id: 'a2', at: 101 })]);
+  // Fails every condition: no orchestrator record, a ticket agent name, no mention, and a window it does not overlap.
+  stub.session('fails-all', [assistant({ id: 'f1', at: 5000, skill: 'acoder-builder' }), assistant({ id: 'f2', at: 5001, skill: 'acoder-builder' })], { mention: false, agentName: ticketTag(1, 'B-BUILD', 8) });
+  // Fails the window and the mention only.
+  stub.session('fails-two', [assistant({ id: 'g1', at: 5000 }), assistant({ id: 'g2', at: 5001 })], { mention: false });
+  stub.tickets([[T1, 50]]);
+  const result = parsed(run(stub.args('sessions')));
+  assert.deepEqual(result.excluded, { total: 2, by_reason: { ticket_agent_names: 1, orchestrator_records: 0, overlaps_window: 1, mailbox_mentions: 0 } });
+  assert.equal(result.examined, 3);
 }));
