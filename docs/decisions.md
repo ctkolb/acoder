@@ -1132,3 +1132,13 @@ Decision, by the owner on 2026-12-14, as the FIX ticket acoder-S4-B-FIX-r11 reco
 4. The release notes of v0.4.1 say so, and so do project-block.md and its pin.
 
 Amends or supersedes: amends the message bound of D-86 (DoD-7) only in how it is kept; extends D-86.
+
+## D-89 (2026-12-14): v0.4.1 closing record
+
+Decision, by the owner on 2026-12-13 to 2026-12-14, as the BUILD ticket acoder-S5-B-BUILD-r15 records it, with the evidence of the definitions of done of D-86:
+
+1. Evidence. DoD-4 (#58): the row set of 368 rows of `scripts/mutants/dispatch.json` (360 expect KILLED, 8 EQUIVALENT) was run whole by the mutant runner in two runs with no survivor and no invalid row; three rows whose replacement made the helper throw had their replacement changed and were then KILLED. DoD-5 (#62): 20 rows took 6235 seconds before the change and 1798 seconds after (0.29 of the time; the limit was 0.5), all KILLED. DoD-6 (#53): the supervisor test ran 20 times in a row under a load of 12 busy loops with no failure, no hang and no process left behind. DoD-8: `npm run check` passed at the final commit (1261 passed, 0 failed, 129 skipped container tests) in a committed export; the container gate was not run (L-30).
+2. The owner's decisions of the run. (a) The timing of DoD-5 uses a sample of 20 rows (every 18th KILLED row of the file), not the whole set, which would have taken about a day before and after the change. (b) The notify helper takes a ticket tag of at most 41 characters (D-88). (c) Stage S2 was closed while the full run of DoD-4 was an open condition; the condition was met by the two runs of item 1.
+3. The container gate was not run in this release, no accepted limit is added, and the helpers of the dispatch and the usage reading still accept tags of up to 100 characters, which the release notes of v0.4.1 list as a known limit.
+
+Amends or supersedes: none (closes the run of D-86; extends D-87 and D-88).
