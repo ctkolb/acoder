@@ -113,12 +113,12 @@
     "name": "m4-ledger-first-removed",
     "file": "scripts/orchestrator-cost.mjs",
     "anchor": "if (ticket.issued !== null) { ticket.at = ticket.issued;",
-    "replacement": "if (ticket.issued !== null && findTicketFile(options.mailbox, ticket.tag) === null) { ticket.at = ticket.issued;",
+    "replacement": "if (ticket.issued !== null && findTicketFile(options, ticket.tag) === null) { ticket.at = ticket.issued;",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A timed ledger event is used only when the ticket has no file: a ticket file takes precedence over the ledger. Killed by the test \"M-4: with a timed ledger event the ledger wins over both file times\"."
+    "why": "A timed ledger event is used only when the ticket has no file: a ticket file takes precedence over the ledger. Killed by the test \"M-4: with a timed ledger event the ledger wins over both file times\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "m4-date-only-taken-as-time",
@@ -134,35 +134,35 @@
   {
     "name": "m4-birth-time-skipped",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0)",
-    "replacement": "if (false)",
+    "anchor": "!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0 ?",
+    "replacement": "false ?",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The birth time is never used: the modification time is the only file source. Killed by the test \"M-4: a timed ledger event is the boundary; a date-only stamp is not a time and the ticket file birth time takes over\"."
+    "why": "The birth time is never used: the modification time is the only file source. Killed by the test \"M-4: a timed ledger event is the boundary; a date-only stamp is not a time and the ticket file birth time takes over\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "m4-modification-time-first",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0)",
-    "replacement": "if (options.ignoreBirthTime || !Number.isFinite(info.birthtimeMs) || info.birthtimeMs <= 0)",
+    "anchor": "!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0 ?",
+    "replacement": "options.ignoreBirthTime || !Number.isFinite(info.birthtimeMs) || info.birthtimeMs <= 0 ?",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The two file fallbacks are swapped: birth time only when it is to be ignored. Killed by the test \"M-4: without a birth time (or told to ignore it) the modification time is the boundary and the source says so\"."
+    "why": "The two file fallbacks are swapped: birth time only when it is to be ignored. Killed by the test \"M-4: without a birth time (or told to ignore it) the modification time is the boundary and the source says so\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "m4-ignore-birth-time-flag-ignored",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (!options.ignoreBirthTime && Number.isFinite",
-    "replacement": "if (Number.isFinite",
+    "anchor": "!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs)",
+    "replacement": "Number.isFinite(info.birthtimeMs)",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "--ignore-birth-time has no effect. Killed by the test \"M-4: without a birth time (or told to ignore it) the modification time is the boundary and the source says so\"."
+    "why": "--ignore-birth-time has no effect. Killed by the test \"M-4: without a birth time (or told to ignore it) the modification time is the boundary and the source says so\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "m4-no-boundary-source-not-refused",
@@ -200,13 +200,13 @@
   {
     "name": "m4-ticket-file-in-two-folders-allowed",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (found.length > 1) refuse(STATUS.ledger, `the ticket file of ${tag} is in more than one folder`);",
+    "anchor": "if (staged.length > 1) refuse(STATUS.ledger, `${several} (more than one stage folder)`);",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "Two ticket files of one tag are not refused; the first one is used. Killed by the test \"M-4: a tag issued twice, an event of a tag that was never issued, and a tag with its ticket file in two folders are exit 4\"."
+    "why": "Two ticket files of one tag are not refused; the first one is used. Killed by the test \"M-4: a tag issued twice, an event of a tag that was never issued, and a tag with its ticket file in two folders are exit 4\". Re-anchored in ticket FIX-r6: identical copies in two stage folders (the copies of that test) are the refusal that is left for them; copies that differ are refused by the row f1-differing-copies-accepted."
   },
   {
     "name": "m4-tickets-json-disagreement-allowed",
@@ -937,79 +937,79 @@
   {
     "name": "c2-concurrent-load-accepted",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (call.uses.length !== 1) { rejected('concurrent'); continue; }",
+    "anchor": "if (skillUses.length !== call.uses.length) { rejected('concurrent'); continue; }",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A call with several tool uses is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
+    "why": "A call with several tool uses is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "c2-partial-load-accepted",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (skillUses[0].partial) { rejected('partial'); continue; }",
+    "anchor": "if (skillUses.some(use => use.partial)) { rejected('partial'); continue; }",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A Read with an offset or limit is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
+    "why": "A Read with an offset or limit is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "c2-unanswered-load-reason-changed",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (answer === undefined || answer.kind !== 'user') { rejected('no_result'); continue; }",
-    "replacement": "if (answer === undefined || answer.kind !== 'user') { rejected('mixed'); continue; }",
+    "anchor": "if (answers.length === 0) { rejected('no_result'); continue; }",
+    "replacement": "if (answers.length === 0) { rejected('mixed'); continue; }",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "An unanswered load is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
+    "why": "An unanswered load is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "c2-early-interleave-reason-changed",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (answer.results.length === 0) { rejected('interleaved'); continue; }",
-    "replacement": "if (answer.results.length === 0) { rejected('mixed'); continue; }",
+    "anchor": "if (answers.some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
+    "replacement": "if (answers.some(answer => answer.results.length === 0)) { rejected('mixed'); continue; }",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A prompt between the call and its result is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
+    "why": "A prompt between the call and its result is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "c2-extra-block-accepted",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "answer.results.length !== 1 || answer.other > 0 || answer.results[0].id",
-    "replacement": "answer.results.length !== 1 || answer.results[0].id",
-    "modules": [
-      "scripts/orchestrator-cost.test.mjs"
-    ],
-    "expect": "KILLED",
-    "why": "A result record with another block is an eligible answer. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
-  },
-  {
-    "name": "c2-other-result-accepted",
-    "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "|| answer.results[0].id !== skillUses[0].id) { rejected('mixed'); continue; }",
-    "replacement": ") { rejected('mixed'); continue; }",
-    "modules": [
-      "scripts/orchestrator-cost.test.mjs"
-    ],
-    "expect": "KILLED",
-    "why": "A result that answers another tool use is taken as the answer. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
-  },
-  {
-    "name": "c2-error-result-accepted",
-    "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (answer.results[0].error) { rejected('error_result'); continue; }",
+    "anchor": "answers.some(answer => answer.other > 0) || ",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "An error result is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
+    "why": "A result record with another block is an eligible answer. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-other-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": " || !results.every(result => wanted.has(result.id))",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A result that answers another tool use is taken as the answer. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-error-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (results.some(result => result.error)) { rejected('error_result'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An error result is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
   },
   {
     "name": "c2-no-next-call-reason-changed",
@@ -1025,13 +1025,13 @@
   {
     "name": "c2-second-record-reason-changed",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "if (next.kind !== 'call') { rejected('interleaved'); continue; }",
-    "replacement": "if (next.kind !== 'call') { rejected('mixed'); continue; }",
+    "anchor": "if (answers.some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
+    "replacement": "if (answers.slice(0, 1).some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A record between the result and the next call is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
+    "why": "A record between the result and the next call is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". Re-anchored in ticket FIX-r6: the check of the one record after the result is now a check of every record between the results and the next call; the mutation looks at the first only, so a prompt after the result is counted as mixed (its other block)."
   },
   {
     "name": "c2-zero-growth-accepted",
@@ -1340,5 +1340,247 @@
     ],
     "expect": "KILLED",
     "why": "Owner prompts and notifications are not written to the calls output. Killed by the test \"C5: prompts and notifications are records of their own kind with the ticket they fall in\"."
+  },
+  {
+    "name": "f1-identical-copies-refused",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (found.some(copy => !first.equals(bytes(copy.file)))) refuse(",
+    "replacement": "if (true) refuse(",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Copies with identical bytes are refused again, as before the fix. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\" (and by the other identical-copy tests of F-1)."
+  },
+  {
+    "name": "f1-differing-copies-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (found.some(copy => !first.equals(bytes(copy.file)))) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Copies that differ by a byte are accepted as one ticket. Killed by the test \"F-1: copies that differ in a byte are exit 4 naming the tag, and the inputs are left as they were\"."
+  },
+  {
+    "name": "f1-stage-folder-preference-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const pool = staged.length === 1 ? staged : found;",
+    "replacement": "const pool = found;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The copy in the stage folder is no longer preferred, so the earlier review copy sets the boundary. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\" (the review copy is the older one)."
+  },
+  {
+    "name": "f1-earliest-copy-becomes-latest",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "copy.time.at < best.time.at ? copy : best",
+    "replacement": "copy.time.at > best.time.at ? copy : best",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The latest copy is kept instead of the earliest. Killed by the test \"F-1: identical copies and no stage folder: the earliest copy sets the boundary, and the source says so\"."
+  },
+  {
+    "name": "f1-boundary-source-choice-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "ticket.source = file.copy === null ? file.source : `${file.source}:${file.copy}`;",
+    "replacement": "ticket.source = file.source;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The boundary source no longer records that one of several copies was chosen. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\"."
+  },
+  {
+    "name": "f1-stage-label-always-earliest",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "copy: staged.length === 1 ? 'stage-copy' : 'earliest-copy'",
+    "replacement": "copy: 'earliest-copy'",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source names the earliest copy even when the stage folder copy was used. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\"."
+  },
+  {
+    "name": "f1-unreadable-copy-status",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "refuse(STATUS.input, 'a ticket file cannot be read')",
+    "replacement": "refuse(STATUS.ledger, 'a ticket file cannot be read')",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket file that cannot be read is exit 4 instead of exit 3. Killed by the test \"F-1: a copy that cannot be read (here a folder of that name) is exit 3 with a fixed line, not an internal error and not a guess\"."
+  },
+  {
+    "name": "f2-foreign-tool-use-allowed-in-group",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (skillUses.length !== call.uses.length) { rejected('concurrent'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A group that holds a tool use that is not a full skill read is no longer rejected as concurrent (it is rejected later, under another reason). Killed by the test \"F-2: a parallel group with a read that is not a skill file is rejected (concurrent), and so is a group that holds a partial read (partial)\" and by the concurrent row of the C2 rejection test."
+  },
+  {
+    "name": "f2-partial-only-first-read-checked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (skillUses.some(use => use.partial)) { rejected('partial'); continue; }",
+    "replacement": "if (skillUses[0].partial) { rejected('partial'); continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the first read of a group is checked for an offset or a limit. Killed by the test \"F-2: a parallel group with a read that is not a skill file is rejected (concurrent), and so is a group that holds a partial read (partial)\" (the partial read is the second of a group)."
+  },
+  {
+    "name": "f2-only-first-result-of-group",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "session.events[at]?.kind === 'user'; at++) answers.push",
+    "replacement": "session.events[at]?.kind === 'user' && at === index + 1; at++) answers.push",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the first user record after the call is read as an answer, so a group whose results come in several records is never complete. Killed by the test \"F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message's\"."
+  },
+  {
+    "name": "f2-characters-of-first-result-only",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "result_chars: results.reduce((sum, result) => sum + result.chars, 0)",
+    "replacement": "result_chars: results[0].chars",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The characters of a group are those of its first result, not the sum. Killed by the test \"F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message's\" (2500 characters, not 1000)."
+  },
+  {
+    "name": "f2-next-call-index-ignores-group",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const next = session.events[index + 1 + answers.length];",
+    "replacement": "const next = session.events[index + 2];",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The call after the group is looked for right after the first answer, so the context step is taken from a user record. Killed by the test \"F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message's\" (the tool fails on it, so the calibration is not printed)."
+  },
+  {
+    "name": "f2-prompt-between-results-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (answers.some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A user record without a result inside the group is no longer rejected as interleaved (it is rejected later as mixed). Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\" (it counts the reason) and by the interleaved rows of the C2 rejection test."
+  },
+  {
+    "name": "f2-missing-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "|| results.length !== skillUses.length || !results.every",
+    "replacement": "|| !results.every",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A group with fewer results than reads, each of a known id, is accepted. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\"."
+  },
+  {
+    "name": "f2-foreign-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "|| !results.every(result => wanted.has(result.id))",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Results that answer other tool uses are accepted if their number fits. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\"."
+  },
+  {
+    "name": "f2-duplicate-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "|| new Set(results.map(result => result.id)).size !== results.length",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two results that answer the same read, with the other read unanswered, are accepted. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\"."
+  },
+  {
+    "name": "f2-errored-result-in-group-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (results.some(result => result.error)) { rejected('error_result'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An errored result inside a group is measured. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\" and by the errored row of the C2 rejection test."
+  },
+  {
+    "name": "f2-group-without-next-call-measured",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (next === undefined) { rejected('no_next_call'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A group with no call after it is not rejected, and the tool fails on it. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\" and by \"C2: a load whose reading call is the last of its session has no next call and is rejected\"."
+  },
+  {
+    "name": "f3-excluded-counted-under-last-reason",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "else excluded[failed[0]]++;",
+    "replacement": "else excluded[failed[failed.length - 1]]++;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An excluded session is counted under the last of its failed conditions, which is the one that growth of a transcript changes. Killed by the test \"F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing\" and by \"F-3: an excluded session that fails several conditions is counted once, under the first of the four in a fixed order\"."
+  },
+  {
+    "name": "f3-excluded-counted-under-every-reason",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "else excluded[failed[0]]++;",
+    "replacement": "else for (const reason of failed) excluded[reason]++;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An excluded session is counted under every failed condition. Killed by the test \"F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing\" (the counts change when the session grows) and by \"F-3: an excluded session that fails several conditions is counted once, under the first of the four in a fixed order\"."
+  },
+  {
+    "name": "f3-excluded-total-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "excluded: { total: Object.values(excluded).reduce((sum, count) => sum + count, 0), by_reason: excluded },",
+    "replacement": "excluded: { total: 0, by_reason: excluded },",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The total of excluded sessions is not printed. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\" (total 7) and by the F-3 tests."
+  },
+  {
+    "name": "f3-by-reason-keys-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const excluded = Object.fromEntries(EXCLUSION_ORDER.map(reason => [reason, 0]));",
+    "replacement": "const excluded = Object.fromEntries(EXCLUSION_ORDER.map(reason => [reason, 0]).slice(0, 3));",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A reason with no excluded session is left out of the counts (and one that has some becomes NaN). Killed by the test \"F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing\"."
   }
 ]
