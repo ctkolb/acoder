@@ -1540,47 +1540,124 @@
     "why": "A group with no call after it is not rejected, and the tool fails on it. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\" and by \"C2: a load whose reading call is the last of its session has no next call and is rejected\"."
   },
   {
-    "name": "f3-excluded-counted-under-last-reason",
-    "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "else excluded[failed[0]]++;",
-    "replacement": "else excluded[failed[failed.length - 1]]++;",
-    "modules": [
-      "scripts/orchestrator-cost.test.mjs"
-    ],
-    "expect": "KILLED",
-    "why": "An excluded session is counted under the last of its failed conditions, which is the one that growth of a transcript changes. Killed by the test \"F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing\" and by \"F-3: an excluded session that fails several conditions is counted once, under the first of the four in a fixed order\"."
-  },
-  {
     "name": "f3-excluded-counted-under-every-reason",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "else excluded[failed[0]]++;",
-    "replacement": "else for (const reason of failed) excluded[reason]++;",
+    "anchor": "else excluded++;",
+    "replacement": "else excluded += failed.length;",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "An excluded session is counted under every failed condition. Killed by the test \"F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing\" (the counts change when the session grows) and by \"F-3: an excluded session that fails several conditions is counted once, under the first of the four in a fixed order\"."
+    "why": "An excluded session is counted once for each condition it fails, so a session that fails several is several excluded sessions. Killed by the test \"F-3: an excluded session that fails several conditions is counted once, under the first of the four in a fixed order\" (a session that fails four and one that fails two are total 2, not 6)."
   },
   {
     "name": "f3-excluded-total-dropped",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "excluded: { total: Object.values(excluded).reduce((sum, count) => sum + count, 0), by_reason: excluded },",
-    "replacement": "excluded: { total: 0, by_reason: excluded },",
+    "anchor": "excluded: { total: excluded },",
+    "replacement": "excluded: { total: 0 },",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The total of excluded sessions is not printed. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\" (total 7) and by the F-3 tests."
+    "why": "The number of excluded sessions is not printed. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\" (total 7), by \"M-6 (r13): each of the four conditions alone excludes a session\" and by the F-3 tests."
   },
   {
-    "name": "f3-by-reason-keys-dropped",
+    "name": "f3-excluded-detail-printed",
     "file": "scripts/orchestrator-cost.mjs",
-    "anchor": "const excluded = Object.fromEntries(EXCLUSION_ORDER.map(reason => [reason, 0]));",
-    "replacement": "const excluded = Object.fromEntries(EXCLUSION_ORDER.map(reason => [reason, 0]).slice(0, 3));",
+    "anchor": "excluded: { total: excluded },",
+    "replacement": "excluded: { total: excluded, examined: files.length },",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A reason with no excluded session is left out of the counts (and one that has some becomes NaN). Killed by the test \"F-3: the sessions output depends on the chosen sessions and on counts of the excluded ones by reason, and an excluded session that grows changes nothing\"."
+    "why": "Anything beside the number of excluded sessions is printed in the excluded block (the place where a per-condition count was). Killed by the tests that compare the block to { total: N }: \"M-6: the four conditions choose a session; each alone excludes one\" and \"M-6 (r13): each of the four conditions alone excludes a session\"."
+  },
+  {
+    "name": "f3-excluded-counted-twice-when-orchestrator-record-missing",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (failed.length === 0) chosen.push(session); else excluded++;",
+    "replacement": "if (failed.length === 0) chosen.push(session); else excluded += session.conditions.orchestrator_records === 0 ? 2 : 1;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session that has no orchestrator record counts for two, so the number of excluded sessions follows a condition that growth of a transcript can change. Killed by the test \"F-3 (r13): an excluded transcript that grows, even by an orchestrator-attributed record outside the window, leaves the sessions output byte for byte as it was\" (the record added makes the count one, and the bytes change) and by the total of the M-6 test."
+  },
+  {
+    "name": "f3-excluded-not-counted-when-chosen-test-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (failed.length === 0) chosen.push(session); else excluded++;",
+    "replacement": "if (failed.length === 0) chosen.push(session); else excluded += 0;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No excluded session is counted. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\" (total 7) and by \"M-6 (r13): each of the four conditions alone excludes a session\" (total 1 each)."
+  },
+  {
+    "name": "f1-timed-path-copies-unchecked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const copies = ticketCopies(options, ticket.tag);",
+    "replacement": "const copies = ticket.issued !== null ? [] : ticketCopies(options, ticket.tag);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The copies of a ticket with a timed ledger event are not looked for, so differing copies pass. Killed by the test \"F-1 (r13): a ticket with a timed ledger event still refuses copies that differ in a byte, on the commands that use the boundaries, and leaves the inputs as they were\" and by the test \"F-1 (r13): on the timed path a ticket of which only one copy differs from the others is exit 4 naming that tag only, and a copy that cannot be read is exit 3\"."
+  },
+  {
+    "name": "f1-timed-boundary-from-copy",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "    if (ticket.issued !== null) { ticket.at = ticket.issued;",
+    "replacement": "    if (ticket.issued !== null && copies.length === 0) { ticket.at = ticket.issued;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket with a timed ledger event and a ticket file takes its boundary from the file. Killed by the test \"F-1 (r13): on the timed path copies with identical bytes stay one ticket whose boundary is the ledger event, whatever the folders and the file times\" (the source is not ledger and the figures change)."
+  },
+  {
+    "name": "f1-timed-path-refuses-two-stage-copies",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "    if (ticket.issued !== null) { ticket.at = ticket.issued; ticket.source = 'ledger'; continue; }\n",
+    "replacement": "    if (ticket.issued !== null) { findTicketFile(options, ticket.tag, copies); ticket.at = ticket.issued; ticket.source = 'ledger'; continue; }\n",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The choice among identical copies (and its refusal of two stage-folder copies) is made for a ticket that has a timed ledger event too, where it decides nothing. Killed by the test \"F-1 (r13): on the timed path copies with identical bytes stay one ticket whose boundary is the ledger event, whatever the folders and the file times\" (T2 has a copy in S1 and in S2)."
+  },
+  {
+    "name": "f2-split-presence-field-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "        cache_write_split_present: call.usage.split !== null,\n",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The calls record has no field that says whether the split was present. Killed by the test \"F-2 (r13): the calls records keep a missing cache-write split apart from an explicit zero split, and the dollars recomputed from them are those of `tickets` for both\" and by \"C5: calls writes sanitized per-call records with the ticket and the boundary source, and nothing else\"."
+  },
+  {
+    "name": "f2-split-presence-inverted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "cache_write_split_present: call.usage.split !== null,",
+    "replacement": "cache_write_split_present: call.usage.split === null,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The field says the opposite of what the call has. Killed by the test \"F-2 (r13): the calls records keep a missing cache-write split apart from an explicit zero split, and the dollars recomputed from them are those of `tickets` for both\" and by \"C5: calls writes sanitized per-call records with the ticket and the boundary source, and nothing else\"."
+  },
+  {
+    "name": "f2-split-presence-always-true",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "cache_write_split_present: call.usage.split !== null,",
+    "replacement": "cache_write_split_present: true,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call with no split is recorded as having one, so the records of a missing and of an explicit zero split are the same again. Killed by the test \"F-2 (r13): the calls records keep a missing cache-write split apart from an explicit zero split, and the dollars recomputed from them are those of `tickets` for both\"."
   }
 ]

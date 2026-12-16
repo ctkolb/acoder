@@ -43,7 +43,6 @@ const KIND = /^[A-Za-z0-9._-]+?-(S\d+)-([A-Z]+-[A-Z_]+)-r\d+$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 const SKILL_FILE = /(?:^|\/)skills\/(acoder-(?:orchestrator|builder|reviewer))\/(SKILL\.md|references\/(?:role|directed)\.md)$/;
 const SKILLS = ['orchestrator', 'builder', 'reviewer'];
-const EXCLUSION_ORDER = ['ticket_agent_names', 'orchestrator_records', 'overlaps_window', 'mailbox_mentions'];
 
 // ---- Arguments --------------------------------------------------------------------------------------------------------
 
@@ -293,10 +292,11 @@ function chooseSessions(options) {
   const mention = new RegExp(`(?<![\\w.-])${escapeRegExp(path.basename(path.resolve(options.mailbox)))}(?![\\w.-])`);
   const files = readdirSync(options.transcripts, { withFileTypes: true }).filter(entry => entry.isFile() && entry.name.endsWith('.jsonl')).map(entry => entry.name).sort();
   const chosen = [];
-  // An excluded session is only counted, once, under the first of its failed conditions in the order of EXCLUSION_ORDER: the order puts first the
-  // conditions that a transcript keeps as it grows (an agent name stays), and last the one that growth can change (a tool input that names the
-  // folder, as the running tool's own transcript does). No per-session detail is kept, so what a growing excluded transcript does cannot reach the output.
-  const excluded = Object.fromEntries(EXCLUSION_ORDER.map(reason => [reason, 0]));
+  // An excluded session is only counted, once, whatever number of the four conditions it fails: the output holds the number of excluded sessions and
+  // nothing of a session or of the condition that failed, because every one of the four can change as a transcript grows (a record is added that names
+  // the folder, is attributed to the orchestrator or has another time, as the running tool's own transcript does), and the output of a session that
+  // stays excluded must not change with it.
+  let excluded = 0;
   for (const name of files) {
     const session = readSession(path.join(options.transcripts, name), mention);
     session.conditions = {
@@ -311,7 +311,7 @@ function chooseSessions(options) {
     const all = [...session.calls.values()];
     session.included = all.filter(call => call.at >= options.startMs && call.at < options.endMs);
     session.gaps = { before_start: all.filter(call => call.at < options.startMs).length, at_or_after_end: all.filter(call => call.at >= options.endMs).length };
-    if (failed.length === 0) chosen.push(session); else excluded[failed[0]]++;
+    if (failed.length === 0) chosen.push(session); else excluded++;
   }
   return { chosen, excluded, examined: files.length };
 }
@@ -361,7 +361,11 @@ function readLedger(options) {
 const STAGE_FOLDER = /^S\d+$/;
 const fileTime = (info, options) => (!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0 ? { at: Math.floor(info.birthtimeMs), source: 'birth' } : { at: Math.floor(info.mtimeMs), source: 'mtime' });
 
-function findTicketFile(options, tag) {
+const severalOf = tag => `the ticket file of ${tag} is in more than one folder`;
+
+// Every copy of the ticket file of a tag, in the release folder or one folder below it. Copies that differ by a byte are refused here, for every ticket and
+// whatever gives its boundary (a timed ledger event or a file time): two different texts under one tag are not one ticket.
+function ticketCopies(options, tag) {
   const { mailbox } = options;
   const wanted = `ticket-${tag}.md`;
   const found = [];
@@ -369,15 +373,20 @@ function findTicketFile(options, tag) {
     if (entry.isFile() && entry.name === wanted) found.push({ file: path.join(mailbox, entry.name), folder: null });
     if (entry.isDirectory() && existsSync(path.join(mailbox, entry.name, wanted))) found.push({ file: path.join(mailbox, entry.name, wanted), folder: entry.name });
   }
-  if (found.length === 0) return null;
-  const several = `the ticket file of ${tag} is in more than one folder`;
   if (found.length > 1) {
     const bytes = file => { try { return readFileSync(file); } catch { return refuse(STATUS.input, 'a ticket file cannot be read'); } };
     const first = bytes(found[0].file);
-    if (found.some(copy => !first.equals(bytes(copy.file)))) refuse(STATUS.ledger, `${several} and the copies differ`);
+    if (found.some(copy => !first.equals(bytes(copy.file)))) refuse(STATUS.ledger, `${severalOf(tag)} and the copies differ`);
   }
+  return found;
+}
+
+// The copy that gives the boundary of a ticket that has no timed ledger event, from the copies that ticketCopies checked.
+function findTicketFile(options, tag, found) {
+  if (found.length === 0) return null;
   for (const copy of found) copy.time = fileTime(statSync(copy.file), options);
   if (found.length === 1) return { ...found[0].time, copy: null };
+  const several = severalOf(tag);
   const staged = found.filter(copy => copy.folder !== null && STAGE_FOLDER.test(copy.folder));
   if (staged.length > 1) refuse(STATUS.ledger, `${several} (more than one stage folder)`);
   const pool = staged.length === 1 ? staged : found;
@@ -391,8 +400,9 @@ function findTicketFile(options, tag) {
 function boundaries(options) {
   const tickets = readLedger(options);
   for (const ticket of tickets) {
+    const copies = ticketCopies(options, ticket.tag);
     if (ticket.issued !== null) { ticket.at = ticket.issued; ticket.source = 'ledger'; continue; }
-    const file = findTicketFile(options, ticket.tag);
+    const file = findTicketFile(options, ticket.tag, copies);
     if (file === null) refuse(STATUS.ledger, `${ticket.tag} has no timed ledger event and no ticket file: no boundary source`);
     ticket.at = file.at;
     ticket.source = file.copy === null ? file.source : `${file.source}:${file.copy}`;
@@ -603,7 +613,7 @@ function sessionsCommand(options) {
       session: session.name, first: new Date(session.first).toISOString(), last: new Date(session.last).toISOString(), calls: session.included.length, calls_total: session.calls.size,
       ...session.gaps, conditions: session.conditions,
     })),
-    excluded: { total: Object.values(excluded).reduce((sum, count) => sum + count, 0), by_reason: excluded },
+    excluded: { total: excluded },
   };
 }
 
@@ -647,6 +657,7 @@ function callsCommand(options) {
         type: 'call', session: entry.session.name, message_id: call.id, ts: new Date(call.at).toISOString(), model: call.model, effort: call.effort,
         input_tokens: call.usage.input, output_tokens: call.usage.output, cache_creation_input_tokens: call.usage.write, cache_read_input_tokens: call.usage.read,
         cache_write_1h_tokens: call.usage.split?.hour ?? 0, cache_write_5m_tokens: call.usage.split?.five ?? 0,
+        cache_write_split_present: call.usage.split !== null,
         bucket: ticket === undefined ? 'pre' : 'ticket', ticket: ticket?.tag ?? null, boundary_source: ticket?.source ?? null, load: call.load,
       },
     });

@@ -191,11 +191,36 @@ test('M-6: the four conditions choose a session; each alone excludes one', () =>
   stub.tickets([[T1, 50]]);
   const result = parsed(run(stub.args('sessions')));
   assert.deepEqual(sessionNames(result), ['control']);
-  // F-3 (fix round): an excluded session is no longer listed with its own failed conditions; the output holds counts by reason. Every session
-  // above fails exactly one condition, so the counts say the same as the former per-session lists: each condition alone excludes its sessions.
-  assert.deepEqual(result.excluded, { total: 7, by_reason: { ticket_agent_names: 1, orchestrator_records: 1, overlaps_window: 2, mailbox_mentions: 3 } });
+  // F-3 (fix round r5): an excluded session is not listed with its own failed conditions. F-3 (fix round r13): nor is it counted by the condition that
+  // failed, because every condition can change as a transcript grows; the output holds the number of excluded sessions (seven here, the sessions that fail
+  // one condition each; the next test runs each of them alone, so that each condition is still shown to exclude).
+  assert.deepEqual(result.excluded, { total: 7 });
   assert.equal(result.examined, 8);
 }));
+
+test('M-6 (r13): each of the four conditions alone excludes a session: the session is excluded when run alone, counted once, and nothing says which condition it failed', () => {
+  const calls = at => [assistant({ id: 'a1', at }), assistant({ id: 'a2', at: at + 1 })];
+  const sessions = {
+    'no-orchestrator-record': stub => stub.session('s', calls(100).map(record => ({ ...record, attributionSkill: 'acoder-builder' }))),
+    'has-ticket-agent': stub => stub.session('s', calls(100), { agentName: ticketTag(1, 'B-BUILD', 7) }),
+    'other-release': stub => stub.session('s', [assistant({ id: 'o1', at: 100, blocks: [mentionBlock('x', 'acoder-v0.0.1')] }), assistant({ id: 'o2', at: 101 })], { mention: false }),
+    'release-name-continues': stub => stub.session('s', [assistant({ id: 'n1', at: 100, blocks: [mentionBlock('x', `${RELEASE}9`)] }), assistant({ id: 'n2', at: 101 })], { mention: false }),
+    'outside-window-before': stub => stub.session('s', calls(-500)),
+    'outside-window-after': stub => stub.session('s', calls(1500)),
+  };
+  for (const [what, build] of Object.entries(sessions)) {
+    withStub(stub => {
+      stub.tickets([[T1, 50]]);
+      build(stub);
+      const result = parsed(run(stub.args('sessions')));
+      assert.deepEqual(sessionNames(result), [], what);
+      assert.deepEqual(result.excluded, { total: 1 }, what);
+      assert.equal(result.examined, 1, what);
+    });
+  }
+  // The control of the same shape is chosen, so the exclusions above are the conditions' doing and not the stub's.
+  withStub(stub => { stub.tickets([[T1, 50]]); stub.session('s', calls(100)); assert.deepEqual(sessionNames(parsed(run(stub.args('sessions')))), ['s']); });
+});
 
 test('M-6: a chosen session states how many records satisfied each condition', () => withStub(stub => {
   stub.session('control', [assistant({ id: 'a1', at: 100 }), assistant({ id: 'a2', at: 101 }), assistant({ id: 'a3', at: 102 })], { agentName: 'orchestrator-main' });
@@ -811,11 +836,11 @@ test('C5: calls writes sanitized per-call records with the ticket and the bounda
   const [pre, call] = readLines(stub.output);
   assert.deepEqual(pre, {
     type: 'call', session: 's', message_id: 'p', ts: iso(10), model: MODEL, effort: 'medium', input_tokens: 1, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0,
-    cache_write_1h_tokens: 0, cache_write_5m_tokens: 0, bucket: 'pre', ticket: null, boundary_source: null, load: null,
+    cache_write_1h_tokens: 0, cache_write_5m_tokens: 0, cache_write_split_present: true, bucket: 'pre', ticket: null, boundary_source: null, load: null,
   });
   assert.deepEqual(call, {
     type: 'call', session: 's', message_id: 'a', ts: iso(120), model: MODEL, effort: 'high', input_tokens: 2, output_tokens: 3, cache_creation_input_tokens: 11, cache_read_input_tokens: 7,
-    cache_write_1h_tokens: 5, cache_write_5m_tokens: 6, bucket: 'ticket', ticket: T1, boundary_source: 'ledger', load: null,
+    cache_write_1h_tokens: 5, cache_write_5m_tokens: 6, cache_write_split_present: true, bucket: 'ticket', ticket: T1, boundary_source: 'ledger', load: null,
   });
 }));
 
@@ -1185,7 +1210,7 @@ test('F-3: the sessions output depends on the chosen sessions and on counts of t
   assert.equal(second.stdout, first.stdout);
   const result = JSON.parse(first.stdout);
   assert.deepEqual(sessionNames(result), ['control']);
-  assert.deepEqual(result.excluded, { total: 1, by_reason: { ticket_agent_names: 1, orchestrator_records: 0, overlaps_window: 0, mailbox_mentions: 0 } });
+  assert.deepEqual(result.excluded, { total: 1 });
   assert.equal(first.stdout.includes('growing-excluded-session'), false);
 }));
 
@@ -1197,7 +1222,8 @@ test('F-3: an excluded session that fails several conditions is counted once, un
   stub.session('fails-two', [assistant({ id: 'g1', at: 5000 }), assistant({ id: 'g2', at: 5001 })], { mention: false });
   stub.tickets([[T1, 50]]);
   const result = parsed(run(stub.args('sessions')));
-  assert.deepEqual(result.excluded, { total: 2, by_reason: { ticket_agent_names: 1, orchestrator_records: 0, overlaps_window: 1, mailbox_mentions: 0 } });
+  // Two sessions that fail four and two conditions are two excluded sessions: a session is counted once, never once for each condition (r13: and under none).
+  assert.deepEqual(result.excluded, { total: 2 });
   assert.equal(result.examined, 3);
 }));
 
@@ -1314,7 +1340,7 @@ test('F-3 (r13): an excluded transcript that grows, even by an orchestrator-attr
   for (const [what, record] of [
     ['an orchestrator-attributed record before the window', assistant({ id: 'x2', at: -400 })],
     ['one that names the release folder before the window', assistant({ id: 'x3', at: -300, blocks: [mentionBlock('x')] })],
-    ['one after the window', assistant({ id: 'x4', at: 1500 })],
+    ['another orchestrator-attributed record before the window, of another model', assistant({ id: 'x4', at: -250, model: 'model-b' })],
     ['a builder record before the window', assistant({ id: 'x5', at: -200, skill: 'acoder-builder' })],
   ]) {
     grown.push(record);
