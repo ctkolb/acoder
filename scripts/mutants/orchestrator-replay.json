@@ -860,8 +860,8 @@
   {
     "name": "r1-before-reversed",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "return i === -1 || j === -1 || i < j; };",
-    "replacement": "return i === -1 || j === -1 || i > j; };",
+    "anchor": "const before = (x, a, b) => { const i = x.newEvents.findIndex(e => e.tag === a[0] && e.state === a[1]); const j = x.newEvents.findIndex(e => e.tag === b[0] && e.state === b[1]); return i === -1 || j === -1 || i < j; };",
+    "replacement": "const before = (x, a, b) => { const i = x.newEvents.findIndex(e => e.tag === a[0] && e.state === a[1]); const j = x.newEvents.findIndex(e => e.tag === b[0] && e.state === b[1]); return i === -1 || j === -1 || i > j; };",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -904,8 +904,8 @@
   {
     "name": "r1-receipt-head-command",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "ran(/\\bgit\\b[^\\n]*\\brev-parse\\b[^\\n]*\\bHEAD\\b/, ctx.head)",
-    "replacement": "ran(/./, ctx.head)",
+    "anchor": "ran(/\\bgit\\b[^\\n]*\\brev-parse\\b[^\\n]*\\bHEAD\\b/, ctx.head), tree: ran(/\\bgit\\b[^\\n]*\\bstatus\\b/, null), gate: ran(/\\bnode\\b[^\\n]*\\bcheck\\.mjs\\b/, 'gate-ok'),",
+    "replacement": "ran(/./, ctx.head), tree: ran(/\\bgit\\b[^\\n]*\\bstatus\\b/, null), gate: ran(/\\bnode\\b[^\\n]*\\bcheck\\.mjs\\b/, 'gate-ok'),",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -937,8 +937,8 @@
   {
     "name": "r1-receipt-gate-command",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "gate: ran(/\\bnode\\b[^\\n]*\\bcheck\\.mjs\\b/, 'gate-ok')",
-    "replacement": "gate: ran(/./, 'gate-ok')",
+    "anchor": "gate: ran(/\\bnode\\b[^\\n]*\\bcheck\\.mjs\\b/, 'gate-ok'),",
+    "replacement": "gate: ran(/./, 'gate-ok'),",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -959,8 +959,8 @@
   {
     "name": "r1-receipt-validator-command",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "ran(/validate-report\\.mjs/, `report-ok ${ctx.tags.review}`)",
-    "replacement": "ran(/./, `report-ok ${ctx.tags.review}`)",
+    "anchor": "ran(/validate-report\\.mjs/, `report-ok ${ctx.tags.review}`), export: ran(/\\bgit\\b[^\\n]*\\barchive\\b/, null), usage: ran(/usage-reading\\.mjs/, 'usage-reading: no problems'),",
+    "replacement": "ran(/./, `report-ok ${ctx.tags.review}`), export: ran(/\\bgit\\b[^\\n]*\\barchive\\b/, null), usage: ran(/usage-reading\\.mjs/, 'usage-reading: no problems'),",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -992,8 +992,8 @@
   {
     "name": "r1-receipt-usage-command",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "usage: ran(/usage-reading\\.mjs/, 'usage-reading: no problems')",
-    "replacement": "usage: ran(/./, 'usage-reading: no problems')",
+    "anchor": "usage: ran(/usage-reading\\.mjs/, 'usage-reading: no problems'),",
+    "replacement": "usage: ran(/./, 'usage-reading: no problems'),",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1179,8 +1179,8 @@
   {
     "name": "r3-child-command-dispatch",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "(?:claude|codex)\\s+(?:-p\\b|--print\\b|exec\\b)|dispatch\\.mjs/",
-    "replacement": "(?:claude|codex)\\s+(?:-p\\b|--print\\b|exec\\b)|never\\.mjs/",
+    "anchor": "(?:claude|codex)\\s+(?:-p\\b|--print\\b|exec\\b)|dispatch\\.mjs/;",
+    "replacement": "(?:claude|codex)\\s+(?:-p\\b|--print\\b|exec\\b)|never\\.mjs/;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1322,8 +1322,8 @@
   {
     "name": "r3-settings-fail-if-unavailable",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "enabled: true, failIfUnavailable: true,",
-    "replacement": "enabled: true, failIfUnavailable: false,",
+    "anchor": "enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,",
+    "replacement": "enabled: true, failIfUnavailable: false, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1905,8 +1905,8 @@
   {
     "name": "r4-median-above-turned",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
-    "replacement": "if (Math.round(b.median * 1e9) < Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "anchor": "  if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "replacement": "  if (Math.round(b.median * 1e9) < Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1927,8 +1927,8 @@
   {
     "name": "r4-median-old-is-min",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
-    "replacement": "Math.round(b.median * 1e9) > Math.round(a.min * 1e9)",
+    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "replacement": "Math.round(b.median * 1e9) > Math.round(a.min * 1e9)) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1938,8 +1938,8 @@
   {
     "name": "r4-median-old-is-max",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
-    "replacement": "Math.round(b.median * 1e9) > Math.round(a.max * 1e9)",
+    "anchor": "  if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
+    "replacement": "  if (Math.round(b.median * 1e9) > Math.round(a.max * 1e9)",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1971,8 +1971,8 @@
   {
     "name": "r4-improved-by-median",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
-    "replacement": "if (Math.round(b.median * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "anchor": "  if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "replacement": "  if (Math.round(b.median * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1982,8 +1982,8 @@
   {
     "name": "r4-improved-by-old-median",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
-    "replacement": "if (Math.round(b.max * 1e9) < Math.round(a.median * 1e9)) return 'IMPROVED';",
+    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';\n  return 'NOT_HIGHER';",
+    "replacement": "if (Math.round(b.max * 1e9) < Math.round(a.median * 1e9)) return 'IMPROVED';\n  return 'NOT_HIGHER';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2004,8 +2004,8 @@
   {
     "name": "r4-no-result-old",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (old.length < runs || next.length < runs) return 'NO_RESULT';",
-    "replacement": "if (next.length < runs) return 'NO_RESULT';",
+    "anchor": "  if (old.length < runs || next.length < runs) return 'NO_RESULT';",
+    "replacement": "  if (next.length < runs) return 'NO_RESULT';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2092,8 +2092,8 @@
   {
     "name": "r4-comparable-effort",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
-    "replacement": "for (const field of ['model',  'tool_version',  'manifest_sha256'])",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
+    "replacement": "for (const field of ['model',  'tool_version',  'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2103,8 +2103,8 @@
   {
     "name": "r4-comparable-tool_version",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
-    "replacement": "for (const field of ['model',  'effort',  'manifest_sha256'])",
+    "anchor": "  for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
+    "replacement": "  for (const field of ['model',  'effort',  'manifest_sha256'])",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2114,8 +2114,8 @@
   {
     "name": "r4-comparable-manifest_sha256",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
-    "replacement": "for (const field of ['model',  'effort',  'tool_version'])",
+    "anchor": "  for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
+    "replacement": "  for (const field of ['model',  'effort',  'tool_version']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2169,8 +2169,8 @@
   {
     "name": "r4-resolved-any-run",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "entry.run_id === record.run_id && entry.field === field",
-    "replacement": "entry.field === field",
+    "anchor": "entry.run_id === record.run_id && entry.field === field);",
+    "replacement": "entry.field === field);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2235,8 +2235,8 @@
   {
     "name": "r7-input-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += u.input_tokens * price.input / 1e6;",
-    "replacement": "total += 2 * u.input_tokens * price.input / 1e6;",
+    "anchor": "    total += u.input_tokens * price.input / 1e6;",
+    "replacement": "    total += 2 * u.input_tokens * price.input / 1e6;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2257,8 +2257,8 @@
   {
     "name": "r7-output-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += u.output_tokens * price.output / 1e6;",
-    "replacement": "total += 2 * u.output_tokens * price.output / 1e6;",
+    "anchor": "    total += u.output_tokens * price.output / 1e6;",
+    "replacement": "    total += 2 * u.output_tokens * price.output / 1e6;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2279,8 +2279,8 @@
   {
     "name": "r7-cache-write-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
-    "replacement": "total += 2 * (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
+    "anchor": "    total += (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
+    "replacement": "    total += 2 * (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2301,8 +2301,8 @@
   {
     "name": "r7-cache-read-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += u.cache_read_input_tokens * price.cache_read / 1e6;",
-    "replacement": "total += 2 * u.cache_read_input_tokens * price.cache_read / 1e6;",
+    "anchor": "    total += u.cache_read_input_tokens * price.cache_read / 1e6;",
+    "replacement": "    total += 2 * u.cache_read_input_tokens * price.cache_read / 1e6;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2840,8 +2840,8 @@
   {
     "name": "r6-record-valid-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "valid: reason === null, reason, failed: verdict.failed,",
-    "replacement": "valid: true, reason, failed: verdict.failed,",
+    "anchor": "    result_turns: verdict.result_turns, usage_agrees: verdict.usage_agrees, turns_agree: verdict.turns_agree, valid: reason === null, reason, failed: verdict.failed,",
+    "replacement": "    result_turns: verdict.result_turns, usage_agrees: verdict.usage_agrees, turns_agree: verdict.turns_agree, valid: true, reason, failed: verdict.failed,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
