@@ -829,7 +829,7 @@ function runCommand(options, pilot) {
   const texts = { old: resolveText(repo, options.old, options.old_digest, 'old text') };
   if (!pilot) {
     texts.new = resolveText(repo, options.new, options.new_digest, 'new text');
-    if (texts.old.commit === texts.new.commit || texts.old.digest === texts.new.digest) refuse(STATUS.refused, 'the two texts must differ (commit and skill-tree digest)');
+    if (texts.old.digest === texts.new.digest) refuse(STATUS.refused, 'the two texts must differ: the skill-tree digest is the same');
   }
   const tool = options.tool ?? fx.parameters.tool;
   const version = spawnSync(tool, ['--version'], { encoding: 'utf8' });

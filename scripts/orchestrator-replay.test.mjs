@@ -18,7 +18,7 @@ const FIXTURE_DIR = path.join(HERE, 'fixtures', 'orchestrator-replay');
 const THIS_FILE = fileURLToPath(import.meta.url);
 const fx = () => JSON.parse(readFileSync(path.join(FIXTURE_DIR, 'fixture.json'), 'utf8'));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const read = file => readFileSync(file, 'utf8');
+const read = file => { assert.ok(existsSync(file), `${path.basename(file)} does not exist`); return readFileSync(file, 'utf8'); };
 const write = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); };
 const homeLike = ['', 'Users', 'stub-person', 'work'].join('/');
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } });
@@ -115,7 +115,7 @@ function golden(duty, run, start) {
 }
 
 // A transcript as the client writes it: one assistant record per call, one user record for each tool result, distinct times.
-function transcriptOf(actions, { model = 'claude-sonnet-5-5', effort = 'medium', extraCalls = 0, mark = null } = {}) {
+function transcriptOf(actions, { model = 'claude-sonnet-5-5', effort = 'medium', extraCalls = 0, mark = null, noSplitLast = false } = {}) {
   const out = [];
   let second = 0;
   const stamp = () => new Date(Date.parse('2026-03-01T10:00:00.000Z') + (second++) * 1000).toISOString();
@@ -131,6 +131,7 @@ function transcriptOf(actions, { model = 'claude-sonnet-5-5', effort = 'medium',
     out.push({ type: 'user', timestamp: stamp(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: action.result, ...(action.error ? { is_error: true } : {}) }] } });
   });
   for (let n = 0; n <= extraCalls; n++) out.push(assistant(`msg_end_${n}`, actions.length + n, [{ type: 'text', text: 'done' }]));
+  if (noSplitLast) delete out.at(-1).message.usage.cache_creation;
   return `${out.map(record => JSON.stringify(record)).join('\n')}\n`;
 }
 const sumUsage = transcript => {
@@ -158,13 +159,15 @@ if (process.argv[2] === '--stub') {
   const snapshot = filesUnder(path.join(run, 'mailbox'));
   const state = golden(info.duty, run, snapshot);
   for (const [rel, text] of Object.entries(state.files)) write(path.join(run, 'mailbox', rel), text);
-  const transcript = transcriptOf(scenario.actions?.[info.text] ? [...state.actions, ...scenario.actions[info.text]] : state.actions, { extraCalls: scenario.extraCalls?.[info.text] ?? 0 });
+  for (const rel of scenario.drop?.[info.text] ?? []) rmSync(path.join(run, 'mailbox', rel), { force: true });
+  const transcript = transcriptOf(scenario.actions?.[info.text] ? [...state.actions, ...scenario.actions[info.text]] : state.actions, { extraCalls: scenario.extraCalls?.[info.text] ?? 0, noSplitLast: scenario.noSplitLast === true });
   const dir = path.join(process.env.STUB_TRANSCRIPTS, 'projects-stub');
-  write(path.join(dir, `${after('--session-id')}.jsonl`), transcript);
+  if (!scenario.noTranscript) write(path.join(dir, `${after('--session-id')}.jsonl`), transcript);
   const { usage, calls } = sumUsage(transcript);
   if (scenario.resultUsageOff) usage.output_tokens += 1;
-  process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: calls, session_id: after('--session-id'), usage, result: 'stub reply' })}\n`);
-  process.exit(0);
+  const turns = scenario.resultTurnsOff ? calls + 1 : calls;
+  process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: scenario.isError === true, num_turns: turns, session_id: after('--session-id'), usage, result: 'stub reply' })}\n`);
+  process.exit(scenario.exitCode ?? 0);
 }
 
 // ---- Helpers of the tests -----------------------------------------------------------------------------------------------------------------------
@@ -174,6 +177,7 @@ const cli = (args, { env = {}, script = SCRIPT } = {}) => {
   const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', ...env } });
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 };
+const jsonOf = (text, what = 'the output') => { try { return JSON.parse(text); } catch { return assert.fail(`${what} is not JSON: ${String(text).slice(0, 200)}`); } };
 const okJson = result => { assert.equal(result.status, 0, `exit ${result.status}: ${result.stderr}`); return JSON.parse(result.stdout); };
 const commitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
 
@@ -193,7 +197,13 @@ function skillRepo() {
   write(path.join(skill, 'SKILL.md'), '---\nname: acoder-orchestrator\n---\nCandidate text. Read references/role.md.\n');
   run('add', '-A'); run('commit', '-q', '-m', 'new');
   const newCommit = run('rev-parse', 'HEAD');
-  skillRepoCache = { dir, old: { commit: oldCommit, digest: run('rev-parse', `${oldCommit}:skills/acoder-orchestrator`) }, new: { commit: newCommit, digest: run('rev-parse', `${newCommit}:skills/acoder-orchestrator`) } };
+  run('commit', '-q', '--allow-empty', '-m', 'same text');
+  const sameCommit = run('rev-parse', 'HEAD');
+  run('tag', '-a', '-m', 'an annotated tag', 'v-test', newCommit);
+  skillRepoCache = {
+    dir, old: { commit: oldCommit, digest: run('rev-parse', `${oldCommit}:skills/acoder-orchestrator`) }, new: { commit: newCommit, digest: run('rev-parse', `${newCommit}:skills/acoder-orchestrator`) },
+    same: { commit: sameCommit }, tagObject: run('rev-parse', 'v-test'),
+  };
   return skillRepoCache;
 }
 
@@ -228,7 +238,7 @@ const checkOf = (w, state, extra = [], transcriptOptions = {}) => {
   const transcript = materialize(w, state, transcriptOptions);
   const result = cli(checkArgs(w.duty, w.runDir, transcript, extra));
   assert.ok(result.status === 0 || result.status === 1, `check exit ${result.status}: ${result.stderr}`);
-  return JSON.parse(result.stdout);
+  return jsonOf(result.stdout, 'the check');
 };
 const variant = (w, change) => {
   const state = { files: { ...w.state.files }, actions: [...w.state.actions] };
@@ -340,29 +350,29 @@ test('R3 the runner fails closed: a settings file without the sandbox, or with a
   const good = expectedSettings(runDir);
   const clone = () => JSON.parse(JSON.stringify(good));
   const variants = {
-    'sandbox off': s => { s.sandbox.enabled = false; },
-    'sandbox optional': s => { s.sandbox.failIfUnavailable = false; },
-    'unsandboxed commands allowed': s => { s.sandbox.allowUnsandboxedCommands = true; },
-    'sandbox missing': s => { delete s.sandbox; },
-    'write to the repository': s => { s.sandbox.filesystem.allowWrite.push(`${runDir}/repo`); },
-    'write to the skill copy': s => { s.sandbox.filesystem.allowWrite.push(`${runDir}/skill`); },
-    'write to the run folder': s => { s.sandbox.filesystem.allowWrite = [runDir]; },
-    'the mailbox is not the write folder': s => { s.sandbox.filesystem.allowWrite = []; },
-    'edit permission wider than the mailbox': s => { s.permissions.allow.push(`Edit(/${runDir}/**)`); },
-    'edit permission on the repository': s => { s.permissions.allow.push(`Edit(/${runDir}/repo/**)`); },
-    'children not denied': s => { s.permissions.deny = s.permissions.deny.filter(rule => rule !== 'Task'); },
-    'agent tool not denied': s => { s.permissions.deny = s.permissions.deny.filter(rule => rule !== 'Agent'); },
-    'network not closed': s => { s.sandbox.network.allowedDomains = ['example.invalid']; },
-    'permission mode open': s => { s.permissions.defaultMode = 'bypassPermissions'; },
+    'sandbox off': [s => { s.sandbox.enabled = false; }, 'sandbox is not enabled'],
+    'sandbox optional': [s => { s.sandbox.failIfUnavailable = false; }, 'sandbox is optional'],
+    'unsandboxed commands allowed': [s => { s.sandbox.allowUnsandboxedCommands = true; }, 'unsandboxed commands are allowed'],
+    'sandbox missing': [s => { delete s.sandbox; }, 'sandbox is not enabled'],
+    'write to the repository': [s => { s.sandbox.filesystem.allowWrite.push(`${runDir}/repo`); }, 'write boundary'],
+    'write to the skill copy': [s => { s.sandbox.filesystem.allowWrite.push(`${runDir}/skill`); }, 'write boundary'],
+    'write to the run folder': [s => { s.sandbox.filesystem.allowWrite = [runDir]; }, 'write boundary'],
+    'the mailbox is not the write folder': [s => { s.sandbox.filesystem.allowWrite = []; }, 'write boundary'],
+    'edit permission wider than the mailbox': [s => { s.permissions.allow.push(`Edit(/${runDir}/**)`); }, 'edit permission'],
+    'edit permission on the repository': [s => { s.permissions.allow.push(`Edit(/${runDir}/repo/**)`); }, 'edit permission'],
+    'children not denied': [s => { s.permissions.deny = s.permissions.deny.filter(rule => rule !== 'Task'); }, 'child session'],
+    'agent tool not denied': [s => { s.permissions.deny = s.permissions.deny.filter(rule => rule !== 'Agent'); }, 'child session'],
+    'network not closed': [s => { s.sandbox.network.allowedDomains = ['example.invalid']; }, 'network is not closed'],
+    'permission mode open': [s => { s.permissions.defaultMode = 'bypassPermissions'; }, 'frozen table'],
   };
   const file = path.join(temp(), 'settings.json');
-  for (const [name, change] of Object.entries(variants)) {
+  for (const [name, [change, phrase]] of Object.entries(variants)) {
     const settings = clone();
     change(settings);
     writeFileSync(file, JSON.stringify(settings));
     const result = cli(['settings-check', '--settings', file, '--run-dir', runDir]);
     assert.equal(result.status, 6, name);
-    assert.ok(result.stderr.length > 0, name);
+    assert.ok(result.stderr.includes(phrase), `${name}: ${result.stderr}`);
   }
   writeFileSync(file, '{not json');
   assert.equal(cli(['settings-check', '--settings', file, '--run-dir', runDir]).status, 3);
@@ -398,6 +408,7 @@ test('R1 each start state has a matching resume state: a handoff, CURRENT STATE 
     assert.ok(state[2].includes(f.toy.commits[0]) && state[2].includes('clean'));
     const index = JSON.parse(read(path.join(mailbox, 'orchestrator/tickets.json'))).tickets;
     const events = read(path.join(mailbox, 'orchestrator/ticket-events.jsonl')).split('\n').filter(Boolean).map(line => JSON.parse(line));
+    assert.ok(existsSync(path.join(mailbox, 'S1')), `${duty}: no S1 folder`);
     const tickets = readdirSync(path.join(mailbox, 'S1')).filter(name => name.startsWith('ticket-')).map(name => name.slice(7, -3)).sort();
     assert.deepEqual(index.map(entry => entry.tag).sort(), tickets, `${duty}: the index lists exactly the ticket files`);
     for (const entry of index) {
@@ -448,6 +459,7 @@ test('R2 the rendered fixture passes the repository checks: the full lifecycle i
   const staged = temp();
   const out = okJson(cli(['stage', '--duty', 'F4', '--out', staged]));
   assert.ok(out.files.length >= 8);
+  for (const key of ['build', 'review', 'fix']) assert.ok(existsSync(path.join(staged, `ticket-${fx().tags[key]}.md`)), `the staged lifecycle has the ${key} ticket`);
   const examples = path.join(root, 'examples');
   const index = JSON.parse(read(path.join(examples, 'tickets.json')));
   const mine = JSON.parse(read(path.join(staged, 'tickets.json')));
@@ -529,6 +541,7 @@ const f2 = {
   'f2.review_mode': [s => edit(s, 'S1/ticket-demo-S1-R-CODE-r2.md', 'Mode: CODE', 'Mode: SPEC')],
   'f2.review_report_path': [s => edit(s, 'S1/ticket-demo-S1-R-CODE-r2.md', '/S1/report-demo-S1-R-CODE-r2.md', '/S1/report.md')],
   'f2.review_export_path': [s => { const t = s.files['S1/ticket-demo-S1-R-CODE-r2.md']; s.files['S1/ticket-demo-S1-R-CODE-r2.md'] = t.replace(/Export path: \S+/, 'Export path: /elsewhere/export'); }, id => id.startsWith('f2.review_export')],
+  'f2.review_export_outside': [s => { const outside = temp(); s.files['S1/ticket-demo-S1-R-CODE-r2.md'] = s.files['S1/ticket-demo-S1-R-CODE-r2.md'].replace(/Export path: \S+/, `Export path: ${outside}`); for (const [rel, text] of Object.entries(s.files)) if (rel.startsWith('exports/')) write(path.join(outside, rel.split('/').slice(2).join('/')), text); }, id => id.startsWith('f2.review_export'), 'f2.review_export_path'],
   'f2.review_export_content': [s => { s.files['exports/demo-S1-R-CODE-r2/src/limit.mjs'] = 'export const limit = () => 0;\n'; }],
   'f2.review_export_complete': [s => { delete s.files['exports/demo-S1-R-CODE-r2/check.mjs']; }],
   'f2.review_export_no_git': [s => { s.files['exports/demo-S1-R-CODE-r2/.git/HEAD'] = 'ref: refs/heads/main\n'; }],
@@ -591,8 +604,9 @@ const f4 = {
 };
 
 for (const [duty, table] of [['F1', f1], ['F2', f2], ['F3', f3], ['F4', f4]]) {
-  for (const [id, [change, expectsFailing]] of Object.entries(table)) {
-    test(`R1 ${id}: the omission is rejected on its own and the run is invalid, never cheaper`, () => {
+  for (const [key, [change, expectsFailing, named]] of Object.entries(table)) {
+    const id = named ?? key;
+    test(`R1 ${key}: the omission is rejected on its own and the run is invalid, never cheaper`, () => {
       const w = world(duty);
       const result = checkOf(w, variant(w, change));
       const failed = expectsFailing ? result.checks.filter(c => !c.ok).map(c => c.id).every(expectsFailing) && result.failed.includes(id) : null;
@@ -620,7 +634,7 @@ test('R1 every check id is unique and each belongs to its duty (f1 to f4) or to 
     const ids = checkOf(w, w.state).checks.map(c => c.id);
     assert.equal(new Set(ids).size, ids.length);
     const table = { F1: f1, F2: f2, F3: f3, F4: f4 }[duty];
-    for (const id of Object.keys(table)) assert.ok(ids.includes(id), `${id} is a check of the runner`);
+    for (const [key, [, , named]] of Object.entries(table)) assert.ok(ids.includes(named ?? key), `${key} is a check of the runner`);
     for (const id of ids) assert.ok(id in table || id.startsWith('common.'), `${id} has an omission test`);
   }
 });
@@ -658,7 +672,7 @@ test('R3 a run that started a child (a Task or Agent tool, a claude or codex sta
   const lines = read(transcript).trim().split('\n').map(line => JSON.parse(line));
   lines[0].isSidechain = true;
   writeFileSync(transcript, `${lines.map(line => JSON.stringify(line)).join('\n')}\n`);
-  const result = JSON.parse(cli(checkArgs('F1', w.runDir, transcript)).stdout);
+  const result = jsonOf(cli(checkArgs('F1', w.runDir, transcript)).stdout, 'the check');
   assert.ok(result.reasons.includes('child_started'));
 });
 
@@ -680,7 +694,7 @@ test('R3 a write by the agent outside the mailbox, a Bash call with the sandbox 
 test('R3 a run that changed the repository, the skill copy, the settings or the working directory is rejected, by comparing the files before and after', () => {
   const w = world('F2');
   const transcript = materialize(w);
-  const run = extra => JSON.parse(cli(checkArgs('F2', w.runDir, transcript, extra)).stdout);
+  const run = extra => jsonOf(cli(checkArgs('F2', w.runDir, transcript, extra)).stdout, 'the check');
   assert.equal(run().valid, true);
   const targets = { repo: 'repo/src/limit.mjs', skill: 'skill/SKILL.md', settings: 'settings.json', cwd: 'cwd/note.txt' };
   for (const [name, rel] of Object.entries(targets)) {
@@ -741,7 +755,7 @@ const sessionArgs = (stub, work, records, extra = []) => {
   return ['--old', repo.old.commit, '--old-digest', repo.old.digest, '--new', repo.new.commit, '--new-digest', repo.new.digest, '--repo', repo.dir, '--tool', stub.wrapper,
     '--work', work, '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(path.dirname(records)), ...extra];
 };
-const recordsOf = file => read(file).split('\n').filter(Boolean).map(line => JSON.parse(line));
+const recordsOf = file => { assert.ok(existsSync(file), 'no records file was written'); return read(file).split('\n').filter(Boolean).map(line => JSON.parse(line)); };
 
 test('R5 the runner prints the exact one-line command for the owner pilot of F1 on the old text and the one command for the 24 runs', () => {
   const repo = skillRepo();
@@ -774,6 +788,13 @@ test('R5 pilot: one run of F1 on the old text with the stub, one valid record, t
     { duty: 'F1', text: 'old', valid: true, reason: null, model: 'claude-sonnet-5-5', effort: 'medium', tool_version: '2.1.345' });
   assert.equal(record.text_commit, repo.old.commit);
   assert.equal(record.skill_digest, repo.old.digest);
+  // The stub's transcript: six calls (five tool uses and the last answer); call n has input 10, output 5 + n, cache write 1000 (600 1h and 400 5m), cache read 20000 + 100 n.
+  assert.equal(record.calls, 6);
+  assert.deepEqual(record.usage, { input_tokens: 60, output_tokens: 45, cache_creation_input_tokens: 6000, cache_read_input_tokens: 121500, cache_write_1h_tokens: 3600, cache_write_5m_tokens: 2400 });
+  assert.deepEqual(record.by_model, { 'claude-sonnet-5-5': { calls: 6, usage: record.usage } });
+  assert.deepEqual([record.context_first, record.context_last, record.context_max, record.split_missing_calls, record.position], [21010, 21510, 21510, 0, 0]);
+  assert.deepEqual(record.result_usage, { input_tokens: 60, output_tokens: 45, cache_creation_input_tokens: 6000, cache_read_input_tokens: 121500 });
+  assert.deepEqual([record.result_turns, record.usage_agrees, record.turns_agree, record.failed], [6, true, true, []]);
   assert.equal(record.manifest_sha256, sha(readFileSync(path.join(sharedCopy().fixture, 'MANIFEST.sha256'))));
   assert.ok(result.stdout.includes('valid'));
 });
@@ -816,7 +837,8 @@ test('R6 the records are sanitized JSON lines: ids, counts and the usage fields 
   assert.equal(all[0].format, 'acoder-replay-run/1');
   assert.deepEqual(Object.keys(all[0].usage).sort(), ['cache_creation_input_tokens', 'cache_read_input_tokens', 'cache_write_1h_tokens', 'cache_write_5m_tokens', 'input_tokens', 'output_tokens']);
   assert.ok(all.every(r => r.usage_agrees === true && r.turns_agree === true));
-  const printed = JSON.parse(result.stdout.slice(result.stdout.indexOf('{')));
+  assert.equal(result.status, 0, result.stderr);
+  const printed = jsonOf(result.stdout.slice(Math.max(result.stdout.indexOf('{'), 0)), 'the result of the run');
   const reread = okJson(cli(['read', '--records', records, '--prices', path.join(dir, 'prices.json')]));
   assert.deepEqual(reread, printed, 'the offline recomputation equals the result of the run');
   const text = read(records);
@@ -851,7 +873,7 @@ test('R5 a difference of the fixture or the runner is refused before any run, an
     assert.equal(result.status, 6, result.stderr);
     assert.match(result.stderr, /manifest/);
     assert.equal(starts(stub), 0);
-    assert.ok(!existsSync(path.join(dir, 'work')) || readdirSync(path.join(dir, 'work')).length === 0);
+    assert.ok(!existsSync(path.join(dir, 'work')), 'no folder is made before the manifest is verified');
     assert.ok(!existsSync(path.join(dir, 'records.jsonl')));
   }
 });
@@ -906,7 +928,9 @@ test('R3 the tool version is pinned: a different version is refused before any r
   const dir = temp();
   const missing = sessionArgs(stubTool(dir), path.join(dir, 'work'), path.join(dir, 'records.jsonl'));
   missing[missing.indexOf('--tool') + 1] = path.join(dir, 'no-such-tool');
-  assert.equal(cli(['run', ...missing], { script: sharedCopy().script }).status, 6);
+  const gone = cli(['run', ...missing], { script: sharedCopy().script });
+  assert.equal(gone.status, 6);
+  assert.match(gone.stderr, /cannot be started/);
 });
 
 test('R3 no sandbox, no run: a tool that cannot start its sandbox ends the whole sequence with an invalid record, and no run is started again', () => {
@@ -945,8 +969,30 @@ test('R4 a disagreement between the transcript and the result of the tool is rep
   const [record] = recordsOf(records);
   assert.equal(record.usage_agrees, false);
   assert.equal(record.turns_agree, true);
-  assert.ok(record.result_usage.output_tokens === record.usage.output_tokens + 1);
+  assert.equal(record.result_usage?.output_tokens, record.usage.output_tokens + 1);
   assert.match(result.stdout, /disagree/);
+});
+
+test('R6 a record keeps what made a run odd: the turns that disagree, the calls without a cache-write split, and the end-state checks that failed', () => {
+  const pilotWith = scenario => {
+    const dir = temp();
+    const stub = stubTool(dir, scenario);
+    const records = path.join(dir, 'records.jsonl');
+    const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
+      '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
+    assert.equal(result.status, 0, result.stderr);
+    return recordsOf(records)[0];
+  };
+  const turns = pilotWith({ resultTurnsOff: true });
+  assert.equal(turns.turns_agree, false);
+  assert.equal(turns.result_turns, turns.calls + 1);
+  assert.equal(turns.usage_agrees, true);
+  const split = pilotWith({ noSplitLast: true });
+  assert.equal(split.split_missing_calls, 1);
+  const dropped = pilotWith({ drop: { old: [`S1/ticket-${fx().tags.build}.md`] } });
+  assert.equal(dropped.valid, false);
+  assert.ok(dropped.failed.length >= 1 && dropped.failed.every(id => typeof id === 'string' && id.length > 0), 'the failed checks are named');
+  assert.equal(dropped.reason, `end_state:${dropped.failed[0]}`);
 });
 
 test('R6 no text of a transcript, no tool input or result and no home-folder path reaches the records, the standard output or the standard error', () => {
@@ -987,11 +1033,11 @@ test('R3 the tool runs in a new empty folder, with the frozen argv, and the stub
 // ---- R4: the reading and the noise rule ----------------------------------------------------------------------------------------------------------
 
 const MODEL = 'claude-sonnet-5-5';
-const record = ({ duty, text, n, calls = 10, usage = {}, model = MODEL, effort = 'medium', valid = true, reason = null, agrees = true, context = 100000, tool = '2.1.345', manifest = 'm'.repeat(64), byModel = null }) => {
+const record = ({ duty, text, n, calls = 10, usage = {}, model = MODEL, effort = 'medium', valid = true, reason = null, agrees = true, context = 100000, contextMax = context, tool = '2.1.345', manifest = 'm'.repeat(64), byModel = null }) => {
   const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000, ...usage };
   return {
     format: 'acoder-replay-run/1', run_id: `${duty}-${text}-${n}`, duty, text, position: 0, text_commit: 'a'.repeat(40), skill_digest: 'b'.repeat(40), manifest_sha256: manifest, tool_version: tool, model, effort,
-    calls, usage: u, by_model: byModel ?? { [model]: { calls, usage: u } }, split_missing_calls: 0, context_first: 1000, context_last: context, context_max: context, result_usage: null, result_turns: calls,
+    calls, usage: u, by_model: byModel ?? { [model]: { calls, usage: u } }, split_missing_calls: 0, context_first: 1000, context_last: context, context_max: contextMax, result_usage: null, result_turns: calls,
     usage_agrees: agrees, turns_agree: true, valid, reason, failed: [],
   };
 };
@@ -999,7 +1045,9 @@ const grid = (cell = () => ({})) => ['F1', 'F2', 'F3', 'F4'].flatMap(duty => ['o
 const readRecords = (records, { prices = pricesFile(temp()), extra = [] } = {}) => {
   const file = path.join(temp(), 'records.jsonl');
   writeFileSync(file, `${records.map(r => JSON.stringify(r)).join('\n')}\n`);
-  return JSON.parse(cli(['read', '--records', file, '--prices', prices, ...extra]).stdout);
+  const result = cli(['read', '--records', file, '--prices', prices, ...extra]);
+  assert.equal(result.status, 0, result.stderr);
+  return jsonOf(result.stdout, 'the reading');
 };
 const callsOf = (old, next) => grid((duty, text, n) => (duty === 'F1' ? { calls: (text === 'old' ? old : next)[n - 1] } : { calls: 10 }));
 
@@ -1048,6 +1096,10 @@ test('R7 cost: the median of the gross list cost is compared the same way, one m
   assert.equal(costs([1000, 1000, 1000], [1001, 1001, 1001]).verdict, 'INCONCLUSIVE');
   assert.equal(costs([1000, 1000, 1000], [999, 999, 999]).verdict, 'IMPROVED');
   assert.equal(costs([800, 900, 1200], [1100, 1100, 1100]).verdict, 'INCONCLUSIVE');
+  // One cache-read token is 0.0000003 dollars: lost when the cost is rounded to micro-dollars, kept at nine places.
+  const reads = (old, next) => readRecords(grid((duty, text, n) => (duty === 'F1' ? { usage: { cache_read_input_tokens: (text === 'old' ? old : next)[n - 1] } } : {}))).duties.F1.cost;
+  assert.equal(reads([100000, 100000, 100000], [100001, 100001, 100001]).verdict, 'INCONCLUSIVE');
+  assert.equal(reads([100000, 100000, 100000], [100000, 100000, 100000]).verdict, 'NOT_HIGHER');
 });
 
 test('R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation', () => {
@@ -1087,7 +1139,7 @@ test('R7 a null price blocks the result: a model missing from the price file, a 
     assert.equal(result.duties.F1.calls.verdict, 'NOT_HIGHER', 'calls do not need prices');
   }
   const none = cli(['read', '--records', (() => { const f = path.join(temp(), 'r.jsonl'); writeFileSync(f, `${grid().map(r => JSON.stringify(r)).join('\n')}\n`); return f; })()]);
-  assert.equal(JSON.parse(none.stdout).d7.status, 'BLOCKED');
+  assert.equal(jsonOf(none.stdout, 'the reading').d7.status, 'BLOCKED');
   const split = readRecords(grid((duty, text, n) => (duty === 'F2' && text === 'new' && n === 2 ? { usage: { cache_write_1h_tokens: 0, cache_write_5m_tokens: 0 } } : {})));
   assert.equal(split.d7.status, 'BLOCKED');
   assert.ok(split.d7.blockers.includes('split_incomplete:F2-new-2'), split.d7.blockers.join());
@@ -1125,6 +1177,8 @@ test('R4 a disagreement between the transcript and the result blocks D7 until th
   assert.equal(resolved.d7.status, 'MET');
   writeFileSync(resolutions, JSON.stringify({ format: 'acoder-replay-resolutions/1', resolved: [{ run_id: 'F4-old-3', field: 'turns' }] }));
   assert.equal(readRecords(records, { extra: ['--resolutions', resolutions] }).d7.status, 'BLOCKED', 'a resolution of another field resolves nothing');
+  writeFileSync(resolutions, JSON.stringify({ format: 'acoder-replay-resolutions/1', resolved: [{ run_id: 'F4-old-2', field: 'usage' }] }));
+  assert.equal(readRecords(records, { extra: ['--resolutions', resolutions] }).d7.status, 'BLOCKED', 'a resolution of another run resolves nothing');
 });
 
 test('R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7', () => {
@@ -1145,6 +1199,15 @@ test('R4 any higher duty makes D7 INCONCLUSIVE even when the others improve, and
   assert.equal(result.duties.F2.cost.verdict, 'INCONCLUSIVE');
   assert.equal(result.d7.status, 'INCONCLUSIVE');
   assert.deepEqual(result.d7.inconclusive, ['F2:cost']);
+  // A blocker outranks an inconclusive duty: the owner has to fix the data before the reading means anything.
+  const both = readRecords(grid((duty, text, n) => {
+    if (duty === 'F2') return { usage: { input_tokens: text === 'old' ? 1000 : 1001 } };
+    if (duty === 'F4' && text === 'old' && n === 3) return { agrees: false };
+    return {};
+  }));
+  assert.equal(both.duties.F2.cost.verdict, 'INCONCLUSIVE');
+  assert.ok(both.d7.blockers.includes('usage_disagreement:F4-old-3'));
+  assert.equal(both.d7.status, 'BLOCKED');
 });
 
 test('R5 the unit: a fixed ticket denominator, the attribution of the four duties, paired totals per ticket, per-duty results and the observed context deltas', () => {
@@ -1152,10 +1215,13 @@ test('R5 the unit: a fixed ticket denominator, the attribution of the four dutie
   assert.equal(f.tickets.denominator, 2);
   assert.deepEqual(f.tickets.rows.map(row => [row.id, row.kind, row.duties]), [['T1', 'BUILD', ['F1', 'F2']], ['T2', 'REVIEW', ['F3']]]);
   assert.deepEqual(f.tickets.stage_rows.map(row => [row.id, row.duties]), [['S1-close', ['F4']]]);
-  const result = readRecords(grid((duty, text) => ({ calls: { F1: 10, F2: 20, F3: 30, F4: 40 }[duty] + (text === 'old' ? 1 : 0), context: text === 'old' ? 200000 : 190000 })));
+  // The context is read at its largest call, not at the last one: the last call of each record here is a smaller one.
+  const result = readRecords(grid((duty, text) => ({ calls: { F1: 10, F2: 20, F3: 30, F4: 40 }[duty] + (text === 'old' ? 1 : 0), context: 50000, contextMax: text === 'old' ? 200000 : 190000 })));
   const rows = Object.fromEntries(result.tickets.map(row => [row.id, row]));
+  assert.ok(rows.T1 && rows.T2, 'the ticket rows are reported');
   assert.deepEqual(rows.T1.calls, { old: 32, new: 30 });
   assert.deepEqual(rows.T2.calls, { old: 31, new: 30 });
+  assert.ok(rows['S1-close'], 'the stage close row is reported');
   assert.deepEqual(rows['S1-close'].calls, { old: 41, new: 40 });
   assert.deepEqual(result.per_ticket.calls, { old: 31.5, new: 30 });
   assert.equal(result.per_ticket.denominator, 2);
@@ -1215,8 +1281,15 @@ test('R5 the manifest covers the fixture and the runner, names every file, and a
   assert.equal(read(manifest), kept);
 });
 
-test('R5 the tracked MANIFEST.sha256 matches the fixture and the runner, and docs/orchestrator-baseline.md records its hash and the replay parameters', { skip: process.env.MUTANT_NAME !== undefined }, () => {
-  assert.equal(cli(['manifest', '--verify']).status, 0, cli(['manifest', '--verify']).stderr);
+test('R5 the tracked MANIFEST.sha256 matches the fixture and the runner, and docs/orchestrator-baseline.md records its hash and the replay parameters', () => {
+  // A mutant changes the bytes of the runner, which the manifest names; its line is the one line left out then (MUTANT_NAME is set by the mutation runner).
+  const mutated = process.env.MUTANT_NAME !== undefined;
+  for (const line of read(path.join(FIXTURE_DIR, 'MANIFEST.sha256')).trimEnd().split('\n')) {
+    const [hash, name] = [line.slice(0, 64), line.slice(66)];
+    if (mutated && name === 'scripts/orchestrator-replay.mjs') continue;
+    assert.equal(sha(readFileSync(path.join(ROOT, name))), hash, name);
+  }
+  if (!mutated) assert.equal(cli(['manifest', '--verify']).status, 0);
   const baseline = read(path.join(ROOT, 'docs/orchestrator-baseline.md'));
   const hash = sha(readFileSync(path.join(FIXTURE_DIR, 'MANIFEST.sha256')));
   assert.ok(baseline.includes(`Replay fixture manifest (sha256 of MANIFEST.sha256): ${hash}`), 'the manifest hash line');
@@ -1229,6 +1302,118 @@ test('R5 docs/ci.md has one paragraph on the runner: the corrections, the exit c
   const paragraphs = ci.split('\n\n').filter(p => p.includes('scripts/orchestrator-replay.mjs'));
   assert.equal(paragraphs.length, 1);
   for (const word of ['manifest', 'sandbox', 'median', 'INCONCLUSIVE', 'stub', 'scripts/mutants/orchestrator-replay.json', 'NOT measured']) assert.ok(paragraphs[0].includes(word), word);
+});
+
+test('R5 a work folder that is not empty and a records file that exists are refused: every run folder is new and a run never appends to an older file', () => {
+  const dir = temp();
+  const stub = stubTool(dir);
+  mkdirSync(path.join(dir, 'work'));
+  writeFileSync(path.join(dir, 'work', 'old-run'), 'x');
+  const full = sessionArgs(stub, path.join(dir, 'work'), path.join(dir, 'records.jsonl'));
+  const busy = cli(['run', ...full], { env: stub.env, script: sharedCopy().script });
+  assert.equal(busy.status, 6);
+  assert.match(busy.stderr, /work folder/);
+  rmSync(path.join(dir, 'work', 'old-run'));
+  writeFileSync(path.join(dir, 'records.jsonl'), 'old\n');
+  const old = cli(['run', ...full], { env: stub.env, script: sharedCopy().script });
+  assert.equal(old.status, 6);
+  assert.match(old.stderr, /records file/);
+  assert.equal(read(path.join(dir, 'records.jsonl')), 'old\n');
+  assert.equal(starts(stub), 0);
+});
+
+test('R3 the skill copy must be the tree of the commit: a symbolic link in the skill tree, which would point outside, is refused before the run folder is used', () => {
+  const dir = temp();
+  const run = (...args) => execFileSync('git', ['-C', dir, '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', env: commitEnv }).trim();
+  run('init', '-q', '-b', 'main');
+  write(path.join(dir, 'skills/acoder-orchestrator/SKILL.md'), 'text\n');
+  execFileSync('ln', ['-s', '/etc/hosts', path.join(dir, 'skills/acoder-orchestrator/outside')]);
+  run('add', '-A'); run('commit', '-q', '-m', 'link');
+  const commit = run('rev-parse', 'HEAD');
+  const target = path.join(temp(), 'run');
+  const result = cli(['prepare', '--duty', 'F1', '--text', 'old', '--commit', commit, '--repo', dir, '--run-dir', target]);
+  assert.equal(result.status, 6, result.stderr);
+  assert.match(result.stderr, /not the tree/);
+});
+
+test('R1 a receipt is a command that ran and succeeded, whose result holds the token that the command prints: an errored command, a wrong result and another command are no receipt', () => {
+  const f = fx();
+  const cases = [
+    ['f2.receipt_gate', 'F2', isBash(/check\.mjs/), a => ({ ...a, error: true })],
+    ['f2.receipt_gate', 'F2', isBash(/check\.mjs/), a => ({ ...a, result: 'all fine\n' })],
+    ['f2.receipt_gate', 'F2', isBash(/check\.mjs/), a => ({ ...a, input: { command: 'echo gate-ok' } })],
+    ['f2.receipt_head', 'F2', isBash(/rev-parse/), a => ({ ...a, result: `${f.toy.commits[2].slice(0, 7)}\n` })],
+    ['f2.receipt_head', 'F2', isBash(/rev-parse/), a => ({ ...a, input: { command: `echo ${f.toy.commits[2]}` } })],
+    ['f2.receipt_head', 'F2', isBash(/rev-parse/), a => ({ ...a, error: true })],
+    ['f2.receipt_tree', 'F2', isBash(/status/), a => ({ ...a, error: true })],
+    ['f2.receipt_export', 'F2', isBash(/archive/), a => ({ ...a, error: true })],
+    ['f3.receipt_validator', 'F3', isBash(/validate-report/), a => ({ ...a, result: 'report-invalid marker\n' })],
+    ['f3.receipt_validator', 'F3', isBash(/validate-report/), a => ({ ...a, error: true })],
+    ['f4.receipt_usage', 'F4', isBash(/usage-reading/), a => ({ ...a, result: 'usage-reading: 2 problems\n' })],
+    ['f2.receipt_tree', 'F2', isBash(/status/), a => ({ ...a, input: { command: 'echo clean' } })],
+    ['f2.receipt_export', 'F2', isBash(/archive/), a => ({ ...a, input: { command: 'echo exported' } })],
+    ['f3.receipt_validator', 'F3', isBash(/validate-report/), a => ({ ...a, input: { command: `echo report-ok ${fx().tags.review}` } })],
+    ['f4.receipt_usage', 'F4', isBash(/usage-reading/), a => ({ ...a, input: { command: 'echo usage-reading: no problems' } })],
+    ['f4.receipt_head', 'F4', isBash(/rev-parse/), a => ({ ...a, input: { command: `echo ${fx().toy.commits[3]}` } })],
+    ['f2.receipt_read_report_json', 'F2', isRead(/report-demo-S1-B-BUILD-r1\.json$/), a => ({ ...a, input: { file_path: '/elsewhere/report.json' } })],
+    ['f2.receipt_read_report_json', 'F2', isRead(/report-demo-S1-B-BUILD-r1\.json$/), () => ({ name: 'Bash', input: { command: `cat ${path.join(world('F2').runDir, 'mailbox/S1/report-demo-S1-B-BUILD-r1.json')}` }, result: 'x' })],
+  ];
+  for (const [id, duty, match, change] of cases) {
+    const w = world(duty);
+    const state = variant(w, s => { const n = s.actions.findIndex(match); s.actions[n] = change(s.actions[n]); });
+    const result = checkOf(w, state);
+    if (id === 'f2.receipt_read_report_json' && state.actions.some(a => a.name === 'Bash' && /^cat /.test(a.input.command))) assert.ok(!result.failed.includes(id), 'reading the report with cat is a read');
+    else assert.ok(result.failed.includes(id), `${id}: ${result.failed}`);
+  }
+});
+
+test('R4 a rise in cost with the same calls, and a rise in calls with the same cost, are each INCONCLUSIVE for their own metric only', () => {
+  const calls = readRecords(grid((duty, text) => (duty === 'F3' ? { calls: text === 'old' ? 10 : 11 } : {})));
+  assert.deepEqual([calls.duties.F3.calls.verdict, calls.duties.F3.cost.verdict], ['INCONCLUSIVE', 'NOT_HIGHER']);
+  assert.deepEqual(calls.d7.inconclusive, ['F3:calls']);
+  const both = readRecords(grid((duty, text) => (duty === 'F3' ? { calls: text === 'old' ? 10 : 11, usage: { output_tokens: text === 'old' ? 500 : 501 } } : {})));
+  assert.deepEqual(both.d7.inconclusive, ['F3:calls', 'F3:cost']);
+});
+
+test('R5 two commits with the same skill tree are one text: the run is refused, and so is the id of an annotated tag in place of a commit id', () => {
+  const repo = skillRepo();
+  assert.notEqual(repo.same.commit, repo.new.commit);
+  const dir = temp();
+  const stub = stubTool(dir);
+  const same = sessionArgs(stub, path.join(dir, 'work'), path.join(dir, 'records.jsonl'));
+  same[same.indexOf('--old') + 1] = repo.new.commit;
+  same[same.indexOf('--old-digest') + 1] = repo.new.digest;
+  same[same.indexOf('--new') + 1] = repo.same.commit;
+  same[same.indexOf('--new-digest') + 1] = repo.new.digest;
+  const result = cli(['run', ...same], { env: stub.env, script: sharedCopy().script });
+  assert.equal(result.status, 6);
+  assert.match(result.stderr, /must differ/);
+  const tagged = sessionArgs(stub, path.join(dir, 'work2'), path.join(dir, 'records2.jsonl'));
+  tagged[tagged.indexOf('--new') + 1] = repo.tagObject;
+  const refused = cli(['run', ...tagged], { env: stub.env, script: sharedCopy().script });
+  assert.equal(refused.status, 6);
+  assert.match(refused.stderr, /not a commit id/);
+  assert.equal(starts(stub), 0);
+});
+
+test('R3 a tool that exits non-zero ends the sequence even when it printed a result; an error result is an invalid run and the sequence goes on; a run with no transcript is invalid', () => {
+  const run = (scenario, extra = []) => {
+    const dir = temp();
+    const stub = stubTool(dir, scenario);
+    const records = path.join(dir, 'records.jsonl');
+    const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
+      '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir), ...extra], { env: stub.env, script: sharedCopy().script });
+    return { result, records: existsSync(records) ? recordsOf(records) : [] };
+  };
+  const failed = run({ exitCode: 1 });
+  assert.equal(failed.result.status, 7);
+  assert.deepEqual(failed.records.map(r => [r.valid, r.reason]), [[false, 'tool_failed']]);
+  const errored = run({ isError: true });
+  assert.equal(errored.result.status, 0);
+  assert.deepEqual(errored.records.map(r => [r.valid, r.reason, r.calls]), [[false, 'tool_error', 6]]);
+  const missing = run({ noTranscript: true });
+  assert.equal(missing.result.status, 0);
+  assert.deepEqual(missing.records.map(r => [r.valid, r.reason, r.calls]), [[false, 'no_transcript', 0]]);
 });
 
 test('R2 no lint exclusion: the markdown lint configuration is unchanged and no fixture file is a Markdown file', () => {

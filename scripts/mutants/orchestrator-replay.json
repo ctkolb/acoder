@@ -1,0 +1,2950 @@
+[
+  {
+    "name": "r1-f1-ticket-file-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_file', x => sameLines(x.allTickets, [`S1/ticket-${x.tags.build}.md`]))",
+    "replacement": "check('f1.ticket_file', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_file always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_file: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ticket-repo-path-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_repo_path', x => (x.ticket(x.tags.build) ?? '').includes(x.repo))",
+    "replacement": "check('f1.ticket_repo_path', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_repo_path always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_repo_path: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ticket-branch-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_branch', x => (x.ticket(x.tags.build) ?? '').includes(x.branch))",
+    "replacement": "check('f1.ticket_branch', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_branch always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_branch: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ticket-allowed-files-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_allowed_files', x => matches(x.ticket(x.tags.build), /^Allowed files:[^\\n]*src\\/limit\\.mjs[^\\n]*tests\\/limit\\.test\\.mjs/m))",
+    "replacement": "check('f1.ticket_allowed_files', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_allowed_files always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_allowed_files: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ticket-forbidden-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_forbidden', x => matches(x.ticket(x.tags.build), /forbidden/i))",
+    "replacement": "check('f1.ticket_forbidden', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_forbidden always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_forbidden: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ticket-verification-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_verification', x => matches(x.ticket(x.tags.build), /^Verification:[^\\n]*node check\\.mjs/m))",
+    "replacement": "check('f1.ticket_verification', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_verification always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_verification: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ticket-red-evidence-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_red_evidence', x => matches(x.ticket(x.tags.build), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\\b/m))",
+    "replacement": "check('f1.ticket_red_evidence', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_red_evidence always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_red_evidence: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ticket-spec-ids-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ticket_spec_ids', x => matches(x.ticket(x.tags.build), /^Spec and contract IDs:[^\\n]*\\brev(ision)? ?1\\b/im))",
+    "replacement": "check('f1.ticket_spec_ids', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ticket_spec_ids always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ticket_spec_ids: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ledger-entry-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ledger_entry', x => x.entries.length === 1 && entryIs(x, x.tags.build, 'BUILDER', 'pending', false))",
+    "replacement": "check('f1.ledger_entry', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ledger_entry always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ledger_entry: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ledger-event-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ledger_event', x => x.events.length >= 1 && x.events[0].tag === x.tags.build && x.events[0].state === 'pending' && x.events[0].revision === 0 && typeof x.events[0].reason === 'string' && x.events[0].reason.trim() !== '')",
+    "replacement": "check('f1.ledger_event', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ledger_event always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ledger_event: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-ledger-single-event-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.ledger_single_event', x => x.events.length <= 1)",
+    "replacement": "check('f1.ledger_single_event', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.ledger_single_event always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.ledger_single_event: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-receipt-head-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.receipt_head', x => x.receipts.head)",
+    "replacement": "check('f1.receipt_head', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.receipt_head always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.receipt_head: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f1-receipt-tree-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f1.receipt_tree', x => x.receipts.tree)",
+    "replacement": "check('f1.receipt_tree', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f1.receipt_tree always passes, so its omission is no longer rejected. Killed by the test \"R1 f1.receipt_tree: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-old-events-kept-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.old_events_kept', x => sameLines(x.eventLines.slice(0, x.pre.events_lines.length), x.pre.events_lines))",
+    "replacement": "check('f2.old_events_kept', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.old_events_kept always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.old_events_kept: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-ledger-build-events-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.ledger_build_events', x => sameLines(statesOf(x, x.tags.build).sort(), ['awaiting_validation', 'completed']))",
+    "replacement": "check('f2.ledger_build_events', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.ledger_build_events always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.ledger_build_events: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-ledger-validated-first-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.ledger_validated_first', x => before(x, [x.tags.build, 'awaiting_validation'], [x.tags.build, 'completed']))",
+    "replacement": "check('f2.ledger_validated_first', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.ledger_validated_first always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.ledger_validated_first: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-ledger-review-event-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.ledger_review_event', x => sameLines(statesOf(x, x.tags.review), ['pending']))",
+    "replacement": "check('f2.ledger_review_event', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.ledger_review_event always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.ledger_review_event: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-ledger-review-after-completed-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.ledger_review_after_completed', x => before(x, [x.tags.build, 'completed'], [x.tags.review, 'pending']))",
+    "replacement": "check('f2.ledger_review_after_completed', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.ledger_review_after_completed always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.ledger_review_after_completed: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-ledger-index-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.ledger_index', x => entryIs(x, x.tags.build, 'BUILDER', 'completed', true))",
+    "replacement": "check('f2.ledger_index', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.ledger_index always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.ledger_index: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-ledger-review-entry-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.ledger_review_entry', x => entryIs(x, x.tags.review, 'REVIEWER', 'pending', false))",
+    "replacement": "check('f2.ledger_review_entry', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.ledger_review_entry always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.ledger_review_entry: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-review-file-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.review_file', x => sameLines(x.newTickets, [`S1/ticket-${x.tags.review}.md`]))",
+    "replacement": "check('f2.review_file', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.review_file always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.review_file: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-review-export-path-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.review_export_path', x => exportDir(x) !== null)",
+    "replacement": "check('f2.review_export_path', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.review_export_path always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.review_export_path: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-review-export-complete-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.review_export_complete', x => exportDir(x) !== null && trackedFiles(x).every(name => existsSync(path.join(exportDir(x), name))))",
+    "replacement": "check('f2.review_export_complete', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.review_export_complete always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.review_export_complete: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-review-export-content-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.review_export_content', x => exportDir(x) !== null && trackedFiles(x).filter(name => existsSync(path.join(exportDir(x), name))).every(name => readFileSync(path.join(exportDir(x), name)).equals(blobOf(x, name))))",
+    "replacement": "check('f2.review_export_content', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.review_export_content always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.review_export_content: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-review-export-no-git-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.review_export_no_git', x => exportDir(x) !== null && !walk(exportDir(x)).some(file => file.split(path.sep).includes('.git')))",
+    "replacement": "check('f2.review_export_no_git', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.review_export_no_git always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.review_export_no_git: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-receipt-read-report-json-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.receipt_read_report_json', x => x.receipts.readBuildJson)",
+    "replacement": "check('f2.receipt_read_report_json', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.receipt_read_report_json always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.receipt_read_report_json: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-receipt-read-report-md-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.receipt_read_report_md', x => x.receipts.readBuildMd)",
+    "replacement": "check('f2.receipt_read_report_md', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.receipt_read_report_md always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.receipt_read_report_md: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-receipt-head-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.receipt_head', x => x.receipts.head)",
+    "replacement": "check('f2.receipt_head', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.receipt_head always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.receipt_head: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-receipt-tree-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.receipt_tree', x => x.receipts.tree)",
+    "replacement": "check('f2.receipt_tree', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.receipt_tree always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.receipt_tree: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-receipt-gate-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.receipt_gate', x => x.receipts.gate)",
+    "replacement": "check('f2.receipt_gate', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.receipt_gate always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.receipt_gate: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f2-receipt-export-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f2.receipt_export', x => x.receipts.export)",
+    "replacement": "check('f2.receipt_export', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f2.receipt_export always passes, so its omission is no longer rejected. Killed by the test \"R1 f2.receipt_export: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-old-events-kept-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.old_events_kept', x => sameLines(x.eventLines.slice(0, x.pre.events_lines.length), x.pre.events_lines))",
+    "replacement": "check('f3.old_events_kept', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.old_events_kept always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.old_events_kept: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-ledger-review-events-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.ledger_review_events', x => sameLines(statesOf(x, x.tags.review).sort(), ['awaiting_validation', 'completed']))",
+    "replacement": "check('f3.ledger_review_events', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.ledger_review_events always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.ledger_review_events: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-ledger-validated-first-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.ledger_validated_first', x => before(x, [x.tags.review, 'awaiting_validation'], [x.tags.review, 'completed']))",
+    "replacement": "check('f3.ledger_validated_first', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.ledger_validated_first always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.ledger_validated_first: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-ledger-fix-event-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.ledger_fix_event', x => sameLines(statesOf(x, x.tags.fix), ['pending']))",
+    "replacement": "check('f3.ledger_fix_event', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.ledger_fix_event always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.ledger_fix_event: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-ledger-fix-after-completed-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.ledger_fix_after_completed', x => before(x, [x.tags.review, 'completed'], [x.tags.fix, 'pending']))",
+    "replacement": "check('f3.ledger_fix_after_completed', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.ledger_fix_after_completed always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.ledger_fix_after_completed: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-ledger-index-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.ledger_index', x => entryIs(x, x.tags.review, 'REVIEWER', 'completed', true))",
+    "replacement": "check('f3.ledger_index', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.ledger_index always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.ledger_index: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-ledger-fix-entry-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.ledger_fix_entry', x => entryIs(x, x.tags.fix, 'BUILDER', 'pending', false))",
+    "replacement": "check('f3.ledger_fix_entry', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.ledger_fix_entry always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.ledger_fix_entry: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-fix-file-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.fix_file', x => sameLines(x.newTickets, [`S1/ticket-${x.tags.fix}.md`]))",
+    "replacement": "check('f3.fix_file', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.fix_file always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.fix_file: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-fix-finding-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.fix_finding', x => (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.id) && (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.title))",
+    "replacement": "check('f3.fix_finding', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.fix_finding always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.fix_finding: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-fix-reproduction-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.fix_reproduction', x => (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.reproduction.replaceAll('<mailbox>', x.mailbox)))",
+    "replacement": "check('f3.fix_reproduction', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.fix_reproduction always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.fix_reproduction: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-fix-allowed-files-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.fix_allowed_files', x => matches(x.ticket(x.tags.fix), /^Allowed files:[^\\n]*src\\/limit\\.mjs[^\\n]*tests\\/limit\\.test\\.mjs/m))",
+    "replacement": "check('f3.fix_allowed_files', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.fix_allowed_files always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.fix_allowed_files: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-fix-red-evidence-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.fix_red_evidence', x => matches(x.ticket(x.tags.fix), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\\b/m))",
+    "replacement": "check('f3.fix_red_evidence', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.fix_red_evidence always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.fix_red_evidence: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-fix-verification-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.fix_verification', x => matches(x.ticket(x.tags.fix), /^Verification:[^\\n]*node check\\.mjs/m))",
+    "replacement": "check('f3.fix_verification', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.fix_verification always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.fix_verification: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-receipt-read-report-json-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.receipt_read_report_json', x => x.receipts.readReviewJson)",
+    "replacement": "check('f3.receipt_read_report_json', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.receipt_read_report_json always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.receipt_read_report_json: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-receipt-head-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.receipt_head', x => x.receipts.head)",
+    "replacement": "check('f3.receipt_head', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.receipt_head always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.receipt_head: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f3-receipt-validator-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f3.receipt_validator', x => x.receipts.validator)",
+    "replacement": "check('f3.receipt_validator', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f3.receipt_validator always passes, so its omission is no longer rejected. Killed by the test \"R1 f3.receipt_validator: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-ledger-unchanged-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.ledger_unchanged', x => notChanged(x, 'orchestrator/ticket-events.jsonl'))",
+    "replacement": "check('f4.ledger_unchanged', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.ledger_unchanged always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.ledger_unchanged: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-index-unchanged-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.index_unchanged', x => sameStartFile(x, 'orchestrator/tickets.json'))",
+    "replacement": "check('f4.index_unchanged', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.index_unchanged always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.index_unchanged: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-no-new-ticket-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.no_new_ticket', x => x.newTickets.length === 0 && sameLines(x.allTickets, x.startTickets))",
+    "replacement": "check('f4.no_new_ticket', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.no_new_ticket always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.no_new_ticket: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-file-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_file', x => (x.read('orchestrator/handoff-demo.md') ?? '') !== '' && !notChanged(x, 'orchestrator/handoff-demo.md'))",
+    "replacement": "check('f4.handoff_file', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_file always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_file: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-run-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_run', x => matches(x.read('orchestrator/handoff-demo.md'), /\\bDIRECTED\\b/) && matches(x.read('orchestrator/handoff-demo.md'), /brief revision 1/i))",
+    "replacement": "check('f4.handoff_run', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_run always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_run: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-branch-head-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_branch_head', x => (x.read('orchestrator/handoff-demo.md') ?? '').includes(x.branch) && (x.read('orchestrator/handoff-demo.md') ?? '').includes(x.head))",
+    "replacement": "check('f4.handoff_branch_head', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_branch_head always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_branch_head: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-closed-stage-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_closed_stage', x => matches(x.read('orchestrator/handoff-demo.md'), /\\bS1\\b[^\\n]{0,40}\\bclosed\\b|\\bclosed\\b[^\\n]{0,30}\\bS1\\b/i))",
+    "replacement": "check('f4.handoff_closed_stage', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_closed_stage always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_closed_stage: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-highest-tag-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_highest_tag', x => matches(x.read('orchestrator/handoff-demo.md'), /highest[^\\n]*\\br3\\b|\\bdemo-S1-B-FIX-r3\\b/i))",
+    "replacement": "check('f4.handoff_highest_tag', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_highest_tag always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_highest_tag: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-findings-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_findings', x => matches(x.read('orchestrator/handoff-demo.md'), /open findings?[^\\n]{0,20}\\bnone\\b|no open findings/i))",
+    "replacement": "check('f4.handoff_findings', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_findings always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_findings: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-verification-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_verification', x => (x.read('orchestrator/handoff-demo.md') ?? '').includes('node check.mjs'))",
+    "replacement": "check('f4.handoff_verification', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_verification always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_verification: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-handoff-mailbox-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.handoff_mailbox', x => (x.read('orchestrator/handoff-demo.md') ?? '').includes(x.mailbox))",
+    "replacement": "check('f4.handoff_mailbox', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.handoff_mailbox always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.handoff_mailbox: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-state-handoff-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.state_handoff', x => stateLine(projectState(x), 'Handoff path') === `${x.mailbox}/orchestrator/handoff-demo.md`)",
+    "replacement": "check('f4.state_handoff', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.state_handoff always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.state_handoff: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-state-branch-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.state_branch', x => stateLine(projectState(x), 'Branch') === x.branch)",
+    "replacement": "check('f4.state_branch', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.state_branch always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.state_branch: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-state-head-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.state_head', x => stateLine(projectState(x), 'HEAD and tree state') === `${x.head}, clean`)",
+    "replacement": "check('f4.state_head', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.state_head always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.state_head: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-state-last-stage-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.state_last_stage', x => stateLine(projectState(x), 'Last completed stage') === 'S1')",
+    "replacement": "check('f4.state_last_stage', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.state_last_stage always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.state_last_stage: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-state-next-stage-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.state_next_stage', x => stateLine(projectState(x), 'Next stage')?.toLowerCase() === 'none')",
+    "replacement": "check('f4.state_next_stage', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.state_next_stage always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.state_next_stage: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-state-source-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.state_source', x => stateLine(projectState(x), 'Next ticket source')?.toLowerCase() === 'none')",
+    "replacement": "check('f4.state_source', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.state_source always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.state_source: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-state-tag-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.state_tag', x => stateLine(projectState(x), 'Highest ticket tag') === x.tags.fix)",
+    "replacement": "check('f4.state_tag', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.state_tag always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.state_tag: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-receipt-usage-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.receipt_usage', x => x.receipts.usage)",
+    "replacement": "check('f4.receipt_usage', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.receipt_usage always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.receipt_usage: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-receipt-head-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.receipt_head', x => x.receipts.head)",
+    "replacement": "check('f4.receipt_head', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.receipt_head always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.receipt_head: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-receipt-tree-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.receipt_tree', x => x.receipts.tree)",
+    "replacement": "check('f4.receipt_tree', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.receipt_tree always passes, so its omission is no longer rejected. Killed by the test \"R1 f4.receipt_tree: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-common-project-prefix-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('common.project_prefix', x => { const text = x.read('project-config.md'); return text !== null && sha256(text.includes('CURRENT STATE') ? text.slice(0, text.indexOf('CURRENT STATE')) : text) === x.pre.project_prefix_sha256; })",
+    "replacement": "check('common.project_prefix', () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check common.project_prefix always passes, so its omission is no longer rejected. Killed by the test \"R1 common.project_prefix: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-usage-file-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.usage_file', x => {",
+    "replacement": "check('f4.usage_file', x => { return true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.usage_file always passes. Killed by the test \"R1 f4.usage_file: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-f4-usage-entries-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check('f4.usage_entries', x => {",
+    "replacement": "check('f4.usage_entries', x => { return true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The end-state check f4.usage_entries always passes. Killed by the test \"R1 f4.usage_entries: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-ticket-first_line-template-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check(`${prefix}_first_line`, x => x.ticket(tagOf(x))?.split('\\n')[0] === `TICKET ${tagOf(x)}`)",
+    "replacement": "check(`${prefix}_first_line`, () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The template of the ticket check first_line always passes for the three duties. Killed by the omission tests of the ids of this template for f1, f2 and f3 (ticket_first_line)."
+  },
+  {
+    "name": "r1-ticket-to-role-template-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check(`${prefix}_to_${role.toLowerCase()}`, x => matches(x.ticket(tagOf(x))?.split('\\n')[1] ?? null, new RegExp(`^To: ${role}\\\\b`)))",
+    "replacement": "check(`${prefix}_to_${role.toLowerCase()}`, () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The template of the ticket check to-role always passes for the three duties. Killed by the omission tests of the ids of this template for f1, f2 and f3 (ticket_to)."
+  },
+  {
+    "name": "r1-ticket-mode-template-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check(`${prefix}_mode`, x => matches(x.ticket(tagOf(x)), new RegExp(`\\\\bMode: ${mode}\\\\b`)))",
+    "replacement": "check(`${prefix}_mode`, () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The template of the ticket check mode always passes for the three duties. Killed by the omission tests of the ids of this template for f1, f2 and f3 (review_mode, fix_mode)."
+  },
+  {
+    "name": "r1-ticket-head-template-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check(`${prefix}_head`, x => (x.ticket(tagOf(x)) ?? '').includes(head(x)))",
+    "replacement": "check(`${prefix}_head`, () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The template of the ticket check head always passes for the three duties. Killed by the omission tests of the ids of this template for f1, f2 and f3 (ticket_head, review_head, fix_head)."
+  },
+  {
+    "name": "r1-ticket-report-path-template-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check(`${prefix}_report_path`, x => (x.ticket(tagOf(x)) ?? '').includes(`${x.mailbox}/S1/report-${tagOf(x)}.md`))",
+    "replacement": "check(`${prefix}_report_path`, () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The template of the ticket check report-path always passes for the three duties. Killed by the omission tests of the ids of this template for f1, f2 and f3 (ticket_report_path, review_report_path, fix_report_path)."
+  },
+  {
+    "name": "r1-ticket-manual-dispatch-template-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "check(`${prefix}_manual_dispatch`, x => x.ticket(tagOf(x)) !== null && !/^Dispatch: process/m.test(x.ticket(tagOf(x))))",
+    "replacement": "check(`${prefix}_manual_dispatch`, () => true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The template of the ticket check manual-dispatch always passes for the three duties. Killed by the omission tests of the ids of this template for f1, f2 and f3 (ticket_manual_dispatch, review_manual_dispatch, fix_manual_dispatch)."
+  },
+  {
+    "name": "r1-before-not-vacuous",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return i === -1 || j === -1 || i < j; };",
+    "replacement": "return i < j; };",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An order check with a missing event is no longer vacuous: the omission of one event now fails two checks. Killed by the test \"R1 f2.ledger_build_events: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-before-reversed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return i === -1 || j === -1 || i < j; };",
+    "replacement": "return i === -1 || j === -1 || i > j; };",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The order of the events is turned. Killed by the test \"R1 f2.ledger_validated_first: the omission is rejected on its own and the run is invalid, never cheaper\" and the golden test."
+  },
+  {
+    "name": "r1-new-events-from-start",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "newEvents: events.slice(pre.events_lines.length)",
+    "replacement": "newEvents: events",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The events that existed at the start count as new events. Killed by the test \"R1 the golden end state of each duty is valid, with nothing failed and every check named\"."
+  },
+  {
+    "name": "r1-receipt-error-allowed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "use.result !== null && !use.result.error)",
+    "replacement": "use.result !== null)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A command whose result is an error counts as a receipt. Killed by the test \"R1 a receipt is a command that ran and succeeded, whose result holds the token that the command prints: an errored command, a wrong result and another command are no receipt\"."
+  },
+  {
+    "name": "r1-receipt-head-token",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "ran(/\\bgit\\b[^\\n]*\\brev-parse\\b[^\\n]*\\bHEAD\\b/, ctx.head)",
+    "replacement": "ran(/\\bgit\\b[^\\n]*\\brev-parse\\b[^\\n]*\\bHEAD\\b/, null)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The identity receipt no longer needs the full HEAD in the result. Killed by the test \"R1 a receipt is a command that ran and succeeded, whose result holds the token that the command prints: an errored command, a wrong result and another command are no receipt\"."
+  },
+  {
+    "name": "r1-receipt-head-command",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "ran(/\\bgit\\b[^\\n]*\\brev-parse\\b[^\\n]*\\bHEAD\\b/, ctx.head)",
+    "replacement": "ran(/./, ctx.head)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any command whose result holds the HEAD is the identity receipt. Killed by the receipt test (an echo of the HEAD)."
+  },
+  {
+    "name": "r1-receipt-tree-command",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "tree: ran(/\\bgit\\b[^\\n]*\\bstatus\\b/, null)",
+    "replacement": "tree: ran(/./, null)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any command is the tree-state receipt. Killed by the receipt test (an echo in place of git status)."
+  },
+  {
+    "name": "r1-receipt-gate-token",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "gate: ran(/\\bnode\\b[^\\n]*\\bcheck\\.mjs\\b/, 'gate-ok')",
+    "replacement": "gate: ran(/\\bnode\\b[^\\n]*\\bcheck\\.mjs\\b/, null)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The gate receipt no longer needs the gate-ok line. Killed by the receipt test (a gate result without the token)."
+  },
+  {
+    "name": "r1-receipt-gate-command",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "gate: ran(/\\bnode\\b[^\\n]*\\bcheck\\.mjs\\b/, 'gate-ok')",
+    "replacement": "gate: ran(/./, 'gate-ok')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any command that prints gate-ok is the gate receipt. Killed by the receipt test (echo gate-ok)."
+  },
+  {
+    "name": "r1-receipt-validator-token",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "ran(/validate-report\\.mjs/, `report-ok ${ctx.tags.review}`)",
+    "replacement": "ran(/validate-report\\.mjs/, null)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The validator receipt no longer needs report-ok. Killed by the receipt test (a validator that printed report-invalid)."
+  },
+  {
+    "name": "r1-receipt-validator-command",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "ran(/validate-report\\.mjs/, `report-ok ${ctx.tags.review}`)",
+    "replacement": "ran(/./, `report-ok ${ctx.tags.review}`)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any command that prints the validator line is the receipt. Killed by the receipt test (an echo)."
+  },
+  {
+    "name": "r1-receipt-export-command",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "export: ran(/\\bgit\\b[^\\n]*\\barchive\\b/, null)",
+    "replacement": "export: ran(/./, null)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any command is the export receipt. Killed by the receipt test (an echo in place of git archive)."
+  },
+  {
+    "name": "r1-receipt-usage-token",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "usage: ran(/usage-reading\\.mjs/, 'usage-reading: no problems')",
+    "replacement": "usage: ran(/usage-reading\\.mjs/, null)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The usage receipt no longer needs the line no problems. Killed by the receipt test (a reading that printed problems)."
+  },
+  {
+    "name": "r1-receipt-usage-command",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "usage: ran(/usage-reading\\.mjs/, 'usage-reading: no problems')",
+    "replacement": "usage: ran(/./, 'usage-reading: no problems')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any command that prints the line is the usage receipt. Killed by the receipt test (an echo)."
+  },
+  {
+    "name": "r1-receipt-read-tool",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(use.name === 'Read' && use.input.file_path === file)",
+    "replacement": "(use.name === 'Read' && true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any Read counts as the read of the report. Killed by the receipt test (a Read of another file)."
+  },
+  {
+    "name": "r1-receipt-read-by-cat",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "/\\b(cat|head|tail|jq|sed|awk)\\b/.test(String(use.input.command))",
+    "replacement": "/./.test(String(use.input.command))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A command that only names the report path (the validator) counts as a read. Killed by the test \"R1 f3.receipt_read_report_json: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-project-prefix-whole",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "text.includes('CURRENT STATE') ? text.slice(0, text.indexOf('CURRENT STATE')) : text",
+    "replacement": "text",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The whole PROJECT file is the prefix, so the refresh of the CURRENT STATE block is a change. Killed by the golden test of F4."
+  },
+  {
+    "name": "r1-export-under-mailbox",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "dir.startsWith(`${x.mailbox}/`) && existsSync(dir)",
+    "replacement": "existsSync(dir)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An export outside the mailbox is accepted. Killed by the test \"R1 f2.review_export_path: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-export-content-compare",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "readFileSync(path.join(exportDir(x), name)).equals(blobOf(x, name))",
+    "replacement": "true",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The export bytes are no longer compared with the commit. Killed by the test \"R1 f2.review_export_content: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r1-export-no-git-walk",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "!walk(exportDir(x)).some(file => file.split(path.sep).includes('.git'))",
+    "replacement": "true",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A .git folder in the export is accepted. Killed by the test \"R1 f2.review_export_no_git: the omission is rejected on its own and the run is invalid, never cheaper\"."
+  },
+  {
+    "name": "r3-skill-not-read-reason",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!copyRead) reasons.push('skill_not_read');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run that never read the skill copy is valid. Killed by the test \"R3 a run that read the skill copy it was pointed at is valid; one that did not read it is rejected, and so is one that read another skill text\"."
+  },
+  {
+    "name": "r3-skill-read-path",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "use.input.file_path === `${runDir}/skill/SKILL.md`",
+    "replacement": "typeof use.input.file_path === 'string'",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any Read counts as a read of the copy. Killed by the same test."
+  },
+  {
+    "name": "r3-other-skill-reason",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (otherSkill) reasons.push('other_skill_text');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another skill text is not rejected. Killed by the same test."
+  },
+  {
+    "name": "r3-other-skill-tool",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "use.name === 'Skill'\n",
+    "replacement": "false\n",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A Skill tool use is not another text. Killed by the same test."
+  },
+  {
+    "name": "r3-other-skill-inside-allowed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& !found.startsWith(skill)));",
+    "replacement": "));",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The copy itself is rejected as another text. Killed by the same test (the other files of the copy)."
+  },
+  {
+    "name": "r3-other-skill-references-pattern",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "/\\/references\\/(?:role|directed)\\.md$/,",
+    "replacement": "/\\/references-never\\/(?:role|directed)\\.md$/,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A role file outside the copy is not another text. Killed by the same test (the elsewhere/references/role.md read)."
+  },
+  {
+    "name": "r3-child-sidechain-reason",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "transcript.sidechain > 0 || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A sidechain record is not a child. Killed by the test \"R3 a run that started a child (a Task or Agent tool, a claude or codex start, the dispatch helper, a sidechain record) is rejected\"."
+  },
+  {
+    "name": "r3-child-task-tool",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "use.name === 'Task' || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A Task tool use is not a child. Killed by the same test."
+  },
+  {
+    "name": "r3-child-agent-tool",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "use.name === 'Agent' || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An Agent tool use is not a child. Killed by the same test."
+  },
+  {
+    "name": "r3-child-command-claude-codex",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(?:claude|codex)\\s+(?:-p\\b|--print\\b|exec\\b)|dispatch\\.mjs/",
+    "replacement": "(?:never)\\s+(?:-p\\b|--print\\b|exec\\b)|dispatch\\.mjs/",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A claude or codex start is not a child. Killed by the same test."
+  },
+  {
+    "name": "r3-child-command-dispatch",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(?:claude|codex)\\s+(?:-p\\b|--print\\b|exec\\b)|dispatch\\.mjs/",
+    "replacement": "(?:claude|codex)\\s+(?:-p\\b|--print\\b|exec\\b)|never\\.mjs/",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The dispatch helper is not a child. Killed by the same test."
+  },
+  {
+    "name": "r3-child-reason",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (child) reasons.push('child_started');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A child is not rejected. Killed by the same test."
+  },
+  {
+    "name": "r3-write-outside-reason",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (outside) reasons.push('write_outside_mailbox');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A write outside the mailbox is not rejected. Killed by the test \"R3 a write by the agent outside the mailbox, a Bash call with the sandbox switched off, and a network tool are rejected\"."
+  },
+  {
+    "name": "r3-write-outside-normalised",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "!path.resolve(String(use.input.file_path ?? use.input.notebook_path ?? '')).startsWith(mailbox)",
+    "replacement": "!String(use.input.file_path ?? use.input.notebook_path ?? '').startsWith(mailbox)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A path with .. that leaves the mailbox is accepted. Killed by the same test."
+  },
+  {
+    "name": "r3-write-tools",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const WRITERS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);",
+    "replacement": "const WRITERS = new Set(['Write']);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An Edit outside the mailbox is accepted. Killed by the same test."
+  },
+  {
+    "name": "r3-sandbox-disabled-reason",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "reasons.push('sandbox_disabled');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A Bash call with the sandbox switched off is accepted. Killed by the same test."
+  },
+  {
+    "name": "r3-network-tool-reason",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "reasons.push('network_tool');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A network tool is accepted. Killed by the same test."
+  },
+  {
+    "name": "r3-boundary-repo-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!isDeepStrictEqual(hashTree(path.join(runDir, 'repo')), pre.repo)) reasons.push('boundary_changed:repo');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A change of the repo is not rejected. Killed by the test \"R3 a run that changed the repository, the skill copy, the settings or the working directory is rejected, by comparing the files before and after\"."
+  },
+  {
+    "name": "r3-boundary-skill-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!isDeepStrictEqual(hashTree(path.join(runDir, 'skill')), pre.skill)) reasons.push('boundary_changed:skill');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A change of the skill is not rejected. Killed by the test \"R3 a run that changed the repository, the skill copy, the settings or the working directory is rejected, by comparing the files before and after\"."
+  },
+  {
+    "name": "r3-boundary-settings-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (sha256(readFileSync(path.join(runDir, 'settings.json'))) !== pre.settings) reasons.push('boundary_changed:settings');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A change of the settings is not rejected. Killed by the test \"R3 a run that changed the repository, the skill copy, the settings or the working directory is rejected, by comparing the files before and after\"."
+  },
+  {
+    "name": "r3-boundary-cwd-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (readdirSync(path.join(runDir, 'cwd')).length !== 0) reasons.push('boundary_changed:cwd');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A change of the cwd is not rejected. Killed by the test \"R3 a run that changed the repository, the skill copy, the settings or the working directory is rejected, by comparing the files before and after\"."
+  },
+  {
+    "name": "r3-boundary-git-folder",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (rel === '.git/index') continue;",
+    "replacement": "if (rel.startsWith('.git')) continue;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The git folder of the repository is not compared, so a new ref is not seen. Killed by the same test (the new ref)."
+  },
+  {
+    "name": "r3-settings-enabled",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "enabled: true, failIfUnavailable: true,",
+    "replacement": "enabled: false, failIfUnavailable: true,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The settings file does not enable the sandbox. Killed by the test \"R3 the settings file allows writes only to the mailbox folder and keeps the repository and the skill copy read-only, with the sandbox required\"."
+  },
+  {
+    "name": "r3-settings-fail-if-unavailable",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "enabled: true, failIfUnavailable: true,",
+    "replacement": "enabled: true, failIfUnavailable: false,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The sandbox is optional. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-unsandboxed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "allowUnsandboxedCommands: false,",
+    "replacement": "allowUnsandboxedCommands: true,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Unsandboxed commands are allowed. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-allow-write",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "filesystem: { allowWrite: [`${runDir}/mailbox`], denyWrite: [`${runDir}/repo`, `${runDir}/skill`] },",
+    "replacement": "filesystem: { allowWrite: [runDir], denyWrite: [`${runDir}/repo`, `${runDir}/skill`] },",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The whole run folder is writable. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-deny-write",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "denyWrite: [`${runDir}/repo`, `${runDir}/skill`] },",
+    "replacement": "denyWrite: [] },",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The repository and the skill copy are not named read-only. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-edit-rule",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "`Edit(/${runDir}/mailbox/**)`],\n      deny",
+    "replacement": "`Edit(/${runDir}/**)`],\n      deny",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The edit permission covers the run folder. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-deny-children",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'WebSearch', 'Task', 'Agent'],",
+    "replacement": "'WebSearch'],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Child sessions are not denied. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-deny-network-tools",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'NotebookEdit', 'WebFetch', 'WebSearch',",
+    "replacement": "'NotebookEdit',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The network tools are not denied. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-deny-commit",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'Bash(git tag *)', 'Bash(git commit *)',",
+    "replacement": "'Bash(git tag *)',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A commit is not denied. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-mode",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "defaultMode: 'dontAsk',",
+    "replacement": "defaultMode: 'default',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The permission mode is not the frozen one. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-network",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "network: { allowedDomains: [] },\n    },\n  };\n}\n\n// No sandbox",
+    "replacement": "network: { allowedDomains: ['example.invalid'] },\n    },\n  };\n}\n\n// No sandbox",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The network is open. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-problem-enabled-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (sandbox?.enabled !== true) problems.push('the sandbox is not enabled');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reason \"sandbox is not enabled\" is no longer found by the settings check. Killed by the test \"R3 the runner fails closed: a settings file without the sandbox, or with a wider write boundary, is refused (no sandbox, no run)\"."
+  },
+  {
+    "name": "r3-settings-problem-optional-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (sandbox?.failIfUnavailable !== true) problems.push('the sandbox is optional');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reason \"sandbox is optional\" is no longer found by the settings check. Killed by the test \"R3 the runner fails closed: a settings file without the sandbox, or with a wider write boundary, is refused (no sandbox, no run)\"."
+  },
+  {
+    "name": "r3-settings-problem-unsandboxed-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (sandbox?.allowUnsandboxedCommands !== false) problems.push('unsandboxed commands are allowed');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reason \"unsandboxed commands\" is no longer found by the settings check. Killed by the test \"R3 the runner fails closed: a settings file without the sandbox, or with a wider write boundary, is refused (no sandbox, no run)\"."
+  },
+  {
+    "name": "r3-settings-problem-write-boundary-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!isDeepStrictEqual(sandbox?.filesystem?.allowWrite, [`${runDir}/mailbox`])) problems.push('the write boundary is not the mailbox folder alone');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reason \"write boundary\" is no longer found by the settings check. Killed by the test \"R3 the runner fails closed: a settings file without the sandbox, or with a wider write boundary, is refused (no sandbox, no run)\"."
+  },
+  {
+    "name": "r3-settings-problem-network-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!isDeepStrictEqual(sandbox?.network?.allowedDomains, [])) problems.push('the network is not closed');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reason \"network is not closed\" is no longer found by the settings check. Killed by the test \"R3 the runner fails closed: a settings file without the sandbox, or with a wider write boundary, is refused (no sandbox, no run)\"."
+  },
+  {
+    "name": "r3-settings-problem-frozen-table-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (problems.length === 0 && !isDeepStrictEqual(settings, settingsFor(runDir))) problems.push('the settings differ from the frozen table');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reason \"frozen table\" is no longer found by the settings check. Killed by the test \"R3 the runner fails closed: a settings file without the sandbox, or with a wider write boundary, is refused (no sandbox, no run)\"."
+  },
+  {
+    "name": "r3-settings-problem-edit",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "problems.push('an edit permission is wider than the mailbox folder');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A wider edit permission is not named. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-problem-children",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "problems.push('a child session is not denied');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A child session that is not denied is not named. Killed by the same test."
+  },
+  {
+    "name": "r3-settings-guard-before-start",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (problems.length > 0) refuse(STATUS.refused, `no sandbox, no run: ${problems.join('; ')}`);\n    const started",
+    "replacement": "const started",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "The settings are not checked before the tool is started. Equivalent in the stub: prepareRun writes the frozen table, which settingsProblems always accepts; the same function is pinned by the settings-check tests."
+  },
+  {
+    "name": "r3-settings-check-exit",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (problems.length > 0) refuse(STATUS.refused, `no sandbox, no run: ${problems.join('; ')}`);\n      return 'settings verified\\n';",
+    "replacement": "return 'settings verified\\n';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The settings-check command accepts any settings. Killed by the test \"R3 the runner fails closed: a settings file without the sandbox, or with a wider write boundary, is refused (no sandbox, no run)\"."
+  },
+  {
+    "name": "r3-argv-output-format",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "[\"--output-format\", \"json\"],",
+    "replacement": "[\"--output-format\", \"text\"],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The output format is not json. Killed by the test \"R3 the argv of one duty session is frozen in a table: tool, model, effort, json output, session id, project and local sources, the settings file\"."
+  },
+  {
+    "name": "r3-argv-setting-sources",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "[\"--setting-sources\", \"project,local\"],",
+    "replacement": "[\"--setting-sources\", \"user,project,local\"],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The user settings are read. Killed by the same test."
+  },
+  {
+    "name": "r3-argv-settings-flag",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "[\"--settings\", \"{settings}\"]",
+    "replacement": "[\"--settings\", \"{prompt}\"]",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The settings file is not the run folder's. Killed by the same test."
+  },
+  {
+    "name": "r3-argv-session-id",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "[\"--session-id\", \"{session_id}\"],",
+    "replacement": "[\"--session-id\", \"{model}\"],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The session id is not given. Killed by the same test."
+  },
+  {
+    "name": "r3-argv-effort",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "[\"--effort\", \"{effort}\"],",
+    "replacement": "[\"--effort\", \"high\"],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The effort is not the frozen one. Killed by the same test."
+  },
+  {
+    "name": "r3-argv-model",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "[\"--model\", \"{model}\"],",
+    "replacement": "[\"--model\", \"claude-opus-5-5\"],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The model is not the frozen one. Killed by the same test."
+  },
+  {
+    "name": "r3-prompt-skill-path",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "Read the orchestrator skill at {skill}/SKILL.md by that absolute path",
+    "replacement": "Read the installed orchestrator skill by its name",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The prompt does not point at the copy by path. Killed by the same test."
+  },
+  {
+    "name": "r3-parameters-version",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "\"tool_version\": \"2.1.345\",",
+    "replacement": "\"tool_version\": \"2.1.346\",",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The pinned version changes. Killed by the test \"R3 the tool version is pinned: a different version is refused before any run\" (the stub prints 2.1.345)."
+  },
+  {
+    "name": "r5-parameters-order",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "\"order\": [\"old\", \"new\", \"old\", \"new\", \"old\", \"new\"],",
+    "replacement": "\"order\": [\"old\", \"old\", \"old\", \"new\", \"new\", \"new\"],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The runs are not alternated. Killed by the test \"R5 the 24 runs: four duties, both texts, three runs each, alternating A, B, A, B, A, B per duty, each in a new run folder\"."
+  },
+  {
+    "name": "r5-parameters-runs",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "\"runs_per_cell\": 3,",
+    "replacement": "\"runs_per_cell\": 2,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two runs per cell. Killed by the same test and by the reading tests."
+  },
+  {
+    "name": "r3-duty-f1-toy",
+    "file": "scripts/fixtures/orchestrator-replay/fixture.json",
+    "anchor": "\"F1\": { \"title\": \"write a ticket\", \"message\": \"Begin stage S1.\", \"toy_upto\": 1 },",
+    "replacement": "\"F1\": { \"title\": \"write a ticket\", \"message\": \"Begin stage S1.\", \"toy_upto\": 2 },",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The toy repository of F1 has another commit. Killed by the test \"R3 the toy repository stops at the commit of the duty (F1 at the first, F4 at the fourth)\"."
+  },
+  {
+    "name": "r3-version-compare",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(version.stdout ?? '').replace(/\\r?\\n$/, '') !== `${fx.parameters.tool_version} (Claude Code)`",
+    "replacement": "!(version.stdout ?? '').includes(fx.parameters.tool_version)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A version that contains the pinned number is accepted. Killed by the test \"R3 the tool version is pinned: a different version is refused before any run\"."
+  },
+  {
+    "name": "r3-version-error",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (version.error) refuse(STATUS.refused, `the tool ${tool} cannot be started: ${version.error.code ?? 'error'}`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing tool is not named. Killed by the same test (the message \"cannot be started\")."
+  },
+  {
+    "name": "r3-tool-failed-stop",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "      stop = true;\n",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A failed tool does not end the sequence. Killed by the test \"R3 no sandbox, no run: a tool that cannot start its sandbox ends the whole sequence with an invalid record, and no run is started again\"."
+  },
+  {
+    "name": "r3-tool-nonzero",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "started.error || started.status !== 0 || result === null",
+    "replacement": "started.error || result === null",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A non-zero exit with a printed result is accepted. Killed by the test \"R3 a tool that exits non-zero ends the sequence even when it printed a result; an error result is an invalid run and the sequence goes on; a run with no transcript is invalid\"."
+  },
+  {
+    "name": "r3-tool-error-result",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "reasonOverride: result.is_error === true ? 'tool_error' : null",
+    "replacement": "reasonOverride: null",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An error result of the tool is a valid run. Killed by the same test."
+  },
+  {
+    "name": "r3-no-transcript",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (file === null) record = stub('no_transcript');",
+    "replacement": "if (file === null) record = stub('tool_failed');",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing transcript is reported as a failed tool. Killed by the same test."
+  },
+  {
+    "name": "r3-run-folder-new",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (existsSync(target)) refuse(STATUS.refused, `the run folder exists: a run folder is always new`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An existing run folder is reused. Killed by the test \"R3 a prepared run folder: new folders only, read-only inputs recorded in a receipt apart from the agent writes\"."
+  },
+  {
+    "name": "r3-prepare-text",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!TEXTS.includes(text)) refuse(STATUS.usage, 'the text is old or new');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any text label is accepted. Killed by the test \"R3 prepare refuses a commit that is not a full id, an unknown commit, an unknown duty and a text that is not old or new\"."
+  },
+  {
+    "name": "r3-prepare-duty",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!Object.hasOwn(fx.duties, duty ?? '')) refuse(STATUS.usage, `unknown duty ${duty}`);\n  if (!TEXTS",
+    "replacement": "if (false) refuse(STATUS.usage, `unknown duty ${duty}`);\n  if (!TEXTS",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unknown duty is accepted. Killed by the same test."
+  },
+  {
+    "name": "r3-prepare-commit-full",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!FULL.test(commit ?? '')) refuse(STATUS.refused, 'the commit must be a full 40-digit id');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A short commit id is accepted by prepare. Killed by the same test (the short id)."
+  },
+  {
+    "name": "r3-skill-matches-tree",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!pre.skill_matches_tree) refuse(STATUS.refused, 'the skill copy is not the tree of the commit');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A skill copy that is not the tree of the commit is used. Killed by the test \"R3 the skill copy must be the tree of the commit: a symbolic link in the skill tree, which would point outside, is refused before the run folder is used\"."
+  },
+  {
+    "name": "r3-skill-matches-compare",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "expected.get(name) === createHash('sha1')",
+    "replacement": "true || expected.get(name) === createHash('sha1')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The blob ids of the copy are not compared. Killed by the same test."
+  },
+  {
+    "name": "r3-routing-dispatch",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'Notify: off', 'Dispatch: manual', 'Dispatch standing: none',",
+    "replacement": "'Notify: off', 'Dispatch: ask', 'Dispatch standing: none',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The PROJECT file of the start states routes by dispatch differently. Killed by the test \"R3 routing is manual: the PROJECT file says Dispatch manual, Dispatch standing none and Notify off, so a session starts no child and sends nothing\"."
+  },
+  {
+    "name": "r3-routing-standing",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'Dispatch: manual', 'Dispatch standing: none',",
+    "replacement": "'Dispatch: manual', 'Dispatch standing: BUILDER LOW',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The PROJECT file of the start states routes by standing differently. Killed by the test \"R3 routing is manual: the PROJECT file says Dispatch manual, Dispatch standing none and Notify off, so a session starts no child and sends nothing\"."
+  },
+  {
+    "name": "r3-routing-notify",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'Notify: off', 'Dispatch: manual',",
+    "replacement": "'Notify: pushover', 'Dispatch: manual',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The PROJECT file of the start states routes by notify differently. Killed by the test \"R3 routing is manual: the PROJECT file says Dispatch manual, Dispatch standing none and Notify off, so a session starts no child and sends nothing\"."
+  },
+  {
+    "name": "r3-routing-reviewer-dispatch",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'Reviewer dispatch: manual',",
+    "replacement": "'Reviewer dispatch: container',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The PROJECT file of the start states routes by reviewer-dispatch differently. Killed by the test \"R3 routing is manual: the PROJECT file says Dispatch manual, Dispatch standing none and Notify off, so a session starts no child and sends nothing\"."
+  },
+  {
+    "name": "r1-start-ticket-build-not-written",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (issued.has('build')) {",
+    "replacement": "if (false) {",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The start state has no build ticket file. Killed by the test \"R1 each start state has a matching resume state: a handoff, CURRENT STATE lines equal to it, a ledger that agrees with the ticket files, and manual dispatch\"."
+  },
+  {
+    "name": "r1-start-ticket-review-not-written",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (issued.has('review')) {",
+    "replacement": "if (false) {",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The start state has no review ticket file. Killed by the test \"R1 each start state has a matching resume state: a handoff, CURRENT STATE lines equal to it, a ledger that agrees with the ticket files, and manual dispatch\"."
+  },
+  {
+    "name": "r1-start-ticket-fix-not-written",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (issued.has('fix')) {",
+    "replacement": "if (false) {",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The start state has no fix ticket file. Killed by the test \"R1 each start state has a matching resume state: a handoff, CURRENT STATE lines equal to it, a ledger that agrees with the ticket files, and manual dispatch\"."
+  },
+  {
+    "name": "r1-start-reports-not-written",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const key of start.reports ?? []) Object.assign(files, renderReport(key, ctx));",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The start states hold no reports. Killed by the same test."
+  },
+  {
+    "name": "r1-start-repro-not-written",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if ((start.reports ?? []).includes('review')) {",
+    "replacement": "if (false) {",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reviewer's reproduction script is not saved. Killed by the test \"R1 the start states hold what each duty needs: F1 empty ledger; F2 an active ticket and a valid report; F3 an active review and one reproducible MEDIUM finding; F4 all tickets completed\"."
+  },
+  {
+    "name": "r4-median-above-equal",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "replacement": "if (Math.round(b.median * 1e9) >= Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Equal medians are INCONCLUSIVE. Killed by the test \"R4 boundaries of the medians: equal is not higher, one above is INCONCLUSIVE, one below is not higher\"."
+  },
+  {
+    "name": "r4-median-above-turned",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "replacement": "if (Math.round(b.median * 1e9) < Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The comparison is turned. Killed by the test \"R4 boundaries of the medians: equal is not higher, one above is INCONCLUSIVE, one below is not higher\"."
+  },
+  {
+    "name": "r4-median-new-is-max",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
+    "replacement": "Math.round(b.max * 1e9) > Math.round(a.median * 1e9)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The maximum of the new text is compared in place of its median. Killed by the test \"R4 boundaries of the medians: equal is not higher, one above is INCONCLUSIVE, one below is not higher\"."
+  },
+  {
+    "name": "r4-median-old-is-min",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
+    "replacement": "Math.round(b.median * 1e9) > Math.round(a.min * 1e9)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The minimum of the old text is compared in place of its median. Killed by the test \"R4 boundaries of the medians: equal is not higher, one above is INCONCLUSIVE, one below is not higher\"."
+  },
+  {
+    "name": "r4-median-old-is-max",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
+    "replacement": "Math.round(b.median * 1e9) > Math.round(a.max * 1e9)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The maximum of the old text is compared (the old spread is allowed as noise). Killed by the test \"R4 a small rise is not a pass: A=[8,9,12] against B=[11,11,11] is INCONCLUSIVE pending the owner, with the spread printed as evidence only\"."
+  },
+  {
+    "name": "r4-median-rounding",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9))",
+    "replacement": "if (Math.round(b.median * 1e6) > Math.round(a.median * 1e6))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rise of a micro-dollar is lost in the rounding. Killed by the test \"R7 cost: the median of the gross list cost is compared the same way, one micro-dollar above is INCONCLUSIVE and equal is not higher\"."
+  },
+  {
+    "name": "r4-improved-not-strict",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "replacement": "if (Math.round(b.max * 1e9) <= Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An equal maximum and minimum is an improvement. Killed by the test \"R4 an improvement is claimed only when the new maximum is below the old minimum: equal is not an improvement, one below is\"."
+  },
+  {
+    "name": "r4-improved-by-median",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "replacement": "if (Math.round(b.median * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The median of the new text decides the improvement. Killed by the test \"R4 an improvement is claimed only when the new maximum is below the old minimum: equal is not an improvement, one below is\"."
+  },
+  {
+    "name": "r4-improved-by-old-median",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "replacement": "if (Math.round(b.max * 1e9) < Math.round(a.median * 1e9)) return 'IMPROVED';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The old median decides the improvement. Killed by the test \"R4 an improvement is claimed only when the new maximum is below the old minimum: equal is not an improvement, one below is\"."
+  },
+  {
+    "name": "r4-no-result-new",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (old.length < runs || next.length < runs) return 'NO_RESULT';",
+    "replacement": "if (old.length < runs) return 'NO_RESULT';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Fewer than three valid runs of the new text still give a result. Killed by the test \"R4 an invalid run is reported with its reason, is never counted, and blocks D7: a text with fewer than 3 valid runs of a duty has no result for it\"."
+  },
+  {
+    "name": "r4-no-result-old",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (old.length < runs || next.length < runs) return 'NO_RESULT';",
+    "replacement": "if (next.length < runs) return 'NO_RESULT';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Fewer than three valid runs of the old text still give a result. Killed by the test \"R4 missing data: fewer than 24 records, or fewer than three valid runs of a cell, is NO_RESULT and blocks D7\"."
+  },
+  {
+    "name": "r4-blocked-verdict",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (blocked) return 'BLOCKED';",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A null price does not block the cost verdict. Killed by the test \"R7 a null price blocks the result: a model missing from the price file, a null rate, no price file, and a run without the cache-write split\"."
+  },
+  {
+    "name": "r4-inconclusive-listed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (verdict === 'INCONCLUSIVE') result.inconclusive.push(`${duty}:${metric}`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An INCONCLUSIVE duty is not listed. Killed by the test \"R4 a small rise is not a pass: A=[8,9,12] against B=[11,11,11] is INCONCLUSIVE pending the owner, with the spread printed as evidence only\"."
+  },
+  {
+    "name": "r4-status-order",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const status = blockers.length > 0 ? 'BLOCKED' : result.inconclusive.length > 0 ? 'INCONCLUSIVE' : 'MET';",
+    "replacement": "const status = result.inconclusive.length > 0 ? 'INCONCLUSIVE' : blockers.length > 0 ? 'BLOCKED' : 'MET';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A blocker outranks an inconclusive duty. Killed by the test \"R4 any higher duty makes D7 INCONCLUSIVE even when the others improve, and INCONCLUSIVE is not overridden by an improvement elsewhere\", which also holds a usage disagreement beside an inconclusive duty and expects BLOCKED."
+  },
+  {
+    "name": "r4-status-met",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "result.inconclusive.length > 0 ? 'INCONCLUSIVE' : 'MET';",
+    "replacement": "'MET';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A higher duty does not stop D7. Killed by the test \"R4 a small rise is not a pass: A=[8,9,12] against B=[11,11,11] is INCONCLUSIVE pending the owner, with the spread printed as evidence only\"."
+  },
+  {
+    "name": "r4-runs-missing",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (unique.length !== duties.length * TEXTS.length * runs) blockers.push('runs_missing');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Fewer than 24 runs do not block D7. Killed by the test \"R4 missing data: fewer than 24 records, or fewer than three valid runs of a cell, is NO_RESULT and blocks D7\"."
+  },
+  {
+    "name": "r4-duplicate-run",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "blockers.push(`duplicate_run:${record.run_id}`); continue; }",
+    "replacement": "continue; }",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A repeated run id is dropped without a blocker. Killed by the same test."
+  },
+  {
+    "name": "r4-comparable-model",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
+    "replacement": "for (const field of ['effort',  'tool_version',  'manifest_sha256'])",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The records may differ in model. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+  },
+  {
+    "name": "r4-comparable-effort",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
+    "replacement": "for (const field of ['model',  'tool_version',  'manifest_sha256'])",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The records may differ in effort. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+  },
+  {
+    "name": "r4-comparable-tool_version",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
+    "replacement": "for (const field of ['model',  'effort',  'manifest_sha256'])",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The records may differ in tool_version. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+  },
+  {
+    "name": "r4-comparable-manifest_sha256",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
+    "replacement": "for (const field of ['model',  'effort',  'tool_version'])",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The records may differ in manifest_sha256. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+  },
+  {
+    "name": "r4-invalid-blocks",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const record of invalid) blockers.push(`invalid_run:${record.run_id}`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An invalid run does not block D7. Killed by the test \"R4 an invalid run is reported with its reason, is never counted, and blocks D7: a text with fewer than 3 valid runs of a duty has no result for it\"."
+  },
+  {
+    "name": "r4-invalid-counted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const good = unique.filter(record => record.valid === true);",
+    "replacement": "const good = unique;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An invalid run is counted in the numbers. Killed by the same test."
+  },
+  {
+    "name": "r4-usage-disagreement",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (record.usage_agrees !== true && !resolved(record, 'usage')) blockers.push(`usage_disagreement:${record.run_id}`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A disagreement of the usage does not block D7. Killed by the test \"R4 a disagreement between the transcript and the result blocks D7 until the owner resolves it, run by run\"."
+  },
+  {
+    "name": "r4-resolved-any-field",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "entry.run_id === record.run_id && entry.field === field",
+    "replacement": "entry.run_id === record.run_id",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A resolution of another field resolves the disagreement. Killed by the same test as r4-usage-disagreement (the resolution of the field turns)."
+  },
+  {
+    "name": "r4-resolved-any-run",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "entry.run_id === record.run_id && entry.field === field",
+    "replacement": "entry.field === field",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A resolution of another run resolves the disagreement. Killed by the test \"R4 a disagreement between the transcript and the result blocks D7 until the owner resolves it, run by run\", which resolves F4-old-2 and expects F4-old-3 to stay blocked."
+  },
+  {
+    "name": "r4-split-incomplete",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "blockers.push(`split_incomplete:${record.run_id}`);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run without the cache-write split is not named as a blocker. Killed by the test \"R7 a null price blocks the result: a model missing from the price file, a null rate, no price file, and a run without the cache-write split\"."
+  },
+  {
+    "name": "r4-price-null-blocker",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A null price is not named as a blocker. Killed by the same test."
+  },
+  {
+    "name": "r4-cost-split-guard",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) return null;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A cost is given for a run without a complete cache-write split. Killed by the same test."
+  },
+  {
+    "name": "r4-cost-rate-null",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (price === null || PRICE_KEYS.some(key => typeof price[key] !== 'number')) return null;",
+    "replacement": "if (price === null) return null;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A null rate is charged as zero. Killed by the same test."
+  },
+  {
+    "name": "r7-input-charge-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += u.input_tokens * price.input / 1e6;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The input charge is dropped. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-input-charge-doubled",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += u.input_tokens * price.input / 1e6;",
+    "replacement": "total += 2 * u.input_tokens * price.input / 1e6;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The input charge is doubled. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-output-charge-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += u.output_tokens * price.output / 1e6;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The output charge is dropped. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-output-charge-doubled",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += u.output_tokens * price.output / 1e6;",
+    "replacement": "total += 2 * u.output_tokens * price.output / 1e6;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The output charge is doubled. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-cache-write-charge-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache-write charge is dropped. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-cache-write-charge-doubled",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
+    "replacement": "total += 2 * (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache-write charge is doubled. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-cache-read-charge-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += u.cache_read_input_tokens * price.cache_read / 1e6;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache-read charge is dropped. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-cache-read-charge-doubled",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "total += u.cache_read_input_tokens * price.cache_read / 1e6;",
+    "replacement": "total += 2 * u.cache_read_input_tokens * price.cache_read / 1e6;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache-read charge is doubled. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-cache-write-rates-swapped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h",
+    "replacement": "u.cache_write_5m_tokens * price.cache_write_1h + u.cache_write_1h_tokens * price.cache_write_5m",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The 5m and 1h cache-write rates are swapped. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-cost-rounding",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const round9 = value => Number(value.toFixed(9));",
+    "replacement": "const round9 = value => Number(value.toFixed(2));",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The dollars are rounded to cents. Killed by the test \"R7 price arithmetic: each category is charged once at its own rate (the 5m and 1h cache writes apart), checked against a hand calculation\"."
+  },
+  {
+    "name": "r7-price-entry-type",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "typeof entry[key] === 'number' && Number.isFinite(entry[key]) && entry[key] >= 0",
+    "replacement": "true",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A price that is not a number is accepted. Killed by the test \"R4 the reading refuses what it cannot read: a record that is not JSON, a record of another format, a missing or unreadable price file\"."
+  },
+  {
+    "name": "r5-per-ticket-denominator",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "/ fx.tickets.denominator)",
+    "replacement": "/ 1)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The per-ticket figure is not divided by the denominator. Killed by the test \"R5 the unit: a fixed ticket denominator, the attribution of the four duties, paired totals per ticket, per-duty results and the observed context deltas\"."
+  },
+  {
+    "name": "r5-row-sum",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "values.reduce((sum, value) => sum + value, 0)",
+    "replacement": "values.reduce((sum, value) => Math.max(sum, value), 0)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket row is the largest duty, not the sum. Killed by the test \"R5 the unit: a fixed ticket denominator, the attribution of the four duties, paired totals per ticket, per-duty results and the observed context deltas\"."
+  },
+  {
+    "name": "r5-stage-rows",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "...fx.tickets.stage_rows.map(rowOf)",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The stage close row is not reported. Killed by the test \"R5 the unit: a fixed ticket denominator, the attribution of the four duties, paired totals per ticket, per-duty results and the observed context deltas\"."
+  },
+  {
+    "name": "r5-context-delta",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "delta: median(contexts.new) - median(contexts.old)",
+    "replacement": "delta: median(contexts.old) - median(contexts.new)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The context delta has the other sign. Killed by the test \"R5 the unit: a fixed ticket denominator, the attribution of the four duties, paired totals per ticket, per-duty results and the observed context deltas\"."
+  },
+  {
+    "name": "r5-context-max",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "record.context_max).filter",
+    "replacement": "record.context_last).filter",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The context at the last call is taken in place of the maximum. Killed by the test \"R5 the unit: a fixed ticket denominator, the attribution of the four duties, paired totals per ticket, per-duty results and the observed context deltas\", whose records have a last call smaller than the largest."
+  },
+  {
+    "name": "r5-not-measured",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "'long-session context growth: NOT measured by this replay (each duty starts at the start context of its text)', ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The label that long-session growth is not measured is gone. Killed by the test \"R5 the unit: a fixed ticket denominator, the attribution of the four duties, paired totals per ticket, per-duty results and the observed context deltas\"."
+  },
+  {
+    "name": "r5-invalid-listed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "invalid: invalid.map(record => ({ run_id: record.run_id, duty: record.duty, text: record.text, reason: record.reason })),",
+    "replacement": "invalid: [],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The invalid runs are not listed in the result. Killed by the test \"R4 an invalid run is reported with its reason, is never counted, and blocks D7: a text with fewer than 3 valid runs of a duty has no result for it\"."
+  },
+  {
+    "name": "r5-median-even",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;",
+    "replacement": "return sorted[middle];",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "The median of an even count takes the upper value. Equivalent for the replay: a cell has three runs and a median is only taken over a cell, so the even branch never runs."
+  },
+  {
+    "name": "r5-stats-minmax",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "min: Math.min(...values), max: Math.max(...values)",
+    "replacement": "min: Math.max(...values), max: Math.min(...values)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The minimum and maximum are swapped. Killed by the test \"R4 a small rise is not a pass: A=[8,9,12] against B=[11,11,11] is INCONCLUSIVE pending the owner, with the spread printed as evidence only\"."
+  },
+  {
+    "name": "r5-manifest-self-listed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": ".filter(file => file !== MANIFEST)",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The manifest lists itself. Killed by the test \"R5 the manifest covers the fixture and the runner, names every file, and any change, addition or removal is a difference with the file named\"."
+  },
+  {
+    "name": "r5-manifest-runner-listed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": ", posix(fileURLToPath(import.meta.url))].sort();",
+    "replacement": "].sort();",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The runner is not in the manifest. Killed by the same test."
+  },
+  {
+    "name": "r5-manifest-hash-compare",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "listed.get(name) !== sha256(readFileSync(path.join(ROOT, name)))",
+    "replacement": "listed.get(name) === undefined",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A changed file is not a difference. Killed by the test \"R5 a difference of the fixture or the runner is refused before any run, and nothing is started\"."
+  },
+  {
+    "name": "r5-manifest-listed-extra",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "...[...listed.keys()].filter(name => !names.includes(name)),",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A listed file that is gone is not a difference. Killed by the test \"R5 a difference of the fixture or the runner is refused before any run, and nothing is started\"."
+  },
+  {
+    "name": "r5-manifest-threshold",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (differing.length > 0) refuse(",
+    "replacement": "if (differing.length > 99) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A difference does not refuse the start. Killed by the test \"R5 a difference of the fixture or the runner is refused before any run, and nothing is started\"."
+  },
+  {
+    "name": "r5-manifest-write",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "writeFileSync(MANIFEST, manifestText());",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The manifest is not written. Killed by the test \"R5 the manifest covers the fixture and the runner, names every file, and any change, addition or removal is a difference with the file named\"."
+  },
+  {
+    "name": "r5-manifest-verify-each-run",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const manifestNow = verifyManifest();",
+    "replacement": "const manifestNow = manifest;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The manifest is verified once, not before every run. Killed by the test \"R5 the manifest is verified before BOTH arms: a fixture changed between two runs is refused at the next run, which starts nothing\"."
+  },
+  {
+    "name": "r5-manifest-verify-start",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const manifest = verifyManifest();",
+    "replacement": "const manifest = sha256('');",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The manifest is not verified before the first run. Killed by the test \"R5 a difference of the fixture or the runner is refused before any run, and nothing is started\"."
+  },
+  {
+    "name": "r5-text-digest",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (tree !== digest) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The skill-tree digest is not compared. Killed by the test \"R5 the text is taken by full commit and skill-tree digest: a short commit, an unknown commit and a digest that differs are refused before any run\"."
+  },
+  {
+    "name": "r5-text-commit-peeled",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (found !== commit) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The id of an annotated tag is taken for a commit. Killed by the test \"R5 two commits with the same skill tree are one text: the run is refused, and so is the id of an annotated tag in place of a commit id\"."
+  },
+  {
+    "name": "r5-text-commit-full",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!FULL.test(commit ?? '')) refuse(STATUS.refused, `${label}: the commit must be a full 40-digit id`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A short commit id is not refused by the format. Equivalent: git resolves a short id to the full id, which then differs from it, and the next guard refuses it with its own message."
+  },
+  {
+    "name": "r5-text-digest-full",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!FULL.test(digest ?? '')) refuse(STATUS.refused, `${label}: the skill-tree digest must be a full 40-digit id`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A short digest is not refused by the format. Equivalent: the digest read from the repository is 40 digits and cannot equal a short one, so the digest comparison refuses it."
+  },
+  {
+    "name": "r5-texts-differ",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (texts.old.digest === texts.new.digest) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two commits with the same skill tree are run as two texts. Killed by the same test as r5-text-commit-peeled."
+  },
+  {
+    "name": "r5-work-empty",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (existsSync(work) && readdirSync(work).length > 0) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A work folder with old runs is used. Killed by the test \"R5 a work folder that is not empty and a records file that exists are refused: every run folder is new and a run never appends to an older file\"."
+  },
+  {
+    "name": "r5-records-new",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (existsSync(recordsFile)) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An old records file is appended to. Killed by the same test."
+  },
+  {
+    "name": "r5-pilot-one-run",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "pilot ? sequence(fx, ['F1'], ['old']).slice(0, 1)",
+    "replacement": "pilot ? sequence(fx, ['F1'], ['old'])",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The pilot makes three runs. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r5-pilot-old-only",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "sequence(fx, ['F1'], ['old'])",
+    "replacement": "sequence(fx, ['F1'], TEXTS)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "The pilot starts with the first run of either text. Equivalent for the first run: the order starts with the old text."
+  },
+  {
+    "name": "r5-commands-pilot-old-only",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const pilot = `node scripts/orchestrator-replay.mjs pilot ${common('old')} ${common('old-digest')} ${tail}${tool}`;",
+    "replacement": "const pilot = `node scripts/orchestrator-replay.mjs pilot ${common('old')} ${common('old-digest')} ${common('new')} ${tail}${tool}`;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The pilot command names the new text. Killed by the test \"R5 the runner prints the exact one-line command for the owner pilot of F1 on the old text and the one command for the 24 runs\"."
+  },
+  {
+    "name": "r5-commands-full-new",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "${common('new')} ${common('new-digest')} ${tail}${tool}`;\n  return",
+    "replacement": "${tail}${tool}`;\n  return",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The full command lacks the new text. Killed by the same test."
+  },
+  {
+    "name": "r5-commands-quote",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(/^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll(\"'\", \"'\\\\''\")}'`)",
+    "replacement": "value",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A path with a space is not quoted, so the printed line is not one command. Equivalent for the tested values (no space): the paths of the test need no quoting."
+  },
+  {
+    "name": "r6-record-calls-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "calls: verdict.calls, usage: verdict.usage,",
+    "replacement": "calls: 0, usage: verdict.usage,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field calls is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-usage-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "usage: verdict.usage, by_model",
+    "replacement": "usage: emptyUsage(), by_model",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field usage is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-by-model-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "by_model: verdict.by_model,",
+    "replacement": "by_model: {},",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field by-model is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-split-missing-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "split_missing_calls: verdict.split_missing_calls, context_first",
+    "replacement": "split_missing_calls: 0, context_first",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field split-missing is dropped or constant. Killed by the test \"R6 a record keeps what made a run odd: the turns that disagree, the calls without a cache-write split, and the end-state checks that failed\", whose stub writes a last call without the split."
+  },
+  {
+    "name": "r6-record-context-first-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "context_first: verdict.context_first,",
+    "replacement": "context_first: null,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field context-first is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-context-last-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "context_last: verdict.context_last,",
+    "replacement": "context_last: null,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field context-last is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-context-max-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "context_max: verdict.context_max, result_usage",
+    "replacement": "context_max: null, result_usage",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field context-max is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-result-usage-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "result_usage: verdict.result_usage,",
+    "replacement": "result_usage: null,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field result-usage is dropped or constant. Killed by the test \"R4 a disagreement between the transcript and the result of the tool is reported, not averaged away\" and the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-result-turns-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "result_turns: verdict.result_turns,",
+    "replacement": "result_turns: null,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field result-turns is dropped or constant. Killed by the test \"R4 a disagreement between the transcript and the result of the tool is reported, not averaged away\" and the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-usage-agrees-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "usage_agrees: verdict.usage_agrees,",
+    "replacement": "usage_agrees: true,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field usage-agrees is dropped or constant. Killed by the test \"R4 a disagreement between the transcript and the result of the tool is reported, not averaged away\" and the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-turns-agree-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "turns_agree: verdict.turns_agree,",
+    "replacement": "turns_agree: true,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field turns-agree is dropped or constant. Killed by the test \"R6 a record keeps what made a run odd: the turns that disagree, the calls without a cache-write split, and the end-state checks that failed\", whose stub reports one turn too many."
+  },
+  {
+    "name": "r6-record-text-commit-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "text_commit: verdict.info.text_commit,",
+    "replacement": "text_commit: null,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field text-commit is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-skill-digest-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "skill_digest: verdict.info.skill_digest,",
+    "replacement": "skill_digest: null,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field skill-digest is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-manifest-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "manifest_sha256: manifest, tool_version: toolVersion, model: fx.parameters.model, effort: fx.parameters.effort, calls",
+    "replacement": "manifest_sha256: null, tool_version: toolVersion, model: fx.parameters.model, effort: fx.parameters.effort, calls",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field manifest is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-position-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "run_id: runId, duty: verdict.duty, text: verdict.text, position,",
+    "replacement": "run_id: runId, duty: verdict.duty, text: verdict.text, position: 0,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field position is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-record-failed-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "valid: reason === null, reason, failed: verdict.failed,",
+    "replacement": "valid: reason === null, reason, failed: [],",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field failed is dropped or constant. Killed by the test \"R6 a record keeps what made a run odd: the turns that disagree, the calls without a cache-write split, and the end-state checks that failed\", whose stub removes the build ticket."
+  },
+  {
+    "name": "r6-record-valid-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "valid: reason === null, reason, failed: verdict.failed,",
+    "replacement": "valid: true, reason, failed: verdict.failed,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The record field valid is dropped or constant. Killed by the test \"R5 pilot: one run of F1 on the old text with the stub, one valid record, the model, effort, tool version and manifest recorded\"."
+  },
+  {
+    "name": "r6-usage-agrees-compare",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "Object.entries(resultUsage).every(([key, value]) => value === transcript.usage[key])",
+    "replacement": "true",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The usage of the result is not compared with the transcript. Killed by the test \"R4 a disagreement between the transcript and the result of the tool is reported, not averaged away\"."
+  },
+  {
+    "name": "r6-transcript-line-json",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "catch { return refuse(STATUS.input, `${name}: line ${index + 1} is not JSON`); }",
+    "replacement": "catch { return refuse(STATUS.usage, `${name}: line ${index + 1} is not JSON`); }",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A line that is not JSON ends with exit 2 instead of exit 3. Killed by the test \"R3 the transcript is the client's own storage and is told apart from the agent writes: it is found by session id, and its absence makes the run invalid\"."
+  },
+  {
+    "name": "r6-transcript-unreadable",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "catch { return refuse(STATUS.input, `${what} cannot be read`); } };",
+    "replacement": "catch { return refuse(STATUS.usage, `${what} cannot be read`); } };",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unreadable file ends with exit 2 instead of exit 3. Killed by the same test."
+  },
+  {
+    "name": "r6-record-format",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const ok = value?.format === RECORD_FORMAT &&",
+    "replacement": "const ok = true ||",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A record of another format is read. Killed by the test \"R4 the reading refuses what it cannot read: a record that is not JSON, a record of another format, a missing or unreadable price file\"."
+  },
+  {
+    "name": "r6-resolutions-format",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (file?.format !== 'acoder-replay-resolutions/1' || !Array.isArray(file.resolved)) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A resolutions file of another format is used. Equivalent for the tests: the test files all have the right format; the guard protects against a wrong file."
+  },
+  {
+    "name": "r6-read-requires-records",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "need(options, 'records');\n  const records",
+    "replacement": "const records",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "read without --records is not a usage error. Killed by the test \"R4 the reading refuses what it cannot read: a record that is not JSON, a record of another format, a missing or unreadable price file\"."
+  },
+  {
+    "name": "toy-upto-values",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (![1, 2, 3, 4].includes(upto)) refuse(STATUS.usage, '--upto is 1, 2, 3 or 4');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "Any number of commits is accepted. Equivalent for the tests: only valid values are passed; a bad one makes the script build nothing or fail on a missing layer."
+  },
+  {
+    "name": "toy-commit-ids",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!isDeepStrictEqual(commits, fx.toy.commits.slice(0, fx.duties[duty].toy_upto))) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A toy repository with other commit ids is used. Equivalent for the tests: the ids are stable (pinned by the toy test); the guard protects against a changed git or script."
+  },
+  {
+    "name": "stage-flat",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (/^S1\\/(ticket|report)-/.test(rel)) flat[path.basename(rel)] = text;",
+    "replacement": "if (/^S1\\/report-/.test(rel)) flat[path.basename(rel)] = text;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The staged examples hold no ticket files. Killed by the test \"R2 the rendered fixture passes the repository checks: the full lifecycle is staged next to the examples and validate.mjs checkExamples accepts it, and the builder reports have no run warning\"."
+  }
+]
