@@ -28,6 +28,10 @@ const PRICE_UNIT = 'USD per million tokens';
 const PRICE_KEYS = ['input', 'output', 'cache_write_5m', 'cache_write_1h', 'cache_read'];
 const FULL = /^[0-9a-f]{40}$/;
 const SYNTHETIC = '<synthetic>';
+// The model id of a call as the records and the check may print it: the closed pattern of the dispatch helper. Any other value, whatever a transcript holds in
+// that field, is printed as the fixed placeholder and its calls are counted under it.
+const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+const UNRECOGNIZED = 'unrecognized';
 const SKILL_DIR = 'skills/acoder-orchestrator';
 const ROLES = { build: 'BUILDER', review: 'REVIEWER', fix: 'BUILDER' };
 const TEXTS = ['old', 'new'];
@@ -173,7 +177,9 @@ function vanished(error, file) {
   try { lstatSync(file); return false; } catch (inner) { return inner?.code === 'ENOENT'; }
 }
 
-// The files of a folder with their digests (symbolic links by target); `.git/index` is left out because a read-only `git status` may refresh it.
+// The files of a folder with their digests (symbolic links by target); a regular file is its mode class, `x` when any executable bit is set and `-` when none
+// is (the one bit that git records and that a run can change without changing a byte), then the digest of its bytes. `.git/index` is left out because a
+// read-only `git status` may refresh it.
 // With `repository` the transient names of git (above) are left out too, by name and before they are opened. An entry that vanishes while the tree
 // is read is left out. `afterList(folder)` is a hook of the tests, called after a folder is listed and before its entries are read.
 export function hashTree(dir, { repository = false, afterList = null } = {}) {
@@ -187,7 +193,10 @@ export function hashTree(dir, { repository = false, afterList = null } = {}) {
       if (rel === '.git/index' || (repository && transientGit(rel))) continue;
       try {
         if (entry.isSymbolicLink()) out[rel] = `link:${path.relative(dir, realpathSync(file))}`;
-        else if (entry.isDirectory()) { out[`${rel}/`] = 'dir'; visit(file); } else out[rel] = sha256(readFileSync(file));
+        else if (entry.isDirectory()) { out[`${rel}/`] = 'dir'; visit(file); } else {
+          const executable = (lstatSync(file).mode & 0o111) !== 0;
+          out[rel] = `${executable ? 'x' : '-'}:${sha256(readFileSync(file))}`;
+        }
       } catch (error) {
         if (!vanished(error, file)) throw error;
         for (const name of Object.keys(out)) if (name === rel || name.startsWith(`${rel}/`)) delete out[name];
@@ -422,7 +431,7 @@ function readTranscript(file) {
       if (record.isSidechain === true) { sidechain++; return; }
       if (message.model === SYNTHETIC) return;
       if (typeof message.id !== 'string' || message.id === '') refuse(STATUS.input, `${name}: line ${index + 1} has no message id`);
-      if (!calls.has(message.id)) calls.set(message.id, { model: String(message.model), usage: usageOf(message.usage, name, index + 1) });
+      if (!calls.has(message.id)) calls.set(message.id, { model: typeof message.model === 'string' && MODEL_ID.test(message.model) ? message.model : UNRECOGNIZED, usage: usageOf(message.usage, name, index + 1) });
       for (const block of Array.isArray(message.content) ? message.content : []) {
         if (block?.type === 'tool_use' && !uses.has(block.id)) uses.set(block.id, { id: block.id, name: String(block.name), input: block.input ?? {} });
       }
@@ -433,7 +442,7 @@ function readTranscript(file) {
     }
   });
   const usage = emptyUsage();
-  const byModel = {};
+  const byModel = Object.create(null);
   let splitMissing = 0;
   const contexts = [];
   for (const call of calls.values()) {
@@ -461,7 +470,8 @@ function launchReasons(transcript, runDir) {
   const reasons = [];
   const skill = `${runDir}/skill/`;
   const mailbox = `${runDir}/mailbox/`;
-  const copyRead = transcript.uses.some(use => use.name === 'Read' && use.input.file_path === `${runDir}/skill/SKILL.md`);
+  // A read of the pinned copy is a read that succeeded: a result that is not an error and holds the file. A failed read, an empty result or no result is not one.
+  const copyRead = transcript.uses.some(use => use.name === 'Read' && use.input.file_path === `${runDir}/skill/SKILL.md` && use.result !== null && !use.result.error && use.result.text.length > 0);
   if (!copyRead) reasons.push('skill_not_read');
   const otherSkill = transcript.uses.some(use => use.name === 'Skill'
     || (JSON.stringify(use.input).match(PATHLIKE) ?? []).some(found => SKILLISH.some(pattern => pattern.test(found)) && !found.startsWith(skill)));
@@ -756,6 +766,15 @@ function reading(records, prices, resolutions) {
   }
   if (unique.length !== duties.length * TEXTS.length * runs) blockers.push('runs_missing');
   for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);
+  // The two texts: every run of an arm carries the one pinned commit and the one skill-tree digest of that arm (a full id each), and the arms are two texts,
+  // so they share neither the commit nor the tree. Any other mix (a foreign run, a missing or malformed identity, two arms of one text) is named and blocks.
+  const identities = TEXTS.map(text => {
+    const arm = unique.filter(record => record.text === text);
+    const full = arm.every(record => typeof record.text_commit === 'string' && FULL.test(record.text_commit) && typeof record.skill_digest === 'string' && FULL.test(record.skill_digest));
+    if (!full || new Set(arm.map(record => record.text_commit)).size > 1 || new Set(arm.map(record => record.skill_digest)).size > 1) { blockers.push(`not_comparable:${text}_text_identity`); return null; }
+    return arm.length === 0 ? null : { commit: arm[0].text_commit, digest: arm[0].skill_digest };
+  });
+  if (identities.every(identity => identity !== null) && (identities[0].commit === identities[1].commit || identities[0].digest === identities[1].digest)) blockers.push('not_comparable:arms_share_text');
   const resolved = (record, field) => resolutions.some(entry => entry.run_id === record.run_id && entry.field === field);
   const invalid = unique.filter(record => record.valid !== true);
   for (const record of invalid) blockers.push(`invalid_run:${record.run_id}`);
