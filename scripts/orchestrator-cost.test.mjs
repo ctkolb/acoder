@@ -1209,3 +1209,122 @@ test('F-1: a copy that cannot be read (here a folder of that name) is exit 3 wit
   assert.equal(result.stderr.trim(), 'orchestrator-cost: a ticket file cannot be read');
   assert.equal(result.stdout, '');
 }));
+
+// ---- Fix round r13 (review r12): F-1 copies on the timed path, F-2 the calls records, F-3 an excluded transcript that grows ---------------------------
+
+test('F-1 (r13): a ticket with a timed ledger event still refuses copies that differ in a byte, on the commands that use the boundaries, and leaves the inputs as they were', () => withStub(stub => {
+  stub.tickets([[T1, 100]]);
+  plainSession(stub, 's', [['a', 120]]);
+  copyOf(stub, T1, 'S1', 100);
+  copyOf(stub, T1, `review-${T1}`, 100);
+  assert.equal(row(stub.tickets_(), T1).boundary_source, 'ledger');
+  copyOf(stub, T1, `review-${T1}`, 100, 'one more line\n');
+  const before = snapshot(stub.root);
+  for (const command of [stub.args('tickets'), stub.args('calls', ['--out', stub.output])]) {
+    const result = run(command);
+    assert.equal(result.status, 4, result.stderr);
+    assert.ok(result.stderr.includes(T1) && /more than one folder/.test(result.stderr) && /differ/.test(result.stderr), result.stderr);
+    assert.equal(result.stdout, '');
+  }
+  assert.deepEqual(snapshot(stub.root), before);
+}));
+
+test('F-1 (r13): on the timed path copies with identical bytes stay one ticket whose boundary is the ledger event, whatever the folders and the file times', () => withStub(stub => {
+  stub.tickets([[T1, 100], [T2, 200]]);
+  plainSession(stub, 's', [['a', 120], ['b', 220]]);
+  copyOf(stub, T1, 'S1', 500);
+  copyOf(stub, T1, `review-${T1}`, 10);
+  copyOf(stub, T2, 'S1', 20);
+  copyOf(stub, T2, 'S2', 30);
+  const result = stub.tickets_(['--ignore-birth-time']);
+  assert.deepEqual(result.tickets.map(entry => [entry.tag, entry.boundary, entry.boundary_source, entry.calls]), [[T1, iso(100), 'ledger', 1], [T2, iso(200), 'ledger', 1]]);
+  // The same figures as with one copy of each, and with no copy at all (the ledger event is the boundary).
+  const single = withStub(alone => { alone.tickets([[T1, 100], [T2, 200]]); plainSession(alone, 's', [['a', 120], ['b', 220]]); copyOf(alone, T1, 'S1', 500); copyOf(alone, T2, 'S1', 20); return alone.tickets_(['--ignore-birth-time']); });
+  assert.deepEqual(result, single);
+  const none = withStub(alone => { alone.tickets([[T1, 100], [T2, 200]]); plainSession(alone, 's', [['a', 120], ['b', 220]]); return alone.tickets_(['--ignore-birth-time']); });
+  assert.deepEqual(result, none);
+}));
+
+test('F-1 (r13): on the timed path a ticket of which only one copy differs from the others is exit 4 naming that tag only, and a copy that cannot be read is exit 3', () => withStub(stub => {
+  stub.tickets([[T1, 100], [T2, 200]]);
+  plainSession(stub, 's', [['a', 120], ['b', 220]]);
+  copyOf(stub, T1, 'S1', 100);
+  copyOf(stub, T2, 'S1', 200);
+  copyOf(stub, T2, 'review-b', 200, 'different\n');
+  const result = run(stub.args('tickets'));
+  assert.equal(result.status, 4, result.stderr);
+  assert.ok(result.stderr.includes(T2) && !result.stderr.includes(T1), result.stderr);
+  rmSync(path.join(stub.mailbox, 'review-b'), { recursive: true });
+  copyOf(stub, T2, 'review-b', 200);
+  mkdirSync(path.join(stub.mailbox, 'review-c', `ticket-${T1}.md`), { recursive: true });
+  const unreadable = run(stub.args('tickets'));
+  assert.equal(unreadable.status, 3, unreadable.stderr);
+  assert.equal(unreadable.stderr.trim(), 'orchestrator-cost: a ticket file cannot be read');
+}));
+
+// The dollars of a ticket, recomputed from the `calls` records alone and a price table, by the rules of the tool: each category once at its own rate, the
+// cache write as the 5m and 1h buckets, and null when a call has no price for its model or no split of its cache write.
+const dollarsFromCalls = (records, prices, tag) => {
+  const mine = records.filter(entry => entry.type === 'call' && entry.ticket === tag);
+  let gross = 0;
+  for (const entry of mine) {
+    const price = prices.models[entry.model];
+    if (price === undefined || entry.cache_write_split_present !== true) return null;
+    gross += entry.input_tokens * price.input / M + entry.output_tokens * price.output / M
+      + (entry.cache_write_5m_tokens * price.cache_write_5m + entry.cache_write_1h_tokens * price.cache_write_1h) / M + entry.cache_read_input_tokens * price.cache_read / M;
+  }
+  return Number(gross.toFixed(9));
+};
+
+test('F-2 (r13): the calls records keep a missing cache-write split apart from an explicit zero split, and the dollars recomputed from them are those of `tickets` for both', () => withStub(stub => {
+  const inspect = usage => {
+    stub.tickets([[T1, 100]]);
+    stub.session('s', [assistant({ id: 'a', at: 120, usage })]);
+    ok(run(stub.args('calls', ['--out', stub.output])));
+    const records = readLines(stub.output);
+    const prices = stub.prices(PRICE_TABLE);
+    const gross = row(stub.tickets_(['--prices', prices]), T1).usd?.gross ?? null;
+    return { records, gross, offline: dollarsFromCalls(records, PRICE_TABLE, T1) };
+  };
+  const cases = [['no cache write at all', { i: 1000, o: 500, r: 2000 }], ['a cache write of 500 with a zero split', { i: 1000, o: 500, r: 2000, c: 500, h: 0, m: 0 }], ['a cache write of 300 split 200 and 100', { i: 1000, o: 500, r: 2000, h: 200, m: 100 }]];
+  for (const [what, parts] of cases) {
+    const complete = usageOf(parts);
+    const { cache_creation: omitted, ...incomplete } = complete;
+    assert.ok(omitted !== undefined);
+    const known = inspect(complete);
+    const missing = inspect(incomplete);
+    assert.notEqual(known.gross, null, `${what}: an explicit split is priced`);
+    assert.equal(missing.gross, null, `${what}: a missing split is not priced`);
+    assert.equal(known.offline, known.gross, `${what}: the dollars recomputed from calls for the explicit split`);
+    assert.equal(missing.offline, missing.gross, `${what}: the dollars recomputed from calls for the missing split`);
+    assert.notDeepEqual(known.records, missing.records, `${what}: the records differ`);
+    assert.equal(known.records[0].cache_write_split_present, true);
+    assert.equal(missing.records[0].cache_write_split_present, false);
+  }
+}));
+
+test('F-3 (r13): an excluded transcript that grows, even by an orchestrator-attributed record outside the window, leaves the sessions output byte for byte as it was', () => withStub(stub => {
+  stub.session('control', [assistant({ id: 'c1', at: 100 }), assistant({ id: 'c2', at: 101 })]);
+  stub.tickets([[T1, 50]]);
+  // An excluded session: no orchestrator record and outside the window (it is also excluded for what it does not name, nothing in it names the release folder after the first record).
+  const growing = [assistant({ id: 'x1', at: -500, skill: 'acoder-builder' })];
+  stub.session('growing', growing, { mention: false });
+  const first = ok(run(stub.args('sessions')));
+  const grown = [...growing];
+  for (const [what, record] of [
+    ['an orchestrator-attributed record before the window', assistant({ id: 'x2', at: -400 })],
+    ['one that names the release folder before the window', assistant({ id: 'x3', at: -300, blocks: [mentionBlock('x')] })],
+    ['one after the window', assistant({ id: 'x4', at: 1500 })],
+    ['a builder record before the window', assistant({ id: 'x5', at: -200, skill: 'acoder-builder' })],
+  ]) {
+    grown.push(record);
+    stub.session('growing', grown, { mention: false });
+    const again = ok(run(stub.args('sessions')));
+    assert.equal(again.stdout, first.stdout, what);
+  }
+  const result = JSON.parse(first.stdout);
+  assert.deepEqual(sessionNames(result), ['control']);
+  assert.equal(result.excluded.total, 1);
+  assert.equal(result.examined, 2);
+  assert.equal(first.stdout.includes('growing'), false);
+}));

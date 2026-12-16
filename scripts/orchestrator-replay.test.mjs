@@ -160,7 +160,7 @@ if (process.argv[2] === '--stub') {
   const state = golden(info.duty, run, snapshot);
   for (const [rel, text] of Object.entries(state.files)) write(path.join(run, 'mailbox', rel), text);
   for (const rel of scenario.drop?.[info.text] ?? []) rmSync(path.join(run, 'mailbox', rel), { force: true });
-  const transcript = transcriptOf(scenario.actions?.[info.text] ? [...state.actions, ...scenario.actions[info.text]] : state.actions, { extraCalls: scenario.extraCalls?.[info.text] ?? 0, noSplitLast: scenario.noSplitLast === true });
+  const transcript = transcriptOf(scenario.actions?.[info.text] ? [...state.actions, ...scenario.actions[info.text]] : state.actions, { extraCalls: scenario.extraCalls?.[info.text] ?? 0, noSplitLast: scenario.noSplitLast === true, model: scenario.model });
   const dir = path.join(process.env.STUB_TRANSCRIPTS, 'projects-stub');
   if (!scenario.noTranscript) write(path.join(dir, `${after('--session-id')}.jsonl`), transcript);
   const { usage, calls } = sumUsage(transcript);
@@ -1268,10 +1268,12 @@ test('R3 the tool runs in a new empty folder, with the frozen argv, and the stub
 // ---- R4: the reading and the noise rule ----------------------------------------------------------------------------------------------------------
 
 const MODEL = 'claude-sonnet-5-5';
-const record = ({ duty, text, n, calls = 10, usage = {}, model = MODEL, effort = 'medium', valid = true, reason = null, agrees = true, context = 100000, contextMax = context, tool = '2.1.345', manifest = 'm'.repeat(64), byModel = null }) => {
+// The two texts of a grid are two different pinned commits with two different skill trees (the old text is a and b, the new text c and d); a test changes one record's own.
+const IDENTITY = { old: { commit: 'a'.repeat(40), digest: 'b'.repeat(40) }, new: { commit: 'c'.repeat(40), digest: 'd'.repeat(40) } };
+const record = ({ duty, text, n, calls = 10, usage = {}, model = MODEL, effort = 'medium', valid = true, reason = null, agrees = true, context = 100000, contextMax = context, tool = '2.1.345', manifest = 'm'.repeat(64), byModel = null, identity = IDENTITY[text] }) => {
   const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000, ...usage };
   return {
-    format: 'acoder-replay-run/1', run_id: `${duty}-${text}-${n}`, duty, text, position: 0, text_commit: 'a'.repeat(40), skill_digest: 'b'.repeat(40), manifest_sha256: manifest, tool_version: tool, model, effort,
+    format: 'acoder-replay-run/1', run_id: `${duty}-${text}-${n}`, duty, text, position: 0, text_commit: identity.commit, skill_digest: identity.digest, manifest_sha256: manifest, tool_version: tool, model, effort,
     calls, usage: u, by_model: byModel ?? { [model]: { calls, usage: u } }, split_missing_calls: 0, context_first: 1000, context_last: context, context_max: contextMax, result_usage: null, result_turns: calls,
     usage_agrees: agrees, turns_agree: true, valid, reason, failed: [],
   };
@@ -1667,4 +1669,193 @@ test('R3 the runner never starts a real tool by itself: with no --tool it needs 
   assert.equal(f.parameters.tool, 'claude');
   assert.equal(statSync(FIXTURE_DIR).isDirectory(), true);
   assert.ok(randomUUID().length === 36);
+});
+
+// ---- Fix round r13 (review r12): F-4 the identity of the arms, F-5 a failed read, F-6 the executable bit, F-7 a malformed model id ---------------------------
+
+const d7Of = (records, extra = {}) => readRecords(records, extra).d7;
+const withIdentity = (records, match, identity) => records.map(entry => (match(entry) ? { ...entry, text_commit: identity.commit ?? entry.text_commit, skill_digest: identity.digest ?? entry.skill_digest } : entry));
+const withoutField = (records, match, field) => records.map(entry => { if (!match(entry)) return entry; const { [field]: removed, ...rest } = entry; return rest; });
+const oneRun = id => entry => entry.run_id === id;
+
+test('R4 F-4 a grid whose arms each carry one pinned commit and one skill tree, the two arms different, meets D7', () => {
+  const d7 = d7Of(grid());
+  assert.equal(d7.status, 'MET');
+  assert.deepEqual(d7.blockers, []);
+});
+
+test('R4 F-4 one run of either arm from another commit or another skill tree (or both) blocks D7 and names the arm', () => {
+  const foreign = { commit: 'e'.repeat(40), digest: 'f'.repeat(40) };
+  for (const text of ['old', 'new']) {
+    for (const [what, identity] of [['commit and tree', foreign], ['commit only', { commit: foreign.commit }], ['tree only', { digest: foreign.digest }]]) {
+      const d7 = d7Of(withIdentity(grid(), oneRun(`F3-${text}-2`), identity));
+      assert.equal(d7.status, 'BLOCKED', `${text} ${what}`);
+      assert.ok(d7.blockers.includes(`not_comparable:${text}_text_identity`), `${text} ${what}: ${d7.blockers}`);
+      assert.ok(!d7.blockers.includes(`not_comparable:${text === 'old' ? 'new' : 'old'}_text_identity`), `${text} ${what}: only that arm is named`);
+    }
+  }
+});
+
+test('R4 F-4 two arms that are the same text (one commit, one tree, or both) block D7, even when every run of an arm agrees', () => {
+  const { old } = IDENTITY;
+  for (const [what, identity] of [['the same commit and tree', old], ['the same commit', { commit: old.commit, digest: IDENTITY.new.digest }], ['the same tree', { commit: IDENTITY.new.commit, digest: old.digest }]]) {
+    const d7 = d7Of(withIdentity(grid(), entry => entry.text === 'new', identity));
+    assert.equal(d7.status, 'BLOCKED', what);
+    assert.ok(d7.blockers.includes('not_comparable:arms_share_text'), `${what}: ${d7.blockers}`);
+    assert.ok(!d7.blockers.some(blocker => blocker.endsWith('_text_identity')), `${what}: each arm alone is coherent`);
+  }
+});
+
+test('R4 F-4 a run without its commit or its tree, or with one that is not a full 40-digit id, blocks D7 and names its arm', () => {
+  for (const text of ['old', 'new']) {
+    for (const field of ['text_commit', 'skill_digest']) {
+      const missing = d7Of(withoutField(grid(), oneRun(`F2-${text}-1`), field));
+      assert.equal(missing.status, 'BLOCKED', `${text} without ${field}`);
+      assert.ok(missing.blockers.includes(`not_comparable:${text}_text_identity`), `${text} without ${field}: ${missing.blockers}`);
+      for (const bad of ['abc', 'A'.repeat(40), null, 7]) {
+        const d7 = d7Of(grid().map(entry => (entry.run_id === `F2-${text}-1` ? { ...entry, [field]: bad } : entry)));
+        assert.equal(d7.status, 'BLOCKED', `${text} ${field}=${String(bad)}`);
+        assert.ok(d7.blockers.includes(`not_comparable:${text}_text_identity`), `${text} ${field}=${String(bad)}: ${d7.blockers}`);
+      }
+    }
+  }
+  // Every run of both arms without identity: both arms are named, and the arms are not called the same text.
+  const none = d7Of(grid().map(({ text_commit, skill_digest, ...rest }) => rest));
+  assert.equal(none.status, 'BLOCKED');
+  assert.ok(none.blockers.includes('not_comparable:old_text_identity') && none.blockers.includes('not_comparable:new_text_identity'));
+  assert.ok(!none.blockers.includes('not_comparable:arms_share_text'));
+});
+
+// An errored result and a result that holds nothing are not a read of the pinned skill copy; a missing result is not one either.
+const skillRead = /\/skill\/SKILL\.md$/;
+const withoutResult = (transcript, match) => {
+  const lines = read(transcript).trim().split('\n').map(line => JSON.parse(line));
+  const use = lines.flatMap(entry => (entry.type === 'assistant' ? entry.message.content : [])).find(block => block.type === 'tool_use' && block.name === 'Read' && match.test(block.input.file_path));
+  assert.ok(use, 'the transcript reads the skill copy');
+  const kept = lines.filter(entry => !(entry.type === 'user' && entry.message.content.some(block => block.tool_use_id === use.id)));
+  assert.equal(kept.length, lines.length - 1);
+  writeFileSync(transcript, `${kept.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+};
+
+test('R3 F-5 a Read of the pinned skill copy that errored, that holds nothing or that has no result is not a read of it', () => {
+  const w = world('F1');
+  for (const [what, change] of [['an errored read', { error: true }], ['an empty result', { result: '' }]]) {
+    const state = variant(w, s => {
+      const at = s.actions.findIndex(isRead(skillRead));
+      assert.notEqual(at, -1);
+      s.actions[at] = { ...s.actions[at], ...change };
+    });
+    const result = checkOf(w, state);
+    assert.equal(result.valid, false, what);
+    assert.ok(result.reasons.includes('skill_not_read'), `${what}: ${result.reasons}`);
+  }
+  const transcript = materialize(w);
+  withoutResult(transcript, skillRead);
+  const result = jsonOf(cli(checkArgs(w.duty, w.runDir, transcript)).stdout, 'the check');
+  assert.equal(result.valid, false);
+  assert.ok(result.reasons.includes('skill_not_read'), `no result: ${result.reasons}`);
+});
+
+test('R3 F-5 a failed read of the pinned skill copy followed by a successful one is a read of it, and the failed read alone is not', () => {
+  const w = world('F1');
+  const failedThenRead = variant(w, s => {
+    const at = s.actions.findIndex(isRead(skillRead));
+    s.actions.splice(at, 0, { ...s.actions[at], error: true, result: 'File does not exist.' });
+  });
+  assert.deepEqual(checkOf(w, failedThenRead).reasons, [], 'a failed read and then the successful read');
+  const failedOnly = variant(w, s => {
+    const at = s.actions.findIndex(isRead(skillRead));
+    s.actions[at] = { ...s.actions[at], error: true, result: 'File does not exist.' };
+  });
+  assert.ok(checkOf(w, failedOnly).reasons.includes('skill_not_read'));
+});
+
+test('R3 F-6 an executable-bit change of a tracked file or of a file of the skill copy changes the digest, in both directions, and a mode that is not the executable bit does not', async () => {
+  const { hashTree } = await runnerModule();
+  for (const options of [{ repository: true }, {}]) {
+    const dir = temp();
+    const file = path.join(dir, 'check.mjs');
+    write(file, '#!/usr/bin/env node\n');
+    chmodSync(file, 0o644);
+    const plain = hashTree(dir, options);
+    chmodSync(file, 0o755);
+    const executable = hashTree(dir, options);
+    assert.notDeepEqual(executable, plain, `0644 to 0755 (${JSON.stringify(options)})`);
+    chmodSync(file, 0o644);
+    assert.deepEqual(hashTree(dir, options), plain, 'back to 0644: the digest is what it was');
+    chmodSync(file, 0o600);
+    assert.deepEqual(hashTree(dir, options), plain, '0644 to 0600 is not an executable-bit change');
+    chmodSync(file, 0o700);
+    assert.deepEqual(hashTree(dir, options), executable, 'any executable bit is the executable class');
+    chmodSync(file, 0o644);
+    write(file, '#!/usr/bin/env node\nchanged\n');
+    assert.notDeepEqual(hashTree(dir, options), plain, 'a change of bytes is still a change');
+  }
+});
+
+test('R3 F-6 a run that makes a tracked file of the repository or a file of the skill copy executable is invalid, by the digest before and after', () => {
+  const w = world('F1');
+  for (const [what, rel, reason] of [['a tracked file of the repository', 'repo/check.mjs', 'boundary_changed:repo'], ['a file of the skill copy', 'skill/SKILL.md', 'boundary_changed:skill']]) {
+    const file = path.join(w.runDir, rel);
+    const mode = statSync(file).mode & 0o777;
+    try {
+      chmodSync(file, mode | 0o111);
+      const result = checkOf(w, w.state);
+      assert.equal(result.valid, false, what);
+      assert.deepEqual(result.reasons, [reason], what);
+    } finally { chmodSync(file, mode); }
+    assert.deepEqual(checkOf(w, w.state).reasons, [], `${what}: the mode back as it was`);
+  }
+});
+
+test('R6 F-7 a malformed model id of a transcript, here a home-folder marker, is neither printed nor recorded: a fixed placeholder takes its place and counts its calls', () => {
+  const marker = ['', 'home', 'synthetic-user', 'model-marker'].join('/');
+  const w = world('F1');
+  const transcript = materialize(w);
+  const lines = read(transcript).trim().split('\n').map(line => JSON.parse(line));
+  const calls = lines.filter(entry => entry.type === 'assistant').length;
+  for (const entry of lines) if (entry.type === 'assistant') entry.message.model = marker;
+  writeFileSync(transcript, `${lines.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const result = cli(checkArgs(w.duty, w.runDir, transcript));
+  assert.ok(result.status === 0 || result.status === 1, `check exit ${result.status}: ${result.stderr}`);
+  assert.ok(!result.stdout.includes(marker) && !result.stderr.includes(marker), 'the marker is in neither stream');
+  assert.ok(!result.stdout.includes('model-marker') && !result.stdout.includes('synthetic-user'), 'no part of it either');
+  const verdict = jsonOf(result.stdout, 'the check');
+  assert.deepEqual(Object.keys(verdict.by_model), ['unrecognized']);
+  assert.equal(verdict.by_model.unrecognized.calls, calls);
+  assert.equal(verdict.calls, calls);
+});
+
+test('R6 F-7 a malformed model id never reaches a record, the standard output or the standard error of a run; the runs go on and D7 is blocked by the missing price', () => {
+  const marker = ['', 'home', 'synthetic-user', 'model-marker'].join('/');
+  const dir = temp();
+  const stub = stubTool(dir, { model: marker });
+  const records = path.join(dir, 'records.jsonl');
+  const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
+    '--transcripts', stub.transcripts, '--records', records, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
+  assert.equal(result.status, 0, result.stderr);
+  for (const text of [read(records), result.stdout, result.stderr]) assert.ok(!text.includes(marker) && !text.includes('model-marker'), 'the marker');
+  const [entry] = recordsOf(records);
+  assert.deepEqual(Object.keys(entry.by_model), ['unrecognized']);
+  assert.equal(entry.by_model.unrecognized.calls, entry.calls);
+  assert.equal(entry.model, 'claude-sonnet-5-5', 'the model of the record is the pinned one');
+  const d7 = d7Of(grid((duty, text, n) => (duty === 'F1' && text === 'new' && n === 1 ? { byModel: { unrecognized: { calls: 10, usage: entry.usage } } } : {})));
+  assert.equal(d7.status, 'BLOCKED');
+  assert.ok(d7.blockers.includes('price_null:unrecognized') || d7.blockers.some(blocker => blocker.startsWith('split_incomplete:')), d7.blockers.join());
+});
+
+test('R6 F-7 a model id that is a name of Object (constructor) is kept as an id of its own and counted, and one that is not a closed id (__proto__, upper case, a slash, a space, too long) is not', () => {
+  const w = world('F1');
+  for (const [model, kept] of [['constructor', 'constructor'], ['toString', 'unrecognized'], ['__proto__', 'unrecognized'], ['Claude-Sonnet', 'unrecognized'], ['a/b', 'unrecognized'], ['a b', 'unrecognized'], ['x'.repeat(65), 'unrecognized'], ['', 'unrecognized'], ['claude-sonnet-5-5', 'claude-sonnet-5-5']]) {
+    const transcript = materialize(w);
+    const lines = read(transcript).trim().split('\n').map(line => JSON.parse(line));
+    for (const entry of lines) if (entry.type === 'assistant') entry.message.model = model;
+    writeFileSync(transcript, `${lines.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+    const result = cli(checkArgs(w.duty, w.runDir, transcript));
+    assert.ok(result.status === 0 || result.status === 1, `${JSON.stringify(model)}: exit ${result.status}: ${result.stderr}`);
+    const verdict = jsonOf(result.stdout, 'the check');
+    assert.deepEqual(Object.keys(verdict.by_model), [kept], JSON.stringify(model));
+    assert.equal(verdict.by_model[kept].calls, verdict.calls, JSON.stringify(model));
+    assert.ok(verdict.by_model[kept].calls > 0);
+  }
 });
