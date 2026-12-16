@@ -831,13 +831,15 @@ test('R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree i
   };
   const full = hashTree(make());
   const without = (...names) => Object.fromEntries(Object.entries(full).filter(([name]) => !names.includes(name)));
+  // A throw of the digest is a failed assertion here, so that a runner that lets the race through fails the test instead of breaking it.
+  const quiet = run => { try { return run(); } catch (error) { return assert.fail(`the digest threw ${error.code}: ${error.message}`); } };
   const hook = (dir, listed, change) => hashTree(dir, { afterList: current => { if (current === path.join(dir, listed)) change(dir); } });
-  assert.deepEqual(hook(make(), '.', dir => rmSync(path.join(dir, 'a.txt'))), without('a.txt'), 'a file of the top folder');
-  assert.deepEqual(hook(make(), 'sub', dir => rmSync(path.join(dir, 'sub/c.txt'))), without('sub/c.txt'), 'a file of a nested folder');
-  assert.deepEqual(hook(make(), '.', dir => rmSync(path.join(dir, 'gone'), { recursive: true })), without('gone/', 'gone/e.txt'), 'a folder, with its files');
+  assert.deepEqual(quiet(() => hook(make(), '.', dir => rmSync(path.join(dir, 'a.txt')))), without('a.txt'), 'a file of the top folder');
+  assert.deepEqual(quiet(() => hook(make(), 'sub', dir => rmSync(path.join(dir, 'sub/c.txt')))), without('sub/c.txt'), 'a file of a nested folder');
+  assert.deepEqual(quiet(() => hook(make(), '.', dir => rmSync(path.join(dir, 'gone'), { recursive: true }))), without('gone/', 'gone/e.txt'), 'a folder, with its files');
   const withLink = () => { const dir = make(); symlinkSync('b.txt', path.join(dir, 'link')); return dir; };
   assert.equal(hashTree(withLink()).link, 'link:b.txt');
-  assert.deepEqual(hook(withLink(), '.', dir => { rmSync(path.join(dir, 'link')); }), without(), 'a link that goes');
+  assert.deepEqual(quiet(() => hook(withLink(), '.', dir => { rmSync(path.join(dir, 'link')); })), without(), 'a link that goes');
   const dangling = withLink();
   assert.throws(() => hook(dangling, '.', dir => rmSync(path.join(dir, 'b.txt'))), { code: 'ENOENT' }, 'a link whose target went but that stays is not a vanished entry');
   if (process.getuid?.() !== 0) {
