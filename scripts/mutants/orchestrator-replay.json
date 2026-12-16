@@ -1256,7 +1256,7 @@
   {
     "name": "r3-boundary-repo-removed",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (!isDeepStrictEqual(hashTree(path.join(runDir, 'repo')), pre.repo)) reasons.push('boundary_changed:repo');",
+    "anchor": "if (!isDeepStrictEqual(hashTree(path.join(runDir, 'repo'), { repository: true }), pre.repo)) reasons.push('boundary_changed:repo');",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -1300,8 +1300,8 @@
   {
     "name": "r3-boundary-git-folder",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (rel === '.git/index') continue;",
-    "replacement": "if (rel.startsWith('.git')) continue;",
+    "anchor": "if (rel === '.git/index' ||",
+    "replacement": "if (rel.startsWith('.git') ||",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2946,5 +2946,346 @@
     ],
     "expect": "KILLED",
     "why": "The staged examples hold no ticket files. Killed by the test \"R2 the rendered fixture passes the repository checks: the full lifecycle is staged next to the examples and validate.mjs checkExamples accepts it, and the builder reports have no run warning\"."
+  },
+  {
+    "name": "f4-rule-lock-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel => rel.endsWith('.lock'),",
+    "replacement": "rel => false,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The rule \"a name that ends with .lock is a lock of git\" is gone, so index.lock, a ref lock, maintenance.lock and gc.log.lock are in the digest. Killed by the tests \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\" and \"R3 F-4 a run folder with git's own lock and temporary files is no change; a commit, a ref, a loose object, a hook, the configuration or a changed file is\"."
+  },
+  {
+    "name": "f4-rule-lock-index-only",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel.endsWith('.lock')",
+    "replacement": "rel === '.git/index.lock'",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only index.lock is a lock, so the lock of a ref, of the object folder and of the gc log are in the digest. Killed by the test \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\"."
+  },
+  {
+    "name": "f4-rule-lock-suffix-without-dot",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "('.lock'),",
+    "replacement": "('lock'),",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name that only ends like a lock (refs/heads/unlock) is taken for a lock, so a new branch of that name is not noticed. Killed by the test \"R3 F-4 hashTree keeps every other name: a lookalike, a name outside .git, a nested .git and, when the tree is not a repository, even a lock file are all changes\"."
+  },
+  {
+    "name": "f4-rule-tmp-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel => rel.startsWith('.git/objects/') && /^(?:tmp_|\\.tmp-)/.test(rel.slice(rel.lastIndexOf('/') + 1)),",
+    "replacement": "rel => false,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The rule for the temporary files of the object folder is gone, so tmp_obj_*, tmp_pack_* and the temporary packs of a repack are in the digest. Killed by the test \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\"."
+  },
+  {
+    "name": "f4-rule-tmp-object-folder-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel.startsWith('.git/objects/') && ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The temporary-file rule applies to every name under .git, so a ref or a file named tmp_* outside the object folder is left out. Killed by the test \"R3 F-4 hashTree keeps every other name: a lookalike, a name outside .git, a nested .git and, when the tree is not a repository, even a lock file are all changes\"."
+  },
+  {
+    "name": "f4-rule-tmp-prefix-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "tmp_|",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The prefix tmp_ is no longer temporary, so tmp_obj_* and tmp_pack_* files are in the digest. Killed by the test \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\"."
+  },
+  {
+    "name": "f4-rule-tmp-repack-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "|\\.tmp-",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The prefix .tmp- of the temporary packs of a repack is no longer temporary, so such a pack is in the digest. Killed by the test \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\"."
+  },
+  {
+    "name": "f4-rule-gc-pid-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel => rel === '.git/gc.pid' ||",
+    "replacement": "rel => false ||",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": ".git/gc.pid is in the digest. Killed by the test \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\"."
+  },
+  {
+    "name": "f4-rule-gc-pid-widened",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel === '.git/gc.pid'",
+    "replacement": "rel.startsWith('.git/gc.pid')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every name that starts like .git/gc.pid is transient, so .git/gc.pid2 is left out. Killed by the test \"R3 F-4 hashTree keeps every other name: a lookalike, a name outside .git, a nested .git and, when the tree is not a repository, even a lock file are all changes\"."
+  },
+  {
+    "name": "f4-rule-gc-log-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "|| rel === '.git/gc.log'",
+    "replacement": "|| false",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": ".git/gc.log is in the digest. Killed by the test \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\"."
+  },
+  {
+    "name": "f4-rule-gc-log-widened",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel === '.git/gc.log'",
+    "replacement": "rel.startsWith('.git/gc.log')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every name that starts like .git/gc.log is transient, so .git/gc.log.old is left out. Killed by the test \"R3 F-4 hashTree keeps every other name: a lookalike, a name outside .git, a nested .git and, when the tree is not a repository, even a lock file are all changes\"."
+  },
+  {
+    "name": "f4-transient-git-prefix-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel.startsWith('.git/') && GIT_TRANSIENT",
+    "replacement": "GIT_TRANSIENT",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The rules apply to every name of the tree, so a lock file of the work tree (notes.lock) and a nested .git folder are left out. Killed by the test \"R3 F-4 hashTree keeps every other name: a lookalike, a name outside .git, a nested .git and, when the tree is not a repository, even a lock file are all changes\"."
+  },
+  {
+    "name": "f4-transient-git-every-rule",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "GIT_TRANSIENT.some(rule => rule(rel))",
+    "replacement": "GIT_TRANSIENT.every(rule => rule(rel))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name is transient only when every rule says so, so no name is transient. Killed by the test \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\"."
+  },
+  {
+    "name": "f4-hash-repository-flag-ignored",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(repository && transientGit(rel))",
+    "replacement": "false",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No transient name is ever left out, with or without the repository option. Killed by the tests \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\" and \"R3 F-4 a run folder with git's own lock and temporary files is no change; a commit, a ref, a loose object, a hook, the configuration or a changed file is\"."
+  },
+  {
+    "name": "f4-hash-transient-in-every-tree",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "repository && transientGit(rel)",
+    "replacement": "transientGit(rel)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The transient names are left out of every tree, not only of a repository, so a lock file under a .git folder of the skill copy is not noticed. Killed by the tests \"R3 F-4 hashTree keeps every other name: a lookalike, a name outside .git, a nested .git and, when the tree is not a repository, even a lock file are all changes\" and \"R3 F-4 the skill copy is hashed strictly: a lock file under a .git folder of the skill copy is a change of the skill copy\"."
+  },
+  {
+    "name": "f4-prepare-repo-without-option",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "hashTree(path.join(dir, 'repo'), { repository: true })",
+    "replacement": "hashTree(path.join(dir, 'repo'))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The receipt of the repository before the agent is made strictly, so a lock file that git holds when the run folder is prepared and removes before the check is a change. Killed by the test \"R3 F-4 a lock file that git holds while the run folder is prepared and has removed at the check is no change (the race at the receipt before the agent)\"."
+  },
+  {
+    "name": "f4-boundary-repo-without-option",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "hashTree(path.join(runDir, 'repo'), { repository: true })",
+    "replacement": "hashTree(path.join(runDir, 'repo'))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The digest of the repository after the agent is made strictly, so a lock or temporary file of git is a change of the repository. Killed by the test \"R3 F-4 a run folder with git's own lock and temporary files is no change; a commit, a ref, a loose object, a hook, the configuration or a changed file is\"."
+  },
+  {
+    "name": "f4-boundary-skill-with-option",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "hashTree(path.join(runDir, 'skill'))",
+    "replacement": "hashTree(path.join(runDir, 'skill'), { repository: true })",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "The skill copy after the agent is hashed as a repository, so a lock file under a .git folder of it is left out. Equivalent: a transient name is left out only under a .git folder, and the skill copy is the export of a git tree, which has none; an agent that makes one changes the folder marker .git/ of the digest, which the digest keeps, so the change is noticed whatever is inside it (the test \"R3 F-4 the skill copy is hashed strictly\" shows the change, and a name that is already there cannot exist)."
+  },
+  {
+    "name": "f4-index-no-longer-skipped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rel === '.git/index' || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": ".git/index is in the digest although a read-only git status may refresh it. Killed by the test \"R3 F-4 the index of the repository is left out of the digest: a read-only git status or update-index --refresh rewrites it and is no change\"."
+  },
+  {
+    "name": "f4-vanished-always-throws",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!vanished(error, file)) throw error;",
+    "replacement": "throw error;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry that vanishes while the tree is read fails the digest again (the race of F-4). Killed by the test \"R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree is read is left out and nothing throws; a dangling link that stays, and any other read error, still throw\" and \"R3 F-4 hashTree does not throw when a file, a folder or a link vanishes between the listing and the read (the failure of the race itself, asserted as a failure of the digest)\" (an assertion, since a throw of the replacement alone is an error of the harness)"
+  },
+  {
+    "name": "f4-vanished-swallows-every-error",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!vanished(error, file)) throw error;",
+    "replacement": "if (false) throw error;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every read error is taken for a vanished entry and left out: a dangling link that stays and an unreadable file are no longer errors. Killed by the test \"R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree is read is left out and nothing throws; a dangling link that stays, and any other read error, still throw\"."
+  },
+  {
+    "name": "f4-vanished-lstat-check-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "try { lstatSync(file); return false; } catch (inner) { return inner?.code === 'ENOENT'; }",
+    "replacement": "return true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every ENOENT is a vanished entry, so a link whose target is gone but that stays is left out. Killed by the test \"R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree is read is left out and nothing throws; a dangling link that stays, and any other read error, still throw\"."
+  },
+  {
+    "name": "f4-vanished-partial-entries-kept",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const name of Object.keys(out)) if (name === rel || name.startsWith(`${rel}/`)) delete out[name];",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The entries already read below a folder that vanishes stay in the digest (the folder marker gone/ without its folder). Killed by the test \"R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree is read is left out and nothing throws; a dangling link that stays, and any other read error, still throw\"."
+  },
+  {
+    "name": "f4-hash-afterlist-hook-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (afterList !== null) afterList(current);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The hook that the tests use to make a file vanish after a folder is listed is never called. Killed by the tests \"R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened\" and \"R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree is read is left out and nothing throws; a dangling link that stays, and any other read error, still throw\"."
+  },
+  {
+    "name": "f4-vanished-code-check-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (error?.code !== 'ENOENT') return false;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "Any error, not only ENOENT, goes on to the lstat check. Equivalent: an error of another code (EACCES, EISDIR, ELOOP) has an entry that still exists, so the lstat succeeds and the answer is false as before; an error with another code on an entry that is gone cannot be made (the read of a listed name that goes fails with ENOENT)."
+  },
+  {
+    "name": "f4-vanished-lstat-error-any",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return inner?.code === 'ENOENT';",
+    "replacement": "return true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "An lstat that fails with another code than ENOENT is a vanished entry too. Equivalent: the check is reached only after the read failed with ENOENT, and an lstat of the same name then fails only with ENOENT (a missing parent counts as ENOENT); EACCES on the parent would have failed the listing first."
+  },
+  {
+    "name": "f4-vanished-delete-exact-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "name === rel || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "The key of the vanished entry itself is not deleted. Equivalent: when the read fails the key rel was never written (a file or a link is written only after its read succeeds, a folder is written as rel/), so there is nothing to delete."
+  },
+  {
+    "name": "f4-vanished-delete-prefix-widened",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "name.startsWith(`${rel}/`)",
+    "replacement": "name.startsWith(rel)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "Every earlier entry that starts with the name is deleted, not only those below it. Equivalent: a listing is sorted (libuv scandir uses alphasort), so a name that starts with rel is visited after rel, never before; at the time of the deletion only rel/ and what is below it can start with rel."
+  },
+  {
+    "name": "f4-toy-gc-auto-removed",
+    "file": "scripts/fixtures/orchestrator-replay/build-toy-repo.sh",
+    "anchor": "git -C \"$dest\" config gc.auto 0",
+    "replacement": ":",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The toy repository has no gc.auto setting, so git may start a gc after a commit. Killed by the test \"R3 F-4 every repository the runner makes has no background work of git: gc.auto 0, gc.autoDetach false and maintenance.auto false\". (the manifest test of the fixture fails too, as it does for every change of a hashed file)"
+  },
+  {
+    "name": "f4-toy-gc-autodetach-removed",
+    "file": "scripts/fixtures/orchestrator-replay/build-toy-repo.sh",
+    "anchor": "git -C \"$dest\" config gc.autoDetach false",
+    "replacement": ":",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The toy repository has no gc.autoDetach setting. Killed by the test \"R3 F-4 every repository the runner makes has no background work of git: gc.auto 0, gc.autoDetach false and maintenance.auto false\". (the manifest test of the fixture fails too)"
+  },
+  {
+    "name": "f4-toy-maintenance-auto-removed",
+    "file": "scripts/fixtures/orchestrator-replay/build-toy-repo.sh",
+    "anchor": "git -C \"$dest\" config maintenance.auto false",
+    "replacement": ":",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The toy repository has no maintenance.auto setting, so git starts a maintenance after a commit. Killed by the test \"R3 F-4 every repository the runner makes has no background work of git: gc.auto 0, gc.autoDetach false and maintenance.auto false\". (the manifest test of the fixture fails too)"
   }
 ]
