@@ -12,7 +12,7 @@
 // tool version, settings, a folder that is not new); 7 the tool failed, so the sequence stopped (no sandbox, no run).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -152,16 +152,46 @@ function skillMatchesTree(repo, commit, copy) {
   });
 }
 
+// What git alone creates and removes under .git of a repository, by name relative to the repository (posix). These are left out of the integrity digest;
+// every other name stays in it, so a change of tracked content, HEAD, refs, objects, hooks or configuration is still noticed.
+//  - a lock file: git never names a ref or a file it keeps with the suffix .lock, so index.lock, HEAD.lock, packed-refs.lock, refs/**/<name>.lock,
+//    objects/maintenance.lock and gc.log.lock are all locks;
+//  - a temporary file under .git/objects: tmp_obj_*, tmp_pack_*, tmp_idx_* and tmp_rev_* (prefix tmp_), and the temporary packs of a repack (prefix .tmp-);
+//  - the state of a gc: .git/gc.pid and .git/gc.log.
+// Nothing else is transient: not a name that only looks alike, not a name outside the .git of the repository, not a nested .git.
+const GIT_TRANSIENT = [
+  rel => rel.endsWith('.lock'),
+  rel => rel.startsWith('.git/objects/') && /^(?:tmp_|\.tmp-)/.test(rel.slice(rel.lastIndexOf('/') + 1)),
+  rel => rel === '.git/gc.pid' || rel === '.git/gc.log',
+];
+const transientGit = rel => rel.startsWith('.git/') && GIT_TRANSIENT.some(rule => rule(rel));
+
+// An entry that was listed and is gone when it is opened (the error is ENOENT and the entry itself no longer exists). A link whose target is gone but
+// that stays is not vanished: its error stays.
+function vanished(error, file) {
+  if (error?.code !== 'ENOENT') return false;
+  try { lstatSync(file); return false; } catch (inner) { return inner?.code === 'ENOENT'; }
+}
+
 // The files of a folder with their digests (symbolic links by target); `.git/index` is left out because a read-only `git status` may refresh it.
-function hashTree(dir) {
+// With `repository` the transient names of git (above) are left out too, by name and before they are opened. An entry that vanishes while the tree
+// is read is left out. `afterList(folder)` is a hook of the tests, called after a folder is listed and before its entries are read.
+export function hashTree(dir, { repository = false, afterList = null } = {}) {
   const out = {};
   const visit = current => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const entries = readdirSync(current, { withFileTypes: true });
+    if (afterList !== null) afterList(current);
+    for (const entry of entries) {
       const file = path.join(current, entry.name);
       const rel = path.relative(dir, file).split(path.sep).join('/');
-      if (rel === '.git/index') continue;
-      if (entry.isSymbolicLink()) out[rel] = `link:${path.relative(dir, realpathSync(file))}`;
-      else if (entry.isDirectory()) { out[`${rel}/`] = 'dir'; visit(file); } else out[rel] = sha256(readFileSync(file));
+      if (rel === '.git/index' || (repository && transientGit(rel))) continue;
+      try {
+        if (entry.isSymbolicLink()) out[rel] = `link:${path.relative(dir, realpathSync(file))}`;
+        else if (entry.isDirectory()) { out[`${rel}/`] = 'dir'; visit(file); } else out[rel] = sha256(readFileSync(file));
+      } catch (error) {
+        if (!vanished(error, file)) throw error;
+        for (const name of Object.keys(out)) if (name === rel || name.startsWith(`${rel}/`)) delete out[name];
+      }
     }
   };
   if (existsSync(dir)) visit(dir);
@@ -340,7 +370,7 @@ function prepareRun({ duty, text, commit, repo, runDir, sessionId }) {
   writeFileSync(path.join(dir, 'run.json'), `${JSON.stringify(info, null, 1)}\n`);
   const project = files['project-config.md'];
   const pre = {
-    format: 'acoder-replay-receipt/1', repo: hashTree(path.join(dir, 'repo')), skill: hashTree(path.join(dir, 'skill')), settings: sha256(readFileSync(settingsFile)), cwd: [],
+    format: 'acoder-replay-receipt/1', repo: hashTree(path.join(dir, 'repo'), { repository: true }), skill: hashTree(path.join(dir, 'skill')), settings: sha256(readFileSync(settingsFile)), cwd: [],
     mailbox: hashTree(mailbox), skill_matches_tree: skillMatchesTree(repo, commit, path.join(dir, 'skill')),
     events_lines: files['orchestrator/ticket-events.jsonl'].split('\n').filter(Boolean), project_prefix_sha256: sha256(project.slice(0, project.indexOf('CURRENT STATE'))),
   };
@@ -447,7 +477,7 @@ function launchReasons(transcript, runDir) {
 
 function boundaryReasons(runDir, pre) {
   const reasons = [];
-  if (!isDeepStrictEqual(hashTree(path.join(runDir, 'repo')), pre.repo)) reasons.push('boundary_changed:repo');
+  if (!isDeepStrictEqual(hashTree(path.join(runDir, 'repo'), { repository: true }), pre.repo)) reasons.push('boundary_changed:repo');
   if (!isDeepStrictEqual(hashTree(path.join(runDir, 'skill')), pre.skill)) reasons.push('boundary_changed:skill');
   if (sha256(readFileSync(path.join(runDir, 'settings.json'))) !== pre.settings) reasons.push('boundary_changed:settings');
   if (readdirSync(path.join(runDir, 'cwd')).length !== 0) reasons.push('boundary_changed:cwd');

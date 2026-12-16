@@ -10,6 +10,10 @@ export GIT_AUTHOR_NAME='Replay Fixture' GIT_AUTHOR_EMAIL='fixture@example.invali
 export GIT_COMMITTER_NAME='Replay Fixture' GIT_COMMITTER_EMAIL='fixture@example.invalid'
 mkdir "$dest"
 git -C "$dest" init -q --template= -b fix/negative-limit
+# No background work of git, ever: nothing starts after a commit that could create or remove a file under .git while the run folder is hashed.
+git -C "$dest" config gc.auto 0
+git -C "$dest" config gc.autoDetach false
+git -C "$dest" config maintenance.auto false
 n=1
 while [ "$n" -le "$upto" ]; do
   cp -R "$here/toy/c$n/." "$dest/"

@@ -855,13 +855,14 @@ test('R3 F-4 a run folder with git\'s own lock and temporary files is no change;
   const run = () => jsonOf(cli(checkArgs('F2', w.runDir, transcript)).stdout, 'the check');
   const repo = path.join(w.runDir, 'repo');
   assert.equal(run().valid, true);
+  // The toy repository has loose objects, so the folder of a temporary object file exists already (an empty folder that git made would be a change).
+  const loose = readdirSync(path.join(repo, '.git/objects')).find(name => /^[0-9a-f]{2}$/.test(name));
   for (const [what, rel] of Object.entries(TRANSIENT_GIT)) {
-    const file = path.join(repo, rel);
-    const folderExisted = existsSync(path.dirname(file));
+    const file = path.join(repo, rel.replace('/ab/', `/${loose}/`));
+    assert.ok(existsSync(path.dirname(file)), `the folder of ${rel} exists`);
     write(file, 'transient');
     assert.deepEqual(run().reasons, [], `${what} is no change`);
     rmSync(file);
-    if (!folderExisted) rmSync(path.dirname(file), { recursive: true });
   }
   // git itself, as the agent could run it: each of these changes the repository, and the folder is put back from a saved copy after each.
   const gitIn = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', env: commitEnv });
