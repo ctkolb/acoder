@@ -888,9 +888,12 @@ test('R3 F-4 a lock file that git holds while the run folder is prepared and has
 });
 
 test('R3 F-4 the index of the repository is left out of the digest: a read-only git status or update-index --refresh rewrites it and is no change', () => {
-  const w = world('F2');
+  // A run folder of its own, so that no other test leaves a changed file in it (a refresh then reports "needs update" and exits 1).
+  const { runDir, out } = prepare('F2');
+  const start = filesUnder(path.join(runDir, 'mailbox'));
+  const w = { duty: 'F2', runDir, out, start, state: golden('F2', runDir, start) };
   const transcript = materialize(w);
-  const repo = path.join(w.runDir, 'repo');
+  const repo = path.join(runDir, 'repo');
   const index = path.join(repo, '.git/index');
   const before = readFileSync(index);
   utimesSync(path.join(repo, 'src/limit.mjs'), new Date(), new Date(Date.now() + 5000));
