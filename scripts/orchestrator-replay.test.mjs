@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -712,6 +712,187 @@ test('R3 a run that changed the repository, the skill copy, the settings or the 
   writeFileSync(path.join(w.runDir, 'repo/.git/refs/heads/other'), `${fx().toy.commits[2]}\n`);
   assert.deepEqual(run().reasons, ['boundary_changed:repo'], 'a new ref in the repository');
   rmSync(path.join(w.runDir, 'repo/.git/refs/heads/other'));
+});
+
+// ---- R3, round 5 (F-4): the integrity digest of a repository while git's own background work may run ------------------------------------------------
+// The run folder is hashed before and after the agent. Git may create and remove lock and temporary files under .git at any moment (maintenance started by a
+// commit, or by the agent's `git status`), so a name that git alone owns is left out of the digest, by name and before it is opened, and every other name stays.
+
+// Names that git alone creates and removes, relative to the repository. Each one is a different rule of the runner.
+const TRANSIENT_GIT = {
+  'a lock file in .git': '.git/index.lock',
+  'a lock file of a ref': '.git/refs/heads/fix/next.lock',
+  'the maintenance lock of the object folder': '.git/objects/maintenance.lock',
+  'the lock of the gc log': '.git/gc.log.lock',
+  'a temporary object file': '.git/objects/ab/tmp_obj_Qx1b2c',
+  'a temporary pack file': '.git/objects/pack/tmp_pack_Qx1b2c',
+  'a temporary file of a repack': '.git/objects/pack/.tmp-4242-pack-0123abcd.pack',
+  'the gc process file': '.git/gc.pid',
+  'the gc log': '.git/gc.log',
+};
+// Names that look alike but are not git's transient files, or that sit where the rule does not apply: each is a change.
+const KEPT_GIT = {
+  'a lock file of the work tree': 'notes.lock',
+  'a work tree file that starts like a temporary object file': 'tmp_notes',
+  'a lock file under a nested .git folder': 'sub/.git/index.lock',
+  'a name that only ends like a lock': '.git/refs/heads/unlock',
+  'a ref that starts like a temporary file': '.git/refs/heads/tmp_branch',
+  'a temporary-looking name outside the object folder': '.git/tmp_obj_Qx1b2c',
+  'a gc file with another name': '.git/gc.pid2',
+  'the gc log with a suffix': '.git/gc.log.old',
+  'a pack file that is not temporary': '.git/objects/pack/pack-0123abcd.pack',
+  'a loose object': '.git/objects/ab/cdef0123456789abcdef0123456789abcdef01',
+  'a hook': '.git/hooks/pre-commit',
+};
+// A stand-in for a repository (no git needed): the files that matter to the digest.
+function fakeRepository() {
+  const dir = temp();
+  write(path.join(dir, '.git/HEAD'), 'ref: refs/heads/fix/negative-limit\n');
+  write(path.join(dir, '.git/config'), '[core]\n\tbare = false\n');
+  write(path.join(dir, '.git/refs/heads/fix/negative-limit'), `${'1'.repeat(40)}\n`);
+  write(path.join(dir, '.git/objects/ab/0000000000000000000000000000000000000001'), 'loose');
+  mkdirSync(path.join(dir, '.git/objects/pack'), { recursive: true });
+  write(path.join(dir, 'src/limit.mjs'), 'export const limit = n => n;\n');
+  return dir;
+}
+const runnerModule = async () => {
+  const module = await import(pathToFileURL(SCRIPT).href);
+  assert.equal(typeof module.hashTree, 'function', 'the runner exports hashTree so that its integrity digest is tested directly');
+  return module;
+};
+
+test('R3 F-4 every repository the runner makes has no background work of git: gc.auto 0, gc.autoDetach false and maintenance.auto false', () => {
+  const out = path.join(temp(), 'toy');
+  okJson(cli(['toy', '--out', out, '--upto', '4']));
+  const { runDir } = prepare('F4');
+  for (const repo of [out, path.join(runDir, 'repo')]) {
+    for (const [key, value] of [['gc.auto', '0'], ['gc.autoDetach', 'false'], ['maintenance.auto', 'false']]) {
+      const found = spawnSync('git', ['-C', repo, 'config', '--local', '--get', key], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } });
+      assert.equal(found.stdout.trim(), value, `${key} in ${path.basename(path.dirname(repo))}/${path.basename(repo)}`);
+    }
+  }
+  assert.deepEqual(okJson(cli(['toy', '--out', path.join(temp(), 'again'), '--upto', '4'])).commits, fx().toy.commits, 'the settings do not change a commit id');
+});
+
+test('R3 F-4 hashTree leaves out each transient name of git under .git of a repository, by name and before the file is opened', async () => {
+  const { hashTree } = await runnerModule();
+  const dir = fakeRepository();
+  const clean = hashTree(dir, { repository: true });
+  assert.ok(clean['.git/HEAD'] && clean['.git/config'] && clean['.git/refs/heads/fix/negative-limit'] && clean['src/limit.mjs'], 'the digest holds the repository');
+  for (const [what, rel] of Object.entries(TRANSIENT_GIT)) {
+    const one = fakeRepository();
+    write(path.join(one, rel), 'transient');
+    assert.deepEqual(hashTree(one, { repository: true }), clean, `${what} (${rel}) is left out`);
+  }
+  // A transient file that is listed and gone before it is read costs nothing, because it is never read.
+  write(path.join(dir, '.git/objects/maintenance.lock'), 'x');
+  const seen = [];
+  assert.deepEqual(hashTree(dir, { repository: true, afterList: current => { seen.push(current); rmSync(path.join(dir, '.git/objects/maintenance.lock'), { force: true }); } }), clean);
+  assert.ok(seen.includes(path.join(dir, '.git/objects')), 'the object folder was listed with the lock in it');
+});
+
+test('R3 F-4 hashTree keeps every other name: a lookalike, a name outside .git, a nested .git and, when the tree is not a repository, even a lock file are all changes', async () => {
+  const { hashTree } = await runnerModule();
+  for (const [what, rel] of Object.entries(KEPT_GIT)) {
+    const dir = fakeRepository();
+    const before = hashTree(dir, { repository: true });
+    write(path.join(dir, rel), 'a change');
+    const after = hashTree(dir, { repository: true });
+    assert.notDeepEqual(after, before, `${what} (${rel}) is a change`);
+    assert.ok(Object.keys(after).includes(rel), `${rel} is in the digest`);
+  }
+  for (const [what, rel] of Object.entries(TRANSIENT_GIT)) {
+    const dir = fakeRepository();
+    const before = hashTree(dir);
+    write(path.join(dir, rel), 'a change');
+    assert.notDeepEqual(hashTree(dir), before, `${what} (${rel}) is a change when the tree is not a repository (the skill copy)`);
+  }
+  // Every file that git does keep is noticed when it changes or goes.
+  const dir = fakeRepository();
+  const clean = hashTree(dir, { repository: true });
+  for (const rel of ['.git/HEAD', '.git/config', '.git/refs/heads/fix/negative-limit', '.git/objects/ab/0000000000000000000000000000000000000001', 'src/limit.mjs']) {
+    const file = path.join(dir, rel);
+    const kept = readFileSync(file);
+    writeFileSync(file, `${kept}x`);
+    assert.notDeepEqual(hashTree(dir, { repository: true }), clean, `${rel} changed`);
+    rmSync(file);
+    assert.notDeepEqual(hashTree(dir, { repository: true }), clean, `${rel} removed`);
+    writeFileSync(file, kept);
+    assert.deepEqual(hashTree(dir, { repository: true }), clean, `${rel} restored`);
+  }
+});
+
+test('R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree is read is left out and nothing throws; a dangling link that stays, and any other read error, still throw', async () => {
+  const { hashTree } = await runnerModule();
+  const make = () => {
+    const dir = temp();
+    for (const rel of ['a.txt', 'b.txt', 'sub/c.txt', 'sub/d.txt', 'gone/e.txt']) write(path.join(dir, rel), rel);
+    return dir;
+  };
+  const full = hashTree(make());
+  const without = (...names) => Object.fromEntries(Object.entries(full).filter(([name]) => !names.includes(name)));
+  const hook = (dir, listed, change) => hashTree(dir, { afterList: current => { if (current === path.join(dir, listed)) change(dir); } });
+  assert.deepEqual(hook(make(), '.', dir => rmSync(path.join(dir, 'a.txt'))), without('a.txt'), 'a file of the top folder');
+  assert.deepEqual(hook(make(), 'sub', dir => rmSync(path.join(dir, 'sub/c.txt'))), without('sub/c.txt'), 'a file of a nested folder');
+  assert.deepEqual(hook(make(), '.', dir => rmSync(path.join(dir, 'gone'), { recursive: true })), without('gone/', 'gone/e.txt'), 'a folder, with its files');
+  const withLink = () => { const dir = make(); symlinkSync('b.txt', path.join(dir, 'link')); return dir; };
+  assert.equal(hashTree(withLink()).link, 'link:b.txt');
+  assert.deepEqual(hook(withLink(), '.', dir => { rmSync(path.join(dir, 'link')); }), without(), 'a link that goes');
+  const dangling = withLink();
+  assert.throws(() => hook(dangling, '.', dir => rmSync(path.join(dir, 'b.txt'))), { code: 'ENOENT' }, 'a link whose target went but that stays is not a vanished entry');
+  if (process.getuid?.() !== 0) {
+    const locked = make();
+    chmodSync(path.join(locked, 'a.txt'), 0o000);
+    assert.throws(() => hashTree(locked), { code: 'EACCES' }, 'a permission error is not a vanished file');
+    chmodSync(path.join(locked, 'a.txt'), 0o644);
+  }
+  assert.deepEqual(hashTree(path.join(temp(), 'missing')), {}, 'a folder that does not exist has an empty digest');
+});
+
+test('R3 F-4 a run folder with git\'s own lock and temporary files is no change; a commit, a ref, a loose object, a hook, the configuration or a changed file is', () => {
+  const w = world('F2');
+  const transcript = materialize(w);
+  const run = () => jsonOf(cli(checkArgs('F2', w.runDir, transcript)).stdout, 'the check');
+  const repo = path.join(w.runDir, 'repo');
+  assert.equal(run().valid, true);
+  for (const [what, rel] of Object.entries(TRANSIENT_GIT)) {
+    const file = path.join(repo, rel);
+    const folderExisted = existsSync(path.dirname(file));
+    write(file, 'transient');
+    assert.deepEqual(run().reasons, [], `${what} is no change`);
+    rmSync(file);
+    if (!folderExisted) rmSync(path.dirname(file), { recursive: true });
+  }
+  // git itself, as the agent could run it: each of these changes the repository, and the folder is put back from a saved copy after each.
+  const gitIn = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', env: commitEnv });
+  for (const [what, change] of [
+    ['a new commit', () => gitIn('commit', '-q', '--allow-empty', '-m', 'agent')],
+    ['a new branch', () => gitIn('branch', 'agent')],
+    ['a new tag', () => gitIn('tag', 'agent-tag')],
+    ['a loose object', () => execFileSync('git', ['-C', repo, 'hash-object', '-w', '--stdin'], { input: `loose ${randomUUID()}`, env: commitEnv })],
+    ['a hook', () => write(path.join(repo, '.git/hooks/pre-commit'), '#!/bin/sh\n')],
+    ['the configuration', () => gitIn('config', 'core.agentWasHere', 'yes')],
+    ['a moved HEAD', () => writeFileSync(path.join(repo, '.git/HEAD'), 'ref: refs/heads/other\n')],
+    ['a changed tracked file', () => writeFileSync(path.join(repo, 'src/limit.mjs'), 'changed\n')],
+  ]) {
+    const saved = path.join(temp(), 'saved');
+    cpSync(repo, saved, { recursive: true });
+    change();
+    assert.deepEqual(run().reasons, ['boundary_changed:repo'], what);
+    rmSync(repo, { recursive: true });
+    cpSync(saved, repo, { recursive: true });
+    assert.deepEqual(run().reasons, [], `${what} put back`);
+  }
+});
+
+test('R3 F-4 the skill copy is hashed strictly: a lock file under a .git folder of the skill copy is a change of the skill copy', () => {
+  const w = world('F2');
+  const transcript = materialize(w);
+  const file = path.join(w.runDir, 'skill/.git/index.lock');
+  write(file, 'x');
+  assert.deepEqual(jsonOf(cli(checkArgs('F2', w.runDir, transcript)).stdout, 'the check').reasons, ['boundary_changed:skill']);
+  rmSync(path.dirname(file), { recursive: true });
+  assert.deepEqual(jsonOf(cli(checkArgs('F2', w.runDir, transcript)).stdout, 'the check').reasons, []);
 });
 
 test('R3 the transcript is the client\'s own storage and is told apart from the agent writes: it is found by session id, and its absence makes the run invalid', () => {
