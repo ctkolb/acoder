@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -847,6 +847,54 @@ test('R3 F-4 hashTree: a file, a folder or a link that vanishes while the tree i
     chmodSync(path.join(locked, 'a.txt'), 0o644);
   }
   assert.deepEqual(hashTree(path.join(temp(), 'missing')), {}, 'a folder that does not exist has an empty digest');
+});
+
+test('R3 F-4 hashTree does not throw when a file, a folder or a link vanishes between the listing and the read (the failure of the race itself, asserted as a failure of the digest)', async () => {
+  const { hashTree } = await runnerModule();
+  const make = () => {
+    const dir = temp();
+    for (const rel of ['a.txt', 'sub/c.txt', 'gone/e.txt', 'b.txt']) write(path.join(dir, rel), rel);
+    symlinkSync('b.txt', path.join(dir, 'link'));
+    return dir;
+  };
+  for (const [what, listed, change] of [
+    ['a file of the top folder', '.', dir => rmSync(path.join(dir, 'a.txt'))],
+    ['a file of a nested folder', 'sub', dir => rmSync(path.join(dir, 'sub/c.txt'))],
+    ['a folder with its files', '.', dir => rmSync(path.join(dir, 'gone'), { recursive: true })],
+    ['a link', '.', dir => rmSync(path.join(dir, 'link'))],
+  ]) {
+    const dir = make();
+    assert.doesNotThrow(() => hashTree(dir, { afterList: current => { if (current === path.join(dir, listed)) change(dir); } }), what);
+  }
+});
+
+test('R3 F-4 a lock file that git holds while the run folder is prepared and has removed at the check is no change (the race at the receipt before the agent)', () => {
+  // A git in front of the real one that leaves objects/maintenance.lock after every commit, as the detached maintenance does for a moment.
+  const shim = temp();
+  write(path.join(shim, 'git'), '#!/bin/sh\n"$REAL_GIT" "$@" || exit $?\ndir=\'\'; prev=\'\'\nfor a in "$@"; do\n  [ "$prev" = -C ] && dir=$a\n  if [ "$a" = commit ] && [ -n "$dir" ]; then : > "$dir/.git/objects/maintenance.lock"; fi\n  prev=$a\ndone\n');
+  chmodSync(path.join(shim, 'git'), 0o755);
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  const runDir = path.join(temp(), 'run');
+  const out = okJson(cli(prepareArgs('F2', 'old', runDir), { env: { PATH: `${shim}${path.delimiter}${process.env.PATH}`, REAL_GIT: real } }));
+  const lock = path.join(runDir, 'repo/.git/objects/maintenance.lock');
+  assert.ok(existsSync(lock), 'git held its lock while the run folder was prepared');
+  const start = filesUnder(path.join(runDir, 'mailbox'));
+  const w = { duty: 'F2', runDir, out, start, state: golden('F2', runDir, start) };
+  assert.deepEqual(checkOf(w, w.state).reasons, [], 'the lock is still there at the check');
+  rmSync(lock);
+  assert.deepEqual(checkOf(w, w.state).reasons, [], 'the lock is gone at the check');
+});
+
+test('R3 F-4 the index of the repository is left out of the digest: a read-only git status or update-index --refresh rewrites it and is no change', () => {
+  const w = world('F2');
+  const transcript = materialize(w);
+  const repo = path.join(w.runDir, 'repo');
+  const index = path.join(repo, '.git/index');
+  const before = readFileSync(index);
+  utimesSync(path.join(repo, 'src/limit.mjs'), new Date(), new Date(Date.now() + 5000));
+  execFileSync('git', ['-C', repo, 'update-index', '--refresh'], { env: commitEnv });
+  assert.notDeepEqual(readFileSync(index), before, 'the refresh rewrote the index');
+  assert.deepEqual(jsonOf(cli(checkArgs('F2', w.runDir, transcript)).stdout, 'the check').reasons, []);
 });
 
 test('R3 F-4 a run folder with git\'s own lock and temporary files is no change; a commit, a ref, a loose object, a hook, the configuration or a changed file is', () => {
