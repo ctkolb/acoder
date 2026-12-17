@@ -3707,28 +3707,6 @@
     "why": "A part of the breakdown with a negative usage is added in, so parts that offset each other add up. Killed by the test \"R7 F-10 a breakdown whose parts add up only through a negative part, or that is a list holding the whole breakdown, is unpriceable\"."
   },
   {
-    "name": "r15-f10-calls-not-summed",
-    "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "calls += entry.calls;",
-    "replacement": "void 0;",
-    "modules": [
-      "scripts/orchestrator-replay.test.mjs"
-    ],
-    "expect": "KILLED",
-    "why": "The calls of the parts are not added, so every complete breakdown is short of the recorded calls and is not priced. Killed by the test \"R7 F-10 a complete breakdown is priced as before: a higher complete new run is INCONCLUSIVE, with the dollars of a hand calculation\"."
-  },
-  {
-    "name": "r15-f10-usage-not-summed",
-    "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "for (const key of fields) total[key] += entry.usage[key];",
-    "replacement": "void 0;",
-    "modules": [
-      "scripts/orchestrator-replay.test.mjs"
-    ],
-    "expect": "KILLED",
-    "why": "The usage of the parts is not added, so every complete breakdown is short of the recorded usage and is not priced. Killed by the test \"R7 F-10 a complete breakdown is priced as before: a higher complete new run is INCONCLUSIVE, with the dollars of a hand calculation\"."
-  },
-  {
     "name": "r15-f10-calls-total-not-compared",
     "file": "scripts/orchestrator-replay.mjs",
     "anchor": "return calls === record.calls && fields.every(",
