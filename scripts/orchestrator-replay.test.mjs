@@ -2080,3 +2080,19 @@ test('R7 F-10 a breakdown whose parts add up only through a negative part, or th
     assert.deepEqual(result.d7.blockers, ['model_usage_incomplete:F4-new-3'], what);
   }
 });
+
+test('R7 F-10 a breakdown that does not add up and holds a model with no price names the run and the model: both defects are reported, and a priced model adds nothing', () => {
+  const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000 };
+  const half = { ...u, input_tokens: 500 };
+  const broken = breakdown => readRaw(grid().map(entry => (entry.run_id === 'F1-new-1' ? { ...entry, by_model: breakdown } : entry)));
+  const unpriced = jsonOf(broken({ [MODEL]: { calls: 5, usage: half }, 'model-unpriced': { calls: 5, usage: half } }).stdout);
+  assert.deepEqual(unpriced.d7.blockers, ['model_usage_incomplete:F1-new-1', 'price_null:model-unpriced']);
+  const priced = jsonOf(broken({ [MODEL]: { calls: 5, usage: half } }).stdout);
+  assert.deepEqual(priced.d7.blockers, ['model_usage_incomplete:F1-new-1']);
+  const none = jsonOf(readRaw(grid().map(entry => (entry.run_id === 'F1-new-1' ? { ...entry, by_model: [{ calls: 10, usage: u }] } : entry))).stdout);
+  assert.deepEqual(none.d7.blockers, ['model_usage_incomplete:F1-new-1']);
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${grid().map(entry => JSON.stringify(entry.run_id === 'F1-new-1' ? { ...entry, by_model: { [MODEL]: { calls: 5, usage: half } } } : entry)).join('\n')}\n`);
+  const noPrices = cli(['read', '--records', file]);
+  assert.ok(jsonOf(noPrices.stdout).d7.blockers.includes('model_usage_incomplete:F1-new-1') && jsonOf(noPrices.stdout).d7.blockers.includes(`price_null:${MODEL}`));
+});

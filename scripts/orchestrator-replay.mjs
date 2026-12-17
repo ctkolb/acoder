@@ -725,6 +725,12 @@ function modelTotalsMatch(record) {
   return calls === record.calls && fields.every(key => total[key] === record.usage[key]);
 }
 
+// The price entry of a model, or null when there is no price file, no entry for the model (an own key only) or an entry with a rate that is not a number.
+function priceOf(prices, model) {
+  const price = prices !== null && Object.hasOwn(prices.models, model) ? prices.models[model] : null;
+  return price === null || PRICE_KEYS.some(key => typeof price[key] !== 'number') ? null : price;
+}
+
 // Gross list cost of one run: each category of each model charged once, the 5m and 1h cache writes at their own rates; null when a rate or the split is missing, or
 // when the breakdown by model does not add up to the recorded usage.
 function costOf(record, prices) {
@@ -732,8 +738,8 @@ function costOf(record, prices) {
   if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) return null;
   let total = 0;
   for (const [model, entry] of Object.entries(record.by_model)) {
-    const price = Object.hasOwn(prices.models, model) ? prices.models[model] : null;
-    if (price === null || PRICE_KEYS.some(key => typeof price[key] !== 'number')) return null;
+    const price = priceOf(prices, model);
+    if (price === null) return null;
     const u = entry.usage;
     total += u.input_tokens * price.input / 1e6;
     total += u.output_tokens * price.output / 1e6;
@@ -806,8 +812,13 @@ function reading(records, prices, resolutions) {
   const costs = new Map(good.map(record => [record.run_id, costOf(record, prices)]));
   for (const record of good) {
     if (costs.get(record.run_id) !== null) continue;
-    if (!modelTotalsMatch(record)) blockers.push(`model_usage_incomplete:${record.run_id}`);
-    else if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) blockers.push(`split_incomplete:${record.run_id}`);
+    if (!modelTotalsMatch(record)) {
+      // The run has no price whatever the rates are; a model of its breakdown that has no price either is named as well (a breakdown of models that are not priced is two defects).
+      blockers.push(`model_usage_incomplete:${record.run_id}`);
+      if (record.by_model !== null && typeof record.by_model === 'object' && !Array.isArray(record.by_model)) {
+        for (const model of Object.keys(record.by_model)) if (priceOf(prices, model) === null && !blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);
+      }
+    } else if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) blockers.push(`split_incomplete:${record.run_id}`);
     else for (const model of Object.keys(record.by_model)) if (!blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);
   }
   const result = { duties: {}, inconclusive: [] };
