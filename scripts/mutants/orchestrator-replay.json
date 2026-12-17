@@ -2658,8 +2658,8 @@
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
-    "expect": "EQUIVALENT",
-    "why": "A path with a space is not quoted, so the printed line is not one command. Equivalent for the tested values (no space): the paths of the test need no quoting."
+    "expect": "KILLED",
+    "why": "A value with a space or a quote is printed as it is, so the line is not one command: the shell reads the work path as several words. Killed by the test \"R5 F-9 commands quotes a value that is not plain: a path with a space or a single quote is one word of the printed command, and a plain path is left as it is\" (the path with a space and a quote is not in the line quoted, and the shell does not read it back as one word)."
   },
   {
     "name": "r6-record-calls-dropped",
@@ -2900,8 +2900,8 @@
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
-    "expect": "EQUIVALENT",
-    "why": "A resolutions file of another format is used. Equivalent for the tests: the test files all have the right format; the guard protects against a wrong file."
+    "expect": "KILLED",
+    "why": "A resolutions file of another format, or without a list, is used. Killed by the test \"R4 F-9 the resolutions file must be acoder-replay-resolutions/1 with a list of resolved entries: another format, or no list, is exit 3 and no entry of it is used\" (the file of another format is exit 0 and resolves the disagreement)."
   },
   {
     "name": "r6-read-requires-records",
@@ -3287,5 +3287,346 @@
     ],
     "expect": "KILLED",
     "why": "The toy repository has no maintenance.auto setting, so git starts a maintenance after a commit. Killed by the test \"R3 F-4 every repository the runner makes has no background work of git: gc.auto 0, gc.autoDetach false and maintenance.auto false\". (the manifest test of the fixture fails too)"
+  },
+  {
+    "name": "r4-identity-commit-mix-allowed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "new Set(arm.map(record => record.text_commit)).size > 1 || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Runs of one arm from different commits are comparable. Killed by the test \"R4 F-4 one run of either arm from another commit or another skill tree (or both) blocks D7 and names the arm\" (commit only)."
+  },
+  {
+    "name": "r4-identity-tree-mix-allowed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": " || new Set(arm.map(record => record.skill_digest)).size > 1) { blockers.push(`not_comparable:${text}_text_identity`)",
+    "replacement": ") { blockers.push(`not_comparable:${text}_text_identity`)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Runs of one arm from different skill trees are comparable. Killed by the test \"R4 F-4 one run of either arm from another commit or another skill tree (or both) blocks D7 and names the arm\" (tree only)."
+  },
+  {
+    "name": "r4-identity-full-id-not-required",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const full = arm.every(record => FULL.test(record.text_commit) && FULL.test(record.skill_digest));",
+    "replacement": "const full = true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An arm whose runs all carry the same short, upper-case or empty id, or none, is coherent. Killed by the test \"R4 F-4 a run without its commit or its tree, or with one that is not a full 40-digit id, blocks D7 and names its arm\"."
+  },
+  {
+    "name": "r4-identity-commit-id-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const full = arm.every(record => FULL.test(record.text_commit) && FULL.test(record.skill_digest));",
+    "replacement": "const full = arm.every(record => FULL.test(record.skill_digest));",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The commit of an arm need not be a full id when the runs agree. Killed by the test \"R4 F-4 a run without its commit or its tree, or with one that is not a full 40-digit id, blocks D7 and names its arm\" (an arm whose commit is the same short id in every run)."
+  },
+  {
+    "name": "r4-identity-tree-id-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const full = arm.every(record => FULL.test(record.text_commit) && FULL.test(record.skill_digest));",
+    "replacement": "const full = arm.every(record => FULL.test(record.text_commit));",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The skill-tree digest of an arm need not be a full id when the runs agree. Killed by the test \"R4 F-4 a run without its commit or its tree, or with one that is not a full 40-digit id, blocks D7 and names its arm\" (an arm whose digest is the same short id in every run)."
+  },
+  {
+    "name": "r4-identity-arm-not-named",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "blockers.push(`not_comparable:${text}_text_identity`); return null; }",
+    "replacement": "blockers.push('not_comparable:text_identity'); return null; }",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reason does not name the arm. Killed by the tests of F-4 that look for not_comparable:old_text_identity and not_comparable:new_text_identity."
+  },
+  {
+    "name": "r4-identity-incoherent-arm-continues",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "blockers.push(`not_comparable:${text}_text_identity`); return null; }",
+    "replacement": "blockers.push(`not_comparable:${text}_text_identity`); return { commit: 'x', digest: 'x' }; }",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An incoherent arm is still compared with the other one, so a second reason is added. Killed by the test \"R4 F-4 a run without its commit or its tree, or with one that is not a full 40-digit id, blocks D7 and names its arm\" (no arms_share_text beside the incoherent arms) and by the test of two arms that are one text."
+  },
+  {
+    "name": "r4-identity-empty-arm-has-identity",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return arm.length === 0 ? null : { commit: arm[0].text_commit, digest: arm[0].skill_digest };",
+    "replacement": "return { commit: arm[0].text_commit, digest: arm[0].skill_digest };",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An arm with no run has an identity, so reading the records of one text alone (a pilot record, or the twelve runs of one text) throws. Killed by the test \"R4 F-4 the records of one text alone (a pilot, or an arm that is missing) are read without a crash: runs are missing and no arm is compared with an arm that has no run\"."
+  },
+  {
+    "name": "r4-identity-arms-may-share-commit",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "identities[0].commit === identities[1].commit || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two arms that run one commit are two texts. Killed by the test \"R4 F-4 two arms that are the same text (one commit, one tree, or both) block D7, even when every run of an arm agrees\"."
+  },
+  {
+    "name": "r4-identity-arms-may-share-tree",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": " || identities[0].digest === identities[1].digest)",
+    "replacement": ")",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two arms that run one skill tree are two texts. Killed by the test \"R4 F-4 two arms that are the same text (one commit, one tree, or both) block D7, even when every run of an arm agrees\"."
+  },
+  {
+    "name": "r4-identity-share-check-always-on",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (identities.every(identity => identity !== null) && (",
+    "replacement": "if ((",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The two arms are compared when one has no identity. Killed by the test \"R4 F-4 a run without its commit or its tree, or with one that is not a full 40-digit id, blocks D7 and names its arm\" (the reader throws on the missing arm)."
+  },
+  {
+    "name": "r3-skill-read-error-accepted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& use.result !== null && !use.result.error && use.result.text.length > 0);",
+    "replacement": "&& use.result !== null && use.result.text.length > 0);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A read of the pinned skill copy that errored is a read. Killed by the test \"R3 F-5 a Read of the pinned skill copy that errored, that holds nothing or that has no result is not a read of it\"."
+  },
+  {
+    "name": "r3-skill-read-empty-accepted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& use.result !== null && !use.result.error && use.result.text.length > 0);",
+    "replacement": "&& use.result !== null && !use.result.error);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A read of the pinned skill copy whose result holds nothing is a read. Killed by the test \"R3 F-5 a Read of the pinned skill copy that errored, that holds nothing or that has no result is not a read of it\" (an empty result)."
+  },
+  {
+    "name": "r3-skill-read-no-result-accepted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& use.result !== null && !use.result.error && use.result.text.length > 0);",
+    "replacement": "&& (use.result === null || (!use.result.error && use.result.text.length > 0)));",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A read of the pinned skill copy that has no result is a read. Killed by the test \"R3 F-5 a Read of the pinned skill copy that errored, that holds nothing or that has no result is not a read of it\" (the result removed from the transcript)."
+  },
+  {
+    "name": "r3-skill-read-needs-no-success",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& use.result !== null && !use.result.error && use.result.text.length > 0);",
+    "replacement": ");",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any Read of the pinned skill copy is a read, as before F-5. Killed by the test \"R3 F-5 a Read of the pinned skill copy that errored, that holds nothing or that has no result is not a read of it\"."
+  },
+  {
+    "name": "r3-digest-mode-not-hashed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const executable = (lstatSync(file).mode & 0o111) !== 0;",
+    "replacement": "const executable = false;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The mode of a regular file is not part of the digest. Killed by the test \"R3 F-6 an executable-bit change of a tracked file or of a file of the skill copy changes the digest, in both directions, and a mode that is not the executable bit does not\"."
+  },
+  {
+    "name": "r3-digest-always-executable",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const executable = (lstatSync(file).mode & 0o111) !== 0;",
+    "replacement": "const executable = true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every regular file is executable for the digest, which is the same as not hashing the mode. Killed by the test \"R3 F-6 an executable-bit change of a tracked file or of a file of the skill copy changes the digest, in both directions, and a mode that is not the executable bit does not\"."
+  },
+  {
+    "name": "r3-digest-owner-executable-only",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(lstatSync(file).mode & 0o111) !== 0",
+    "replacement": "(lstatSync(file).mode & 0o100) !== 0",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the owner's executable bit is looked at. Killed by the test \"R3 F-6 an executable-bit change of a tracked file or of a file of the skill copy changes the digest, in both directions, and a mode that is not the executable bit does not\" (modes 0610 and 0601 are executable)."
+  },
+  {
+    "name": "r3-digest-any-permission-class",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(lstatSync(file).mode & 0o111) !== 0",
+    "replacement": "(lstatSync(file).mode & 0o777) !== 0o644",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any mode other than 0644 is a different class, so a mode of git's own (0444 for an object) or a group bit would be a change. Killed by the test \"R3 F-6 an executable-bit change of a tracked file or of a file of the skill copy changes the digest, in both directions, and a mode that is not the executable bit does not\" (0600 is not a change)."
+  },
+  {
+    "name": "r3-digest-mode-class-not-in-key",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "out[rel] = `${executable ? 'x' : '-'}:${sha256(readFileSync(file))}`;",
+    "replacement": "out[rel] = `${executable ? 'x' : 'x'}:${sha256(readFileSync(file))}`;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The two classes are written alike. Killed by the test \"R3 F-6 an executable-bit change of a tracked file or of a file of the skill copy changes the digest, in both directions, and a mode that is not the executable bit does not\"."
+  },
+  {
+    "name": "r3-digest-bytes-dropped-for-mode",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "out[rel] = `${executable ? 'x' : '-'}:${sha256(readFileSync(file))}`;",
+    "replacement": "out[rel] = `${executable ? 'x' : '-'}:`;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The digest holds the mode class and no bytes. Killed by the test \"R3 F-6 an executable-bit change of a tracked file or of a file of the skill copy changes the digest, in both directions, and a mode that is not the executable bit does not\" (a change of bytes is still a change) and by the F-4 tests of the digest."
+  },
+  {
+    "name": "r6-model-id-pattern-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "model: typeof message.model === 'string' && MODEL_ID.test(message.model) ? message.model : UNRECOGNIZED,",
+    "replacement": "model: String(message.model),",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any model value of a transcript is printed and recorded. Killed by the tests \"R6 F-7 a malformed model id of a transcript, here a home-folder marker, is neither printed nor recorded: a fixed placeholder takes its place and counts its calls\" and \"R6 F-7 a malformed model id never reaches a record, the standard output or the standard error of a run; the runs go on and D7 is blocked by the missing price\"."
+  },
+  {
+    "name": "r6-model-id-type-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "model: typeof message.model === 'string' && MODEL_ID.test(message.model) ? message.model : UNRECOGNIZED,",
+    "replacement": "model: MODEL_ID.test(message.model) ? message.model : UNRECOGNIZED,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing model is the id undefined (the pattern accepts the word). Killed by the test \"R6 F-7 a model id that is a name of Object (constructor) is kept as an id of its own and counted, and one that is not a closed id (__proto__, upper case, a slash, a space, too long) is not\" (a transcript without a model)."
+  },
+  {
+    "name": "r6-model-id-no-placeholder",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "model: typeof message.model === 'string' && MODEL_ID.test(message.model) ? message.model : UNRECOGNIZED,",
+    "replacement": "model: typeof message.model === 'string' && MODEL_ID.test(message.model) ? message.model : '',",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A malformed model id is replaced by an empty word, not the fixed placeholder. Killed by the F-7 tests that expect the key unrecognized."
+  },
+  {
+    "name": "r6-model-id-table-with-prototype",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "  const byModel = Object.create(null);",
+    "replacement": "  const byModel = {};",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The per-model counts are an ordinary object, so the id constructor finds a member of Object. Killed by the test \"R6 F-7 a model id that is a name of Object (constructor) is kept as an id of its own and counted, and one that is not a closed id (__proto__, upper case, a slash, a space, too long) is not\"."
+  },
+  {
+    "name": "r6-model-id-uppercase-allowed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model id may have upper-case letters. Killed by the F-7 test of closed ids (Claude-Sonnet)."
+  },
+  {
+    "name": "r6-model-id-slash-allowed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9][a-z0-9./-]{0,63}$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model id may have a slash, so a path can be one. Killed by the F-7 test of closed ids (a/b)."
+  },
+  {
+    "name": "r6-model-id-length-too-long",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,99}$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model id may be 100 characters long. Killed by the F-7 test of closed ids (65 characters)."
+  },
+  {
+    "name": "r6-model-id-length-too-short",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,62}$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model id of 64 characters is refused. Killed by the F-7 test of closed ids (64 characters)."
+  },
+  {
+    "name": "r6-model-id-leading-dot-allowed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /^[a-z0-9.-][a-z0-9.-]{0,63}$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model id may start with a dot or a dash. Killed by the F-7 test of closed ids (.x and -x)."
+  },
+  {
+    "name": "r6-model-id-anchor-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;",
+    "replacement": "const MODEL_ID = /[a-z0-9][a-z0-9.-]{0,63}/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The pattern matches anywhere in the value, so a path that contains letters is an id. Killed by the F-7 tests (the home-folder marker contains a closed id)."
   }
 ]

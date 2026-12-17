@@ -113,12 +113,12 @@
     "name": "m4-ledger-first-removed",
     "file": "scripts/orchestrator-cost.mjs",
     "anchor": "if (ticket.issued !== null) { ticket.at = ticket.issued;",
-    "replacement": "if (ticket.issued !== null && findTicketFile(options, ticket.tag) === null) { ticket.at = ticket.issued;",
+    "replacement": "if (ticket.issued !== null && findTicketFile(options, ticket.tag, copies) === null) { ticket.at = ticket.issued;",
     "modules": [
       "scripts/orchestrator-cost.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A timed ledger event is used only when the ticket has no file: a ticket file takes precedence over the ledger. Killed by the test \"M-4: with a timed ledger event the ledger wins over both file times\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+    "why": "A timed ledger event is used only when the ticket has no file: a ticket file takes precedence over the ledger. Killed by the test \"M-4: with a timed ledger event the ledger wins over both file times\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code. In fix r13 the copies are found first, so the call passes them: the same mutation, the same test.)"
   },
   {
     "name": "m4-date-only-taken-as-time",

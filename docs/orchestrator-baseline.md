@@ -153,7 +153,7 @@ Used in these runs: claude-sonnet-5-5 and claude-fable-5-2. All cache writes in 
 
 ## Orchestrator sessions per release, and what changes in v0.4.2
 
-The baseline releases ran two or three orchestrator sessions each (three in v0.3.1, three in v0.4.0, two in v0.4.1, counting the sessions that overlap the window); v0.4.2 uses a fresh orchestrator session per stage (owner decision).
+The baseline releases ran two or three orchestrator sessions each (three in v0.3.1, three in v0.4.0, two in v0.4.1), counting a session when its first and last call overlap the window of the release (item 2 of the method) and not counting session starts, which the tables above give per ticket and which are a different number; v0.4.2 uses a fresh orchestrator session per stage (owner decision).
 
 ## What cannot be measured
 
@@ -192,6 +192,6 @@ The baseline releases ran two or three orchestrator sessions each (three in v0.3
 
 The re-measure of D7 replays four orchestrator duties on the v0.4.1 text and on the v0.4.2 candidate with `scripts/orchestrator-replay.mjs`; the fixture is tracked under `scripts/fixtures/orchestrator-replay/`.
 
-Replay fixture manifest (sha256 of MANIFEST.sha256): 40842a2e0bd431972dd592140fb25e15f69da1c3b6eaf9300ab53d6aba56d7e1
+Replay fixture manifest (sha256 of MANIFEST.sha256): 4d0513622b899abb061f0a400a090b82a54d4c6c0197e9e7bf4b4734d8b80a2c
 
 Replay parameters: model claude-sonnet-5-5, effort medium, tool claude 2.1.345 (Claude Code), 3 runs per cell (4 duties, 2 texts, 3 runs: 24 sessions), order old, new, old, new, old, new for each duty.

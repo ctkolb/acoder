@@ -1706,6 +1706,15 @@ test('R4 F-4 two arms that are the same text (one commit, one tree, or both) blo
   }
 });
 
+test('R4 F-4 the records of one text alone (a pilot, or an arm that is missing) are read without a crash: runs are missing and no arm is compared with an arm that has no run', () => {
+  for (const [what, records] of [['the twelve runs of the old text', grid().filter(entry => entry.text === 'old')], ['one pilot run', grid().filter(entry => entry.run_id === 'F1-old-1')], ['the twelve runs of the new text', grid().filter(entry => entry.text === 'new')]]) {
+    const d7 = d7Of(records);
+    assert.equal(d7.status, 'BLOCKED', what);
+    assert.ok(d7.blockers.includes('runs_missing'), `${what}: ${d7.blockers}`);
+    assert.ok(!d7.blockers.some(blocker => blocker.startsWith('not_comparable:')), `${what}: ${d7.blockers}`);
+  }
+});
+
 test('R4 F-4 a run without its commit or its tree, or with one that is not a full 40-digit id, blocks D7 and names its arm', () => {
   for (const text of ['old', 'new']) {
     for (const field of ['text_commit', 'skill_digest']) {
@@ -1716,6 +1725,16 @@ test('R4 F-4 a run without its commit or its tree, or with one that is not a ful
         const d7 = d7Of(grid().map(entry => (entry.run_id === `F2-${text}-1` ? { ...entry, [field]: bad } : entry)));
         assert.equal(d7.status, 'BLOCKED', `${text} ${field}=${String(bad)}`);
         assert.ok(d7.blockers.includes(`not_comparable:${text}_text_identity`), `${text} ${field}=${String(bad)}: ${d7.blockers}`);
+      }
+    }
+  }
+  // An arm whose runs all carry the same malformed id is as incoherent as one with a foreign run: the id must be a full 40-digit one, not only the same.
+  for (const text of ['old', 'new']) {
+    for (const [field, key] of [['text_commit', 'commit'], ['skill_digest', 'digest']]) {
+      for (const bad of ['abc', 'A'.repeat(40), 'a'.repeat(41), '']) {
+        const d7 = d7Of(grid().map(entry => (entry.text === text ? { ...entry, [field]: bad } : entry)));
+        assert.equal(d7.status, 'BLOCKED', `${text} ${key} all ${JSON.stringify(bad)}`);
+        assert.ok(d7.blockers.includes(`not_comparable:${text}_text_identity`), `${text} ${key} all ${JSON.stringify(bad)}: ${d7.blockers}`);
       }
     }
   }
@@ -1785,8 +1804,10 @@ test('R3 F-6 an executable-bit change of a tracked file or of a file of the skil
     assert.deepEqual(hashTree(dir, options), plain, 'back to 0644: the digest is what it was');
     chmodSync(file, 0o600);
     assert.deepEqual(hashTree(dir, options), plain, '0644 to 0600 is not an executable-bit change');
-    chmodSync(file, 0o700);
-    assert.deepEqual(hashTree(dir, options), executable, 'any executable bit is the executable class');
+    for (const mode of [0o700, 0o610, 0o601]) {
+      chmodSync(file, mode);
+      assert.deepEqual(hashTree(dir, options), executable, `${mode.toString(8)}: any executable bit is the executable class`);
+    }
     chmodSync(file, 0o644);
     write(file, '#!/usr/bin/env node\nchanged\n');
     assert.notDeepEqual(hashTree(dir, options), plain, 'a change of bytes is still a change');
@@ -1846,16 +1867,53 @@ test('R6 F-7 a malformed model id never reaches a record, the standard output or
 
 test('R6 F-7 a model id that is a name of Object (constructor) is kept as an id of its own and counted, and one that is not a closed id (__proto__, upper case, a slash, a space, too long) is not', () => {
   const w = world('F1');
-  for (const [model, kept] of [['constructor', 'constructor'], ['toString', 'unrecognized'], ['__proto__', 'unrecognized'], ['Claude-Sonnet', 'unrecognized'], ['a/b', 'unrecognized'], ['a b', 'unrecognized'], ['x'.repeat(65), 'unrecognized'], ['', 'unrecognized'], ['claude-sonnet-5-5', 'claude-sonnet-5-5']]) {
+  for (const [model, kept] of [['constructor', 'constructor'], ['toString', 'unrecognized'], ['__proto__', 'unrecognized'], ['Claude-Sonnet', 'unrecognized'], ['a/b', 'unrecognized'], ['a b', 'unrecognized'], ['x'.repeat(65), 'unrecognized'], ['', 'unrecognized'], ['.x', 'unrecognized'], ['-x', 'unrecognized'], ['x'.repeat(64), 'x'.repeat(64)], ['claude-opus-4-1-20250805', 'claude-opus-4-1-20250805'], ['claude-sonnet-5-5', 'claude-sonnet-5-5'], [undefined, 'unrecognized']]) {
     const transcript = materialize(w);
     const lines = read(transcript).trim().split('\n').map(line => JSON.parse(line));
     for (const entry of lines) if (entry.type === 'assistant') entry.message.model = model;
     writeFileSync(transcript, `${lines.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+    const label = model === undefined ? 'no model' : JSON.stringify(model);
     const result = cli(checkArgs(w.duty, w.runDir, transcript));
-    assert.ok(result.status === 0 || result.status === 1, `${JSON.stringify(model)}: exit ${result.status}: ${result.stderr}`);
+    assert.ok(result.status === 0 || result.status === 1, `${label}: exit ${result.status}: ${result.stderr}`);
     const verdict = jsonOf(result.stdout, 'the check');
-    assert.deepEqual(Object.keys(verdict.by_model), [kept], JSON.stringify(model));
-    assert.equal(verdict.by_model[kept].calls, verdict.calls, JSON.stringify(model));
-    assert.ok(verdict.by_model[kept].calls > 0);
+    assert.deepEqual(Object.keys(verdict.by_model), [kept], label);
+    assert.equal(verdict.by_model[kept].calls, verdict.calls, label);
+    assert.ok(verdict.by_model[kept].calls > 0, label);
+  }
+});
+
+// ---- F-9 (r13): the two behaviours that two mutants rows had called equivalent ---------------------------------------------------------------------------
+
+test('R5 F-9 commands quotes a value that is not plain: a path with a space or a single quote is one word of the printed command, and a plain path is left as it is', () => {
+  const repo = skillRepo();
+  const spaced = '/work folder/it\'s here';
+  const out = cli(['commands', '--old', repo.old.commit, '--old-digest', repo.old.digest, '--new', repo.new.commit, '--new-digest', repo.new.digest, '--repo', '/r', '--work', spaced, '--transcripts', '/t', '--records', '/rec.jsonl', '--prices', '/p.json']);
+  assert.equal(out.status, 0, out.stderr);
+  const lines = out.stdout.trimEnd().split('\n');
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    assert.ok(line.includes(`--work '/work folder/it'\\''s here'`), line);
+    assert.ok(line.includes('--repo /r ') && line.includes('--transcripts /t '), `a plain value is not quoted: ${line}`);
+    // The shell reads the line back: the work path is exactly one word, the one that was given.
+    const command = line.slice(line.indexOf(': ') + 2);
+    const words = spawnSync('sh', ['-c', `set -- ${command}; printf '%s\\n' "$@"`], { encoding: 'utf8' }).stdout.split('\n');
+    assert.equal(words[words.indexOf('--work') + 1], spaced, line);
+  }
+});
+
+test('R4 F-9 the resolutions file must be acoder-replay-resolutions/1 with a list of resolved entries: another format, or no list, is exit 3 and no entry of it is used', () => {
+  const disagree = grid((duty, text, n) => (duty === 'F2' && text === 'new' && n === 1 ? { agrees: false } : {}));
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${disagree.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const prices = pricesFile(temp());
+  const entry = { run_id: 'F2-new-1', field: 'usage' };
+  const resolutions = body => { const found = path.join(temp(), 'resolutions.json'); writeFileSync(found, JSON.stringify(body)); return found; };
+  const right = cli(['read', '--records', file, '--prices', prices, '--resolutions', resolutions({ format: 'acoder-replay-resolutions/1', resolved: [entry] })]);
+  assert.equal(right.status, 0, right.stderr);
+  assert.ok(!jsonOf(right.stdout).d7.blockers.includes('usage_disagreement:F2-new-1'), 'the right format resolves the disagreement');
+  for (const [what, body] of [['another format', { format: 'acoder-replay-resolutions/2', resolved: [entry] }], ['no format', { resolved: [entry] }], ['no list', { format: 'acoder-replay-resolutions/1' }], ['a list that is not one', { format: 'acoder-replay-resolutions/1', resolved: 'F2-new-1' }]]) {
+    const result = cli(['read', '--records', file, '--prices', prices, '--resolutions', resolutions(body)]);
+    assert.equal(result.status, 3, `${what}: ${result.stderr}`);
+    assert.equal(result.stdout, '', what);
   }
 });
