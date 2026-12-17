@@ -1917,3 +1917,133 @@ test('R4 F-9 the resolutions file must be acoder-replay-resolutions/1 with a lis
     assert.equal(result.stdout, '', what);
   }
 });
+
+// ---- Fix round r15 (review r14): F-10 a run without a per-model breakdown is never priced at zero, F-4 an identity field that is not a string is a verdict ----------
+
+// The reading as a process result, with no assertion on the exit code: a refusal or a crash must show as the failure of the assertion that names it.
+const readRaw = (records, { prices = pricesFile(temp()) } = {}) => {
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${records.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  return cli(['read', '--records', file, '--prices', prices]);
+};
+const absolutePath = /(?:^|[\s"'(=:])\/(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]*/m;
+const stackLine = /^\s+at |file:\/\/|node:internal|\.mjs:\d+/m;
+
+test('R7 F-10 a complete breakdown is priced as before: a higher complete new run is INCONCLUSIVE, with the dollars of a hand calculation', () => {
+  // Prices per million tokens: input 3, output 15, 5m write 3.75, 1h write 6, read 0.3. Old run: 1000 in (0.003), 500 out (0.0075), 4000 5m (0.015), 6000 1h (0.036),
+  // 100000 read (0.03) = 0.0915. New F2 run: 6000 in (0.018) instead of 1000, the rest equal: 0.1065.
+  const result = readRecords(grid((duty, text) => (duty === 'F2' && text === 'new' ? { usage: { input_tokens: 6000 } } : {})));
+  assert.deepEqual(result.duties.F2.cost.old, [0.0915, 0.0915, 0.0915]);
+  assert.deepEqual(result.duties.F2.cost.new, [0.1065, 0.1065, 0.1065]);
+  assert.equal(result.d7.status, 'INCONCLUSIVE');
+  assert.deepEqual(result.d7.blockers, []);
+});
+
+test('R7 F-10 recorded usage without a per-model breakdown (missing, null, not an object, empty) is unpriceable: D7 is BLOCKED and names the run, in either arm, never priced at zero', () => {
+  for (const text of ['old', 'new']) {
+    for (const [what, breakdown] of [['missing', undefined], ['null', null], ['a list', []], ['a string', 'sonnet'], ['empty', {}]]) {
+      const records = grid().map(entry => {
+        if (entry.run_id !== `F2-${text}-1`) return entry;
+        const { by_model: dropped, ...rest } = entry;
+        return breakdown === undefined ? rest : { ...rest, by_model: breakdown };
+      });
+      const run = readRaw(records);
+      assert.equal(run.status, 0, `${text} ${what}: ${run.stderr}`);
+      const result = jsonOf(run.stdout);
+      assert.equal(result.d7.status, 'BLOCKED', `${text} ${what}`);
+      assert.ok(result.d7.blockers.includes(`model_usage_incomplete:F2-${text}-1`), `${text} ${what}: ${result.d7.blockers}`);
+      assert.equal(result.duties.F2.cost.verdict, 'BLOCKED', `${text} ${what}`);
+      assert.equal(result.duties.F2.cost[`median_${text}`], null, `${text} ${what}`);
+    }
+  }
+});
+
+test('R7 F-10 the reviewer case: the same higher new runs without their breakdown do not turn INCONCLUSIVE into MET', () => {
+  const higher = grid((duty, text) => (duty === 'F2' && text === 'new' ? { usage: { input_tokens: 6000 } } : {}));
+  assert.equal(readRecords(higher).d7.status, 'INCONCLUSIVE');
+  const bare = higher.map(entry => (entry.duty === 'F2' && entry.text === 'new' ? { ...entry, by_model: {} } : entry));
+  const result = jsonOf(readRaw(bare).stdout);
+  assert.equal(result.d7.status, 'BLOCKED');
+  assert.deepEqual(result.d7.blockers, ['model_usage_incomplete:F2-new-1', 'model_usage_incomplete:F2-new-2', 'model_usage_incomplete:F2-new-3']);
+  assert.equal(result.duties.F2.cost.median_new, null);
+  assert.equal(result.per_ticket.cost.new, null);
+});
+
+test('R7 F-10 a breakdown that does not add up to the recorded usage and calls is unpriceable: each field, a missing, partial or malformed entry, and no throw', () => {
+  const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000 };
+  const entryOf = (calls, usage) => ({ calls, usage });
+  const cases = [
+    ...Object.keys(u).map(key => [`${key} one token short`, { [MODEL]: entryOf(10, { ...u, [key]: u[key] - 1 }) }]),
+    ...Object.keys(u).map(key => [`${key} one token over`, { [MODEL]: entryOf(10, { ...u, [key]: u[key] + 1 }) }]),
+    ['calls short', { [MODEL]: entryOf(9, u) }],
+    ['calls over', { [MODEL]: entryOf(11, u) }],
+    ['half of the usage in one model', { [MODEL]: entryOf(5, { ...u, input_tokens: 500 }) }],
+    ['an entry without usage', { [MODEL]: { calls: 10 } }],
+    ['an entry without calls', { [MODEL]: { usage: u } }],
+    ['an entry that is null', { [MODEL]: null }],
+    ['an entry that is a number', { [MODEL]: 7 }],
+    ['a usage field that is a string', { [MODEL]: entryOf(10, { ...u, output_tokens: '500' }) }],
+    ['a usage field that is negative', { [MODEL]: entryOf(10, { ...u, output_tokens: -500 }) }],
+    ['a usage field that is missing', { [MODEL]: entryOf(10, { ...u, cache_read_input_tokens: undefined }) }],
+  ];
+  for (const text of ['old', 'new']) {
+    for (const [what, breakdown] of cases) {
+      const run = readRaw(grid().map(entry => (entry.run_id === `F3-${text}-2` ? { ...entry, by_model: breakdown } : entry)));
+      assert.equal(run.status, 0, `${text} ${what}: ${run.stderr}`);
+      const result = jsonOf(run.stdout);
+      assert.equal(result.d7.status, 'BLOCKED', `${text} ${what}`);
+      assert.deepEqual(result.d7.blockers, [`model_usage_incomplete:F3-${text}-2`], `${text} ${what}`);
+      assert.equal(result.duties.F3.cost.median_new === null || result.duties.F3.cost.median_old === null, true, `${text} ${what}`);
+      assert.ok(!stackLine.test(run.stderr), `${text} ${what}: ${run.stderr}`);
+    }
+  }
+});
+
+test('R7 F-10 two models that add up to the recorded usage are priced; the usage split across them in any order is the same price; zero usage with an empty breakdown is the one empty breakdown the reader accepts', () => {
+  const a = { input_tokens: 400, output_tokens: 200, cache_creation_input_tokens: 4000, cache_read_input_tokens: 40000, cache_write_1h_tokens: 2000, cache_write_5m_tokens: 2000 };
+  const b = { input_tokens: 600, output_tokens: 300, cache_creation_input_tokens: 6000, cache_read_input_tokens: 60000, cache_write_1h_tokens: 4000, cache_write_5m_tokens: 2000 };
+  const prices = pricesFile(temp(), {
+    [MODEL]: { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 },
+    'model-b': { input: 1, output: 5, cache_write_5m: 1.25, cache_write_1h: 2, cache_read: 0.1 },
+  });
+  // The sonnet part: 400 in 0.0012, 200 out 0.003, 2000 5m 0.0075, 2000 1h 0.012, 40000 read 0.012 = 0.0357. The b part: 600 in 0.0006, 300 out 0.0015, 2000 5m 0.0025,
+  // 4000 1h 0.008, 60000 read 0.006 = 0.0186. Together 0.0543.
+  for (const byModel of [{ [MODEL]: { calls: 4, usage: a }, 'model-b': { calls: 6, usage: b } }, { 'model-b': { calls: 6, usage: b }, [MODEL]: { calls: 4, usage: a } }]) {
+    const result = readRecords(grid(() => ({ byModel })), { prices });
+    assert.equal(result.d7.status, 'MET');
+    assert.deepEqual(result.duties.F1.cost.old, [0.0543, 0.0543, 0.0543]);
+  }
+  const zero = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_write_1h_tokens: 0, cache_write_5m_tokens: 0 };
+  const result = readRecords(grid((duty, text) => (duty === 'F4' && text === 'old' ? { calls: 0, usage: zero, byModel: {} } : {})));
+  assert.ok(!result.d7.blockers.some(blocker => blocker.startsWith('model_usage_incomplete')), result.d7.blockers.join());
+  assert.deepEqual(result.duties.F4.cost.old, [0, 0, 0]);
+});
+
+test('R4 F-4 an identity field that is not a string (an object, a list, a number, null, a boolean) or is an over-long string blocks D7 with the arm named: no throw, no stack, no path', () => {
+  const full = 'a'.repeat(40);
+  const values = [
+    ['an object with a string toString', { toString: 'not an id' }], ['an object with a function name', { toString: 'toString', valueOf: 'x' }], ['an empty object', {}],
+    ['a list with one valid id', [full]], ['an empty list', []], ['a number', 7], ['null', null], ['true', true], ['false', false], ['an over-long string', 'a'.repeat(4000)],
+    ['a nested object', { a: { b: [full] } }],
+  ];
+  for (const text of ['old', 'new']) {
+    for (const field of ['text_commit', 'skill_digest']) {
+      for (const [what, bad] of values) {
+        for (const [scope, mark] of [['one run', entry => entry.run_id === `F2-${text}-1`], ['every run of the arm', entry => entry.text === text]]) {
+          const label = `${text} ${field} ${what} (${scope})`;
+          const run = readRaw(grid().map(entry => (mark(entry) ? { ...entry, [field]: bad } : entry)));
+          assert.equal(run.status, 0, `${label}: ${run.stderr}`);
+          assert.equal(run.stderr, '', label);
+          const result = jsonOf(run.stdout);
+          assert.equal(result.d7.status, 'BLOCKED', label);
+          assert.ok(result.d7.blockers.includes(`not_comparable:${text}_text_identity`), `${label}: ${result.d7.blockers}`);
+          for (const output of [run.stdout, run.stderr]) {
+            assert.ok(!stackLine.test(output), label);
+            assert.ok(!absolutePath.test(output), `${label}: ${output.match(absolutePath)}`);
+            assert.ok(!output.includes(HERE) && !output.includes(os.tmpdir()), label);
+          }
+        }
+      }
+    }
+  }
+});
