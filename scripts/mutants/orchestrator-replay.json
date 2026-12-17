@@ -2213,8 +2213,8 @@
   {
     "name": "r4-cost-rate-null",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (price === null || PRICE_KEYS.some(key => typeof price[key] !== 'number')) return null;",
-    "replacement": "if (price === null) return null;",
+    "anchor": "price === null || PRICE_KEYS.some(key => typeof price[key] !== 'number') ? null : price;",
+    "replacement": "price === null ? null : price;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3313,7 +3313,7 @@
   {
     "name": "r4-identity-full-id-not-required",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "const full = arm.every(record => FULL.test(record.text_commit) && FULL.test(record.skill_digest));",
+    "anchor": "const full = arm.every(record => fullId(record.text_commit) && fullId(record.skill_digest));",
     "replacement": "const full = true;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3324,8 +3324,8 @@
   {
     "name": "r4-identity-commit-id-not-checked",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "const full = arm.every(record => FULL.test(record.text_commit) && FULL.test(record.skill_digest));",
-    "replacement": "const full = arm.every(record => FULL.test(record.skill_digest));",
+    "anchor": "const full = arm.every(record => fullId(record.text_commit) && fullId(record.skill_digest));",
+    "replacement": "const full = arm.every(record => fullId(record.skill_digest));",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3335,8 +3335,8 @@
   {
     "name": "r4-identity-tree-id-not-checked",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "const full = arm.every(record => FULL.test(record.text_commit) && FULL.test(record.skill_digest));",
-    "replacement": "const full = arm.every(record => FULL.test(record.text_commit));",
+    "anchor": "const full = arm.every(record => fullId(record.text_commit) && fullId(record.skill_digest));",
+    "replacement": "const full = arm.every(record => fullId(record.text_commit));",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3628,5 +3628,203 @@
     ],
     "expect": "KILLED",
     "why": "The pattern matches anywhere in the value, so a path that contains letters is an id. Killed by the F-7 tests (the home-folder marker contains a closed id)."
+  },
+  {
+    "name": "r15-f10-model-totals-gate-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (prices === null || !modelTotalsMatch(record)) return null;",
+    "replacement": "if (prices === null) return null;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run is priced although its breakdown by model is missing, empty or does not add up, so an empty breakdown is a price of zero. Killed by the tests \"R7 F-10 the reviewer case: the same higher new runs without their breakdown do not turn INCONCLUSIVE into MET\" and \"R7 F-10 recorded usage without a per-model breakdown (missing, null, not an object, empty) is unpriceable: D7 is BLOCKED and names the run, in either arm, never priced at zero\"."
+  },
+  {
+    "name": "r15-f10-model-usage-blocker-unnamed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "blockers.push(`model_usage_incomplete:${record.run_id}`);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unpriceable run is not named as a blocker, so D7 is not BLOCKED and no reason is given. Killed by the test \"R7 F-10 recorded usage without a per-model breakdown (missing, null, not an object, empty) is unpriceable: D7 is BLOCKED and names the run, in either arm, never priced at zero\"."
+  },
+  {
+    "name": "r15-f10-model-usage-blocker-last",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!modelTotalsMatch(record)) {",
+    "replacement": "if (false) {",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The totals test no longer comes first in the reading, so a usage field that is an object reaches the cache split sum and throws, and a breakdown that does not add up is named by another reason or by none. Killed by the test \"R7 F-10 a recorded usage field that is not a whole number (an object with a string toString, a string, a list, negative, a fraction) is unpriceable and blocks D7: no throw, no stack, no path\"."
+  },
+  {
+    "name": "r15-f10-breakdown-shape-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (byModel === null || typeof byModel !== 'object' || Array.isArray(byModel)) return false;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A breakdown that is missing or null is walked as a list of entries and throws. Killed by the test \"R7 F-10 recorded usage without a per-model breakdown (missing, null, not an object, empty) is unpriceable: D7 is BLOCKED and names the run, in either arm, never priced at zero\"."
+  },
+  {
+    "name": "r15-f10-breakdown-list-accepted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "typeof byModel !== 'object' || Array.isArray(byModel)) return false;",
+    "replacement": "typeof byModel !== 'object') return false;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A list of entries is read as a breakdown, so a list that holds the whole breakdown is priced. Killed by the test \"R7 F-10 a breakdown whose parts add up only through a negative part, or that is a list holding the whole breakdown, is unpriceable\"."
+  },
+  {
+    "name": "r15-f10-entry-calls-not-whole",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!whole(entry?.calls) || !fields.every(",
+    "replacement": "if (!fields.every(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A part of the breakdown with negative or fractional calls is added in, so parts that offset each other add up. Killed by the test \"R7 F-10 a breakdown whose parts add up only through a negative part, or that is a list holding the whole breakdown, is unpriceable\"."
+  },
+  {
+    "name": "r15-f10-entry-usage-not-whole",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "|| !fields.every(key => whole(entry?.usage?.[key]))) return false;",
+    "replacement": ") return false;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A part of the breakdown with a negative usage is added in, so parts that offset each other add up. Killed by the test \"R7 F-10 a breakdown whose parts add up only through a negative part, or that is a list holding the whole breakdown, is unpriceable\"."
+  },
+  {
+    "name": "r15-f10-calls-not-summed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "calls += entry.calls;",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The calls of the parts are not added, so every complete breakdown is short of the recorded calls and is not priced. Killed by the test \"R7 F-10 a complete breakdown is priced as before: a higher complete new run is INCONCLUSIVE, with the dollars of a hand calculation\"."
+  },
+  {
+    "name": "r15-f10-usage-not-summed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const key of fields) total[key] += entry.usage[key];",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The usage of the parts is not added, so every complete breakdown is short of the recorded usage and is not priced. Killed by the test \"R7 F-10 a complete breakdown is priced as before: a higher complete new run is INCONCLUSIVE, with the dollars of a hand calculation\"."
+  },
+  {
+    "name": "r15-f10-calls-total-not-compared",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return calls === record.calls && fields.every(",
+    "replacement": "return fields.every(",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A breakdown whose calls do not add up to the recorded calls is priced. Killed by the test \"R7 F-10 a breakdown that does not add up to the recorded usage and calls is unpriceable: each field, a missing, partial or malformed entry, and no throw\" (calls short, calls over)."
+  },
+  {
+    "name": "r15-f10-usage-total-not-compared",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& fields.every(key => total[key] === record.usage[key]);",
+    "replacement": "&& true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A breakdown whose usage does not add up to the recorded usage, in any category, is priced. Killed by the test \"R7 F-10 a breakdown that does not add up to the recorded usage and calls is unpriceable: each field, a missing, partial or malformed entry, and no throw\" (each field one token short and one over; half of the usage in one model)."
+  },
+  {
+    "name": "r15-f10-reader-requires-breakdown",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& value.usage !== null && typeof value.usage === 'object';",
+    "replacement": "&& value.usage !== null && typeof value.usage === 'object' && value.by_model !== null && typeof value.by_model === 'object';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A record without a breakdown ends the whole reading with exit 3 instead of blocking D7 with the run named. Killed by the test \"R7 F-10 recorded usage without a per-model breakdown (missing, null, not an object, empty) is unpriceable: D7 is BLOCKED and names the run, in either arm, never priced at zero\"."
+  },
+  {
+    "name": "r15-f4-commit-type-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "fullId(record.text_commit) && fullId(record.skill_digest)",
+    "replacement": "FULL.test(record.text_commit) && fullId(record.skill_digest)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A commit that is an object with a string toString reaches the pattern and throws, and a list that holds one id passes. Killed by the test \"R4 F-4 an identity field that is not a string (an object, a list, a number, null, a boolean) or is an over-long string blocks D7 with the arm named: no throw, no stack, no path\"."
+  },
+  {
+    "name": "r15-f4-digest-type-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "fullId(record.text_commit) && fullId(record.skill_digest)",
+    "replacement": "fullId(record.text_commit) && FULL.test(record.skill_digest)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A skill-tree digest that is an object with a string toString reaches the pattern and throws, and a list that holds one id passes. Killed by the test \"R4 F-4 an identity field that is not a string (an object, a list, a number, null, a boolean) or is an over-long string blocks D7 with the arm named: no throw, no stack, no path\"."
+  },
+  {
+    "name": "r15-f4-identity-type-check-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "typeof value === 'string' && FULL.test(value)",
+    "replacement": "FULL.test(value)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An identity that is not a string is converted by the pattern: an object with a string toString throws and a list that holds one id passes. Killed by the test \"R4 F-4 an identity field that is not a string (an object, a list, a number, null, a boolean) or is an over-long string blocks D7 with the arm named: no throw, no stack, no path\"."
+  },
+  {
+    "name": "r15-f10-unpriced-model-of-broken-breakdown-not-named",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (priceOf(prices, model) === null && !blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model of an unpriceable breakdown that has no price is not named, so the second defect of the run is lost. Killed by the test \"R7 F-10 a breakdown that does not add up and holds a model with no price names the run and the model: both defects are reported, and a priced model adds nothing\", and by the test \"R6 F-7 a malformed model id never reaches a record, the standard output or the standard error of a run; the runs go on and D7 is blocked by the missing price\" (the breakdown of that test has the model unrecognized and no price)."
+  },
+  {
+    "name": "r15-f10-price-of-null-prices-read",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const price = prices !== null && Object.hasOwn(prices.models, model) ? prices.models[model] : null;",
+    "replacement": "const price = Object.hasOwn(prices.models, model) ? prices.models[model] : null;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "With no price file the price of a model is read from a table that is not there and throws. Killed by the test \"R7 F-10 a breakdown that does not add up and holds a model with no price names the run and the model: both defects are reported, and a priced model adds nothing\" (the reading without a price file) and by \"R7 a null price blocks the result: a model missing from the price file, a null rate, no price file, and a run without the cache-write split\"."
+  },
+  {
+    "name": "r15-f10-broken-breakdown-lists-priced-models",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (priceOf(prices, model) === null && !blockers.includes",
+    "replacement": "if (!blockers.includes",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every model of an unpriceable breakdown is named as unpriced, whatever its price. Killed by the test \"R7 F-10 a breakdown that does not add up and holds a model with no price names the run and the model: both defects are reported, and a priced model adds nothing\" (the priced model adds nothing)."
   }
 ]
