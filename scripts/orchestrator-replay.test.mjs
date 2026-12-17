@@ -2047,3 +2047,17 @@ test('R4 F-4 an identity field that is not a string (an object, a list, a number
     }
   }
 });
+
+test('R7 F-10 a recorded usage field that is not a whole number (an object with a string toString, a string, a list, negative, a fraction) is unpriceable and blocks D7: no throw, no stack, no path', () => {
+  for (const field of ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'cache_write_1h_tokens', 'cache_write_5m_tokens']) {
+    for (const bad of [{ toString: 'x' }, '5', [5], -1, 0.5, null]) {
+      const label = `${field}=${JSON.stringify(bad)}`;
+      const run = readRaw(grid().map(entry => (entry.run_id === 'F3-new-2' ? { ...entry, usage: { ...entry.usage, [field]: bad } } : entry)));
+      assert.equal(run.status, 0, `${label}: ${run.stderr.split('\n')[0]}`);
+      const result = jsonOf(run.stdout);
+      assert.equal(result.d7.status, 'BLOCKED', label);
+      assert.ok(result.d7.blockers.includes('model_usage_incomplete:F3-new-2') || result.d7.blockers.includes('split_incomplete:F3-new-2'), `${label}: ${result.d7.blockers}`);
+      for (const output of [run.stdout, run.stderr]) assert.ok(!stackLine.test(output) && !absolutePath.test(output), label);
+    }
+  }
+});
