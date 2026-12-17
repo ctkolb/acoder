@@ -708,9 +708,27 @@ function readPrices(file) {
   return { models, sha256: sha256(readFileSync(file)) };
 }
 
-// Gross list cost of one run: each category of each model charged once, the 5m and 1h cache writes at their own rates; null when a rate or the split is missing.
+// The per-model breakdown of a run adds up to what the run recorded: an object of models, each with whole calls and whole usage in every category, whose sums are the
+// recorded calls and the recorded usage, category by category. A run that fails this has no price: a missing, empty or partial breakdown would be charged less than the
+// run used, and zero for a run that did work.
+function modelTotalsMatch(record) {
+  const byModel = record.by_model;
+  if (byModel === null || typeof byModel !== 'object' || Array.isArray(byModel)) return false;
+  const total = emptyUsage();
+  const fields = Object.keys(total);
+  let calls = 0;
+  for (const entry of Object.values(byModel)) {
+    if (entry === null || typeof entry !== 'object' || !whole(entry.calls) || entry.usage === null || typeof entry.usage !== 'object' || !fields.every(key => whole(entry.usage[key]))) return false;
+    calls += entry.calls;
+    for (const key of fields) total[key] += entry.usage[key];
+  }
+  return calls === record.calls && fields.every(key => total[key] === record.usage[key]);
+}
+
+// Gross list cost of one run: each category of each model charged once, the 5m and 1h cache writes at their own rates; null when a rate or the split is missing, or
+// when the breakdown by model does not add up to the recorded usage.
 function costOf(record, prices) {
-  if (prices === null) return null;
+  if (prices === null || !modelTotalsMatch(record)) return null;
   if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) return null;
   let total = 0;
   for (const [model, entry] of Object.entries(record.by_model)) {
@@ -745,7 +763,7 @@ function readRecords(file) {
     let value;
     try { value = JSON.parse(line); } catch { return refuse(STATUS.input, `the records file: line ${index + 1} is not JSON`); }
     const ok = value?.format === RECORD_FORMAT && typeof value.run_id === 'string' && typeof value.duty === 'string' && TEXTS.includes(value.text) && whole(value.calls)
-      && value.usage !== null && typeof value.usage === 'object' && value.by_model !== null && typeof value.by_model === 'object';
+      && value.usage !== null && typeof value.usage === 'object';
     if (!ok) refuse(STATUS.input, `the records file: line ${index + 1} is not a replay record`);
     records.push(value);
   });
@@ -786,7 +804,8 @@ function reading(records, prices, resolutions) {
   const costs = new Map(good.map(record => [record.run_id, costOf(record, prices)]));
   for (const record of good) {
     if (costs.get(record.run_id) !== null) continue;
-    if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) blockers.push(`split_incomplete:${record.run_id}`);
+    if (!modelTotalsMatch(record)) blockers.push(`model_usage_incomplete:${record.run_id}`);
+    else if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) blockers.push(`split_incomplete:${record.run_id}`);
     else for (const model of Object.keys(record.by_model)) if (!blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);
   }
   const result = { duties: {}, inconclusive: [] };
