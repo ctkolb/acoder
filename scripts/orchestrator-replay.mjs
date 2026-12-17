@@ -788,7 +788,9 @@ function reading(records, prices, resolutions) {
   // so they share neither the commit nor the tree. Any other mix (a foreign run, a missing or malformed identity, two arms of one text) is named and blocks.
   const identities = TEXTS.map(text => {
     const arm = unique.filter(record => record.text === text);
-    const full = arm.every(record => FULL.test(record.text_commit) && FULL.test(record.skill_digest));
+    // A value that is not a string is not an id, and is never handed to the pattern (which would convert it, and throw for an object with a string toString).
+    const fullId = value => typeof value === 'string' && FULL.test(value);
+    const full = arm.every(record => fullId(record.text_commit) && fullId(record.skill_digest));
     if (!full || new Set(arm.map(record => record.text_commit)).size > 1 || new Set(arm.map(record => record.skill_digest)).size > 1) { blockers.push(`not_comparable:${text}_text_identity`); return null; }
     return arm.length === 0 ? null : { commit: arm[0].text_commit, digest: arm[0].skill_digest };
   });
