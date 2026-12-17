@@ -718,7 +718,7 @@ function modelTotalsMatch(record) {
   const fields = Object.keys(total);
   let calls = 0;
   for (const entry of Object.values(byModel)) {
-    if (entry === null || typeof entry !== 'object' || !whole(entry.calls) || entry.usage === null || typeof entry.usage !== 'object' || !fields.every(key => whole(entry.usage[key]))) return false;
+    if (!whole(entry?.calls) || !fields.every(key => whole(entry?.usage?.[key]))) return false;
     calls += entry.calls;
     for (const key of fields) total[key] += entry.usage[key];
   }

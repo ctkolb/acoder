@@ -2061,3 +2061,22 @@ test('R7 F-10 a recorded usage field that is not a whole number (an object with 
     }
   }
 });
+
+test('R7 F-10 a breakdown whose parts add up only through a negative part, or that is a list holding the whole breakdown, is unpriceable', () => {
+  const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000 };
+  const more = { input_tokens: 1500, output_tokens: 700, cache_creation_input_tokens: 12000, cache_read_input_tokens: 120000, cache_write_1h_tokens: 7000, cache_write_5m_tokens: 5000 };
+  const less = Object.fromEntries(Object.keys(u).map(key => [key, u[key] - more[key]]));
+  const prices = pricesFile(temp(), { [MODEL]: { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 }, 'model-b': { input: 1, output: 5, cache_write_5m: 1.25, cache_write_1h: 2, cache_read: 0.1 } });
+  for (const [what, breakdown] of [
+    ['a negative usage part (the sums are right)', { [MODEL]: { calls: 10, usage: more }, 'model-b': { calls: 0, usage: less } }],
+    ['a negative calls part (the sum is right)', { [MODEL]: { calls: 15, usage: u }, 'model-b': { calls: -5, usage: Object.fromEntries(Object.keys(u).map(key => [key, 0])) } }],
+    ['a fractional calls part (the sum is right)', { [MODEL]: { calls: 9.5, usage: u }, 'model-b': { calls: 0.5, usage: Object.fromEntries(Object.keys(u).map(key => [key, 0])) } }],
+    ['a list holding the whole breakdown', [{ calls: 10, usage: u }]],
+  ]) {
+    const run = readRaw(grid().map(entry => (entry.run_id === 'F4-new-3' ? { ...entry, by_model: breakdown } : entry)), { prices });
+    assert.equal(run.status, 0, `${what}: ${run.stderr}`);
+    const result = jsonOf(run.stdout);
+    assert.equal(result.d7.status, 'BLOCKED', what);
+    assert.deepEqual(result.d7.blockers, ['model_usage_incomplete:F4-new-3'], what);
+  }
+});
