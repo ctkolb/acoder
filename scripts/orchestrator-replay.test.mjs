@@ -2217,3 +2217,169 @@ test('R7 F-14 a model key of a breakdown that is not a closed model id is never 
   assert.ok(twice.d7.blockers.includes('unrecognized_model_ids:4'), twice.d7.blockers.join());
   assert.ok(!JSON.stringify(twice).includes(marker) && !JSON.stringify(twice).includes('model with space'));
 });
+
+// ---- R4 and R7, fix round r21 (review r20): F-17 to F-21 and the three structural parts S-1 (canonical records), S-2 (exact money), S-3 (one output sanitizer) -------------
+
+// A record as the runner's own writer produces it (recordOf of the runner): the position of its cell, a hex manifest, the result of the tool next to the usage that it
+// agrees with, the three context figures, a null reason and no failed check. Every figure is the one of the hand calculations below.
+const HEX_MANIFEST = 'ab'.repeat(32);
+const ORDER = ['old', 'new', 'old', 'new', 'old', 'new'];
+const positionOf = (text, n) => ORDER.map((entry, index) => (entry === text ? index : -1)).filter(index => index >= 0)[n - 1];
+const BASE_USAGE = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000 };
+const resultOfUsage = u => ({ input_tokens: u.input_tokens, output_tokens: u.output_tokens, cache_creation_input_tokens: u.cache_creation_input_tokens, cache_read_input_tokens: u.cache_read_input_tokens });
+const written = (duty, text, n, { calls = 10, usage = {} } = {}) => {
+  const u = { ...BASE_USAGE, ...usage };
+  return {
+    format: 'acoder-replay-run/1', run_id: `${duty}-${text}-${n}`, duty, text, position: positionOf(text, n), text_commit: IDENTITY[text].commit, skill_digest: IDENTITY[text].digest, manifest_sha256: HEX_MANIFEST,
+    tool_version: '2.1.345', model: MODEL, effort: 'medium', calls, usage: u, by_model: { [MODEL]: { calls, usage: { ...u } } }, split_missing_calls: 0, context_first: 1000, context_last: 10000,
+    context_max: 10000, result_usage: resultOfUsage(u), result_turns: calls, usage_agrees: true, turns_agree: true, valid: true, reason: null, failed: [],
+  };
+};
+const writtenGrid = (cell = () => ({})) => ['F1', 'F2', 'F3', 'F4'].flatMap(duty => ['old', 'new'].flatMap(text => [1, 2, 3].map(n => written(duty, text, n, cell(duty, text, n)))));
+// One record of a written grid changed by `edit` (a function that changes a copy); the reading is the process result, and the output surface is checked on every call.
+const PRICE_ROW = { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 };
+const surfaceOk = (run, label) => {
+  for (const output of [run.stdout, run.stderr]) {
+    assert.ok(!stackLine.test(output), `${label}: a stack line in ${output.slice(0, 200)}`);
+    assert.ok(!absolutePath.test(output), `${label}: an absolute path: ${output.match(absolutePath)}`);
+    assert.ok(!output.includes(HERE) && !output.includes(os.tmpdir()) && !output.includes(homeLike), `${label}: a folder of this machine`);
+  }
+};
+const readEdited = (id, edit, { prices = pricesFile(temp()), resolutions = null } = {}) => {
+  const rows = writtenGrid().map(entry => { if (entry.run_id !== id) return entry; const copy = structuredClone(entry); edit(copy); return copy; });
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${rows.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const run = cli(['read', '--records', file, '--prices', prices, ...(resolutions === null ? [] : ['--resolutions', resolutions])]);
+  return { run, result: run.status === 0 ? jsonOf(run.stdout, 'the reading') : null };
+};
+
+test('R4 F-17 S-1 control: a grid of records as the writer produces them is MET at 0.0915 a run, and one more output token in every new run is INCONCLUSIVE', () => {
+  // Per run: 1000 in 0.003, 500 out 0.0075, 4000 5m 0.015, 6000 1h 0.036, 100000 read 0.03: 0.0915. Every duty has three equal runs, so every median is 0.0915.
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${writtenGrid().map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const prices = pricesFile(temp());
+  const met = jsonOf(cli(['read', '--records', file, '--prices', prices]).stdout);
+  assert.equal(met.d7.status, 'MET');
+  assert.deepEqual(met.d7.blockers, []);
+  assert.equal(met.duties.F1.cost.median_new, 0.0915);
+  const higherRows = writtenGrid((duty, text) => (text === 'new' ? { usage: { output_tokens: 501 } } : {}));
+  writeFileSync(file, `${higherRows.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const higher = jsonOf(cli(['read', '--records', file, '--prices', prices]).stdout);
+  assert.equal(higher.d7.status, 'INCONCLUSIVE');
+});
+
+test('R4 F-17 S-1 the reader recomputes what a record claims: a failed check, a reason, other turns, other usage, a missing or mistyped field, a position that is not the cell, an extra key at any depth is BLOCKED and named, never MET', () => {
+  const claims = [
+    // [what, edit, blocker that names it]
+    ['a failed duty check on a record that says valid', r => { r.failed = ['f1.ticket_file']; }, 'record_not_canonical:F1-new-1'],
+    ['a tool error as the reason of a record that says valid', r => { r.reason = 'tool_error'; }, 'record_not_canonical:F1-new-1'],
+    ['99 turns of the result against 10 calls, with the agreement flag true', r => { r.result_turns = 99; }, 'record_not_canonical:F1-new-1'],
+    ['one more output token in the usage of the result than in the transcript, with the agreement flag true', r => { r.result_usage.output_tokens = 501; }, 'record_not_canonical:F1-new-1'],
+    ['no result_usage at all', r => { delete r.result_usage; }, 'record_not_canonical:F1-new-1'],
+    ['a null result_usage with the agreement flag true', r => { r.result_usage = null; }, 'record_not_canonical:F1-new-1'],
+    ['no context_max', r => { delete r.context_max; }, 'record_not_canonical:F1-new-1'],
+    ['a context_max that is a string', r => { r.context_max = '10000'; }, 'record_not_canonical:F1-new-1'],
+    ['a context_max below the last context', r => { r.context_max = 9999; }, 'record_not_canonical:F1-new-1'],
+    ['an agreement flag that is not a boolean', r => { r.usage_agrees = 'true'; }, 'record_not_canonical:F1-new-1'],
+    ['a turns flag that is false while the turns are the calls', r => { r.turns_agree = false; }, 'record_not_canonical:F1-new-1'],
+    ['an extra key in the result usage', r => { r.result_usage.other = 1; }, 'record_not_canonical:F1-new-1'],
+    ['a position that is not a number', r => { r.position = 'wrong'; }, 'runs_missing'],
+    ['the position of another cell', r => { r.position = 5; }, 'runs_missing'],
+    ['an extra key in the usage', r => { r.usage.other = 1; r.by_model[MODEL].usage.other = 1; }, 'model_usage_incomplete:F1-new-1'],
+    ['an extra key in an entry of the breakdown', r => { r.by_model[MODEL].other = 1; }, 'model_usage_incomplete:F1-new-1'],
+    ['an extra key in the usage of an entry of the breakdown', r => { r.by_model[MODEL].usage.other = 1; }, 'model_usage_incomplete:F1-new-1'],
+  ];
+  for (const [what, edit, blocker] of claims) {
+    const { run, result } = readEdited('F1-new-1', edit);
+    assert.ok(run.status === 3 || result.d7.status === 'BLOCKED', `${what}: exit ${run.status} ${result?.d7.status}`);
+    if (run.status === 0) assert.ok(result.d7.blockers.includes(blocker), `${what}: ${result.d7.blockers}`);
+    surfaceOk(run, what);
+  }
+  const spaced = writtenGrid().map(entry => ({ ...entry, manifest_sha256: ' ' }));
+  const spacedFile = path.join(temp(), 'records.jsonl');
+  writeFileSync(spacedFile, `${spaced.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const manifest = jsonOf(cli(['read', '--records', spacedFile, '--prices', pricesFile(temp())]).stdout);
+  assert.equal(manifest.d7.status, 'BLOCKED', 'a manifest of one space on every record');
+  assert.ok(manifest.d7.blockers.includes('not_comparable:manifest_sha256'), manifest.d7.blockers.join());
+});
+
+test('R7 F-18 S-2 a breakdown has the calls and the usage that it claims: a model with usage and no call, and a model key that is no closed id but is priced, are BLOCKED', () => {
+  // All 1000 new output tokens of the run are put under a cheap model with zero calls (the breakdown still adds up to the usage of the record): 1000 out at 1 is 0.001
+  // instead of 0.015 at 15, so the run would cost 0.085 against 0.0915. A model that has usage has a call.
+  const prices = pricesFile(temp(), { [MODEL]: PRICE_ROW, cheap: { ...PRICE_ROW, output: 1 } });
+  const { run, result } = readEdited('F1-new-1', r => {
+    r.usage.output_tokens = 1000; r.result_usage.output_tokens = 1000;
+    r.by_model[MODEL].usage = { ...r.usage, output_tokens: 0 };
+    r.by_model.cheap = { calls: 0, usage: { ...zeroUsage(), output_tokens: 1000 } };
+  }, { prices });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(result.d7.status, 'BLOCKED');
+  assert.deepEqual(result.d7.blockers, ['model_usage_incomplete:F1-new-1']);
+  assert.equal(result.duties.F1.cost.median_new, null);
+  // A key with a space is priced in the file, and the breakdown adds up: it is still not a model id, so the run has no price and the key is never printed.
+  const bad = readEdited('F1-new-1', r => { r.by_model = { 'bad key': r.by_model[MODEL] }; }, { prices: pricesFile(temp(), { [MODEL]: PRICE_ROW, 'bad key': PRICE_ROW }) });
+  assert.equal(bad.result.d7.status, 'BLOCKED');
+  assert.deepEqual(bad.result.d7.blockers, ['price_null:unrecognized', 'unrecognized_model_ids:1']);
+  assert.ok(!bad.run.stdout.includes('bad key'));
+});
+
+test('R7 F-21 S-2 the costs are exact: one extra output token at 0.0001 a million is INCONCLUSIVE with the exact dollars, one input token at 0.000001 a million likewise, and a rate that cannot be written as a bounded decimal is BLOCKED', () => {
+  // Rate 0.0001 per million on output: a run with 500 out is 0.08400005 (3000 + 0.05 + 15000 + 36000 + 30000 = 84000.05 per million), with 501 out 84000.0501 per million: 0.0840000501.
+  const edit = rows => rows.map(entry => (entry.text === 'new' ? { ...entry, usage: { ...entry.usage, output_tokens: 501 }, by_model: { [MODEL]: { ...entry.by_model[MODEL], usage: { ...entry.usage, output_tokens: 501 } } }, result_usage: { ...entry.result_usage, output_tokens: 501 } } : entry));
+  const readRows = (rows, rate) => {
+    const file = path.join(temp(), 'records.jsonl');
+    writeFileSync(file, `${rows.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+    const run = cli(['read', '--records', file, '--prices', pricesFile(temp(), { [MODEL]: { ...PRICE_ROW, ...rate } })]);
+    surfaceOk(run, JSON.stringify(rate));
+    return { run, result: run.status === 0 ? jsonOf(run.stdout) : null };
+  };
+  const rounded = readRows(edit(writtenGrid()), { output: 0.0001 });
+  assert.equal(rounded.result.d7.status, 'INCONCLUSIVE');
+  assert.equal(rounded.result.duties.F1.cost.median_old, 0.08400005);
+  assert.equal(rounded.result.duties.F1.cost.median_new, 0.0840000501);
+  // Input at 0.000001 per million: 1000 tokens are 1e-9, 1001 tokens 1.001e-9; the rest of a run is 0.0075 + 0.015 + 0.036 + 0.03 = 0.0885. 0.088500001 against 0.088500001001.
+  const nanoRows = writtenGrid((duty, text) => (text === 'new' ? { usage: { input_tokens: 1001 } } : {}));
+  const nano = readRows(nanoRows, { input: 0.000001 });
+  assert.equal(nano.result.duties.F2.cost.median_old, 0.088500001);
+  assert.equal(nano.result.duties.F2.cost.median_new, 0.088500001001);
+  assert.equal(nano.result.d7.status, 'INCONCLUSIVE');
+  for (const [what, rate] of [['1e308', 1e308], ['seven fractional digits', 0.0000001], ['seventeen digits', 0.30000000000000004], ['seven integer digits', 1234567]]) {
+    const blocked = readRows(writtenGrid(), { output: rate });
+    assert.equal(blocked.run.status, 0, `${what}: ${blocked.run.stderr}`);
+    assert.equal(blocked.result.d7.status, 'BLOCKED', what);
+    assert.ok(blocked.result.d7.blockers.includes(`price_null:${MODEL}`), `${what}: ${blocked.result.d7.blockers}`);
+    assert.equal(blocked.result.duties.F1.cost.median_old, null, what);
+  }
+});
+
+test('R4 F-19 S-3 no value of a record that is not a closed id or a fixed code is printed: a path in the run id, the duty, the reason or a failed check is the placeholder, counted', () => {
+  const marker = ['', ...['scratch', 'private', 'marker']].join('/');
+  for (const [what, edit, blocker] of [
+    ['the run id of an invalid run', r => { r.valid = false; r.reason = 'tool_error'; r.run_id = marker; }, 'invalid_run:unrecognized'],
+    ['the reason of an invalid run', r => { r.valid = false; r.reason = marker; }, 'invalid_run:F1-new-1'],
+    ['the duty of an invalid run', r => { r.valid = false; r.reason = 'tool_error'; r.duty = marker; }, 'invalid_run:F1-new-1'],
+    ['the run id of a valid run', r => { r.run_id = marker; }, 'runs_missing'],
+    ['a failed check of an invalid run', r => { r.valid = false; r.reason = 'tool_error'; r.failed = [marker]; }, 'invalid_run:F1-new-1'],
+  ]) {
+    const { run, result } = readEdited('F1-new-1', edit);
+    assert.ok(run.status === 3 || result.d7.status === 'BLOCKED', `${what}: exit ${run.status}`);
+    assert.ok(!run.stdout.includes('private') && !run.stderr.includes('private'), `${what}: the marker is printed`);
+    surfaceOk(run, what);
+    if (run.status === 0) assert.ok(result.d7.blockers.includes(blocker), `${what}: ${result.d7.blockers}`);
+  }
+});
+
+test('R4 F-20 S-3 a resolution entry that is not {run_id, field} (null, a number, a list, no run id, a field that is neither usage nor turns) is exit 3 with a fixed message: no stack, no path, nothing on the output', () => {
+  const marker = ['', 'scratch', 'private', 'marker'].join('/');
+  for (const [what, entry] of [['null', null], ['a number', 7], ['a string', 'F1-new-1'], ['a list', []], ['no run id', { field: 'turns' }], ['a run id that is a number', { run_id: 7, field: 'turns' }],
+    ['no field', { run_id: 'F1-new-1' }], ['a field that is not one', { run_id: 'F1-new-1', field: marker }]]) {
+    const resolutions = path.join(temp(), 'resolutions.json');
+    writeFileSync(resolutions, JSON.stringify({ format: 'acoder-replay-resolutions/1', resolved: [entry] }));
+    const { run } = readEdited('F1-new-1', r => { r.result_turns = 11; r.turns_agree = false; }, { resolutions });
+    assert.equal(run.status, 3, `${what}: exit ${run.status} ${run.stderr.split('\n')[0]}`);
+    assert.equal(run.stdout, '', what);
+    assert.equal(run.stderr.trimEnd().split('\n').length, 1, `${what}: ${run.stderr}`);
+    assert.ok(!run.stderr.includes('private'), what);
+    surfaceOk(run, what);
+  }
+});
