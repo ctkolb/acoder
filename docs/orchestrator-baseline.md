@@ -192,6 +192,6 @@ The baseline releases ran two or three orchestrator sessions each (three in v0.3
 
 The re-measure of D7 replays four orchestrator duties on the v0.4.1 text and on the v0.4.2 candidate with `scripts/orchestrator-replay.mjs`; the fixture is tracked under `scripts/fixtures/orchestrator-replay/`.
 
-Replay fixture manifest (sha256 of MANIFEST.sha256): 10cc808e8ee6ee465b152c9cc51669c48cef06865277772522f6489d3a8092ac
+Replay fixture manifest (sha256 of MANIFEST.sha256): f784dce168fd79270de27d5eee6869f8458055f524d149743390590760b9e766
 
 Replay parameters: model claude-sonnet-5-5, effort medium, tool claude 2.1.345 (Claude Code), 3 runs per cell (4 duties, 2 texts, 3 runs: 24 sessions), order old, new, old, new, old, new for each duty.

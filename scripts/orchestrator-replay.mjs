@@ -8,8 +8,9 @@
 // tool only; the owner starts the real one (docs/ci.md, "Orchestrator replay runner").
 //
 // Commands: manifest (--write | --verify), toy, prepare, check, settings-check, stage, commands, run, pilot, read.
-// Exit codes: 0 done; 1 `check` found the run invalid; 2 usage; 3 an input cannot be read or is not what it must be; 6 the start is refused (manifest, text,
-// tool version, settings, a folder that is not new); 7 the tool failed, so the sequence stopped (no sandbox, no run).
+// Exit codes: 0 done; 1 `check` found the run invalid; 2 usage; 3 an input cannot be read or is not what it must be (and any exception of the reading that was not
+// foreseen: a fixed code is printed, never its message, its stack or a path); 6 the start is refused (manifest, text, tool version, settings, a folder that is not
+// new); 7 the tool failed, so the sequence stopped (no sandbox, no run); 8 any other exception of the runner (a fixed code, no text).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
-const STATUS = { invalid: 1, usage: 2, input: 3, refused: 6, tool: 7 };
+const STATUS = { invalid: 1, usage: 2, input: 3, refused: 6, tool: 7, internal: 8 };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const FIXTURE_DIR = path.join(HERE, 'fixtures', 'orchestrator-replay');
@@ -46,13 +47,14 @@ const readJson = (file, what) => { try { return JSON.parse(readText(file, what))
 const fixture = () => readJson(path.join(FIXTURE_DIR, 'fixture.json'), 'the fixture');
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_OPTIONAL_LOCKS: '0' };
 const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: GIT_ENV, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+// The median of plain numbers (the context figures, which are observed and never decide a verdict). The medians that decide are exact (see `medianTwice`).
 const median = numbers => {
   const sorted = [...numbers].sort((a, b) => a - b);
   const middle = sorted.length >> 1;
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
-const round9 = value => Number(value.toFixed(9));
 const whole = value => Number.isSafeInteger(value) && value >= 0;
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // ---- Arguments --------------------------------------------------------------------------------------------------------------
 
@@ -73,7 +75,7 @@ function parseArguments(argv) {
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i];
     if ((BOOLEAN_FLAGS[command] ?? []).includes(flag)) { options[flag.slice(2)] = true; continue; }
-    if (!VALUE_FLAGS[command].includes(flag)) return refuse(STATUS.usage, `unknown option ${flag} for ${command}`);
+    if (!VALUE_FLAGS[command].includes(flag)) return refuse(STATUS.usage, `unknown option ${/^--[a-z0-9-]{1,32}$/.test(flag) ? flag : UNRECOGNIZED} for ${command}`);
     if (i + 1 >= rest.length || rest[i + 1].startsWith('--')) return refuse(STATUS.usage, `${flag} needs a value`);
     options[flag.slice(2).replaceAll('-', '_')] = rest[++i];
   }
@@ -674,25 +676,43 @@ function judgeRun({ duty, runDir, transcriptFile, result }) {
   const failed = checks.filter(c => !c.ok).map(c => c.id);
   const reasons = [...launchReasons(transcript, runDir), ...boundaryReasons(runDir, pre), ...failed.map(id => `end_state:${id}`)];
   const contexts = transcript.contexts;
-  const resultUsage = result?.usage ? Object.fromEntries(['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].map(key => [key, result.usage[key] ?? null])) : null;
-  const agrees = resultUsage !== null && Object.entries(resultUsage).every(([key, value]) => value === transcript.usage[key]);
+  // The figures of the tool result are whole numbers or null (a figure that is not a whole number is no figure): the record holds nothing else, and the agreements are
+  // the two definitions that the reader recomputes (usageAgrees and turnsAgree).
+  const resultUsage = isPlainObject(result?.usage) ? Object.fromEntries(RESULT_KEYS.map(key => [key, whole(result.usage[key]) ? result.usage[key] : null])) : null;
+  const resultTurns = whole(result?.num_turns) ? result.num_turns : null;
   return {
     format: 'acoder-replay-check/1', valid: reasons.length === 0, reasons, failed, checks, duty, text: info.text, session_id: info.session_id, calls: transcript.calls, usage: transcript.usage,
     by_model: transcript.byModel, split_missing_calls: transcript.splitMissing, context_first: contexts[0] ?? null, context_last: contexts.at(-1) ?? null, context_max: contexts.length ? Math.max(...contexts) : null,
-    result_usage: resultUsage, result_turns: Number.isInteger(result?.num_turns) ? result.num_turns : null, usage_agrees: agrees, turns_agree: result?.num_turns === transcript.calls, info,
+    result_usage: resultUsage, result_turns: resultTurns, usage_agrees: usageAgrees(resultUsage, transcript.usage), turns_agree: turnsAgree(resultTurns, transcript.calls), info,
   };
 }
 
 // ---- The records and the reading --------------------------------------------------------------------------------------------
 
-function recordOf(verdict, { runId, position, toolVersion, manifest, fx, reasonOverride = null }) {
-  const reason = reasonOverride ?? verdict.reasons[0] ?? null;
+const RESULT_KEYS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+const USAGE_KEYS = Object.keys(emptyUsage());
+// The two agreements, one definition for the writer and for the reader: the result of the tool holds the four figures of the transcript, and its turns are its calls.
+const usageAgrees = (resultUsage, usage) => resultUsage !== null && typeof resultUsage === 'object' && usage !== null && typeof usage === 'object' && RESULT_KEYS.every(key => resultUsage[key] === usage[key]);
+const turnsAgree = (resultTurns, calls) => resultTurns === calls;
+
+// The one function that makes a run record, from its own fields. The runner's writer calls it with what it measured; the reader calls it with the fields that a record
+// holds, and a record is accepted only when the result is the record itself (S-1). The validity and the two agreements are never taken from the fields: they are derived.
+function buildRecord(f) {
   return {
-    format: RECORD_FORMAT, run_id: runId, duty: verdict.duty, text: verdict.text, position, text_commit: verdict.info.text_commit, skill_digest: verdict.info.skill_digest,
-    manifest_sha256: manifest, tool_version: toolVersion, model: fx.parameters.model, effort: fx.parameters.effort, calls: verdict.calls, usage: verdict.usage, by_model: verdict.by_model,
-    split_missing_calls: verdict.split_missing_calls, context_first: verdict.context_first, context_last: verdict.context_last, context_max: verdict.context_max, result_usage: verdict.result_usage,
-    result_turns: verdict.result_turns, usage_agrees: verdict.usage_agrees, turns_agree: verdict.turns_agree, valid: reason === null, reason, failed: verdict.failed,
+    format: RECORD_FORMAT, run_id: f.run_id, duty: f.duty, text: f.text, position: f.position, text_commit: f.text_commit, skill_digest: f.skill_digest, manifest_sha256: f.manifest_sha256,
+    tool_version: f.tool_version, model: f.model, effort: f.effort, calls: f.calls, usage: f.usage, by_model: f.by_model, split_missing_calls: f.split_missing_calls,
+    context_first: f.context_first, context_last: f.context_last, context_max: f.context_max, result_usage: f.result_usage, result_turns: f.result_turns,
+    usage_agrees: usageAgrees(f.result_usage, f.usage), turns_agree: turnsAgree(f.result_turns, f.calls), valid: f.reason === null, reason: f.reason, failed: f.failed,
   };
+}
+
+function recordOf(verdict, { runId, position, toolVersion, manifest, fx, reasonOverride = null }) {
+  return buildRecord({
+    run_id: runId, duty: verdict.duty, text: verdict.text, position, text_commit: verdict.info.text_commit, skill_digest: verdict.info.skill_digest, manifest_sha256: manifest, tool_version: toolVersion,
+    model: fx.parameters.model, effort: fx.parameters.effort, calls: verdict.calls, usage: verdict.usage, by_model: verdict.by_model, split_missing_calls: verdict.split_missing_calls,
+    context_first: verdict.context_first, context_last: verdict.context_last, context_max: verdict.context_max, result_usage: verdict.result_usage, result_turns: verdict.result_turns,
+    reason: reasonOverride ?? verdict.reasons[0] ?? null, failed: verdict.failed,
+  });
 }
 
 function readPrices(file) {
@@ -708,57 +728,86 @@ function readPrices(file) {
   return { models, sha256: sha256(readFileSync(file)) };
 }
 
-// The per-model breakdown of a run adds up to what the run recorded: an object of models, each with whole calls and whole usage in every category, whose sums are the
-// recorded calls and the recorded usage, category by category. A run that fails this has no price: a missing, empty or partial breakdown would be charged less than the
-// run used, and zero for a run that did work.
-function modelTotalsMatch(record) {
-  const byModel = record.by_model;
-  if (byModel === null || typeof byModel !== 'object' || Array.isArray(byModel)) return false;
-  const total = emptyUsage();
-  const fields = Object.keys(total);
-  let calls = 0;
-  for (const entry of Object.values(byModel)) {
-    if (!whole(entry?.calls) || !fields.every(key => whole(entry?.usage?.[key]))) return false;
-    calls += entry.calls;
-    for (const key of fields) total[key] += entry.usage[key];
-  }
-  return calls === record.calls && fields.every(key => total[key] === record.usage[key]);
+// ---- Exact money (S-2) -------------------------------------------------------------------------------------------------------
+// No decision of the reading is made on a floating point number. A rate is a decimal of at most 6 whole and 6 fractional digits, taken as the integer of its millionths of
+// a dollar per million tokens (units); a cost is the integer sum of tokens times units, in picodollars (10^-12 USD); a median is kept as twice its value (an integer);
+// the comparison is made on those integers; the printed dollars are a rendering of the exact value (renderDecimal).
+const PICO = 10n ** 12n;
+
+// The units of one rate (the rate times 10^6) as a BigInt, or null when the rate is not a finite non-negative number that is written as such a decimal. The text of the
+// number is its shortest round-trip form, so 0.1 is 0.1 and 0.30000000000000004 has seventeen fractional digits and is refused.
+function rateUnits(rate) {
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0) return null;
+  const found = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(rate));
+  if (found === null) return null;
+  const digits = BigInt(found[1] + (found[2] ?? ''));
+  const shift = Number(found[3] ?? 0) - (found[2] ?? '').length + 6;
+  let units;
+  if (digits === 0n) units = 0n;
+  else if (shift > 12 || shift < -40) return null;
+  else if (shift >= 0) units = digits * 10n ** BigInt(shift);
+  else if (digits % 10n ** BigInt(-shift) === 0n) units = digits / 10n ** BigInt(-shift);
+  else return null;
+  return units < PICO ? units : null;
 }
 
-// The price entry of a model, or null when there is no price file, no entry for the model (an own key only) or an entry with a rate that is not a number.
+// The price entry of a model in units, or null when there is no price file, the key is not a closed model id, there is no entry for it (an own key only) or a rate is
+// missing, not a number or not a bounded decimal.
 function priceOf(prices, model) {
-  const price = prices !== null && Object.hasOwn(prices.models, model) ? prices.models[model] : null;
-  return price === null || PRICE_KEYS.some(key => typeof price[key] !== 'number') ? null : price;
+  if (prices === null || !MODEL_ID.test(model) || !Object.hasOwn(prices.models, model)) return null;
+  const units = {};
+  for (const key of PRICE_KEYS) {
+    units[key] = rateUnits(prices.models[model][key]);
+    if (units[key] === null) return null;
+  }
+  return units;
 }
 
-// Gross list cost of one run: each category of each model charged once, the 5m and 1h cache writes at their own rates; null when a rate or the split is missing, or
-// when the breakdown by model does not add up to the recorded usage.
-function costOf(record, prices) {
-  if (prices === null || !modelTotalsMatch(record)) return null;
-  if (!splitComplete(record)) return null;
-  let total = 0;
+// Gross list cost of one run in picodollars: each category of each model charged once, the 5m and 1h cache writes at their own rates; null when a rate or the split is
+// missing, when the usage and the breakdown of the record are not exact, or when a model of the breakdown has no price.
+function costOf(record, prices, usageExact) {
+  if (prices === null || !usageExact || !splitComplete(record)) return null;
+  let total = 0n;
   for (const [model, entry] of Object.entries(record.by_model)) {
     const price = priceOf(prices, model);
     if (price === null) return null;
-    const u = entry.usage;
-    total += u.input_tokens * price.input / 1e6;
-    total += u.output_tokens * price.output / 1e6;
-    total += (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;
-    total += u.cache_read_input_tokens * price.cache_read / 1e6;
+    const tokens = key => BigInt(entry.usage[key]);
+    total += tokens('input_tokens') * price.input + tokens('output_tokens') * price.output + tokens('cache_write_5m_tokens') * price.cache_write_5m
+      + tokens('cache_write_1h_tokens') * price.cache_write_1h + tokens('cache_read_input_tokens') * price.cache_read;
   }
-  return round9(total);
+  return total;
 }
 
-const stats = values => (values.length === 0 ? { median: null, min: null, max: null } : { median: median(values), min: Math.min(...values), max: Math.max(...values) });
+// A non-negative exact fraction as a JSON number, rounded half up at `decimals` places: the only place where an exact value becomes a float, and only to be printed.
+function renderDecimal(numerator, denominator, decimals) {
+  const scaled = (numerator * 10n ** BigInt(decimals) * 2n + denominator) / (denominator * 2n);
+  const text = scaled.toString().padStart(decimals + 1, '0');
+  return Number(`${text.slice(0, -decimals)}.${text.slice(-decimals)}`);
+}
+const METRICS = {
+  calls: { value: record => BigInt(record.calls), one: 1n, decimals: 9 },
+  cost: { value: null, one: PICO, decimals: 12 },
+};
+const printValue = (metric, value) => (value === null ? null : renderDecimal(value, METRICS[metric].one, METRICS[metric].decimals));
+const printTwice = (metric, twice) => (twice === null ? null : renderDecimal(twice, 2n * METRICS[metric].one, METRICS[metric].decimals));
+const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// The medians as twice their value, the minimum and the maximum, all integers; null for no values.
+function exactStats(values) {
+  if (values.length === 0) return { twice: null, min: null, max: null };
+  const sorted = [...values].sort(order);
+  const middle = sorted.length >> 1;
+  return { twice: sorted.length % 2 === 1 ? 2n * sorted[middle] : sorted[middle - 1] + sorted[middle], min: sorted[0], max: sorted.at(-1) };
+}
 
 // The noise rule (n = 3, no significance test): per duty and metric, the medians. Any higher median is INCONCLUSIVE pending the owner; the spread is printed
-// and never decides. An improvement is claimed only when the new maximum is below the old minimum.
+// and never decides. An improvement is claimed only when the new maximum is below the old minimum. All comparisons are made on exact integers.
 function verdictOf(old, next, runs, blocked) {
   if (old.length < runs || next.length < runs) return 'NO_RESULT';
   if (blocked) return 'BLOCKED';
-  const [a, b] = [stats(old), stats(next)];
-  if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';
-  if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';
+  const [a, b] = [exactStats(old), exactStats(next)];
+  if (b.twice > a.twice) return 'INCONCLUSIVE';
+  if (b.max < a.min) return 'IMPROVED';
   return 'NOT_HIGHER';
 }
 
@@ -776,46 +825,163 @@ function readRecords(file) {
   return records;
 }
 
-// The closed schema of a run record (what recordOf writes and nothing else), and the checks of the reading that are made before any verdict, each with a fixed code:
-// the grid (four duties, two texts, three runs: every cell filled, none twice, no run outside it), the pinned parameters (the model, the effort and the tool version
-// of every record are the frozen ones, the manifest is one non-empty string shared by all), and no field outside the schema. A record or a set that fails is BLOCKED
-// with the code; no value of a record is printed.
+// ---- Canonical records (S-1) -------------------------------------------------------------------------------------------------
+// A run record is accepted only if it is, key for key and type for type at every depth, the record that buildRecord makes from the fields of the record: the fields are
+// first brought to their closed type (a value that is not of it becomes INVALID, which equals nothing), the record is rebuilt, and every key whose value is not the value
+// of the record is a difference. The differences are told by part; each part has a code that names it (below), and a difference that no code names is a code of its own.
+
+const INVALID = Symbol('not a value of a record');
+const isPlain = isPlainObject;
+const LAUNCH_REASONS = new Set(['tool_timeout', 'tool_failed', 'no_transcript', 'tool_error', 'skill_not_read', 'other_skill_text', 'child_started', 'write_outside_mailbox', 'sandbox_disabled', 'network_tool']);
+const BOUNDARY_REASON = /^boundary_changed:(?:repo|skill|settings|cwd)$/;
+const checkIdsOf = duty => new Set([...(CHECKS[duty] ?? []), ...COMMON].map(entry => entry.id));
+const allCheckIds = () => new Set([...Object.keys(CHECKS).flatMap(duty => [...checkIdsOf(duty)])]);
+// A fixed reason code of a run: a launch or tool reason, a boundary reason, or the id of an end-state check of any duty.
+const isReasonCode = value => typeof value === 'string' && (LAUNCH_REASONS.has(value) || BOUNDARY_REASON.test(value) || (value.startsWith('end_state:') && allCheckIds().has(value.slice('end_state:'.length))));
+
+const usageFields = value => (isPlain(value) && USAGE_KEYS.every(key => whole(value[key])) ? Object.fromEntries(USAGE_KEYS.map(key => [key, value[key]])) : INVALID);
+// A breakdown: every model has whole calls and the six whole usage figures and nothing else; a model with usage has at least one call; the models add up to the record.
+function breakdownFields(value, calls, usage) {
+  if (!isPlain(value) || calls === INVALID || usage === INVALID) return INVALID;
+  const entries = Object.entries(value).map(([model, entry]) => {
+    if (!isPlain(entry)) return [model, INVALID];
+    const own = usageFields(entry.usage);
+    const idle = own !== INVALID && USAGE_KEYS.every(key => own[key] === 0);
+    return [model, { calls: whole(entry.calls) && (entry.calls > 0 || idle) ? entry.calls : INVALID, usage: own }];
+  });
+  const sound = entries.every(([, entry]) => entry !== INVALID && entry.calls !== INVALID && entry.usage !== INVALID);
+  const adds = sound && entries.reduce((sum, [, entry]) => sum + entry.calls, 0) === calls && USAGE_KEYS.every(key => entries.reduce((sum, [, entry]) => sum + entry.usage[key], 0) === usage[key]);
+  return adds ? Object.fromEntries(entries) : INVALID;
+}
+
+function canonicalFields(record, fx) {
+  const parameters = fx.parameters;
+  const duty = typeof record.duty === 'string' && Object.hasOwn(fx.duties, record.duty) ? record.duty : INVALID;
+  const text = TEXTS.includes(record.text) ? record.text : INVALID;
+  const suffix = /-([1-9][0-9]{0,2})$/.exec(typeof record.run_id === 'string' ? record.run_id : '');
+  const n = suffix === null ? 0 : Number(suffix[1]);
+  const cell = duty !== INVALID && text !== INVALID && n >= 1 && n <= parameters.runs_per_cell;
+  const calls = whole(record.calls) ? record.calls : INVALID;
+  const usage = usageFields(record.usage);
+  const contexts = [record.context_first, record.context_last, record.context_max];
+  const contextsOk = calls === 0 ? contexts.every(value => value === null) : calls !== INVALID && contexts.every(whole) && record.context_max >= record.context_first && record.context_max >= record.context_last;
+  const resultUsage = record.result_usage === null ? null : isPlain(record.result_usage)
+    ? Object.fromEntries(RESULT_KEYS.map(key => [key, record.result_usage[key] === null || whole(record.result_usage[key]) ? record.result_usage[key] : INVALID])) : INVALID;
+  const ids = duty === INVALID ? new Set() : checkIdsOf(duty);
+  let failed = Array.isArray(record.failed) && record.failed.every(id => typeof id === 'string' && ids.has(id)) && new Set(record.failed).size === record.failed.length ? [...record.failed] : INVALID;
+  // The writer's reasons come first from the launch, then the boundary, then the failed checks in order: a failed check is always a reason, and an end-state reason that comes
+  // first is the first failed check.
+  if (failed !== INVALID && failed.length > 0 && record.reason === null) failed = INVALID;
+  const reasonOk = record.reason === null || (isReasonCode(record.reason) && (!record.reason.startsWith('end_state:') || (failed !== INVALID && failed[0] === record.reason.slice('end_state:'.length))));
+  const same = (value, expected) => (value === expected ? value : INVALID);
+  return {
+    run_id: cell ? `${duty}-${text}-${n}` : INVALID, duty, text, position: cell ? parameters.order.map((entry, index) => (entry === text ? index : -1)).filter(index => index >= 0)[n - 1] : INVALID,
+    text_commit: typeof record.text_commit === 'string' && FULL.test(record.text_commit) ? record.text_commit : INVALID,
+    skill_digest: typeof record.skill_digest === 'string' && FULL.test(record.skill_digest) ? record.skill_digest : INVALID,
+    manifest_sha256: typeof record.manifest_sha256 === 'string' && /^[0-9a-f]{64}$/.test(record.manifest_sha256) ? record.manifest_sha256 : INVALID,
+    tool_version: same(record.tool_version, parameters.tool_version), model: same(record.model, parameters.model), effort: same(record.effort, parameters.effort),
+    calls, usage, by_model: breakdownFields(record.by_model, calls, usage), split_missing_calls: whole(record.split_missing_calls) ? record.split_missing_calls : INVALID,
+    context_first: contextsOk ? record.context_first : INVALID, context_last: contextsOk ? record.context_last : INVALID, context_max: contextsOk ? record.context_max : INVALID,
+    result_usage: resultUsage, result_turns: record.result_turns === null || whole(record.result_turns) ? record.result_turns : INVALID, reason: reasonOk ? record.reason : INVALID, failed,
+  };
+}
+
+const PARTS = {
+  cell: ['run_id', 'duty', 'text', 'position'], identity: ['text_commit', 'skill_digest'], parameters: ['model', 'effort', 'tool_version', 'manifest_sha256'],
+  usage: ['calls', 'usage', 'by_model'], split: ['split_missing_calls'], evidence: ['context_first', 'context_last', 'context_max', 'result_usage', 'result_turns', 'usage_agrees', 'turns_agree'],
+  verdict: ['valid', 'reason', 'failed'],
+};
+const partOf = key => Object.keys(PARTS).find(part => PARTS[part].includes(key)) ?? 'schema';
+
+// The parts of a record that are not those of its canonical form: a key that one has and the other has not, or a value that is not the same value of the same type.
+function differences(record, fx) {
+  const canonical = buildRecord(canonicalFields(record, fx));
+  const found = new Set();
+  for (const key of new Set([...Object.keys(canonical), ...Object.keys(record)])) {
+    if (!Object.hasOwn(canonical, key) || !Object.hasOwn(record, key) || !isDeepStrictEqual(canonical[key], record[key])) found.add(partOf(key));
+  }
+  return found;
+}
+
+// The closed schema of a run record, and the checks of the reading that are made before any verdict, each with a fixed code: the grid (four duties, two texts, three runs:
+// every cell filled by a record that is its cell, none twice, no run outside it), the pinned parameters (the model, the effort and the tool version of every record are the
+// frozen ones, the manifest is one 64-digit hex string shared by all), and no field outside the schema. A record or a set that fails is BLOCKED with the code; no value of a
+// record is printed.
 const RECORD_FIELDS = new Set(['format', 'run_id', 'duty', 'text', 'position', 'text_commit', 'skill_digest', 'manifest_sha256', 'tool_version', 'model', 'effort', 'calls', 'usage', 'by_model',
   'split_missing_calls', 'context_first', 'context_last', 'context_max', 'result_usage', 'result_turns', 'usage_agrees', 'turns_agree', 'valid', 'reason', 'failed']);
 
-function schemaBlockers(unique, fx) {
+function schemaBlockers(unique, fx, diff) {
   const runs = fx.parameters.runs_per_cell;
   const duties = Object.keys(fx.duties);
   const found = [];
-  const cellIds = (duty, text) => unique.filter(record => record.duty === duty && record.text === text).map(record => record.run_id);
+  const cellIds = (duty, text) => unique.filter(record => record.duty === duty && record.text === text && !diff.get(record).has('cell')).map(record => record.run_id);
   const wanted = (duty, text) => Array.from({ length: runs }, (_, index) => `${duty}-${text}-${index + 1}`);
   const filled = duties.every(duty => TEXTS.every(text => { const ids = cellIds(duty, text); return ids.length === runs && wanted(duty, text).every(id => ids.includes(id)); }));
   if (unique.length !== duties.length * TEXTS.length * runs || !filled) found.push('runs_missing');
   for (const field of ['model', 'effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);
   const manifests = unique.map(record => record.manifest_sha256);
-  if (manifests.some(value => typeof value !== 'string' || value === '') || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');
+  if (manifests.some(value => typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');
   if (unique.some(record => Object.keys(record).some(key => !RECORD_FIELDS.has(key)))) found.push('record_schema:unexpected_field');
   return found;
 }
 
 // The cache writes of a run that has a split: the 5m and the 1h writes of each model add up to the creation total of that model, and no call lacks its split. The
-// breakdown has been checked (modelTotalsMatch), so the models add up to the record, and so do the writes of the record.
+// breakdown has been checked (the usage part of the record is canonical), so the models add up to the record, and so do the writes of the record.
 const writesBalance = usage => usage.cache_write_1h_tokens + usage.cache_write_5m_tokens === usage.cache_creation_input_tokens;
 const splitComplete = record => record.split_missing_calls === 0 && Object.values(record.by_model).every(entry => writesBalance(entry.usage));
+
+// ---- The output sanitizer (S-3) ----------------------------------------------------------------------------------------------
+// Every string that leaves the reader is a fixed code, a fixed text of this file, or one of the closed ids: a run id of the grid, a duty of the fixture, a text, a model id of
+// the closed pattern, a reason code. A value of a record that is none of them is the fixed placeholder, and the records that had one are counted.
+
+const NOT_MEASURED = ['long-session context growth: NOT measured by this replay (each duty starts at the start context of its text)', 'idle-wait cache rewrites: NOT measured by this replay'];
+const NOTE = 'The spread is descriptive evidence and never a pass; a higher median is INCONCLUSIVE pending the owner.';
+const RESULT_FORMAT = 'acoder-replay-result/1';
+const CLOSED_TEXT = /^[A-Za-z0-9._:-]{1,120}$/;
+
+function sanitizer(fx) {
+  const duties = Object.keys(fx.duties);
+  const runIds = new Set(duties.flatMap(duty => TEXTS.flatMap(text => Array.from({ length: fx.parameters.runs_per_cell }, (_, index) => `${duty}-${text}-${index + 1}`))));
+  const replaced = new Set();
+  const shown = (record, value, allowed) => {
+    if (value === null || (typeof value === 'string' && allowed(value))) return value;
+    replaced.add(record);
+    return UNRECOGNIZED;
+  };
+  return {
+    run: record => shown(record, record.run_id, value => runIds.has(value)),
+    duty: record => shown(record, record.duty, value => duties.includes(value)),
+    reason: record => shown(record, record.reason, isReasonCode),
+    replaced: () => replaced.size,
+  };
+}
+
+// The last gate: no string of the result is anything else than a fixed text or a closed text without a slash, a space or a quote, and no number is not finite (JSON
+// would print it as null). The result that fails is not printed: the reading is an exception, which the command prints as a fixed code.
+function closedOutput(value) {
+  if (typeof value === 'string') { if (value !== NOTE && value !== RESULT_FORMAT && !NOT_MEASURED.includes(value) && !CLOSED_TEXT.test(value)) throw new Error('output'); }
+  else if (typeof value === 'number') { if (!Number.isFinite(value)) throw new Error('output'); }
+  else if (Array.isArray(value)) value.forEach(closedOutput);
+  else if (value !== null && typeof value === 'object') for (const [key, inner] of Object.entries(value)) { closedOutput(key); closedOutput(inner); }
+  else if (value !== null && typeof value !== 'boolean') throw new Error('output');
+  return value;
+}
 
 function reading(records, prices, resolutions) {
   const fx = fixture();
   const runs = fx.parameters.runs_per_cell;
   const duties = Object.keys(fx.duties);
   const blockers = [];
+  const printable = sanitizer(fx);
   const seen = new Set();
   const unique = [];
   for (const record of records) {
-    if (seen.has(record.run_id)) { blockers.push(`duplicate_run:${record.run_id}`); continue; }
+    if (seen.has(record.run_id)) { blockers.push(`duplicate_run:${printable.run(record)}`); continue; }
     seen.add(record.run_id);
     unique.push(record);
   }
-  blockers.push(...schemaBlockers(unique, fx));
+  const diff = new Map(unique.map(record => [record, differences(record, fx)]));
+  blockers.push(...schemaBlockers(unique, fx, diff));
   // The two texts: every run of an arm carries the one pinned commit and the one skill-tree digest of that arm (a full id each), and the arms are two texts,
   // so they share neither the commit nor the tree. Any other mix (a foreign run, a missing or malformed identity, two arms of one text) is named and blocks.
   const identities = TEXTS.map(text => {
@@ -829,15 +995,16 @@ function reading(records, prices, resolutions) {
   if (identities.every(identity => identity !== null) && (identities[0].commit === identities[1].commit || identities[0].digest === identities[1].digest)) blockers.push('not_comparable:arms_share_text');
   const resolved = (record, field) => resolutions.some(entry => entry.run_id === record.run_id && entry.field === field);
   const invalid = unique.filter(record => record.valid !== true);
-  for (const record of invalid) blockers.push(`invalid_run:${record.run_id}`);
+  for (const record of invalid) blockers.push(`invalid_run:${printable.run(record)}`);
   const good = unique.filter(record => record.valid === true);
+  // The agreements are recomputed from the figures of the record, never read from its flags; a flag that is not what the figures say is a difference of the record (below).
   for (const record of good) {
-    if (record.usage_agrees !== true && !resolved(record, 'usage')) blockers.push(`usage_disagreement:${record.run_id}`);
-    if (record.turns_agree !== true && !resolved(record, 'turns')) blockers.push(`turns_disagreement:${record.run_id}`);
+    if (!usageAgrees(record.result_usage, record.usage) && !resolved(record, 'usage')) blockers.push(`usage_disagreement:${printable.run(record)}`);
+    if (!turnsAgree(record.result_turns, record.calls) && !resolved(record, 'turns')) blockers.push(`turns_disagreement:${printable.run(record)}`);
   }
   // A run of a duty always makes calls: a run with none is not a valid run of D7, however it is priced.
-  for (const record of good) if (record.calls < 1) blockers.push(`run_without_calls:${record.run_id}`);
-  const costs = new Map(good.map(record => [record.run_id, costOf(record, prices)]));
+  for (const record of good) if (record.calls < 1) blockers.push(`run_without_calls:${printable.run(record)}`);
+  const costs = new Map(good.map(record => [record, costOf(record, prices, !diff.get(record).has('usage'))]));
   // A model that is named is a closed model id; any other key of a breakdown is the fixed placeholder, and the keys it replaced are counted.
   let unrecognized = 0;
   const unpriced = model => {
@@ -846,30 +1013,44 @@ function reading(records, prices, resolutions) {
     if (!blockers.includes(`price_null:${shown}`)) blockers.push(`price_null:${shown}`);
   };
   for (const record of good) {
-    if (costs.get(record.run_id) !== null) continue;
-    if (!modelTotalsMatch(record)) {
+    if (costs.get(record) !== null) continue;
+    if (diff.get(record).has('usage')) {
       // The run has no price whatever the rates are; a model of its breakdown that has no price either is named as well (a breakdown of models that are not priced is two defects).
-      blockers.push(`model_usage_incomplete:${record.run_id}`);
-      if (record.by_model !== null && typeof record.by_model === 'object' && !Array.isArray(record.by_model)) {
-        for (const model of Object.keys(record.by_model)) if (priceOf(prices, model) === null) unpriced(model);
-      }
-    } else if (!splitComplete(record)) blockers.push(`split_incomplete:${record.run_id}`);
+      blockers.push(`model_usage_incomplete:${printable.run(record)}`);
+      if (isPlain(record.by_model)) for (const model of Object.keys(record.by_model)) if (priceOf(prices, model) === null) unpriced(model);
+    } else if (!splitComplete(record)) blockers.push(`split_incomplete:${printable.run(record)}`);
     else for (const model of Object.keys(record.by_model)) unpriced(model);
   }
   if (unrecognized > 0) blockers.push(`unrecognized_model_ids:${unrecognized}`);
+  // A valid record that is not its canonical form: the parts that have a code of their own are named by it above (the grid, the pinned parameters, the identity of the
+  // arms, the unexpected field, the breakdown); the evidence (turns, usage, contexts) and the verdict (reason, failed checks) of a valid run have this one, and so has a
+  // part whose own code is not among the blockers.
+  const named = {
+    schema: () => blockers.includes('record_schema:unexpected_field'), cell: () => blockers.includes('runs_missing'), identity: record => blockers.includes(`not_comparable:${record.text}_text_identity`),
+    parameters: () => blockers.some(blocker => /^not_comparable:(?:model|effort|tool_version|manifest_sha256)$/.test(blocker)), usage: record => blockers.includes(`model_usage_incomplete:${printable.run(record)}`), split: record => blockers.includes(`split_incomplete:${printable.run(record)}`),
+    evidence: () => false, verdict: () => false,
+  };
+  for (const record of good) if ([...diff.get(record)].some(part => !named[part](record))) blockers.push(`record_not_canonical:${printable.run(record)}`);
   const result = { duties: {}, inconclusive: [] };
+  const exact = {};
   for (const duty of duties) {
     const mine = good.filter(record => record.duty === duty);
     const entry = { valid: {}, context: null };
     const arms = {};
     for (const text of TEXTS) { arms[text] = mine.filter(record => record.text === text); entry.valid[text] = arms[text].length; }
-    for (const [metric, valueOf] of [['calls', record => record.calls], ['cost', record => costs.get(record.run_id)]]) {
+    exact[duty] = {};
+    for (const metric of ['calls', 'cost']) {
+      const valueOf = metric === 'calls' ? METRICS.calls.value : record => costs.get(record);
       const values = Object.fromEntries(TEXTS.map(text => [text, arms[text].map(valueOf)]));
       const blocked = metric === 'cost' && TEXTS.some(text => values[text].some(value => value === null));
-      const a = stats(blocked ? [] : values.old);
-      const b = stats(blocked ? [] : values.new);
+      const a = exactStats(blocked ? [] : values.old);
+      const b = exactStats(blocked ? [] : values.new);
       const verdict = verdictOf(values.old, values.new, runs, blocked);
-      entry[metric] = { old: values.old, new: values.new, median_old: a.median, median_new: b.median, min_old: a.min, max_old: a.max, min_new: b.min, max_new: b.max, verdict };
+      exact[duty][metric] = { old: a.twice, new: b.twice };
+      entry[metric] = {
+        old: values.old.map(value => printValue(metric, value)), new: values.new.map(value => printValue(metric, value)), median_old: printTwice(metric, a.twice), median_new: printTwice(metric, b.twice),
+        min_old: printValue(metric, a.min), max_old: printValue(metric, a.max), min_new: printValue(metric, b.min), max_new: printValue(metric, b.max), verdict,
+      };
       if (verdict === 'INCONCLUSIVE') result.inconclusive.push(`${duty}:${metric}`);
     }
     const contexts = Object.fromEntries(TEXTS.map(text => [text, arms[text].map(record => record.context_max).filter(value => Number.isFinite(value))]));
@@ -882,19 +1063,22 @@ function reading(records, prices, resolutions) {
   if (blockers.length === 0) {
     for (const [duty, entry] of Object.entries(result.duties)) for (const metric of ['calls', 'cost']) if (['NO_RESULT', 'BLOCKED'].includes(entry[metric].verdict)) blockers.push(`no_real_verdict:${duty}:${metric}`);
   }
-  const medianOf = (duty, metric, text) => result.duties[duty][metric][`median_${text}`];
-  const sumOf = (row, metric, text) => { const values = row.duties.map(duty => medianOf(duty, metric, text)); return values.some(value => value === null) ? null : round9(values.reduce((sum, value) => sum + value, 0)); };
-  const rowOf = row => ({ id: row.id, kind: row.kind ?? 'STAGE', duties: row.duties, calls: { old: sumOf(row, 'calls', 'old'), new: sumOf(row, 'calls', 'new') }, cost: { old: sumOf(row, 'cost', 'old'), new: sumOf(row, 'cost', 'new') } });
-  const rows = fx.tickets.rows.map(rowOf);
-  const perTicket = metric => Object.fromEntries(TEXTS.map(text => [text, rows.some(row => row[metric][text] === null) ? null : round9(rows.reduce((sum, row) => sum + row[metric][text], 0) / fx.tickets.denominator)]));
+  if (printable.replaced() > 0) blockers.push(`unrecognized_values:${printable.replaced()}`);
+  // The sum of the medians of the duties of a row, as twice its value, or null when a duty has no median.
+  const twiceOf = (row, metric, text) => { const values = row.duties.map(duty => exact[duty][metric][text]); return values.some(value => value === null) ? null : values.reduce((sum, value) => sum + value, 0n); };
+  const rowsOf = row => ({ id: row.id, kind: row.kind ?? 'STAGE', duties: row.duties, twice: Object.fromEntries(['calls', 'cost'].map(metric => [metric, Object.fromEntries(TEXTS.map(text => [text, twiceOf(row, metric, text)]))])) });
+  const printRow = row => ({ id: row.id, kind: row.kind, duties: row.duties, calls: Object.fromEntries(TEXTS.map(text => [text, printTwice('calls', row.twice.calls[text])])), cost: Object.fromEntries(TEXTS.map(text => [text, printTwice('cost', row.twice.cost[text])])) });
+  const rows = fx.tickets.rows.map(rowsOf);
+  const denominator = BigInt(fx.tickets.denominator);
+  const perTicket = metric => Object.fromEntries(TEXTS.map(text => [text, rows.some(row => row.twice[metric][text] === null) ? null
+    : renderDecimal(rows.reduce((sum, row) => sum + row.twice[metric][text], 0n), 2n * METRICS[metric].one * denominator, 9)]));
   const status = blockers.length > 0 ? 'BLOCKED' : result.inconclusive.length > 0 ? 'INCONCLUSIVE' : 'MET';
-  return {
-    format: 'acoder-replay-result/1', d7: { status, blockers, inconclusive: result.inconclusive }, duties: result.duties, tickets: [...rows, ...fx.tickets.stage_rows.map(rowOf)],
+  return closedOutput({
+    format: RESULT_FORMAT, d7: { status, blockers: [...new Set(blockers)], inconclusive: result.inconclusive }, duties: result.duties, tickets: [...rows, ...fx.tickets.stage_rows.map(rowsOf)].map(printRow),
     per_ticket: { denominator: fx.tickets.denominator, calls: perTicket('calls'), cost: perTicket('cost') }, prices_sha256: prices?.sha256 ?? null, runs: unique.length,
-    invalid: invalid.map(record => ({ run_id: record.run_id, duty: record.duty, text: record.text, reason: record.reason })),
-    not_measured: ['long-session context growth: NOT measured by this replay (each duty starts at the start context of its text)', 'idle-wait cache rewrites: NOT measured by this replay'],
-    note: 'The spread is descriptive evidence and never a pass; a higher median is INCONCLUSIVE pending the owner.',
-  };
+    invalid: invalid.map(record => ({ run_id: printable.run(record), duty: printable.duty(record), text: record.text, reason: printable.reason(record) })),
+    not_measured: NOT_MEASURED, note: NOTE,
+  });
 }
 
 function readCommand(options) {
@@ -905,6 +1089,8 @@ function readCommand(options) {
   if (options.resolutions !== undefined) {
     const file = readJson(options.resolutions, 'the resolutions file');
     if (file?.format !== 'acoder-replay-resolutions/1' || !Array.isArray(file.resolved)) refuse(STATUS.input, 'the resolutions file is not acoder-replay-resolutions/1');
+    // An entry is {run_id, field}: a run id that is a string and a field that is usage or turns. Nothing else is matched against a record.
+    if (file.resolved.some(entry => !isPlainObject(entry) || typeof entry.run_id !== 'string' || !['usage', 'turns'].includes(entry.field))) refuse(STATUS.input, 'the resolutions file has an entry that is not {run_id, field}');
     resolutions = file.resolved;
   }
   return `${JSON.stringify(reading(records, prices, resolutions), null, 1)}\n`;
@@ -974,10 +1160,10 @@ function runCommand(options, pilot) {
     if (problems.length > 0) refuse(STATUS.refused, `no sandbox, no run: ${problems.join('; ')}`);
     const started = spawnSync(tool, prepared.argv, { cwd: prepared.cwd, env: process.env, encoding: 'utf8', timeout: fx.parameters.timeout_seconds * 1000, maxBuffer: 1 << 28 });
     const base = { runId, position: step.position, toolVersion: fx.parameters.tool_version, manifest: manifestNow, fx };
-    const stub = (reason, extra = {}) => ({
-      format: RECORD_FORMAT, run_id: runId, duty: step.duty, text: step.text, position: step.position, text_commit: texts[step.text].commit, skill_digest: texts[step.text].digest, manifest_sha256: manifestNow,
-      tool_version: fx.parameters.tool_version, model: fx.parameters.model, effort: fx.parameters.effort, calls: 0, usage: emptyUsage(), by_model: {}, split_missing_calls: 0, context_first: null, context_last: null,
-      context_max: null, result_usage: null, result_turns: null, usage_agrees: false, turns_agree: false, valid: false, reason, failed: [], ...extra,
+    const stub = reason => buildRecord({
+      run_id: runId, duty: step.duty, text: step.text, position: step.position, text_commit: texts[step.text].commit, skill_digest: texts[step.text].digest, manifest_sha256: manifestNow,
+      tool_version: fx.parameters.tool_version, model: fx.parameters.model, effort: fx.parameters.effort, calls: 0, usage: emptyUsage(), by_model: {}, split_missing_calls: 0, context_first: null,
+      context_last: null, context_max: null, result_usage: null, result_turns: null, reason, failed: [],
     });
     let result = null;
     try { result = JSON.parse(started.stdout ?? ''); } catch { result = null; }
@@ -1059,11 +1245,18 @@ function execute(argv) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  // Every exception ends as a fixed code: a refusal prints its own fixed message; any other exception prints no message, no stack and no path (an exception of the
+  // reading is an input that was not foreseen, exit 3; any other is exit 8). Nothing is written to the standard output before the command has finished.
   try {
     process.stdout.write(execute(process.argv.slice(2)));
   } catch (error) {
-    if (!(error instanceof Refusal)) throw error;
-    process.stderr.write(`orchestrator-replay: ${error.message}\n`);
-    process.exitCode = error.status;
+    if (error instanceof Refusal) {
+      process.stderr.write(`orchestrator-replay: ${error.message}\n`);
+      process.exitCode = error.status;
+    } else {
+      const reading = process.argv[2] === 'read';
+      process.stderr.write(`orchestrator-replay: ${reading ? 'read_failed' : 'internal_error'}\n`);
+      process.exitCode = reading ? STATUS.input : STATUS.internal;
+    }
   }
 }

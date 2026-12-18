@@ -1270,11 +1270,17 @@ test('R3 the tool runs in a new empty folder, with the frozen argv, and the stub
 const MODEL = 'claude-sonnet-5-5';
 // The two texts of a grid are two different pinned commits with two different skill trees (the old text is a and b, the new text c and d); a test changes one record's own.
 const IDENTITY = { old: { commit: 'a'.repeat(40), digest: 'b'.repeat(40) }, new: { commit: 'c'.repeat(40), digest: 'd'.repeat(40) } };
-const record = ({ duty, text, n, calls = 10, usage = {}, model = MODEL, effort = 'medium', valid = true, reason = null, agrees = true, context = 100000, contextMax = context, tool = '2.1.345', manifest = 'm'.repeat(64), byModel = null, identity = IDENTITY[text] }) => {
+// A run record as the writer of the runner makes it (the canonical form that the reader accepts): the position of its cell in the order A, B, A, B, A, B, a 64-digit hex
+// manifest, the result of the tool with the four figures of the usage when the run `agrees` (one more output token when it does not), the turns of the result equal to the
+// calls, and the three context figures (null when the run made no call).
+const REPLAY_ORDER = ['old', 'new', 'old', 'new', 'old', 'new'];
+const record = ({ duty, text, n, calls = 10, usage = {}, model = MODEL, effort = 'medium', valid = true, reason = null, agrees = true, context = 100000, contextMax = context, tool = '2.1.345', manifest = 'ab'.repeat(32), byModel = null, identity = IDENTITY[text] }) => {
   const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000, ...usage };
+  const result = { input_tokens: u.input_tokens, output_tokens: u.output_tokens + (agrees ? 0 : 1), cache_creation_input_tokens: u.cache_creation_input_tokens, cache_read_input_tokens: u.cache_read_input_tokens };
   return {
-    format: 'acoder-replay-run/1', run_id: `${duty}-${text}-${n}`, duty, text, position: 0, text_commit: identity.commit, skill_digest: identity.digest, manifest_sha256: manifest, tool_version: tool, model, effort,
-    calls, usage: u, by_model: byModel ?? { [model]: { calls, usage: u } }, split_missing_calls: 0, context_first: 1000, context_last: context, context_max: contextMax, result_usage: null, result_turns: calls,
+    format: 'acoder-replay-run/1', run_id: `${duty}-${text}-${n}`, duty, text, position: REPLAY_ORDER.map((entry, index) => (entry === text ? index : -1)).filter(index => index >= 0)[n - 1], text_commit: identity.commit,
+    skill_digest: identity.digest, manifest_sha256: manifest, tool_version: tool, model, effort, calls, usage: u, by_model: byModel ?? { [model]: { calls, usage: u } }, split_missing_calls: 0,
+    context_first: calls === 0 ? null : 1000, context_last: calls === 0 ? null : context, context_max: calls === 0 ? null : contextMax, result_usage: result, result_turns: calls,
     usage_agrees: agrees, turns_agree: true, valid, reason, failed: [],
   };
 };
