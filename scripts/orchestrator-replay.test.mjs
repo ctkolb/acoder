@@ -2096,3 +2096,110 @@ test('R7 F-10 a breakdown that does not add up and holds a model with no price n
   const noPrices = cli(['read', '--records', file]);
   assert.ok(jsonOf(noPrices.stdout).d7.blockers.includes('model_usage_incomplete:F1-new-1') && jsonOf(noPrices.stdout).d7.blockers.includes(`price_null:${MODEL}`));
 });
+
+// ---- R4 and R7, fix round r19: the reading validates every record and the grid before any verdict (F-11 to F-15) --------------------------------------------------------
+
+const blockersOf = (records, options) => jsonOf(readRaw(records, options).stdout).d7.blockers;
+const zeroUsage = () => ({ input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_write_1h_tokens: 0, cache_write_5m_tokens: 0 });
+
+test('R4 F-11 the grid is four duties of three runs of each text: 24 distinct run ids in the wrong cells, a run of a duty that is not one, or a run id that is not its own cell is BLOCKED, never MET', () => {
+  const moved = grid().map(entry => (entry.duty === 'F4' ? { ...entry, duty: 'F3' } : entry));
+  const reassigned = readRecords(moved);
+  assert.equal(reassigned.d7.status, 'BLOCKED');
+  assert.ok(reassigned.d7.blockers.includes('runs_missing'), reassigned.d7.blockers.join());
+  assert.equal(reassigned.duties.F4.calls.verdict, 'NO_RESULT');
+  for (const [what, change] of [
+    ['a run of another text takes the place of a run of its cell', entry => (entry.run_id === 'F2-new-3' ? { ...entry, text: 'old' } : entry)],
+    ['a duty that is not one of the four', entry => (entry.run_id === 'F4-new-3' ? { ...entry, duty: 'F9' } : entry)],
+    ['a run id that is not the run id of its cell', entry => (entry.run_id === 'F1-old-1' ? { ...entry, run_id: 'F1-old-7' } : entry)],
+    ['two runs of one cell with one position and none for the third', entry => (entry.run_id === 'F1-old-3' ? { ...entry, run_id: 'F1-old-2x' } : entry)],
+  ]) {
+    const result = readRecords(grid().map(change));
+    assert.equal(result.d7.status, 'BLOCKED', what);
+    assert.ok(result.d7.blockers.includes('runs_missing'), `${what}: ${result.d7.blockers}`);
+  }
+  assert.equal(readRecords(grid()).d7.status, 'MET', 'the complete grid is still MET');
+});
+
+test('R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones; the manifest is present and shared: a missing, empty, non-string or other value on every record is BLOCKED and named', () => {
+  for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256']) {
+    for (const [what, change] of [['missing', ({ [field]: dropped, ...rest }) => rest], ['null', entry => ({ ...entry, [field]: null })], ['empty', entry => ({ ...entry, [field]: '' })], ['a number', entry => ({ ...entry, [field]: 7 })], ['a list', entry => ({ ...entry, [field]: [entry[field]] })]]) {
+      const blockers = blockersOf(grid().map(change));
+      assert.ok(blockers.includes(`not_comparable:${field}`), `${field} ${what} on every record: ${blockers}`);
+    }
+    const one = blockersOf(grid().map(entry => (entry.run_id === 'F3-old-2' ? (({ [field]: dropped, ...rest }) => rest)(entry) : entry)));
+    assert.ok(one.includes(`not_comparable:${field}`), `${field} missing on one record: ${one}`);
+  }
+  for (const [field, other] of [['model', 'claude-opus-5-5'], ['effort', 'high'], ['tool_version', '2.1.346']]) {
+    const blockers = blockersOf(grid().map(entry => ({ ...entry, [field]: other })));
+    assert.ok(blockers.includes(`not_comparable:${field}`), `${field} equal on every record but not the pinned value: ${blockers}`);
+  }
+});
+
+test('R7 F-13 the count of calls without a cache-write split is a whole number and zero: missing, null, a string, negative, a fraction, an object, or above zero is BLOCKED and names the run, never priced and never MET', () => {
+  for (const bad of [undefined, null, '0', -1, 0.5, { toString: 'x' }, [], 1, 3]) {
+    const run = readRaw(grid().map(entry => {
+      if (entry.run_id !== 'F2-new-2') return entry;
+      const { split_missing_calls: dropped, ...rest } = entry;
+      return bad === undefined ? rest : { ...rest, split_missing_calls: bad };
+    }));
+    assert.equal(run.status, 0, `${JSON.stringify(bad)}: ${run.stderr}`);
+    const result = jsonOf(run.stdout);
+    assert.equal(result.d7.status, 'BLOCKED', JSON.stringify(bad));
+    assert.ok(result.d7.blockers.includes('split_incomplete:F2-new-2'), `${JSON.stringify(bad)}: ${result.d7.blockers}`);
+    assert.equal(result.duties.F2.cost.verdict, 'BLOCKED', JSON.stringify(bad));
+    assert.ok(!stackLine.test(run.stderr), run.stderr);
+  }
+});
+
+test('R7 F-13 the 5m and 1h cache writes of each model add up to the creation total of that model, and the models add up to the record: an allocation that only balances in the sum is BLOCKED', () => {
+  const rate = value => ({ input: 3, output: 15, cache_write_5m: value, cache_write_1h: value, cache_read: 0.3 });
+  const prices = pricesFile(temp(), { [MODEL]: rate(6), cheap: rate(1) });
+  const full = record({ duty: 'F1', text: 'old', n: 1 });
+  const zero = zeroUsage();
+  const cases = [
+    ['6000 one-hour tokens moved to a cheaper model with no creation', { [MODEL]: { calls: 9, usage: { ...full.usage, cache_write_1h_tokens: 0 } }, cheap: { calls: 1, usage: { ...zero, cache_write_1h_tokens: 6000 } } }],
+    ['one model with a creation total above its two writes', { [MODEL]: { calls: 10, usage: { ...full.usage, cache_creation_input_tokens: 10001 } } }],
+  ];
+  for (const [what, byModel] of cases) {
+    const rows = grid().map(entry => (entry.run_id === 'F1-old-1' ? { ...entry, by_model: byModel, usage: Object.fromEntries(Object.keys(entry.usage).map(key => [key, Object.values(byModel).reduce((sum, part) => sum + part.usage[key], 0)])) } : entry));
+    const result = jsonOf(readRaw(rows, { prices }).stdout);
+    assert.equal(result.d7.status, 'BLOCKED', what);
+    assert.ok(result.d7.blockers.includes('split_incomplete:F1-old-1'), `${what}: ${result.d7.blockers}`);
+    assert.equal(result.duties.F1.cost.verdict, 'BLOCKED', what);
+  }
+});
+
+test('R7 F-15 a run with zero calls is not a valid run of D7: 24 zero-call rows, with or without a price file, and one zero-call row among valid ones are BLOCKED and name the run', () => {
+  const rows = grid(() => ({ calls: 0, usage: zeroUsage(), byModel: {} }));
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${rows.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const bare = jsonOf(cli(['read', '--records', file]).stdout);
+  assert.equal(bare.duties.F1.cost.verdict, 'BLOCKED');
+  assert.equal(bare.d7.status, 'BLOCKED');
+  const priced = readRecords(rows);
+  assert.equal(priced.d7.status, 'BLOCKED');
+  assert.ok(priced.d7.blockers.includes('run_without_calls:F1-old-1') && priced.d7.blockers.includes('run_without_calls:F4-new-3'), priced.d7.blockers.join());
+  const one = readRecords(grid((duty, text, n) => (duty === 'F3' && text === 'new' && n === 3 ? { calls: 0, usage: zeroUsage(), byModel: {} } : {})));
+  assert.equal(one.d7.status, 'BLOCKED');
+  assert.deepEqual(one.d7.blockers, ['run_without_calls:F3-new-3']);
+});
+
+test('R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price', () => {
+  const marker = ['example', 'private marker'].join('/');
+  const u = grid()[0].usage;
+  for (const [what, byModel, expected] of [
+    ['a breakdown that does not add up', { [marker]: { calls: 1, usage: u } }, ['model_usage_incomplete:F1-old-1', 'price_null:unrecognized', 'unrecognized_model_ids:1']],
+    ['a breakdown that adds up', { [marker]: { calls: 10, usage: u } }, ['price_null:unrecognized', 'unrecognized_model_ids:1']],
+  ]) {
+    const run = readRaw(grid().map(entry => (entry.run_id === 'F1-old-1' ? { ...entry, by_model: byModel } : entry)));
+    assert.equal(run.status, 0, run.stderr);
+    const result = jsonOf(run.stdout);
+    assert.equal(result.d7.status, 'BLOCKED', what);
+    assert.deepEqual(result.d7.blockers, expected, what);
+    assert.ok(!run.stdout.includes(marker) && !run.stderr.includes(marker), what);
+  }
+  const twice = jsonOf(readRaw(grid().map(entry => (entry.run_id === 'F1-old-1' || entry.run_id === 'F2-new-2' ? { ...entry, by_model: { [marker]: { calls: 10, usage: u }, 'model with space': { calls: 0, usage: zeroUsage() } } } : entry))).stdout);
+  assert.ok(twice.d7.blockers.includes('unrecognized_model_ids:4'), twice.d7.blockers.join());
+  assert.ok(!JSON.stringify(twice).includes(marker) && !JSON.stringify(twice).includes('model with space'));
+});
