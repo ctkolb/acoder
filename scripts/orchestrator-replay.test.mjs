@@ -2469,6 +2469,8 @@ test('R4 S-1 a record is canonical key for key and type for type at every depth:
     ['a fractional figure of the result and an honest flag', r => { r.result_usage.input_tokens = 1000.5; r.usage_agrees = false; }, ['record_not_canonical:F3-old-2', 'usage_disagreement:F3-old-2']],
     ['fractional turns and an honest flag', r => { r.result_turns = 10.5; r.turns_agree = false; }, ['record_not_canonical:F3-old-2', 'turns_disagreement:F3-old-2']],
     ['an entry of the breakdown with a key too many', r => { r.by_model[MODEL].note = 1; }, ['model_usage_incomplete:F3-old-2']],
+    // Two models whose usage adds up to the record only through fractions (1000.5 and -0.5 input tokens): the figures of a model are whole numbers.
+    ['two models whose fractional figures add up', r => { r.by_model = { [MODEL]: { calls: 5, usage: { ...r.usage, input_tokens: 1000.5 } }, second: { calls: 5, usage: { ...zeroUsage(), input_tokens: -0.5 } } }; }, ['model_usage_incomplete:F3-old-2', 'price_null:second']],
     ['a model with usage and no call, next to the model that has them', r => { r.by_model.second = { calls: 0, usage: { ...zeroUsage(), output_tokens: 1 } }; }, ['model_usage_incomplete:F3-old-2', 'price_null:second']],
     ['no flag for the turns', r => { delete r.turns_agree; }, ['record_not_canonical:F3-old-2']],
     ['no position', r => { delete r.position; }, ['runs_missing']],
@@ -2496,14 +2498,16 @@ test('R7 S-2 the verdict is made on exact values: a total that two float sums wo
   assert.deepEqual(equal.duties.F1.cost.old, [0.3, 0.3, 0.3]);
   assert.deepEqual(equal.duties.F1.cost.new, [0.3, 0.3, 0.3]);
   assert.equal(equal.duties.F1.cost.verdict, 'NOT_HIGHER');
-  // The input rate of 0.000001 a million is one picodollar a token. 9007199254740990 input tokens against 9007199254740991: 9007.19925474099 dollars against 9007.199254740991, which
-  // a float cannot tell apart; the new total is one picodollar higher, so every duty is INCONCLUSIVE.
-  const pico = pricesFile(temp(), { [MODEL]: { input: 0.000001, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 } });
-  const huge = writtenGrid((duty, text) => ({ usage: { ...flat, input_tokens: text === 'old' ? 9007199254740990 : 9007199254740991, output_tokens: 0 } }));
-  const rise = readRows(huge, { prices: pico }).result;
+  // Input at 999999.999999 a million is 999999999999 units a token (almost 10^12 picodollars) and output at 0.000001 a million is one picodollar a token. Every run has 9007199254740990
+  // input tokens, so a run costs about 9.007e15 dollars, which a float cannot tell from the same plus one picodollar; the new runs have one output token, which is the one
+  // picodollar of difference, so every duty is INCONCLUSIVE; with the same output in both arms it is MET.
+  const pico = pricesFile(temp(), { [MODEL]: { input: 999999.999999, output: 0.000001, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 } });
+  const hugeUsage = outputTokens => ({ ...flat, input_tokens: 9007199254740990, output_tokens: outputTokens });
+  const rise = readRows(writtenGrid((duty, text) => ({ usage: hugeUsage(text === 'new' ? 1 : 0) })), { prices: pico }).result;
   assert.equal(rise.d7.status, 'INCONCLUSIVE');
   assert.deepEqual(rise.d7.inconclusive, ['F1:cost', 'F2:cost', 'F3:cost', 'F4:cost']);
-  assert.equal(readRows(writtenGrid(() => ({ usage: { ...flat, input_tokens: 9007199254740990, output_tokens: 0 } })), { prices: pico }).result.d7.status, 'MET');
+  assert.equal(rise.duties.F1.cost.median_old, rise.duties.F1.cost.median_new, 'the printed dollars cannot show the rise');
+  assert.equal(readRows(writtenGrid(() => ({ usage: hugeUsage(1) })), { prices: pico }).result.d7.status, 'MET');
 });
 
 test('R7 S-2 a rate is a decimal of at most six whole and six fractional digits: the largest, the smallest and zero are priced; a seventh digit on either side, or an exponent past that, is BLOCKED', () => {
