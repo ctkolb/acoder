@@ -1894,8 +1894,8 @@
   {
     "name": "r4-median-above-equal",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
-    "replacement": "if (Math.round(b.median * 1e9) >= Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "anchor": "if (b.twice > a.twice) return 'INCONCLUSIVE';",
+    "replacement": "if (b.twice >= a.twice) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1905,8 +1905,8 @@
   {
     "name": "r4-median-above-turned",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "  if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
-    "replacement": "  if (Math.round(b.median * 1e9) < Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
+    "anchor": "if (b.twice > a.twice) return 'INCONCLUSIVE';",
+    "replacement": "if (b.twice < a.twice) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1916,8 +1916,8 @@
   {
     "name": "r4-median-new-is-max",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
-    "replacement": "Math.round(b.max * 1e9) > Math.round(a.median * 1e9)",
+    "anchor": "if (b.twice > a.twice) return 'INCONCLUSIVE';",
+    "replacement": "if (2n * b.max > a.twice) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1927,8 +1927,8 @@
   {
     "name": "r4-median-old-is-min",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "Math.round(b.median * 1e9) > Math.round(a.median * 1e9)) return 'INCONCLUSIVE';",
-    "replacement": "Math.round(b.median * 1e9) > Math.round(a.min * 1e9)) return 'INCONCLUSIVE';",
+    "anchor": "if (b.twice > a.twice) return 'INCONCLUSIVE';",
+    "replacement": "if (b.twice > 2n * a.min) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1938,8 +1938,8 @@
   {
     "name": "r4-median-old-is-max",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "  if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9)",
-    "replacement": "  if (Math.round(b.median * 1e9) > Math.round(a.max * 1e9)",
+    "anchor": "if (b.twice > a.twice) return 'INCONCLUSIVE';",
+    "replacement": "if (b.twice > 2n * a.max) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1949,8 +1949,8 @@
   {
     "name": "r4-median-rounding",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (Math.round(b.median * 1e9) > Math.round(a.median * 1e9))",
-    "replacement": "if (Math.round(b.median * 1e6) > Math.round(a.median * 1e6))",
+    "anchor": "if (b.twice > a.twice) return 'INCONCLUSIVE';",
+    "replacement": "if (b.twice / 10n ** 10n > a.twice / 10n ** 10n) return 'INCONCLUSIVE';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1960,8 +1960,8 @@
   {
     "name": "r4-improved-not-strict",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
-    "replacement": "if (Math.round(b.max * 1e9) <= Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "anchor": "if (b.max < a.min) return 'IMPROVED';",
+    "replacement": "if (b.max <= a.min) return 'IMPROVED';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1971,8 +1971,8 @@
   {
     "name": "r4-improved-by-median",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "  if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
-    "replacement": "  if (Math.round(b.median * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';",
+    "anchor": "if (b.max < a.min) return 'IMPROVED';",
+    "replacement": "if (b.twice < 2n * a.min) return 'IMPROVED';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -1982,8 +1982,8 @@
   {
     "name": "r4-improved-by-old-median",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (Math.round(b.max * 1e9) < Math.round(a.min * 1e9)) return 'IMPROVED';\n  return 'NOT_HIGHER';",
-    "replacement": "if (Math.round(b.max * 1e9) < Math.round(a.median * 1e9)) return 'IMPROVED';\n  return 'NOT_HIGHER';",
+    "anchor": "if (b.max < a.min) return 'IMPROVED';",
+    "replacement": "if (2n * b.max < a.twice) return 'IMPROVED';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2070,7 +2070,7 @@
   {
     "name": "r4-duplicate-run",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "blockers.push(`duplicate_run:${record.run_id}`); continue; }",
+    "anchor": "blockers.push(`duplicate_run:${printable.run(record)}`); continue; }",
     "replacement": "continue; }",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2114,7 +2114,7 @@
   {
     "name": "r4-comparable-manifest_sha256",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (manifests.some(value => typeof value !== 'string' || value === '') || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');",
+    "anchor": "if (manifests.some(value => typeof value !== 'string' || !MANIFEST_DIGEST.test(value)) || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2125,7 +2125,7 @@
   {
     "name": "r4-invalid-blocks",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "for (const record of invalid) blockers.push(`invalid_run:${record.run_id}`);",
+    "anchor": "for (const record of invalid) blockers.push(`invalid_run:${printable.run(record)}`);",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2147,7 +2147,7 @@
   {
     "name": "r4-usage-disagreement",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (record.usage_agrees !== true && !resolved(record, 'usage')) blockers.push(`usage_disagreement:${record.run_id}`);",
+    "anchor": "if (!usageAgrees(record.result_usage, record.usage) && !resolved(record, 'usage')) blockers.push(`usage_disagreement:${printable.run(record)}`);",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2180,7 +2180,7 @@
   {
     "name": "r4-split-incomplete",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "blockers.push(`split_incomplete:${record.run_id}`);",
+    "anchor": "blockers.push(`split_incomplete:${printable.run(record)}`);",
     "replacement": "void 0;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2202,7 +2202,7 @@
   {
     "name": "r4-cost-split-guard",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (!splitComplete(record)) return null;",
+    "anchor": "  if (!splitComplete(record)) return null;\n",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2213,8 +2213,8 @@
   {
     "name": "r4-cost-rate-null",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "price === null || PRICE_KEYS.some(key => typeof price[key] !== 'number') ? null : price;",
-    "replacement": "price === null ? null : price;",
+    "anchor": "if (units[key] === null) return null;",
+    "replacement": "if (units[key] === null) units[key] = 0n;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2224,7 +2224,7 @@
   {
     "name": "r7-input-charge-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += u.input_tokens * price.input / 1e6;",
+    "anchor": "tokens('input_tokens') * price.input + ",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2235,8 +2235,8 @@
   {
     "name": "r7-input-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "    total += u.input_tokens * price.input / 1e6;",
-    "replacement": "    total += 2 * u.input_tokens * price.input / 1e6;",
+    "anchor": "tokens('input_tokens') * price.input + ",
+    "replacement": "2n * tokens('input_tokens') * price.input + ",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2246,7 +2246,7 @@
   {
     "name": "r7-output-charge-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += u.output_tokens * price.output / 1e6;",
+    "anchor": "tokens('output_tokens') * price.output + ",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2257,8 +2257,8 @@
   {
     "name": "r7-output-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "    total += u.output_tokens * price.output / 1e6;",
-    "replacement": "    total += 2 * u.output_tokens * price.output / 1e6;",
+    "anchor": "tokens('output_tokens') * price.output + ",
+    "replacement": "2n * tokens('output_tokens') * price.output + ",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2268,8 +2268,8 @@
   {
     "name": "r7-cache-write-charge-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
-    "replacement": "",
+    "anchor": "+ tokens('cache_write_5m_tokens') * price.cache_write_5m\n      + tokens('cache_write_1h_tokens') * price.cache_write_1h + ",
+    "replacement": "+ ",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2279,8 +2279,8 @@
   {
     "name": "r7-cache-write-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "    total += (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
-    "replacement": "    total += 2 * (u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h) / 1e6;",
+    "anchor": "tokens('cache_write_5m_tokens') * price.cache_write_5m\n      + tokens('cache_write_1h_tokens') * price.cache_write_1h",
+    "replacement": "2n * (tokens('cache_write_5m_tokens') * price.cache_write_5m\n      + tokens('cache_write_1h_tokens') * price.cache_write_1h)",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2290,8 +2290,8 @@
   {
     "name": "r7-cache-read-charge-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "total += u.cache_read_input_tokens * price.cache_read / 1e6;",
-    "replacement": "",
+    "anchor": "+ tokens('cache_read_input_tokens') * price.cache_read;",
+    "replacement": "+ 0n;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2301,8 +2301,8 @@
   {
     "name": "r7-cache-read-charge-doubled",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "    total += u.cache_read_input_tokens * price.cache_read / 1e6;",
-    "replacement": "    total += 2 * u.cache_read_input_tokens * price.cache_read / 1e6;",
+    "anchor": "+ tokens('cache_read_input_tokens') * price.cache_read;",
+    "replacement": "+ 2n * tokens('cache_read_input_tokens') * price.cache_read;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2312,8 +2312,8 @@
   {
     "name": "r7-cache-write-rates-swapped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "u.cache_write_5m_tokens * price.cache_write_5m + u.cache_write_1h_tokens * price.cache_write_1h",
-    "replacement": "u.cache_write_5m_tokens * price.cache_write_1h + u.cache_write_1h_tokens * price.cache_write_5m",
+    "anchor": "tokens('cache_write_5m_tokens') * price.cache_write_5m\n      + tokens('cache_write_1h_tokens') * price.cache_write_1h",
+    "replacement": "tokens('cache_write_5m_tokens') * price.cache_write_1h\n      + tokens('cache_write_1h_tokens') * price.cache_write_5m",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2323,8 +2323,8 @@
   {
     "name": "r7-cost-rounding",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "const round9 = value => Number(value.toFixed(9));",
-    "replacement": "const round9 = value => Number(value.toFixed(2));",
+    "anchor": "cost: { value: null, one: PICO, decimals: 12 },",
+    "replacement": "cost: { value: null, one: PICO, decimals: 2 },",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2345,8 +2345,8 @@
   {
     "name": "r5-per-ticket-denominator",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "/ fx.tickets.denominator)",
-    "replacement": "/ 1)",
+    "anchor": "2n * METRICS[metric].one * denominator, 9)]));",
+    "replacement": "2n * METRICS[metric].one, 9)]));",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2356,8 +2356,8 @@
   {
     "name": "r5-row-sum",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "values.reduce((sum, value) => sum + value, 0)",
-    "replacement": "values.reduce((sum, value) => Math.max(sum, value), 0)",
+    "anchor": "values.reduce((sum, value) => sum + value, 0n); };",
+    "replacement": "values.reduce((sum, value) => (value > sum ? value : sum), 0n); };",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2367,7 +2367,7 @@
   {
     "name": "r5-stage-rows",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "...fx.tickets.stage_rows.map(rowOf)",
+    "anchor": "...fx.tickets.stage_rows.map(rowsOf)",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2411,7 +2411,7 @@
   {
     "name": "r5-invalid-listed",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "invalid: invalid.map(record => ({ run_id: record.run_id, duty: record.duty, text: record.text, reason: record.reason })),",
+    "anchor": "invalid: invalidShown,",
     "replacement": "invalid: [],",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2433,8 +2433,8 @@
   {
     "name": "r5-stats-minmax",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "min: Math.min(...values), max: Math.max(...values)",
-    "replacement": "min: Math.max(...values), max: Math.min(...values)",
+    "anchor": "min: sorted[0], max: sorted.at(-1) };",
+    "replacement": "min: sorted.at(-1), max: sorted[0] };",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2697,8 +2697,8 @@
   {
     "name": "r6-record-split-missing-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "split_missing_calls: verdict.split_missing_calls, context_first",
-    "replacement": "split_missing_calls: 0, context_first",
+    "anchor": "split_missing_calls: verdict.split_missing_calls,",
+    "replacement": "split_missing_calls: 0,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2763,7 +2763,7 @@
   {
     "name": "r6-record-usage-agrees-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "usage_agrees: verdict.usage_agrees,",
+    "anchor": "usage_agrees: usageAgrees(f.result_usage, f.usage),",
     "replacement": "usage_agrees: true,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2774,7 +2774,7 @@
   {
     "name": "r6-record-turns-agree-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "turns_agree: verdict.turns_agree,",
+    "anchor": "turns_agree: turnsAgree(f.result_turns, f.calls),",
     "replacement": "turns_agree: true,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2807,8 +2807,8 @@
   {
     "name": "r6-record-manifest-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "manifest_sha256: manifest, tool_version: toolVersion, model: fx.parameters.model, effort: fx.parameters.effort, calls",
-    "replacement": "manifest_sha256: null, tool_version: toolVersion, model: fx.parameters.model, effort: fx.parameters.effort, calls",
+    "anchor": "manifest_sha256: manifest, tool_version: toolVersion,",
+    "replacement": "manifest_sha256: null, tool_version: toolVersion,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2829,8 +2829,8 @@
   {
     "name": "r6-record-failed-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "valid: reason === null, reason, failed: verdict.failed,",
-    "replacement": "valid: reason === null, reason, failed: [],",
+    "anchor": "reason: reasonOverride ?? verdict.reasons[0] ?? null, failed: verdict.failed,",
+    "replacement": "reason: reasonOverride ?? verdict.reasons[0] ?? null, failed: [],",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2840,8 +2840,8 @@
   {
     "name": "r6-record-valid-dropped",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "    result_turns: verdict.result_turns, usage_agrees: verdict.usage_agrees, turns_agree: verdict.turns_agree, valid: reason === null, reason, failed: verdict.failed,",
-    "replacement": "    result_turns: verdict.result_turns, usage_agrees: verdict.usage_agrees, turns_agree: verdict.turns_agree, valid: true, reason, failed: verdict.failed,",
+    "anchor": "valid: f.reason === null,",
+    "replacement": "valid: true,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -2851,7 +2851,7 @@
   {
     "name": "r6-usage-agrees-compare",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "Object.entries(resultUsage).every(([key, value]) => value === transcript.usage[key])",
+    "anchor": "RESULT_KEYS.every(key => resultUsage[key] === usage[key])",
     "replacement": "true",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3632,8 +3632,8 @@
   {
     "name": "r15-f10-model-totals-gate-removed",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (prices === null || !modelTotalsMatch(record)) return null;",
-    "replacement": "if (prices === null) return null;",
+    "anchor": "  if (!usageExact) return null;\n",
+    "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3643,7 +3643,7 @@
   {
     "name": "r15-f10-model-usage-blocker-unnamed",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "blockers.push(`model_usage_incomplete:${record.run_id}`);",
+    "anchor": "blockers.push(`model_usage_incomplete:${printable.run(record)}`);",
     "replacement": "void 0;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3654,7 +3654,7 @@
   {
     "name": "r15-f10-model-usage-blocker-last",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (!modelTotalsMatch(record)) {",
+    "anchor": "if (diff.get(record).has('usage')) {",
     "replacement": "if (false) {",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3665,8 +3665,8 @@
   {
     "name": "r15-f10-breakdown-shape-not-checked",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (byModel === null || typeof byModel !== 'object' || Array.isArray(byModel)) return false;",
-    "replacement": "",
+    "anchor": "if (!isPlain(value) || calls === INVALID || !soundUsage(usage)) return INVALID;",
+    "replacement": "if (!isPlain(value)) return value;\n  if (calls === INVALID || !soundUsage(usage)) return INVALID;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3676,8 +3676,8 @@
   {
     "name": "r15-f10-breakdown-list-accepted",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "typeof byModel !== 'object' || Array.isArray(byModel)) return false;",
-    "replacement": "typeof byModel !== 'object') return false;",
+    "anchor": "if (!isPlain(value) || calls === INVALID || !soundUsage(usage)) return INVALID;",
+    "replacement": "if (Array.isArray(value)) return value;\n  if (!isPlain(value) || calls === INVALID || !soundUsage(usage)) return INVALID;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3687,8 +3687,8 @@
   {
     "name": "r15-f10-entry-calls-not-whole",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (!whole(entry?.calls) || !fields.every(",
-    "replacement": "if (!fields.every(",
+    "anchor": "calls: whole(entry.calls) && (entry.calls > 0 || idle) ? entry.calls : INVALID, usage: own }]",
+    "replacement": "calls: entry.calls, usage: own }]",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3698,8 +3698,8 @@
   {
     "name": "r15-f10-entry-usage-not-whole",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "|| !fields.every(key => whole(entry?.usage?.[key]))) return false;",
-    "replacement": ") return false;",
+    "anchor": "isPlain(value) ? Object.fromEntries(USAGE_KEYS.map(key => [key, whole(value[key]) ? value[key] : INVALID])) : INVALID);",
+    "replacement": "isPlain(value) ? Object.fromEntries(USAGE_KEYS.map(key => [key, value[key]])) : INVALID);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3709,8 +3709,8 @@
   {
     "name": "r15-f10-calls-total-not-compared",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "return calls === record.calls && fields.every(",
-    "replacement": "return fields.every(",
+    "anchor": "entries.reduce((sum, [, entry]) => sum + entry.calls, 0) === calls && ",
+    "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3720,8 +3720,8 @@
   {
     "name": "r15-f10-usage-total-not-compared",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "&& fields.every(key => total[key] === record.usage[key]);",
-    "replacement": "&& true;",
+    "anchor": "USAGE_KEYS.every(key => entries.reduce((sum, [, entry]) => sum + entry.usage[key], 0) === usage[key])",
+    "replacement": "true",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3786,8 +3786,8 @@
   {
     "name": "r15-f10-price-of-null-prices-read",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "const price = prices !== null && Object.hasOwn(prices.models, model) ? prices.models[model] : null;",
-    "replacement": "const price = Object.hasOwn(prices.models, model) ? prices.models[model] : null;",
+    "anchor": "if (prices === null || !MODEL_ID.test(model) || !Object.hasOwn(prices.models, model)) return null;",
+    "replacement": "if (!MODEL_ID.test(model) || !Object.hasOwn(prices.models, model)) return null;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
@@ -3863,7 +3863,7 @@
   {
     "name": "r19-f12-manifest-not-present",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "manifests.some(value => typeof value !== 'string' || value === '') || ",
+    "anchor": "manifests.some(value => typeof value !== 'string' || !MANIFEST_DIGEST.test(value)) || ",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3918,7 +3918,7 @@
   {
     "name": "r19-f15-zero-calls-valid",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (record.calls < 1) blockers.push(`run_without_calls:${record.run_id}`);",
+    "anchor": "if (record.calls < 1) blockers.push(`run_without_calls:${printable.run(record)}`);",
     "replacement": "void 0;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3969,5 +3969,423 @@
     ],
     "expect": "EQUIVALENT",
     "why": "EQUIVALENT by construction: the guard runs only when no other blocker exists. A cell of fewer than three valid runs needs a record that is not valid (invalid_run) or a cell of other than three records (runs_missing); a BLOCKED cost needs a priced-nowhere run, which names its model (price_null), its breakdown (model_usage_incomplete), its split (split_incomplete) or, with no model at all, its zero calls (run_without_calls). So no input reaches the guard with an empty blocker list; it is the last line of defence against MET on a result that is not a real verdict."
+  },
+  {
+    "name": "s1-differences-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!isDeepStrictEqual(canonical[key], record[key])) found.add(partOf(key));",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reader compares nothing with the canonical form: every claim of a record is trusted. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R4 S-1 the flags of a record are never trusted\"; \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s1-evidence-code-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "['evidence', 'verdict'].some(part => diff.get(record).has(part))",
+    "replacement": "['verdict'].some(part => diff.get(record).has(part))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A difference in the evidence of a valid run (the turns, the usage of the result, the flags, the contexts) has no code. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R4 S-1 the flags of a record are never trusted\"; \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s1-verdict-code-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "['evidence', 'verdict'].some(part => diff.get(record).has(part))",
+    "replacement": "['evidence'].some(part => diff.get(record).has(part))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A valid record that carries a failed check or a reason has no code. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R4 S-1 the flags of a record are never trusted\"."
+  },
+  {
+    "name": "s1-usage-flag-trusted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!usageAgrees(record.result_usage, record.usage) && !resolved(record, 'usage'))",
+    "replacement": "if (record.usage_agrees !== true && !resolved(record, 'usage'))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The usage agreement is read from the flag of the record, not recomputed. Killed by \"R4 S-1 the flags of a record are never trusted\" (a flag that is true over figures that differ is a disagreement)."
+  },
+  {
+    "name": "s1-turns-flag-trusted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!turnsAgree(record.result_turns, record.calls) && !resolved(record, 'turns'))",
+    "replacement": "if (record.turns_agree !== true && !resolved(record, 'turns'))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The turns agreement is read from the flag of the record, not recomputed. Killed by \"R4 S-1 the flags of a record are never trusted\"."
+  },
+  {
+    "name": "s1-failed-not-empty",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "failed: Array.isArray(record.failed) && record.failed.length === 0 ? [] : INVALID,",
+    "replacement": "failed: record.failed,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A failed check on a record that says valid is accepted. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R4 S-1 the flags of a record are never trusted\"."
+  },
+  {
+    "name": "s1-position-not-derived",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "position: cell ? parameters.order.map((entry, index) => (entry === text ? index : -1)).filter(index => index >= 0)[n - 1] : INVALID,",
+    "replacement": "position: record.position,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The position of a record is taken as it is, not derived from its cell. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\" (a position of another cell, and one that is not a number)."
+  },
+  {
+    "name": "s1-cell-position-ignored",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "!diff.get(record).has('cell')).map(record => record.run_id);",
+    "replacement": "true).map(record => record.run_id);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A record whose cell part differs from the canonical one still fills its cell. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\" (the position of another cell is runs_missing)."
+  },
+  {
+    "name": "s1-context-order-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "&& record.context_max >= record.context_first && record.context_max >= record.context_last",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The largest context may be below the first or the last. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s1-context-null-without-calls",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "calls === 0 ? contexts.every(value => value === null) :",
+    "replacement": "calls === 0 ? true :",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run without calls may have a context. Killed by \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s1-context-not-whole",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "calls !== INVALID && contexts.every(whole) &&",
+    "replacement": "calls !== INVALID && true &&",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A context that is not a whole number is accepted. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s1-result-usage-figure-not-whole",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "record.result_usage[key] === null || whole(record.result_usage[key]) ? record.result_usage[key] : INVALID]",
+    "replacement": "record.result_usage[key]]",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A figure of the result that is not a whole number or null is accepted (an honest flag over a fractional figure). Killed by \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s1-result-turns-not-whole",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "result_turns: record.result_turns === null || whole(record.result_turns) ? record.result_turns : INVALID,",
+    "replacement": "result_turns: record.result_turns,",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Turns that are not a whole number or null are accepted. Killed by \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s1-usage-exactness-at-cost",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "costOf(record, prices, !diff.get(record).has('usage'))",
+    "replacement": "costOf(record, prices, true)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run is priced although its usage part differs from the canonical one. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R7 F-18 S-2 a breakdown has the calls and the usage that it claims\"; \"R4 S-1 a record is canonical key for key and type for type at every depth\" and by \"R7 F-10 recorded usage without a per-model breakdown (missing, null, not an object, empty) is unpriceable\"."
+  },
+  {
+    "name": "s2-rate-integer-digits-bound",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return units < PICO ? units : null;",
+    "replacement": "return units;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rate of seven whole digits is priced. Killed by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"."
+  },
+  {
+    "name": "s2-rate-fraction-truncated",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "else if (digits % 10n ** BigInt(-shift) === 0n) units = digits / 10n ** BigInt(-shift);\n  else return null;",
+    "replacement": "else units = digits / 10n ** BigInt(-shift);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rate with more than six fractional digits is truncated and priced. Killed by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"; \"R7 F-21 S-2 the costs are exact\"."
+  },
+  {
+    "name": "s2-rate-exponent-ignored",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "Number(found[3] ?? 0) -",
+    "replacement": "0 -",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The exponent of a rate is ignored, so 1e-7 is 1 and 1e21 is 1. Killed by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"."
+  },
+  {
+    "name": "s2-price-model-id-not-required",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (prices === null || !MODEL_ID.test(model) || !Object.hasOwn(prices.models, model)) return null;",
+    "replacement": "if (prices === null || !Object.hasOwn(prices.models, model)) return null;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model key that is not a closed id is priced when the price file lists it. Killed by \"R7 F-18 S-2 a breakdown has the calls and the usage that it claims\"."
+  },
+  {
+    "name": "s2-compare-as-float",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (b.twice > a.twice) return 'INCONCLUSIVE';",
+    "replacement": "if (Number(b.twice) > Number(a.twice)) return 'INCONCLUSIVE';",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The medians are compared as floating point numbers. Killed by \"R7 S-2 the verdict is made on exact values\" (a rise of one picodollar at billions of dollars)."
+  },
+  {
+    "name": "s2-median-even-not-half",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "sorted.length % 2 === 1 ? 2n * sorted[middle] : sorted[middle - 1] + sorted[middle]",
+    "replacement": "2n * sorted[middle]",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The median of an even number of values is the upper middle value. Killed by \"R7 S-2 the median of an even number of runs is the exact half\"."
+  },
+  {
+    "name": "s2-render-not-rounded",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const scaled = (numerator * 10n ** BigInt(decimals) * 2n + denominator) / (denominator * 2n);",
+    "replacement": "const scaled = (numerator * 10n ** BigInt(decimals) * 2n) / (denominator * 2n);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A printed figure is truncated, not rounded half up. Killed by \"R7 S-2 the median of an even number of runs is the exact half\" (0.1327500015 is 0.132750002)."
+  },
+  {
+    "name": "s2-entry-calls-zero-with-usage",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(entry.calls > 0 || idle)",
+    "replacement": "true",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model with usage and no call is accepted in a breakdown. Killed by \"R7 F-18 S-2 a breakdown has the calls and the usage that it claims\"."
+  },
+  {
+    "name": "s2-idle-needs-zero-usage",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const idle = soundUsage(own) && USAGE_KEYS.every(key => own[key] === 0);",
+    "replacement": "const idle = true;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model with zero calls may carry usage. Killed by \"R7 F-18 S-2 a breakdown has the calls and the usage that it claims\"."
+  },
+  {
+    "name": "s2-entry-extra-keys-accepted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "return [model, { calls: whole(entry.calls) && (entry.calls > 0 || idle) ? entry.calls : INVALID, usage: own }];",
+    "replacement": "return [model, { ...entry, calls: whole(entry.calls) && (entry.calls > 0 || idle) ? entry.calls : INVALID, usage: own }];",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of an entry of the breakdown that is not calls or usage is accepted. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\"; \"R4 S-1 a record is canonical key for key and type for type at every depth\"."
+  },
+  {
+    "name": "s3-sanitizer-lets-all-pass",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (value === null || (typeof value === 'string' && allowed(value))) return value;",
+    "replacement": "return value;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A value of a record that is not a closed id or a fixed code is printed as it is (the last gate then refuses the whole output). Killed by \"R4 S-3 no field of a record is printed when it is not a closed value\"; \"R4 S-3 a reason that is printed is a fixed code\"; \"R4 F-19 S-3 no value of a record that is not a closed id or a fixed code is printed\"."
+  },
+  {
+    "name": "s3-replaced-not-counted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (printable.replaced() > 0) blockers.push(`unrecognized_values:${printable.replaced()}`);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The records that carried a value that was replaced are not counted. Killed by \"R4 S-3 no field of a record is printed when it is not a closed value\"; \"R4 S-3 a reason that is printed is a fixed code\"."
+  },
+  {
+    "name": "s3-invalid-listed-before-count",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const invalidShown = invalid.map(record => ({ run_id: printable.run(record), duty: printable.duty(record), text: record.text, reason: printable.reason(record) }));",
+    "replacement": "const invalidShown = [];",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The invalid runs are not shown. Killed by \"R4 S-3 a reason that is printed is a fixed code\"."
+  },
+  {
+    "name": "s3-reason-launch-codes",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "LAUNCH_REASONS.has(value) || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A launch or tool reason is printed as the placeholder. Killed by \"R4 S-3 a reason that is printed is a fixed code\"."
+  },
+  {
+    "name": "s3-reason-boundary-codes",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "BOUNDARY_REASON.test(value) || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A boundary reason is printed as the placeholder. Killed by \"R4 S-3 a reason that is printed is a fixed code\"; \"R4 S-1 the records of the writer are the records that the reader accepts\"."
+  },
+  {
+    "name": "s3-reason-end-state-ids",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(value.startsWith('end_state:') && allCheckIds().has(value.slice('end_state:'.length)))",
+    "replacement": "(value.startsWith('end_state:'))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any end_state text is a reason code. Killed by \"R4 S-3 a reason that is printed is a fixed code\"."
+  },
+  {
+    "name": "s3-output-string-gate",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (value !== NOTE && value !== RESULT_FORMAT && !NOT_MEASURED.includes(value) && !CLOSED_TEXT.test(value)) throw new Error('output');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A string that is not a closed text leaves the reader. Killed by \"R4 S-3 an exception is a fixed code\"."
+  },
+  {
+    "name": "s3-output-number-gate",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!Number.isFinite(value)) throw new Error('output');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A number that is not finite leaves the reader (JSON prints it as null). Killed by \"R4 S-3 an exception is a fixed code\"."
+  },
+  {
+    "name": "s3-output-keys-gate",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "for (const [key, inner] of Object.entries(value)) { closedOutput(key); closedOutput(inner); }",
+    "replacement": "for (const [key, inner] of Object.entries(value)) { closedOutput(inner); }",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "Every key of the result is a duty, a text, a metric or a fixed field name of this file, never a value of a record, so the gate on keys has nothing to refuse; it stays so that a key made from a record would be refused."
+  },
+  {
+    "name": "s3-exception-message-printed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "process.stderr.write(`orchestrator-replay: ${reading ? 'read_failed' : 'internal_error'}\\n`);",
+    "replacement": "process.stderr.write(`orchestrator-replay: ${error.message}\\n`);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The message of an exception is printed. Killed by \"R4 S-3 an exception is a fixed code\"."
+  },
+  {
+    "name": "s3-exception-exit-code",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "process.exitCode = reading ? STATUS.input : STATUS.internal;",
+    "replacement": "process.exitCode = STATUS.input;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every exception is exit 3. Killed by \"R4 S-3 an exception is a fixed code\"."
+  },
+  {
+    "name": "s3-resolution-entry-not-checked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (file.resolved.some(entry => !isPlainObject(entry) || typeof entry.run_id !== 'string' || !['usage', 'turns'].includes(entry.field))) refuse(STATUS.input, 'the resolutions file has an entry that is not {run_id, field}');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A resolution entry that is not {run_id, field} reaches the matching (a null entry throws). Killed by \"R4 F-20 S-3 a resolution entry that is not {run_id, field}\"; \"R4 S-3 every refusal of the reading is a fixed message\"."
+  },
+  {
+    "name": "s3-unknown-option-echoed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "${/^--[a-z0-9-]{1,32}$/.test(flag) ? flag : UNRECOGNIZED} for ${command}",
+    "replacement": "${flag} for ${command}",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An option that is not one is printed as typed. Killed by \"R4 S-3 every refusal of the reading is a fixed message\"."
+  },
+  {
+    "name": "s3-manifest-digest-shape",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const MANIFEST_DIGEST = /^[0-9a-f]{64}$/;",
+    "replacement": "const MANIFEST_DIGEST = /^.+$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A manifest that is not 64 hexadecimal digits is a manifest. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\" (a manifest of one space)."
   }
 ]

@@ -25,6 +25,7 @@ const ROOT = path.resolve(HERE, '..');
 const FIXTURE_DIR = path.join(HERE, 'fixtures', 'orchestrator-replay');
 const MANIFEST = path.join(FIXTURE_DIR, 'MANIFEST.sha256');
 const RECORD_FORMAT = 'acoder-replay-run/1';
+const MANIFEST_DIGEST = /^[0-9a-f]{64}$/;
 const PRICE_UNIT = 'USD per million tokens';
 const PRICE_KEYS = ['input', 'output', 'cache_write_5m', 'cache_write_1h', 'cache_read'];
 const FULL = /^[0-9a-f]{40}$/;
@@ -737,15 +738,13 @@ const PICO = 10n ** 12n;
 // The units of one rate (the rate times 10^6) as a BigInt, or null when the rate is not a finite non-negative number that is written as such a decimal. The text of the
 // number is its shortest round-trip form, so 0.1 is 0.1 and 0.30000000000000004 has seventeen fractional digits and is refused.
 function rateUnits(rate) {
-  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0) return null;
+  if (typeof rate !== 'number') return null;
   const found = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(rate));
   if (found === null) return null;
   const digits = BigInt(found[1] + (found[2] ?? ''));
   const shift = Number(found[3] ?? 0) - (found[2] ?? '').length + 6;
   let units;
-  if (digits === 0n) units = 0n;
-  else if (shift > 12 || shift < -40) return null;
-  else if (shift >= 0) units = digits * 10n ** BigInt(shift);
+  if (shift >= 0) units = digits * 10n ** BigInt(shift);
   else if (digits % 10n ** BigInt(-shift) === 0n) units = digits / 10n ** BigInt(-shift);
   else return null;
   return units < PICO ? units : null;
@@ -766,7 +765,9 @@ function priceOf(prices, model) {
 // Gross list cost of one run in picodollars: each category of each model charged once, the 5m and 1h cache writes at their own rates; null when a rate or the split is
 // missing, when the usage and the breakdown of the record are not exact, or when a model of the breakdown has no price.
 function costOf(record, prices, usageExact) {
-  if (prices === null || !usageExact || !splitComplete(record)) return null;
+  if (prices === null) return null;
+  if (!usageExact) return null;
+  if (!splitComplete(record)) return null;
   let total = 0n;
   for (const [model, entry] of Object.entries(record.by_model)) {
     const price = priceOf(prices, model);
@@ -839,17 +840,18 @@ const allCheckIds = () => new Set([...Object.keys(CHECKS).flatMap(duty => [...ch
 // A fixed reason code of a run: a launch or tool reason, a boundary reason, or the id of an end-state check of any duty.
 const isReasonCode = value => typeof value === 'string' && (LAUNCH_REASONS.has(value) || BOUNDARY_REASON.test(value) || (value.startsWith('end_state:') && allCheckIds().has(value.slice('end_state:'.length))));
 
-const usageFields = value => (isPlain(value) && USAGE_KEYS.every(key => whole(value[key])) ? Object.fromEntries(USAGE_KEYS.map(key => [key, value[key]])) : INVALID);
+const usageFields = value => (isPlain(value) ? Object.fromEntries(USAGE_KEYS.map(key => [key, whole(value[key]) ? value[key] : INVALID])) : INVALID);
+const soundUsage = usage => usage !== INVALID && USAGE_KEYS.every(key => usage[key] !== INVALID);
 // A breakdown: every model has whole calls and the six whole usage figures and nothing else; a model with usage has at least one call; the models add up to the record.
 function breakdownFields(value, calls, usage) {
-  if (!isPlain(value) || calls === INVALID || usage === INVALID) return INVALID;
+  if (!isPlain(value) || calls === INVALID || !soundUsage(usage)) return INVALID;
   const entries = Object.entries(value).map(([model, entry]) => {
     if (!isPlain(entry)) return [model, INVALID];
     const own = usageFields(entry.usage);
-    const idle = own !== INVALID && USAGE_KEYS.every(key => own[key] === 0);
+    const idle = soundUsage(own) && USAGE_KEYS.every(key => own[key] === 0);
     return [model, { calls: whole(entry.calls) && (entry.calls > 0 || idle) ? entry.calls : INVALID, usage: own }];
   });
-  const sound = entries.every(([, entry]) => entry !== INVALID && entry.calls !== INVALID && entry.usage !== INVALID);
+  const sound = entries.every(([, entry]) => entry !== INVALID && entry.calls !== INVALID && soundUsage(entry.usage));
   const adds = sound && entries.reduce((sum, [, entry]) => sum + entry.calls, 0) === calls && USAGE_KEYS.every(key => entries.reduce((sum, [, entry]) => sum + entry.usage[key], 0) === usage[key]);
   return adds ? Object.fromEntries(entries) : INVALID;
 }
@@ -867,22 +869,18 @@ function canonicalFields(record, fx) {
   const contextsOk = calls === 0 ? contexts.every(value => value === null) : calls !== INVALID && contexts.every(whole) && record.context_max >= record.context_first && record.context_max >= record.context_last;
   const resultUsage = record.result_usage === null ? null : isPlain(record.result_usage)
     ? Object.fromEntries(RESULT_KEYS.map(key => [key, record.result_usage[key] === null || whole(record.result_usage[key]) ? record.result_usage[key] : INVALID])) : INVALID;
-  const ids = duty === INVALID ? new Set() : checkIdsOf(duty);
-  let failed = Array.isArray(record.failed) && record.failed.every(id => typeof id === 'string' && ids.has(id)) && new Set(record.failed).size === record.failed.length ? [...record.failed] : INVALID;
-  // The writer's reasons come first from the launch, then the boundary, then the failed checks in order: a failed check is always a reason, and an end-state reason that comes
-  // first is the first failed check.
-  if (failed !== INVALID && failed.length > 0 && record.reason === null) failed = INVALID;
-  const reasonOk = record.reason === null || (isReasonCode(record.reason) && (!record.reason.startsWith('end_state:') || (failed !== INVALID && failed[0] === record.reason.slice('end_state:'.length))));
   const same = (value, expected) => (value === expected ? value : INVALID);
   return {
     run_id: cell ? `${duty}-${text}-${n}` : INVALID, duty, text, position: cell ? parameters.order.map((entry, index) => (entry === text ? index : -1)).filter(index => index >= 0)[n - 1] : INVALID,
     text_commit: typeof record.text_commit === 'string' && FULL.test(record.text_commit) ? record.text_commit : INVALID,
     skill_digest: typeof record.skill_digest === 'string' && FULL.test(record.skill_digest) ? record.skill_digest : INVALID,
-    manifest_sha256: typeof record.manifest_sha256 === 'string' && /^[0-9a-f]{64}$/.test(record.manifest_sha256) ? record.manifest_sha256 : INVALID,
+    manifest_sha256: typeof record.manifest_sha256 === 'string' && MANIFEST_DIGEST.test(record.manifest_sha256) ? record.manifest_sha256 : INVALID,
     tool_version: same(record.tool_version, parameters.tool_version), model: same(record.model, parameters.model), effort: same(record.effort, parameters.effort),
     calls, usage, by_model: breakdownFields(record.by_model, calls, usage), split_missing_calls: whole(record.split_missing_calls) ? record.split_missing_calls : INVALID,
     context_first: contextsOk ? record.context_first : INVALID, context_last: contextsOk ? record.context_last : INVALID, context_max: contextsOk ? record.context_max : INVALID,
-    result_usage: resultUsage, result_turns: record.result_turns === null || whole(record.result_turns) ? record.result_turns : INVALID, reason: reasonOk ? record.reason : INVALID, failed,
+    result_usage: resultUsage, result_turns: record.result_turns === null || whole(record.result_turns) ? record.result_turns : INVALID,
+    // A record that is accepted is a valid run: validity is derived from the reason (null), and no check failed. Any other record is an invalid run, named by invalid_run.
+    reason: record.reason, failed: Array.isArray(record.failed) && record.failed.length === 0 ? [] : INVALID,
   };
 }
 
@@ -891,15 +889,14 @@ const PARTS = {
   usage: ['calls', 'usage', 'by_model'], split: ['split_missing_calls'], evidence: ['context_first', 'context_last', 'context_max', 'result_usage', 'result_turns', 'usage_agrees', 'turns_agree'],
   verdict: ['valid', 'reason', 'failed'],
 };
-const partOf = key => Object.keys(PARTS).find(part => PARTS[part].includes(key)) ?? 'schema';
+const partOf = key => Object.keys(PARTS).find(part => PARTS[part].includes(key));
 
-// The parts of a record that are not those of its canonical form: a key that one has and the other has not, or a value that is not the same value of the same type.
+// The parts of a record that are not those of its canonical form: a value that is not the same value of the same type, at any depth. A key outside the schema is the
+// code `record_schema:unexpected_field` of the schema check below.
 function differences(record, fx) {
   const canonical = buildRecord(canonicalFields(record, fx));
   const found = new Set();
-  for (const key of new Set([...Object.keys(canonical), ...Object.keys(record)])) {
-    if (!Object.hasOwn(canonical, key) || !Object.hasOwn(record, key) || !isDeepStrictEqual(canonical[key], record[key])) found.add(partOf(key));
-  }
+  for (const key of Object.keys(canonical)) if (!isDeepStrictEqual(canonical[key], record[key])) found.add(partOf(key));
   return found;
 }
 
@@ -920,7 +917,7 @@ function schemaBlockers(unique, fx, diff) {
   if (unique.length !== duties.length * TEXTS.length * runs || !filled) found.push('runs_missing');
   for (const field of ['model', 'effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);
   const manifests = unique.map(record => record.manifest_sha256);
-  if (manifests.some(value => typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');
+  if (manifests.some(value => typeof value !== 'string' || !MANIFEST_DIGEST.test(value)) || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');
   if (unique.some(record => Object.keys(record).some(key => !RECORD_FIELDS.has(key)))) found.push('record_schema:unexpected_field');
   return found;
 }
@@ -1022,15 +1019,10 @@ function reading(records, prices, resolutions) {
     else for (const model of Object.keys(record.by_model)) unpriced(model);
   }
   if (unrecognized > 0) blockers.push(`unrecognized_model_ids:${unrecognized}`);
-  // A valid record that is not its canonical form: the parts that have a code of their own are named by it above (the grid, the pinned parameters, the identity of the
-  // arms, the unexpected field, the breakdown); the evidence (turns, usage, contexts) and the verdict (reason, failed checks) of a valid run have this one, and so has a
-  // part whose own code is not among the blockers.
-  const named = {
-    schema: () => blockers.includes('record_schema:unexpected_field'), cell: () => blockers.includes('runs_missing'), identity: record => blockers.includes(`not_comparable:${record.text}_text_identity`),
-    parameters: () => blockers.some(blocker => /^not_comparable:(?:model|effort|tool_version|manifest_sha256)$/.test(blocker)), usage: record => blockers.includes(`model_usage_incomplete:${printable.run(record)}`), split: record => blockers.includes(`split_incomplete:${printable.run(record)}`),
-    evidence: () => false, verdict: () => false,
-  };
-  for (const record of good) if ([...diff.get(record)].some(part => !named[part](record))) blockers.push(`record_not_canonical:${printable.run(record)}`);
+  // A valid record that is not its canonical form. Each part that has a code of its own is named by it above: the grid (the cell and the position), the pinned parameters
+  // and the manifest, the identity of the arms, the breakdown and the usage (model_usage_incomplete), the cache-write split (split_incomplete). The evidence of a valid run
+  // (the turns, the usage of the result and the flags, the contexts) and its verdict (a reason or a failed check on a record that says valid) have this one.
+  for (const record of good) if (['evidence', 'verdict'].some(part => diff.get(record).has(part))) blockers.push(`record_not_canonical:${printable.run(record)}`);
   const result = { duties: {}, inconclusive: [] };
   const exact = {};
   for (const duty of duties) {
@@ -1063,6 +1055,8 @@ function reading(records, prices, resolutions) {
   if (blockers.length === 0) {
     for (const [duty, entry] of Object.entries(result.duties)) for (const metric of ['calls', 'cost']) if (['NO_RESULT', 'BLOCKED'].includes(entry[metric].verdict)) blockers.push(`no_real_verdict:${duty}:${metric}`);
   }
+  // Everything of a record that is printed has been through the sanitizer before the records that it replaced are counted.
+  const invalidShown = invalid.map(record => ({ run_id: printable.run(record), duty: printable.duty(record), text: record.text, reason: printable.reason(record) }));
   if (printable.replaced() > 0) blockers.push(`unrecognized_values:${printable.replaced()}`);
   // The sum of the medians of the duties of a row, as twice its value, or null when a duty has no median.
   const twiceOf = (row, metric, text) => { const values = row.duties.map(duty => exact[duty][metric][text]); return values.some(value => value === null) ? null : values.reduce((sum, value) => sum + value, 0n); };
@@ -1076,7 +1070,7 @@ function reading(records, prices, resolutions) {
   return closedOutput({
     format: RESULT_FORMAT, d7: { status, blockers: [...new Set(blockers)], inconclusive: result.inconclusive }, duties: result.duties, tickets: [...rows, ...fx.tickets.stage_rows.map(rowsOf)].map(printRow),
     per_ticket: { denominator: fx.tickets.denominator, calls: perTicket('calls'), cost: perTicket('cost') }, prices_sha256: prices?.sha256 ?? null, runs: unique.length,
-    invalid: invalid.map(record => ({ run_id: printable.run(record), duty: printable.duty(record), text: record.text, reason: printable.reason(record) })),
+    invalid: invalidShown,
     not_measured: NOT_MEASURED, note: NOTE,
   });
 }

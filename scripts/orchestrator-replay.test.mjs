@@ -2389,3 +2389,275 @@ test('R4 F-20 S-3 a resolution entry that is not {run_id, field} (null, a number
     surfaceOk(run, what);
   }
 });
+
+// ---- Fix round r21: tests of the three structural parts, each with the figures of a hand calculation --------------------------------------------------------------------
+
+const readRows = (rows, { prices = pricesFile(temp()), extra = [], script = SCRIPT } = {}) => {
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${rows.map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const run = cli(['read', '--records', file, '--prices', prices, ...extra], { script });
+  return { run, result: run.status === 0 ? jsonOf(run.stdout, 'the reading') : null };
+};
+const changeRow = (id, edit) => writtenGrid().map(entry => { if (entry.run_id !== id) return entry; const copy = structuredClone(entry); edit(copy); return copy; });
+
+test('R4 S-1 the records of the writer are the records that the reader accepts: the real runs and each odd run that the stub can make read with the one code of its oddity and no other', () => {
+  const { records } = full();
+  const real = recordsOf(records);
+  assert.equal(real.length, 24);
+  const reading = readRows(real, { prices: path.join(full().dir, 'prices.json') });
+  assert.equal(reading.result.d7.status, 'MET', 'the 24 records of a real run of the stub, as they were written');
+  assert.deepEqual(reading.result.d7.blockers, []);
+  // One run of the pilot with an odd stub replaces F1-old-1 of the real grid (the same texts and the same runner copy): the reader names exactly the oddity.
+  const oddRun = scenario => {
+    const dir = temp();
+    const stub = stubTool(dir, scenario);
+    const file = path.join(dir, 'records.jsonl');
+    const result = cli(['pilot', '--old', skillRepo().old.commit, '--old-digest', skillRepo().old.digest, '--repo', skillRepo().dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'),
+      '--transcripts', stub.transcripts, '--records', file, '--prices', pricesFile(dir)], { env: stub.env, script: sharedCopy().script });
+    assert.equal(result.status, 0, result.stderr);
+    return recordsOf(file)[0];
+  };
+  for (const [what, scenario, blockers, reason] of [
+    ['the usage of the result is one token above the transcript', { resultUsageOff: true }, ['usage_disagreement:F1-old-1'], null],
+    ['the turns of the result are one above the calls', { resultTurnsOff: true }, ['turns_disagreement:F1-old-1'], null],
+    ['one call without a cache-write split', { noSplitLast: true }, ['split_incomplete:F1-old-1'], null],
+    ['an end-state check that failed', { drop: { old: [`S1/ticket-${fx().tags.build}.md`] } }, ['invalid_run:F1-old-1'], 'end_state:'],
+    ['the repository changed', { touch: { old: ['repo/src/limit.mjs'] } }, ['invalid_run:F1-old-1'], 'boundary_changed:repo'],
+  ]) {
+    const odd = oddRun(scenario);
+    const grid24 = real.map(entry => (entry.run_id === 'F1-old-1' ? odd : entry));
+    const { result } = readRows(grid24, { prices: path.join(full().dir, 'prices.json') });
+    assert.deepEqual(result.d7.blockers, blockers, what);
+    if (reason !== null) assert.ok(result.invalid[0].reason.startsWith(reason) && !result.invalid[0].reason.includes('unrecognized'), `${what}: ${result.invalid[0].reason}`);
+  }
+});
+
+test('R4 S-1 the flags of a record are never trusted: the usage and the turns are recomputed, so a flag that is true over figures that differ is a disagreement and a difference; a false flag over figures that differ is the resolvable disagreement only', () => {
+  // The result holds 501 output tokens, the transcript 500: the usage disagrees, whatever the flag says. 99 turns against 10 calls: the turns disagree.
+  const lying = changeRow('F2-new-1', r => { r.result_usage.output_tokens = 501; r.result_turns = 99; });
+  const { result } = readRows(lying);
+  assert.deepEqual(result.d7.blockers.sort(), ['record_not_canonical:F2-new-1', 'turns_disagreement:F2-new-1', 'usage_disagreement:F2-new-1']);
+  // The same figures with the flags that say so: a disagreement that the owner may resolve, and nothing else.
+  const honest = changeRow('F2-new-1', r => { r.result_usage.output_tokens = 501; r.result_turns = 99; r.usage_agrees = false; r.turns_agree = false; });
+  assert.deepEqual(readRows(honest).result.d7.blockers.sort(), ['turns_disagreement:F2-new-1', 'usage_disagreement:F2-new-1']);
+  const resolutions = path.join(temp(), 'resolutions.json');
+  writeFileSync(resolutions, JSON.stringify({ format: 'acoder-replay-resolutions/1', resolved: [{ run_id: 'F2-new-1', field: 'usage' }, { run_id: 'F2-new-1', field: 'turns' }] }));
+  const resolved = readRows(honest, { extra: ['--resolutions', resolutions] }).result;
+  assert.deepEqual(resolved.d7.blockers, []);
+  // Flags that are false over figures that agree are as wrong as flags that are true over figures that differ.
+  assert.deepEqual(readRows(changeRow('F2-new-1', r => { r.usage_agrees = false; r.turns_agree = false; })).result.d7.blockers, ['record_not_canonical:F2-new-1']);
+  // Valid says that the reason is null: a valid record with a reason that is not null, and a failed check, are no valid run.
+  assert.deepEqual(readRows(changeRow('F2-new-1', r => { r.reason = ''; })).result.d7.blockers, ['record_not_canonical:F2-new-1']);
+  assert.deepEqual(readRows(changeRow('F2-new-1', r => { r.failed = ['f2.receipt_gate']; })).result.d7.blockers, ['record_not_canonical:F2-new-1']);
+});
+
+test('R4 S-1 a record is canonical key for key and type for type at every depth: a key too few, a key too many, a figure that is not a whole number, a context of a run without calls, a run id that is not its duty and text', () => {
+  const zeroRun = r => { r.calls = 0; r.result_turns = 0; r.usage = zeroUsage(); r.by_model = {}; r.result_usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }; };
+  for (const [what, edit, expected] of [
+    ['the usage lacks a key', r => { delete r.usage.cache_write_1h_tokens; delete r.by_model[MODEL].usage.cache_write_1h_tokens; }, ['model_usage_incomplete:F3-old-2']],
+    ['an entry of the breakdown lacks its calls', r => { delete r.by_model[MODEL].calls; }, ['model_usage_incomplete:F3-old-2']],
+    ['an entry of the breakdown lacks a usage key', r => { delete r.by_model[MODEL].usage.output_tokens; }, ['model_usage_incomplete:F3-old-2']],
+    ['the result usage lacks a key', r => { delete r.result_usage.output_tokens; }, ['record_not_canonical:F3-old-2', 'usage_disagreement:F3-old-2']],
+    ['a figure of the result is a string', r => { r.result_usage.input_tokens = '1000'; }, ['record_not_canonical:F3-old-2', 'usage_disagreement:F3-old-2']],
+    ['a figure of the result is a fraction', r => { r.result_usage.input_tokens = 1000.5; }, ['record_not_canonical:F3-old-2', 'usage_disagreement:F3-old-2']],
+    ['the first context is null in a run with calls', r => { r.context_first = null; }, ['record_not_canonical:F3-old-2']],
+    ['the context of a run is negative', r => { r.context_last = -1; }, ['record_not_canonical:F3-old-2']],
+    ['the largest context is below the first', r => { r.context_first = 10001; }, ['record_not_canonical:F3-old-2']],
+    ['a run without calls that has a context', r => zeroRun(r), ['record_not_canonical:F3-old-2', 'run_without_calls:F3-old-2']],
+    ['the turns of the result are null', r => { r.result_turns = null; }, ['record_not_canonical:F3-old-2', 'turns_disagreement:F3-old-2']],
+    // A figure that is not a whole number is no figure, whatever the flag says: the flag below is honest (the figures differ) and the record is still not canonical.
+    ['a fractional figure of the result and an honest flag', r => { r.result_usage.input_tokens = 1000.5; r.usage_agrees = false; }, ['record_not_canonical:F3-old-2', 'usage_disagreement:F3-old-2']],
+    ['fractional turns and an honest flag', r => { r.result_turns = 10.5; r.turns_agree = false; }, ['record_not_canonical:F3-old-2', 'turns_disagreement:F3-old-2']],
+    ['an entry of the breakdown with a key too many', r => { r.by_model[MODEL].note = 1; }, ['model_usage_incomplete:F3-old-2']],
+    ['a model with usage and no call, next to the model that has them', r => { r.by_model.second = { calls: 0, usage: { ...zeroUsage(), output_tokens: 1 } }; }, ['model_usage_incomplete:F3-old-2', 'price_null:second']],
+    ['no flag for the turns', r => { delete r.turns_agree; }, ['record_not_canonical:F3-old-2']],
+    ['no position', r => { delete r.position; }, ['runs_missing']],
+    ['a run id of another duty', r => { r.run_id = 'F2-old-2'; }, null],
+  ]) {
+    const rows = changeRow('F3-old-2', edit);
+    const { run, result } = readRows(rows);
+    assert.equal(run.status, 0, `${what}: ${run.stderr}`);
+    assert.equal(result.d7.status, 'BLOCKED', what);
+    // The run id of an F2 cell on an F3 record: the cell F2-old-2 is taken twice (the second record is dropped as a duplicate) and the cell F3-old-2 is not filled.
+    if (expected === null) assert.ok(result.d7.blockers.includes('runs_missing') && result.d7.blockers.includes('duplicate_run:F2-old-2'), `${what}: ${result.d7.blockers}`);
+    else assert.deepEqual([...result.d7.blockers].sort(), expected, what);
+    surfaceOk(run, what);
+  }
+});
+
+test('R7 S-2 the verdict is made on exact values: a total that two float sums would tell apart is equal, and a rise of one picodollar at a total of billions of dollars is a rise', () => {
+  // Rates of 1 a million on input and output. Old runs: 300000 input tokens, 0.3 dollars. New runs: 100000 input and 200000 output tokens, 0.1 + 0.2 = 0.3 dollars exactly
+  // (the float sum is 0.30000000000000004). Equal medians are not higher: MET, and every cost is printed as 0.3.
+  const flat = { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_write_1h_tokens: 0, cache_write_5m_tokens: 0 };
+  const flatGrid = writtenGrid((duty, text) => ({ usage: text === 'old' ? { ...flat, input_tokens: 300000, output_tokens: 0 } : { ...flat, input_tokens: 100000, output_tokens: 200000 } }));
+  const unit = pricesFile(temp(), { [MODEL]: { input: 1, output: 1, cache_write_5m: 1, cache_write_1h: 1, cache_read: 1 } });
+  const equal = readRows(flatGrid, { prices: unit }).result;
+  assert.equal(equal.d7.status, 'MET');
+  assert.deepEqual(equal.duties.F1.cost.old, [0.3, 0.3, 0.3]);
+  assert.deepEqual(equal.duties.F1.cost.new, [0.3, 0.3, 0.3]);
+  assert.equal(equal.duties.F1.cost.verdict, 'NOT_HIGHER');
+  // The input rate of 0.000001 a million is one picodollar a token. 9007199254740990 input tokens against 9007199254740991: 9007.19925474099 dollars against 9007.199254740991, which
+  // a float cannot tell apart; the new total is one picodollar higher, so every duty is INCONCLUSIVE.
+  const pico = pricesFile(temp(), { [MODEL]: { input: 0.000001, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 } });
+  const huge = writtenGrid((duty, text) => ({ usage: { ...flat, input_tokens: text === 'old' ? 9007199254740990 : 9007199254740991, output_tokens: 0 } }));
+  const rise = readRows(huge, { prices: pico }).result;
+  assert.equal(rise.d7.status, 'INCONCLUSIVE');
+  assert.deepEqual(rise.d7.inconclusive, ['F1:cost', 'F2:cost', 'F3:cost', 'F4:cost']);
+  assert.equal(readRows(writtenGrid(() => ({ usage: { ...flat, input_tokens: 9007199254740990, output_tokens: 0 } })), { prices: pico }).result.d7.status, 'MET');
+});
+
+test('R7 S-2 a rate is a decimal of at most six whole and six fractional digits: the largest, the smallest and zero are priced; a seventh digit on either side, or an exponent past that, is BLOCKED', () => {
+  const only = rate => pricesFile(temp(), { [MODEL]: { input: rate, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 } });
+  const grid1000 = writtenGrid(() => ({ usage: { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_write_1h_tokens: 0, cache_write_5m_tokens: 0, output_tokens: 0 } }));
+  // 1000 input tokens at 999999.999999 a million: 999999999.999 / 1e6 = 999.999999999 dollars; at 0.000001: 1e-9; at 0: 0.
+  for (const [rate, dollars] of [[999999.999999, 999.999999999], [0.000001, 0.000000001], [0, 0], [0.5, 0.0005], [12, 0.012]]) {
+    const { result } = readRows(grid1000, { prices: only(rate) });
+    assert.equal(result.d7.status, 'MET', String(rate));
+    assert.equal(result.duties.F1.cost.median_old, dollars, String(rate));
+  }
+  for (const rate of [1000000, 999999.9999999, 0.0000005, 1e-7, 1e21, 5e-324, 1.7976931348623157e308]) {
+    const { result } = readRows(grid1000, { prices: only(rate) });
+    assert.equal(result.d7.status, 'BLOCKED', String(rate));
+    assert.deepEqual(result.d7.blockers, [`price_null:${MODEL}`], String(rate));
+  }
+  // A rate that is not a number, or is negative, is refused before any reading (exit 3), as before.
+  for (const bad of ['3', -1, true]) {
+    const file = path.join(temp(), 'bad-prices.json');
+    writeFileSync(file, JSON.stringify({ unit: 'USD per million tokens', models: { [MODEL]: { ...PRICE_ROW, input: bad } } }));
+    assert.equal(readRows(writtenGrid(), { prices: file }).run.status, 3, String(bad));
+  }
+});
+
+test('R7 S-2 the median of an even number of runs is the exact half, the totals of a ticket are exact sums and a ticket is printed at nine places rounded half up', () => {
+  // A fourth run of F1 on the old text (outside the grid, so D7 is BLOCKED) gives four values: calls 9, 10, 11, 12 are 10.5 at the median.
+  const four = [...writtenGrid(), (() => { const entry = written('F1', 'old', 3, { calls: 12 }); entry.run_id = 'F1-old-4'; return entry; })()]
+    .map(entry => (entry.run_id === 'F1-old-1' ? written('F1', 'old', 1, { calls: 9 }) : entry.run_id === 'F1-old-2' ? written('F1', 'old', 2, { calls: 10 }) : entry.run_id === 'F1-old-3' ? written('F1', 'old', 3, { calls: 11 }) : entry));
+  const result = readRows(four).result;
+  assert.equal(result.duties.F1.calls.median_old, 10.5);
+  assert.deepEqual(result.duties.F1.calls.old, [9, 10, 11, 12]);
+  // Input at 0.000001 a million: old runs 1000 tokens, 0.088500001 dollars (the rest of a run is 0.0075 + 0.015 + 0.036 + 0.03 = 0.0885); new runs 1001 tokens, 0.088500001001.
+  // Ticket T1 is F1 + F2 and T2 is F3: 0.177000002 + 0.088500001 = 0.265500003 old and 0.177000002002 + 0.088500001001 = 0.265500003003 new; over the denominator 2:
+  // 0.1327500015 old, which is exactly half at the ninth place and goes up to 0.132750002, and 0.1327500015015 new, which is 0.132750002. The calls are (10 + 10 + 10) / 2 = 15.
+  const prices = pricesFile(temp(), { [MODEL]: { ...PRICE_ROW, input: 0.000001 } });
+  const nano = readRows(writtenGrid((duty, text) => (text === 'new' ? { usage: { input_tokens: 1001 } } : {})), { prices }).result;
+  assert.deepEqual(nano.per_ticket, { denominator: 2, calls: { old: 15, new: 15 }, cost: { old: 0.132750002, new: 0.132750002 } });
+  assert.equal(nano.tickets[0].cost.old, 0.177000002);
+  assert.equal(nano.tickets[0].cost.new, 0.177000002002);
+});
+
+test('R4 S-3 no field of a record is printed when it is not a closed value: a path in each field, in each depth, is read without a trace, and the records that carried one are counted', () => {
+  const marker = `${homeLike}/marker.mjs`;
+  const bad = [
+    ['the duty', r => { r.duty = marker; }], ['the commit of the text', r => { r.text_commit = marker; }], ['the digest of the text', r => { r.skill_digest = marker; }], ['the manifest', r => { r.manifest_sha256 = marker; }],
+    ['the tool version', r => { r.tool_version = marker; }], ['the model', r => { r.model = marker; }], ['the effort', r => { r.effort = marker; }], ['the reason of an invalid run', r => { r.valid = false; r.reason = marker; }],
+    ['a failed check', r => { r.valid = false; r.reason = 'tool_error'; r.failed = [marker]; }], ['a key of the breakdown', r => { r.by_model = { [marker]: r.by_model[MODEL] }; }],
+    ['a key of the usage', r => { r.usage[marker] = 1; }], ['a key of the result usage', r => { r.result_usage[marker] = 1; }], ['a key of the record', r => { r[marker] = marker; }],
+    ['the calls figure as a path', r => { r.calls = marker; }], ['the flag', r => { r.usage_agrees = marker; }], ['the position', r => { r.position = marker; }], ['the context', r => { r.context_max = { [marker]: marker }; }],
+    ['the breakdown as a text', r => { r.by_model = marker; }], ['the usage as a text', r => { r.usage = marker; }], ['the result usage as a text', r => { r.result_usage = marker; }],
+  ];
+  for (const [what, edit] of bad) {
+    const { run, result } = readRows(changeRow('F2-old-2', edit));
+    // A calls figure or a usage that is a path is not a replay record (exit 3); every other path is read, and the run is BLOCKED.
+    assert.equal(run.status, ['the calls figure as a path', 'the usage as a text'].includes(what) ? 3 : 0, `${what}: exit ${run.status} ${run.stderr}`);
+    assert.ok(!run.stdout.includes('marker') && !run.stderr.includes('marker'), `${what}: the path is printed`);
+    surfaceOk(run, what);
+    if (run.status === 0) assert.equal(result.d7.status, 'BLOCKED', what);
+  }
+  // Two invalid runs that each carry a path in the run id are two records with a value that was replaced.
+  const two = writtenGrid().map(entry => (entry.run_id === 'F1-old-1' || entry.run_id === 'F4-new-3' ? { ...entry, valid: false, reason: 'tool_error', run_id: `${marker}.${entry.duty}` } : entry));
+  const { result } = readRows(two);
+  assert.ok(result.d7.blockers.includes('unrecognized_values:2'), result.d7.blockers.join());
+  assert.ok(result.d7.blockers.includes('invalid_run:unrecognized') && !result.d7.blockers.includes('invalid_run:F1-old-1'), result.d7.blockers.join());
+  assert.deepEqual(result.invalid.map(entry => entry.run_id), ['unrecognized', 'unrecognized']);
+});
+
+test('R4 S-3 every refusal of the reading is a fixed message on one line, with nothing on the standard output and no path, home-folder form, stack line or record text', () => {
+  const marker = `${homeLike}/marker.mjs`;
+  const dir = temp();
+  const good = path.join(dir, 'records.jsonl');
+  writeFileSync(good, `${writtenGrid().map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const prices = pricesFile(dir);
+  const text = (name, body) => { const file = path.join(dir, name); writeFileSync(file, body); return file; };
+  const goodResolutions = { format: 'acoder-replay-resolutions/1', resolved: [] };
+  for (const [what, args, status] of [
+    ['no records option', ['read'], 2],
+    ['an option that is a path', ['read', `--${marker}`, 'x'], 2],
+    ['an option that is not one', ['read', '--records', good, '--unknown', 'x'], 2],
+    ['a records file that is not there', ['read', '--records', path.join(dir, `absent-${marker.replaceAll('/', '-')}.jsonl`)], 3],
+    ['a records file that is a folder', ['read', '--records', dir], 3],
+    ['a line that is not JSON', ['read', '--records', text('a.jsonl', `{"run_id": "${marker}"\n`)], 3],
+    ['a line that is not a record', ['read', '--records', text('b.jsonl', `${JSON.stringify({ format: 'other', note: marker })}\n`)], 3],
+    ['a price file that is not there', ['read', '--records', good, '--prices', path.join(dir, 'absent-prices.json')], 3],
+    ['a price file that is not JSON', ['read', '--records', good, '--prices', text('c.json', `{ ${marker}`)], 3],
+    ['a price file of another unit', ['read', '--records', good, '--prices', text('d.json', JSON.stringify({ unit: marker, models: {} }))], 3],
+    ['a price entry with a rate that is a path', ['read', '--records', good, '--prices', text('e.json', JSON.stringify({ unit: 'USD per million tokens', models: { [MODEL]: { ...PRICE_ROW, input: marker } } }))], 3],
+    ['a resolutions file that is not there', ['read', '--records', good, '--prices', prices, '--resolutions', path.join(dir, 'absent-res.json')], 3],
+    ['a resolutions file that is not JSON', ['read', '--records', good, '--prices', prices, '--resolutions', text('f.json', marker)], 3],
+    ['a resolutions file of another format', ['read', '--records', good, '--prices', prices, '--resolutions', text('g.json', JSON.stringify({ format: marker, resolved: [] }))], 3],
+    ['a resolution entry that is a path', ['read', '--records', good, '--prices', prices, '--resolutions', text('h.json', JSON.stringify({ ...goodResolutions, resolved: [marker] }))], 3],
+    ['a resolution entry with a field that is a path', ['read', '--records', good, '--prices', prices, '--resolutions', text('i.json', JSON.stringify({ ...goodResolutions, resolved: [{ run_id: marker, field: marker }] }))], 3],
+  ]) {
+    const run = cli(args);
+    assert.equal(run.status, status, `${what}: ${run.stderr}`);
+    assert.equal(run.stdout, '', what);
+    assert.equal(run.stderr.trimEnd().split('\n').length, 1, `${what}: ${run.stderr}`);
+    assert.match(run.stderr, /^orchestrator-replay: [^\n]+\n$/, what);
+    assert.ok(!run.stderr.includes('marker') && !/ at /.test(run.stderr), `${what}: ${run.stderr}`);
+    surfaceOk(run, what);
+  }
+});
+
+test('R4 S-3 an exception is a fixed code: no message, no stack and no path, exit 3 for the reading and exit 8 for any other command, with nothing on the standard output; and the last gate refuses a string that is no closed text and a number that is not finite', () => {
+  const marker = `${homeLike}/marker.mjs`;
+  const prices = pricesFile(temp());
+  const file = path.join(temp(), 'records.jsonl');
+  writeFileSync(file, `${writtenGrid().map(entry => JSON.stringify(entry)).join('\n')}\n`);
+  const injected = (anchor, replacement) => {
+    const copy = runnerCopy();
+    const source = read(copy.script);
+    assert.equal(source.split(anchor).length, 2, `anchor ${anchor}`);
+    writeFileSync(copy.script, source.replace(anchor, replacement));
+    return copy;
+  };
+  // The reading throws a TypeError with a path in its message; the manifest check of another command throws as well.
+  const reading = injected('function reading(records, prices, resolutions) {', `function reading(records, prices, resolutions) {\n  throw new TypeError('${marker}');`);
+  const thrown = cli(['read', '--records', file, '--prices', prices], { script: reading.script });
+  assert.equal(thrown.status, 3);
+  assert.equal(thrown.stdout, '');
+  assert.equal(thrown.stderr, 'orchestrator-replay: read_failed\n');
+  const verify = injected('function verifyManifest() {', `function verifyManifest() {\n  throw new TypeError('${marker}');`);
+  const other = cli(['manifest', '--verify'], { script: verify.script });
+  assert.equal(other.status, 8);
+  assert.equal(other.stdout, '');
+  assert.equal(other.stderr, 'orchestrator-replay: internal_error\n');
+  // The last gate: a fixed text with a path in it, a number that is not finite and a string with a space are not printed.
+  for (const [what, anchor, replacement] of [
+    ['a note that is a path', 'not_measured: NOT_MEASURED, note: NOTE,', "not_measured: NOT_MEASURED, note: `${NOTE} ${process.argv[1]}`,"],
+    ['a number that is not finite', 'return Number(`${text.slice(0, -decimals)}.${text.slice(-decimals)}`);', 'return Number.NaN;'],
+    ['a string with a space', "const UNRECOGNIZED = 'unrecognized';", "const UNRECOGNIZED = 'unrecognized value';"],
+  ]) {
+    const copy = injected(anchor, replacement);
+    const run = what === 'a string with a space'
+      ? cli(['read', '--records', writeRows(changeRow('F1-old-1', r => { r.valid = false; r.reason = marker; })), '--prices', prices], { script: copy.script })
+      : cli(['read', '--records', file, '--prices', prices], { script: copy.script });
+    assert.equal(run.status, 3, `${what}: ${run.stdout.slice(0, 80)}`);
+    assert.equal(run.stdout, '', what);
+    assert.equal(run.stderr, 'orchestrator-replay: read_failed\n', what);
+  }
+});
+const writeRows = rows => { const file = path.join(temp(), 'rows.jsonl'); writeFileSync(file, `${rows.map(entry => JSON.stringify(entry)).join('\n')}\n`); return file; };
+
+test('R4 S-3 a reason that is printed is a fixed code: each launch, tool and boundary reason and the id of each end-state check are kept, and any other text is the placeholder', () => {
+  const reasons = ['tool_timeout', 'tool_failed', 'no_transcript', 'tool_error', 'skill_not_read', 'other_skill_text', 'child_started', 'write_outside_mailbox', 'sandbox_disabled', 'network_tool',
+    'boundary_changed:repo', 'boundary_changed:skill', 'boundary_changed:settings', 'boundary_changed:cwd', 'end_state:f1.ticket_file', 'end_state:f4.state_tag', 'end_state:common.project_prefix'];
+  for (const reason of reasons) {
+    const { result } = readRows(changeRow('F2-old-3', r => { r.valid = false; r.reason = reason; }));
+    assert.equal(result.invalid[0].reason, reason, reason);
+    assert.ok(!result.d7.blockers.some(blocker => blocker.startsWith('unrecognized_values')), reason);
+  }
+  for (const reason of ['end_state:f1.no_such_check', 'boundary_changed:other', 'tool error', 'End_state:f1.ticket_file', '', 7, ['tool_error']]) {
+    const { result } = readRows(changeRow('F2-old-3', r => { r.valid = false; r.reason = reason; }));
+    assert.equal(result.invalid[0].reason, 'unrecognized', JSON.stringify(reason));
+    assert.ok(result.d7.blockers.includes('unrecognized_values:1'), JSON.stringify(reason));
+  }
+});
