@@ -2059,13 +2059,13 @@
   {
     "name": "r4-runs-missing",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (unique.length !== duties.length * TEXTS.length * runs) blockers.push('runs_missing');",
+    "anchor": "if (unique.length !== duties.length * TEXTS.length * runs || !filled) found.push('runs_missing');",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "Fewer than 24 runs do not block D7. Killed by the test \"R4 missing data: fewer than 24 records, or fewer than three valid runs of a cell, is NO_RESULT and blocks D7\"."
+    "why": "Fewer than 24 runs, or a grid that is not four duties of three runs of each text, do not block D7. Killed by the test \"R4 missing data: fewer than 24 records, or fewer than three valid runs of a cell, is NO_RESULT and blocks D7\" and by \"R4 F-11 the grid is four duties of three runs of each text: 24 distinct run ids in the wrong cells, a run of a duty that is not one, or a run id that is not its own cell is BLOCKED, never MET\"."
   },
   {
     "name": "r4-duplicate-run",
@@ -2081,46 +2081,46 @@
   {
     "name": "r4-comparable-model",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
-    "replacement": "for (const field of ['effort',  'tool_version',  'manifest_sha256'])",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);",
+    "replacement": "for (const field of ['effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The records may differ in model. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+    "why": "The records may differ in model, or lack it. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\" and by \"R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones\"."
   },
   {
     "name": "r4-comparable-effort",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
-    "replacement": "for (const field of ['model',  'tool_version',  'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);",
+    "replacement": "for (const field of ['model', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The records may differ in effort. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+    "why": "The records may differ in effort, or lack it. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\" and by \"R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones\"."
   },
   {
     "name": "r4-comparable-tool_version",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "  for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256'])",
-    "replacement": "  for (const field of ['model',  'effort',  'manifest_sha256'])",
+    "anchor": "for (const field of ['model', 'effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);",
+    "replacement": "for (const field of ['model', 'effort']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The records may differ in tool_version. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+    "why": "The records may differ in tool_version, or lack it. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\" and by \"R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones\"."
   },
   {
     "name": "r4-comparable-manifest_sha256",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "  for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
-    "replacement": "  for (const field of ['model',  'effort',  'tool_version']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);",
+    "anchor": "if (manifests.some(value => typeof value !== 'string' || value === '') || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');",
+    "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The records may differ in manifest_sha256. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+    "why": "The records may differ in manifest_sha256, or lack it. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\" and by \"R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones\"."
   },
   {
     "name": "r4-invalid-blocks",
@@ -2191,7 +2191,7 @@
   {
     "name": "r4-price-null-blocker",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (!blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);",
+    "anchor": "if (!blockers.includes(`price_null:${shown}`)) blockers.push(`price_null:${shown}`);",
     "replacement": "void 0;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -2202,7 +2202,7 @@
   {
     "name": "r4-cost-split-guard",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) return null;",
+    "anchor": "if (!splitComplete(record)) return null;",
     "replacement": "",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3775,7 +3775,7 @@
   {
     "name": "r15-f10-unpriced-model-of-broken-breakdown-not-named",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (priceOf(prices, model) === null && !blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);",
+    "anchor": "for (const model of Object.keys(record.by_model)) if (priceOf(prices, model) === null) unpriced(model);",
     "replacement": "void 0;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
@@ -3797,12 +3797,177 @@
   {
     "name": "r15-f10-broken-breakdown-lists-priced-models",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "if (priceOf(prices, model) === null && !blockers.includes",
-    "replacement": "if (!blockers.includes",
+    "anchor": "if (priceOf(prices, model) === null) unpriced(model);",
+    "replacement": "unpriced(model);",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
     "why": "Every model of an unpriceable breakdown is named as unpriced, whatever its price. Killed by the test \"R7 F-10 a breakdown that does not add up and holds a model with no price names the run and the model: both defects are reported, and a priced model adds nothing\" (the priced model adds nothing)."
+  },
+  {
+    "name": "r19-f11-grid-cells-not-filled",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "|| !filled",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The grid is judged by the number of unique run ids alone, so 24 distinct ids in the wrong cells are MET. Killed by the test \"R4 F-11 the grid is four duties of three runs of each text: 24 distinct run ids in the wrong cells, a run of a duty that is not one, or a run id that is not its own cell is BLOCKED, never MET\"."
+  },
+  {
+    "name": "r19-f11-grid-extra-run",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "unique.length !== duties.length * TEXTS.length * runs || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A 25th run of a duty outside the four, which fills no cell, does not block D7. Killed by the test \"R4 F-11 the grid is four duties of three runs of each text: 24 distinct run ids in the wrong cells, a run of a duty that is not one, or a run id that is not its own cell is BLOCKED, never MET\"."
+  },
+  {
+    "name": "r19-f11-grid-cell-ids-not-compared",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "ids.length === runs && wanted(duty, text).every(id => ids.includes(id))",
+    "replacement": "ids.length === runs",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A cell is judged by its number of runs, not by the run ids of its three places, so a run id that is not its cell's is MET. Killed by the test \"R4 F-11 the grid is four duties of three runs of each text: 24 distinct run ids in the wrong cells, a run of a duty that is not one, or a run id that is not its own cell is BLOCKED, never MET\"."
+  },
+  {
+    "name": "r19-f11-schema-unexpected-field",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (unique.some(record => Object.keys(record).some(key => !RECORD_FIELDS.has(key)))) found.push('record_schema:unexpected_field');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field outside the closed schema of a record is accepted. Killed by the test \"R4 F-11 the record is a closed schema: a field outside it, whatever its value, is BLOCKED with a fixed code and the value is not printed\"."
+  },
+  {
+    "name": "r19-f12-pinned-value-not-compared",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "unique.some(record => record[field] !== fx.parameters[field])",
+    "replacement": "new Set(unique.map(record => record[field])).size > 1",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The records are only compared with each other, so a missing or other value on every record is one value and MET. Killed by the test \"R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones; the manifest is present and shared: a missing, empty, non-string or other value on every record is BLOCKED and named\"."
+  },
+  {
+    "name": "r19-f12-manifest-not-present",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "manifests.some(value => typeof value !== 'string' || value === '') || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A manifest that is missing or empty on every record is one value and MET. Killed by the test \"R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones; the manifest is present and shared: a missing, empty, non-string or other value on every record is BLOCKED and named\"."
+  },
+  {
+    "name": "r19-f12-manifest-not-shared",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "|| new Set(manifests).size > 1",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Records of two manifests are comparable. Killed by the test \"R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7\"."
+  },
+  {
+    "name": "r19-f13-split-count-not-exact-zero",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "record.split_missing_calls === 0 &&",
+    "replacement": "!(record.split_missing_calls > 0) &&",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing or malformed count of calls without a split reads as zero. Killed by the test \"R7 F-13 the count of calls without a cache-write split is a whole number and zero: missing, null, a string, negative, a fraction, an object, or above zero is BLOCKED and names the run, never priced and never MET\"."
+  },
+  {
+    "name": "r19-f13-split-per-model-not-balanced",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "Object.values(record.by_model).every(entry => writesBalance(entry.usage))",
+    "replacement": "true",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache writes of a model need not add up to its creation total; an allocation that balances only in the sum is priced. Killed by the test \"R7 F-13 the 5m and 1h cache writes of each model add up to the creation total of that model, and the models add up to the record: an allocation that only balances in the sum is BLOCKED\"."
+  },
+  {
+    "name": "r19-f13-writes-ignore-5m",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "usage.cache_write_1h_tokens + usage.cache_write_5m_tokens === usage.cache_creation_input_tokens",
+    "replacement": "usage.cache_write_1h_tokens <= usage.cache_creation_input_tokens",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the 1h writes of a model are held to its creation total, so 5m writes of any size pass. Killed by the test \"R7 F-13 the 5m and 1h cache writes of each model add up to the creation total of that model, and the models add up to the record: an allocation that only balances in the sum is BLOCKED\" (and by the price tests, which give the 5m writes their own rate)."
+  },
+  {
+    "name": "r19-f15-zero-calls-valid",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (record.calls < 1) blockers.push(`run_without_calls:${record.run_id}`);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run with zero calls is a valid run, so 24 rows of nothing are MET with no price. Killed by the test \"R7 F-15 a run with zero calls is not a valid run of D7: 24 zero-call rows, with or without a price file, and one zero-call row among valid ones are BLOCKED and name the run\"."
+  },
+  {
+    "name": "r19-f14-model-key-printed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const shown = MODEL_ID.test(model) ? model : UNRECOGNIZED;",
+    "replacement": "const shown = model;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model key that is not a closed model id is printed in the blocker. Killed by the test \"R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price\"."
+  },
+  {
+    "name": "r19-f14-placeholder-not-counted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (!MODEL_ID.test(model)) unrecognized++;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The keys replaced by the placeholder are not counted. Killed by the test \"R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price\"."
+  },
+  {
+    "name": "r19-f14-count-not-reported",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "if (unrecognized > 0) blockers.push(`unrecognized_model_ids:${unrecognized}`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The count of replaced keys is not reported. Killed by the test \"R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price\"."
+  },
+  {
+    "name": "r19-f11-no-real-verdict-guard",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "blockers.push(`no_real_verdict:${duty}:${metric}`);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "EQUIVALENT by construction: the guard runs only when no other blocker exists. A cell of fewer than three valid runs needs a record that is not valid (invalid_run) or a cell of other than three records (runs_missing); a BLOCKED cost needs a priced-nowhere run, which names its model (price_null), its breakdown (model_usage_incomplete), its split (split_incomplete) or, with no model at all, its zero calls (run_without_calls). So no input reaches the guard with an empty blocker list; it is the last line of defence against MET on a result that is not a real verdict."
   }
 ]
