@@ -735,7 +735,7 @@ function priceOf(prices, model) {
 // when the breakdown by model does not add up to the recorded usage.
 function costOf(record, prices) {
   if (prices === null || !modelTotalsMatch(record)) return null;
-  if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) return null;
+  if (!splitComplete(record)) return null;
   let total = 0;
   for (const [model, entry] of Object.entries(record.by_model)) {
     const price = priceOf(prices, model);
@@ -776,6 +776,33 @@ function readRecords(file) {
   return records;
 }
 
+// The closed schema of a run record (what recordOf writes and nothing else), and the checks of the reading that are made before any verdict, each with a fixed code:
+// the grid (four duties, two texts, three runs: every cell filled, none twice, no run outside it), the pinned parameters (the model, the effort and the tool version
+// of every record are the frozen ones, the manifest is one non-empty string shared by all), and no field outside the schema. A record or a set that fails is BLOCKED
+// with the code; no value of a record is printed.
+const RECORD_FIELDS = new Set(['format', 'run_id', 'duty', 'text', 'position', 'text_commit', 'skill_digest', 'manifest_sha256', 'tool_version', 'model', 'effort', 'calls', 'usage', 'by_model',
+  'split_missing_calls', 'context_first', 'context_last', 'context_max', 'result_usage', 'result_turns', 'usage_agrees', 'turns_agree', 'valid', 'reason', 'failed']);
+
+function schemaBlockers(unique, fx) {
+  const runs = fx.parameters.runs_per_cell;
+  const duties = Object.keys(fx.duties);
+  const found = [];
+  const cellIds = (duty, text) => unique.filter(record => record.duty === duty && record.text === text).map(record => record.run_id);
+  const wanted = (duty, text) => Array.from({ length: runs }, (_, index) => `${duty}-${text}-${index + 1}`);
+  const filled = duties.every(duty => TEXTS.every(text => { const ids = cellIds(duty, text); return ids.length === runs && wanted(duty, text).every(id => ids.includes(id)); }));
+  if (unique.length !== duties.length * TEXTS.length * runs || !filled) found.push('runs_missing');
+  for (const field of ['model', 'effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);
+  const manifests = unique.map(record => record.manifest_sha256);
+  if (manifests.some(value => typeof value !== 'string' || value === '') || new Set(manifests).size > 1) found.push('not_comparable:manifest_sha256');
+  if (unique.some(record => Object.keys(record).some(key => !RECORD_FIELDS.has(key)))) found.push('record_schema:unexpected_field');
+  return found;
+}
+
+// The cache writes of a run that has a split: the 5m and the 1h writes of each model add up to the creation total of that model, and no call lacks its split. The
+// breakdown has been checked (modelTotalsMatch), so the models add up to the record, and so do the writes of the record.
+const writesBalance = usage => usage.cache_write_1h_tokens + usage.cache_write_5m_tokens === usage.cache_creation_input_tokens;
+const splitComplete = record => record.split_missing_calls === 0 && Object.values(record.by_model).every(entry => writesBalance(entry.usage));
+
 function reading(records, prices, resolutions) {
   const fx = fixture();
   const runs = fx.parameters.runs_per_cell;
@@ -788,8 +815,7 @@ function reading(records, prices, resolutions) {
     seen.add(record.run_id);
     unique.push(record);
   }
-  if (unique.length !== duties.length * TEXTS.length * runs) blockers.push('runs_missing');
-  for (const field of ['model', 'effort', 'tool_version', 'manifest_sha256']) if (new Set(unique.map(record => record[field])).size > 1) blockers.push(`not_comparable:${field}`);
+  blockers.push(...schemaBlockers(unique, fx));
   // The two texts: every run of an arm carries the one pinned commit and the one skill-tree digest of that arm (a full id each), and the arms are two texts,
   // so they share neither the commit nor the tree. Any other mix (a foreign run, a missing or malformed identity, two arms of one text) is named and blocks.
   const identities = TEXTS.map(text => {
@@ -809,18 +835,28 @@ function reading(records, prices, resolutions) {
     if (record.usage_agrees !== true && !resolved(record, 'usage')) blockers.push(`usage_disagreement:${record.run_id}`);
     if (record.turns_agree !== true && !resolved(record, 'turns')) blockers.push(`turns_disagreement:${record.run_id}`);
   }
+  // A run of a duty always makes calls: a run with none is not a valid run of D7, however it is priced.
+  for (const record of good) if (record.calls < 1) blockers.push(`run_without_calls:${record.run_id}`);
   const costs = new Map(good.map(record => [record.run_id, costOf(record, prices)]));
+  // A model that is named is a closed model id; any other key of a breakdown is the fixed placeholder, and the keys it replaced are counted.
+  let unrecognized = 0;
+  const unpriced = model => {
+    const shown = MODEL_ID.test(model) ? model : UNRECOGNIZED;
+    if (!MODEL_ID.test(model)) unrecognized++;
+    if (!blockers.includes(`price_null:${shown}`)) blockers.push(`price_null:${shown}`);
+  };
   for (const record of good) {
     if (costs.get(record.run_id) !== null) continue;
     if (!modelTotalsMatch(record)) {
       // The run has no price whatever the rates are; a model of its breakdown that has no price either is named as well (a breakdown of models that are not priced is two defects).
       blockers.push(`model_usage_incomplete:${record.run_id}`);
       if (record.by_model !== null && typeof record.by_model === 'object' && !Array.isArray(record.by_model)) {
-        for (const model of Object.keys(record.by_model)) if (priceOf(prices, model) === null && !blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);
+        for (const model of Object.keys(record.by_model)) if (priceOf(prices, model) === null) unpriced(model);
       }
-    } else if (record.split_missing_calls > 0 || record.usage.cache_write_1h_tokens + record.usage.cache_write_5m_tokens !== record.usage.cache_creation_input_tokens) blockers.push(`split_incomplete:${record.run_id}`);
-    else for (const model of Object.keys(record.by_model)) if (!blockers.includes(`price_null:${model}`)) blockers.push(`price_null:${model}`);
+    } else if (!splitComplete(record)) blockers.push(`split_incomplete:${record.run_id}`);
+    else for (const model of Object.keys(record.by_model)) unpriced(model);
   }
+  if (unrecognized > 0) blockers.push(`unrecognized_model_ids:${unrecognized}`);
   const result = { duties: {}, inconclusive: [] };
   for (const duty of duties) {
     const mine = good.filter(record => record.duty === duty);
@@ -841,6 +877,10 @@ function reading(records, prices, resolutions) {
       entry.context = { median_old: median(contexts.old), median_new: median(contexts.new), delta: median(contexts.new) - median(contexts.old) };
     }
     result.duties[duty] = entry;
+  }
+  // D7 is never MET on a result that is not a real verdict. The checks above leave no way to this, so it is a last guard, not a rule of its own.
+  if (blockers.length === 0) {
+    for (const [duty, entry] of Object.entries(result.duties)) for (const metric of ['calls', 'cost']) if (['NO_RESULT', 'BLOCKED'].includes(entry[metric].verdict)) blockers.push(`no_real_verdict:${duty}:${metric}`);
   }
   const medianOf = (duty, metric, text) => result.duties[duty][metric][`median_${text}`];
   const sumOf = (row, metric, text) => { const values = row.duties.map(duty => medianOf(duty, metric, text)); return values.some(value => value === null) ? null : round9(values.reduce((sum, value) => sum + value, 0)); };

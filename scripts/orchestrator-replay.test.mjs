@@ -2118,7 +2118,20 @@ test('R4 F-11 the grid is four duties of three runs of each text: 24 distinct ru
     assert.equal(result.d7.status, 'BLOCKED', what);
     assert.ok(result.d7.blockers.includes('runs_missing'), `${what}: ${result.d7.blockers}`);
   }
+  const extra = readRecords([...grid(), record({ duty: 'F9', text: 'old', n: 1 })]);
+  assert.equal(extra.d7.status, 'BLOCKED', 'a 25th run of a duty that is not one');
+  assert.ok(extra.d7.blockers.includes('runs_missing'), extra.d7.blockers.join());
   assert.equal(readRecords(grid()).d7.status, 'MET', 'the complete grid is still MET');
+});
+
+test('R4 F-11 the record is a closed schema: a field outside it, whatever its value, is BLOCKED with a fixed code and the value is not printed', () => {
+  const marker = ['private', 'note', 'text'].join(' ');
+  const run = readRaw(grid().map(entry => (entry.run_id === 'F2-old-2' ? { ...entry, note: marker } : entry)));
+  assert.equal(run.status, 0, run.stderr);
+  const result = jsonOf(run.stdout);
+  assert.equal(result.d7.status, 'BLOCKED');
+  assert.deepEqual(result.d7.blockers, ['record_schema:unexpected_field']);
+  assert.ok(!run.stdout.includes(marker) && !run.stderr.includes(marker));
 });
 
 test('R4 F-12 the model, the effort and the tool version of every record are present, valid and the pinned ones; the manifest is present and shared: a missing, empty, non-string or other value on every record is BLOCKED and named', () => {
@@ -2138,16 +2151,17 @@ test('R4 F-12 the model, the effort and the tool version of every record are pre
 
 test('R7 F-13 the count of calls without a cache-write split is a whole number and zero: missing, null, a string, negative, a fraction, an object, or above zero is BLOCKED and names the run, never priced and never MET', () => {
   for (const bad of [undefined, null, '0', -1, 0.5, { toString: 'x' }, [], 1, 3]) {
+    const label = String(JSON.stringify(bad));
     const run = readRaw(grid().map(entry => {
       if (entry.run_id !== 'F2-new-2') return entry;
       const { split_missing_calls: dropped, ...rest } = entry;
       return bad === undefined ? rest : { ...rest, split_missing_calls: bad };
     }));
-    assert.equal(run.status, 0, `${JSON.stringify(bad)}: ${run.stderr}`);
+    assert.equal(run.status, 0, `${label}: ${run.stderr}`);
     const result = jsonOf(run.stdout);
-    assert.equal(result.d7.status, 'BLOCKED', JSON.stringify(bad));
-    assert.ok(result.d7.blockers.includes('split_incomplete:F2-new-2'), `${JSON.stringify(bad)}: ${result.d7.blockers}`);
-    assert.equal(result.duties.F2.cost.verdict, 'BLOCKED', JSON.stringify(bad));
+    assert.equal(result.d7.status, 'BLOCKED', label);
+    assert.ok(result.d7.blockers.includes('split_incomplete:F2-new-2'), `${label}: ${result.d7.blockers}`);
+    assert.equal(result.duties.F2.cost.verdict, 'BLOCKED', label);
     assert.ok(!stackLine.test(run.stderr), run.stderr);
   }
 });
