@@ -3830,13 +3830,13 @@
   {
     "name": "r19-f11-grid-cell-ids-not-compared",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "ids.length === runs && wanted(duty, text).every(id => ids.includes(id))",
-    "replacement": "ids.length === runs",
+    "anchor": "run_id: cell ? `${duty}-${text}-${n}` : INVALID,",
+    "replacement": "run_id: record.run_id,",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A cell is judged by its number of runs, not by the run ids of its three places, so a run id that is not its cell's is MET. Killed by the test \"R4 F-11 the grid is four duties of three runs of each text: 24 distinct run ids in the wrong cells, a run of a duty that is not one, or a run id that is not its own cell is BLOCKED, never MET\"."
+    "why": "A run id that is not the run id of its cell is accepted, so two cells that swap the run ids of their records are filled and MET. Killed by the test \"R4 S-1 two cells that swap the run ids of their records\" and by \"R4 F-11 the grid is four duties of three runs of each text: 24 distinct run ids in the wrong cells, a run of a duty that is not one, or a run id that is not its own cell is BLOCKED, never MET\"."
   },
   {
     "name": "r19-f11-schema-unexpected-field",

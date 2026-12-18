@@ -1425,7 +1425,7 @@ test('R4 a disagreement between the transcript and the result blocks D7 until th
 });
 
 test('R4 comparable runs only: a different model, effort, tool version or fixture manifest among the records blocks D7', () => {
-  for (const [field, change] of [['model', { model: 'claude-opus-5-5' }], ['effort', { effort: 'high' }], ['tool_version', { tool: '2.1.346' }], ['manifest_sha256', { manifest: 'n'.repeat(64) }]]) {
+  for (const [field, change] of [['model', { model: 'claude-opus-5-5' }], ['effort', { effort: 'high' }], ['tool_version', { tool: '2.1.346' }], ['manifest_sha256', { manifest: 'cd'.repeat(32) }]]) {
     const result = readRecords(grid((duty, text, n) => (duty === 'F2' && text === 'new' && n === 1 ? change : {})), { prices: pricesFile(temp(), { [MODEL]: { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 }, 'claude-opus-5-5': { input: 4, output: 20, cache_write_5m: 5, cache_write_1h: 8, cache_read: 0.2 } }) });
     assert.equal(result.d7.status, 'BLOCKED', field);
     assert.ok(result.d7.blockers.includes(`not_comparable:${field}`), `${field}: ${result.d7.blockers}`);
@@ -2664,4 +2664,14 @@ test('R4 S-3 a reason that is printed is a fixed code: each launch, tool and bou
     assert.equal(result.invalid[0].reason, 'unrecognized', JSON.stringify(reason));
     assert.ok(result.d7.blockers.includes('unrecognized_values:1'), JSON.stringify(reason));
   }
+});
+
+test('R4 S-1 two cells that swap the run ids of their records are BLOCKED, however many records each cell has: a run id is the id of its own cell', () => {
+  // The record of F1-old-1 is given the run id of F2-old-1 and the other way round: each cell still has three records and 24 distinct run ids are in the grid.
+  const swapped = writtenGrid().map(entry => (entry.run_id === 'F1-old-1' ? { ...entry, run_id: 'F2-old-1' } : entry.run_id === 'F2-old-1' ? { ...entry, run_id: 'F1-old-1' } : entry));
+  assert.equal(new Set(swapped.map(entry => entry.run_id)).size, 24);
+  const { result } = readRows(swapped);
+  assert.equal(result.d7.status, 'BLOCKED');
+  assert.ok(result.d7.blockers.includes('runs_missing'), result.d7.blockers.join());
+  assert.equal(readRows(writtenGrid()).result.d7.status, 'MET');
 });

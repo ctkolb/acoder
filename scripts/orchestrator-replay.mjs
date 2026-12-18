@@ -912,8 +912,9 @@ function schemaBlockers(unique, fx, diff) {
   const duties = Object.keys(fx.duties);
   const found = [];
   const cellIds = (duty, text) => unique.filter(record => record.duty === duty && record.text === text && !diff.get(record).has('cell')).map(record => record.run_id);
-  const wanted = (duty, text) => Array.from({ length: runs }, (_, index) => `${duty}-${text}-${index + 1}`);
-  const filled = duties.every(duty => TEXTS.every(text => { const ids = cellIds(duty, text); return ids.length === runs && wanted(duty, text).every(id => ids.includes(id)); }));
+  // A record fills a cell only when it is that cell's record: its run id is `<duty>-<text>-<n>` of the cell and its position the n-th of its text (the cell part of the
+  // canonical form), so a cell is filled by exactly its three run ids, none twice (a repeated run id is dropped above).
+  const filled = duties.every(duty => TEXTS.every(text => cellIds(duty, text).length === runs));
   if (unique.length !== duties.length * TEXTS.length * runs || !filled) found.push('runs_missing');
   for (const field of ['model', 'effort', 'tool_version']) if (unique.some(record => record[field] !== fx.parameters[field])) found.push(`not_comparable:${field}`);
   const manifests = unique.map(record => record.manifest_sha256);
