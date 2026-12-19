@@ -44,8 +44,16 @@ class Refusal extends Error {
 const refuse = (status, message) => { throw new Refusal(status, message); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const readText = (file, what) => { try { return readFileSync(file, 'utf8'); } catch { return refuse(STATUS.input, `${what} cannot be read`); } };
-const readJson = (file, what) => { try { return JSON.parse(readText(file, what)); } catch (error) { return error instanceof Refusal ? refuse(error.status, error.message) : refuse(STATUS.input, `${what} is not JSON`); } };
-const fixture = () => readJson(path.join(FIXTURE_DIR, 'fixture.json'), 'the fixture');
+const readJson = (file, what, reviver = undefined) => { try { return JSON.parse(readText(file, what), reviver); } catch (error) { return error instanceof Refusal ? refuse(error.status, error.message) : refuse(STATUS.input, `${what} is not JSON`); } };
+// A count is read from the SOURCE TEXT of its number (the third argument of a reviver), never from the float that JSON.parse made of it: a count is digits, without a sign,
+// a point or an exponent, and a leading zero is no JSON. 1e-400 is 0, 5e2 is 500 and 500.0 is 500 to a float, and none of the three is a count.
+const COUNT_FORM = /^(?:0|[1-9][0-9]*)$/;
+const outOfForm = (value, context) => typeof value === 'number' && !COUNT_FORM.test(context.source);
+// The numbers of a run record: a number that is no count is NaN, which is no whole number and so is no figure (each field of a record that holds one is BLOCKED or refused).
+const recordReviver = (key, value, context) => (outOfForm(value, context) ? Number.NaN : value);
+// The numbers of the fixture: all are counts; one that is not is refused (the fixture is the frozen parameters of the replay, and a parameter is never rounded).
+const fixtureReviver = (key, value, context) => (outOfForm(value, context) ? refuse(STATUS.input, 'the fixture has a number that is not a whole number written in digits') : value);
+const fixture = () => readJson(path.join(FIXTURE_DIR, 'fixture.json'), 'the fixture', fixtureReviver);
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_OPTIONAL_LOCKS: '0' };
 const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: GIT_ENV, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 // The median of plain numbers (the context figures, which are observed and never decide a verdict). The medians that decide are exact (see `medianTwice`).
@@ -716,17 +724,20 @@ function recordOf(verdict, { runId, position, toolVersion, manifest, fx, reasonO
   });
 }
 
+// The price file is read with its numbers as the integer units of their source text (priceReviver): a rate is a BigInt of units, or OUT_OF_FORM when its text is no bounded
+// decimal: the model has no price, so every run of it is BLOCKED by price_null:<model>, whatever float the text was read to), and a rate that is negative or no finite number
+// is refused as before. `reserved` is whether the file lists the placeholder as a model (F-23: it is no model).
 function readPrices(file) {
   if (file === undefined) return null;
-  const table = readJson(file, 'the price file');
+  const table = readJson(file, 'the price file', priceReviver);
   const models = table?.models;
   if (table?.unit !== PRICE_UNIT || models === null || typeof models !== 'object' || Array.isArray(models)) refuse(STATUS.input, `the price file must have unit "${PRICE_UNIT}" and a models table`);
   for (const entry of Object.values(models)) {
-    if (entry === null || typeof entry !== 'object' || !PRICE_KEYS.every(key => entry[key] === undefined || entry[key] === null || (typeof entry[key] === 'number' && Number.isFinite(entry[key]) && entry[key] >= 0))) {
+    if (entry === null || typeof entry !== 'object' || !PRICE_KEYS.every(key => entry[key] === undefined || entry[key] === null || typeof entry[key] === 'bigint' || entry[key] === OUT_OF_FORM)) {
       refuse(STATUS.input, `every price entry needs ${PRICE_KEYS.join(', ')} as non-negative numbers or null`);
     }
   }
-  return { models, sha256: sha256(readFileSync(file)) };
+  return { models, sha256: sha256(readFileSync(file)), reserved: Object.hasOwn(models, UNRECOGNIZED) };
 }
 
 // ---- Exact money (S-2) -------------------------------------------------------------------------------------------------------
@@ -735,28 +746,30 @@ function readPrices(file) {
 // the comparison is made on those integers; the printed dollars are a rendering of the exact value (renderDecimal).
 const PICO = 10n ** 12n;
 
-// The units of one rate (the rate times 10^6) as a BigInt, or null when the rate is not a finite non-negative number that is written as such a decimal. The text of the
-// number is its shortest round-trip form, so 0.1 is 0.1 and 0.30000000000000004 has seventeen fractional digits and is refused.
-function rateUnits(rate) {
-  if (typeof rate !== 'number') return null;
-  const found = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(rate));
+// The units of one rate (the rate times 10^6) as a BigInt, read from the SOURCE TEXT of its number, or null when the text is not a bounded decimal: whole digits without a
+// leading zero (at most six, by the bound below), then at most six fractional digits. No sign, no plus, no exponent: 1e-400 is no decimal (to a float it is 0), nor is 1.5e1
+// (15 to a float), nor 0.30000000000000004 (seventeen digits), nor 0.0000001. The units are the digits themselves, so nothing is rounded and nothing is read as a float.
+function rateUnits(source) {
+  const found = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,6}))?$/.exec(source);
   if (found === null) return null;
-  const digits = BigInt(found[1] + (found[2] ?? ''));
-  const shift = Number(found[3] ?? 0) - (found[2] ?? '').length + 6;
-  let units;
-  if (shift >= 0) units = digits * 10n ** BigInt(shift);
-  else if (digits % 10n ** BigInt(-shift) === 0n) units = digits / 10n ** BigInt(-shift);
-  else return null;
+  const units = BigInt(found[1] + (found[2] ?? '').padEnd(6, '0'));
   return units < PICO ? units : null;
 }
+const OUT_OF_FORM = Symbol('a rate that is no bounded decimal');
+const NOT_A_RATE = Symbol('a rate that is negative or not finite');
+// The reviver of the price file: a number is its units, OUT_OF_FORM, or NOT_A_RATE (refused as before when it is a rate of an entry).
+const priceReviver = (key, value, context) => (typeof value !== 'number' ? value : !Number.isFinite(value) || value < 0 ? NOT_A_RATE : rateUnits(context.source) ?? OUT_OF_FORM);
 
 // The price entry of a model in units, or null when there is no price file, the key is not a closed model id, there is no entry for it (an own key only) or a rate is
 // missing, not a number or not a bounded decimal.
 function priceOf(prices, model) {
+  // The placeholder stands for any unknown model: it is the name of no model, so it has no price, whatever a price file lists under it (F-23).
+  if (model === UNRECOGNIZED) return null;
   if (prices === null || !MODEL_ID.test(model) || !Object.hasOwn(prices.models, model)) return null;
   const units = {};
   for (const key of PRICE_KEYS) {
-    units[key] = rateUnits(prices.models[model][key]);
+    const rate = prices.models[model][key];
+    units[key] = typeof rate === 'bigint' ? rate : null;
     if (units[key] === null) return null;
   }
   return units;
@@ -817,7 +830,7 @@ function readRecords(file) {
   readText(file, 'the records file').split('\n').forEach((line, index) => {
     if (line.trim() === '') return;
     let value;
-    try { value = JSON.parse(line); } catch { return refuse(STATUS.input, `the records file: line ${index + 1} is not JSON`); }
+    try { value = JSON.parse(line, recordReviver); } catch { return refuse(STATUS.input, `the records file: line ${index + 1} is not JSON`); }
     const ok = value?.format === RECORD_FORMAT && typeof value.run_id === 'string' && typeof value.duty === 'string' && TEXTS.includes(value.text) && whole(value.calls)
       && value.usage !== null && typeof value.usage === 'object';
     if (!ok) refuse(STATUS.input, `the records file: line ${index + 1} is not a replay record`);
@@ -980,6 +993,8 @@ function reading(records, prices, resolutions) {
   }
   const diff = new Map(unique.map(record => [record, differences(record, fx)]));
   blockers.push(...schemaBlockers(unique, fx, diff));
+  // The placeholder is no model, so no entry of the price file may carry its name.
+  if (prices !== null && prices.reserved) blockers.push('price_reserved_id');
   // The two texts: every run of an arm carries the one pinned commit and the one skill-tree digest of that arm (a full id each), and the arms are two texts,
   // so they share neither the commit nor the tree. Any other mix (a foreign run, a missing or malformed identity, two arms of one text) is named and blocks.
   const identities = TEXTS.map(text => {
@@ -1003,11 +1018,13 @@ function reading(records, prices, resolutions) {
   // A run of a duty always makes calls: a run with none is not a valid run of D7, however it is priced.
   for (const record of good) if (record.calls < 1) blockers.push(`run_without_calls:${printable.run(record)}`);
   const costs = new Map(good.map(record => [record, costOf(record, prices, !diff.get(record).has('usage'))]));
-  // A model that is named is a closed model id; any other key of a breakdown is the fixed placeholder, and the keys it replaced are counted.
+  // A model that is named is a closed model id; any other key of a breakdown is the fixed placeholder, and the keys it replaced are counted. A breakdown that is keyed by the
+  // placeholder itself (what the writer makes of a model it could not name) is counted the same way, and its run has no price.
   let unrecognized = 0;
   const unpriced = model => {
     const shown = MODEL_ID.test(model) ? model : UNRECOGNIZED;
     if (!MODEL_ID.test(model)) unrecognized++;
+    else if (model === UNRECOGNIZED) unrecognized++;
     if (!blockers.includes(`price_null:${shown}`)) blockers.push(`price_null:${shown}`);
   };
   for (const record of good) {

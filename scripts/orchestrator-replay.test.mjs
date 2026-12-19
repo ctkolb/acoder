@@ -2682,47 +2682,50 @@ test('R4 S-1 two cells that swap the run ids of their records are BLOCKED, howev
 // ---- Fix round r24 (review r23): F-22 a rate and a count are read from the source text of the number, F-23 the placeholder of an unknown model is never a priced model ------
 
 // The price file is written by hand, so that the text of a rate is exactly the token that a test names (JSON.stringify would write 1e-400 as 0 and 15 as 15).
-const rawPrices = (outputToken, { input = '3', extra = '' } = {}) => {
+const rawPrices = (outputToken, { input = '3' } = {}) => {
   const file = path.join(temp(), 'prices.json');
-  writeFileSync(file, `{"unit":"USD per million tokens","models":{"${MODEL}":{"input":${input},"output":${outputToken},"cache_write_5m":3.75,"cache_write_1h":6,"cache_read":0.3}${extra}}}`);
+  writeFileSync(file, `{"unit":"USD per million tokens","models":{"${MODEL}":{"input":${input},"output":${outputToken},"cache_write_5m":3.75,"cache_write_1h":6,"cache_read":0.3}}}`);
   return file;
 };
 // Every new run has 501 output tokens against 500 of every old run.
 const oneMoreOutput = () => writtenGrid((duty, text) => (text === 'new' ? { usage: { output_tokens: 501 } } : {}));
 
-test('R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED with a fixed code, and a plain decimal is priced exactly', () => {
+test('R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly', () => {
   // Per run at an output rate R: 1000 in 0.003, 500 out 500 R / 10^6, 4000 5m 0.015, 6000 1h 0.036, 100000 read 0.03 (0.084 without the output). 501 out in every new run.
   // At 15 a run is 0.0915 old and 0.091515 new; at 0.0001 it is 0.08400005 old and 0.0840000501 new; at 0 it is 0.084 in both arms.
   for (const [what, token] of [['1e-400', '1e-400'], ['a subnormal 1e-320', '1e-320'], ['the smallest subnormal', '5e-324'], ['an exponent form that is 15', '1.5e1'], ['an exponent form with a capital E', '15E0'],
     ['an exponent form that is 15 with a sign', '15e+0'], ['seventeen digits (0.1 + 0.2)', '0.30000000000000004'], ['a very long fraction', '0.1000000000000000000000000000001'],
-    ['seven fractional digits', '0.0000001'], ['seven whole digits', '1234567'], ['one million', '1000000'], ['a negative zero', '-0'], ['a zero with an exponent', '0e0']]) {
+    ['seven fractional digits', '0.0000001'], ['seven whole digits', '1234567'], ['one million', '1000000'], ['a negative zero', '-0'], ['a negative that a float makes -0', '-1e-400'], ['a zero with an exponent', '0e0']]) {
     const run = cli(['read', '--records', writeRows(oneMoreOutput()), '--prices', rawPrices(token)]);
     surfaceOk(run, what);
     assert.equal(run.status, 0, `${what}: ${run.stderr}`);
     const result = jsonOf(run.stdout, what);
     assert.equal(result.d7.status, 'BLOCKED', `${what}: ${result.d7.status} at ${result.duties.F1.cost.median_new}`);
-    assert.deepEqual([...result.d7.blockers].sort(), [`price_null:${MODEL}`, 'price_rate_form:1'], what);
+    assert.deepEqual(result.d7.blockers, [`price_null:${MODEL}`], what);
     assert.equal(result.duties.F1.cost.median_old, null, what);
     assert.equal(result.duties.F1.cost.median_new, null, what);
   }
-  // A rate of any of the five categories is read the same way; two rates outside the form are two; a model that no run uses is read as well.
+  // A rate of any of the five categories is read the same way: the model has no price.
   for (const key of ['input', 'output', 'cache_write_5m', 'cache_write_1h', 'cache_read']) {
     const file = path.join(temp(), 'prices.json');
     writeFileSync(file, JSON.stringify({ unit: 'USD per million tokens', models: { [MODEL]: PRICE_ROW } }).replace(new RegExp(`"${key}":[0-9.]+`), `"${key}":1e-400`));
     const result = jsonOf(cli(['read', '--records', writeRows(oneMoreOutput()), '--prices', file]).stdout, key);
     assert.equal(result.d7.status, 'BLOCKED', key);
-    assert.deepEqual([...result.d7.blockers].sort(), [`price_null:${MODEL}`, 'price_rate_form:1'], key);
+    assert.deepEqual(result.d7.blockers, [`price_null:${MODEL}`], key);
   }
-  const two = jsonOf(cli(['read', '--records', writeRows(oneMoreOutput()), '--prices', rawPrices('1e-400', { input: '1e-400' })]).stdout, 'two rates');
-  assert.deepEqual([...two.d7.blockers].sort(), [`price_null:${MODEL}`, 'price_rate_form:2']);
-  const idle = jsonOf(cli(['read', '--records', writeRows(writtenGrid()), '--prices', rawPrices('15', { extra: ',"idle-model":{"input":1e-400,"output":1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1}' })]).stdout, 'unused model');
-  assert.deepEqual(idle.d7.blockers, ['price_rate_form:1']);
   // The text that JSON itself refuses (a leading plus, a leading zero, a bare fraction, a trailing point) is not a price file: exit 3, a fixed message, nothing on the output.
   for (const token of ['+15', '015', '00.5', '.5', '5.', '1e', '0x10']) {
     const run = cli(['read', '--records', writeRows(writtenGrid()), '--prices', rawPrices(token)]);
     assert.equal(run.status, 3, token);
     assert.equal(run.stdout, '', token);
     assert.equal(run.stderr, 'orchestrator-replay: the price file is not JSON\n', token);
+  }
+  // A rate that is negative or no finite number (1e999 is Infinity to a float) is refused as before: exit 3, a fixed message, nothing on the output.
+  for (const token of ['-1', '-0.5', '1e999']) {
+    const run = cli(['read', '--records', writeRows(writtenGrid()), '--prices', rawPrices(token)]);
+    assert.equal(run.status, 3, token);
+    assert.equal(run.stdout, '', token);
+    assert.equal(run.stderr, 'orchestrator-replay: every price entry needs input, output, cache_write_5m, cache_write_1h, cache_read as non-negative numbers or null\n', token);
   }
   // A plain decimal is priced from its digits. 15, 15.0 and 15.000000 are one rate (15000000 units); 0.0001 is 100 units; 0.000001 is 1 unit; 0 is no charge.
   for (const [token, verdict, old, next] of [['15', 'INCONCLUSIVE', 0.0915, 0.091515], ['15.0', 'INCONCLUSIVE', 0.0915, 0.091515], ['15.000000', 'INCONCLUSIVE', 0.0915, 0.091515],
@@ -2733,10 +2736,10 @@ test('R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 
     assert.equal(result.duties.F1.cost.median_old, old, token);
     assert.equal(result.duties.F1.cost.median_new, next, token);
   }
-  // 999999.999999 is the largest rate: 999999999999 units. 1000 input tokens are 999.999999999 dollars, 1001 are 1000.999999 something: only the exact figures are compared.
+  // 999999.999999 is the largest rate (999999999999 units): 1000 input tokens cost 999.999999999 dollars, the rest of a run 0.0075 + 0.015 + 0.036 + 0.03 = 0.0885, together 1000.088499999.
   const largest = jsonOf(cli(['read', '--records', writeRows(writtenGrid()), '--prices', rawPrices('15', { input: '999999.999999' })]).stdout, 'largest');
   assert.equal(largest.d7.status, 'MET');
-  assert.equal(largest.duties.F1.cost.median_old, 1000.0885);
+  assert.equal(largest.duties.F1.cost.median_old, 1000.088499999);
 });
 
 test('R7 F-22 S-2 a sum of two decimals is exact: 0.1 and 0.2 a million tokens, a million tokens of each, cost 0.3 and not 0.30000000000000004; one more token of output is 0.3000002', () => {
