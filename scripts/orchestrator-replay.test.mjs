@@ -2678,3 +2678,159 @@ test('R4 S-1 two cells that swap the run ids of their records are BLOCKED, howev
   assert.ok(result.d7.blockers.includes('runs_missing'), result.d7.blockers.join());
   assert.equal(readRows(writtenGrid()).result.d7.status, 'MET');
 });
+
+// ---- Fix round r24 (review r23): F-22 a rate and a count are read from the source text of the number, F-23 the placeholder of an unknown model is never a priced model ------
+
+// The price file is written by hand, so that the text of a rate is exactly the token that a test names (JSON.stringify would write 1e-400 as 0 and 15 as 15).
+const rawPrices = (outputToken, { input = '3', extra = '' } = {}) => {
+  const file = path.join(temp(), 'prices.json');
+  writeFileSync(file, `{"unit":"USD per million tokens","models":{"${MODEL}":{"input":${input},"output":${outputToken},"cache_write_5m":3.75,"cache_write_1h":6,"cache_read":0.3}${extra}}}`);
+  return file;
+};
+// Every new run has 501 output tokens against 500 of every old run.
+const oneMoreOutput = () => writtenGrid((duty, text) => (text === 'new' ? { usage: { output_tokens: 501 } } : {}));
+
+test('R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED with a fixed code, and a plain decimal is priced exactly', () => {
+  // Per run at an output rate R: 1000 in 0.003, 500 out 500 R / 10^6, 4000 5m 0.015, 6000 1h 0.036, 100000 read 0.03 (0.084 without the output). 501 out in every new run.
+  // At 15 a run is 0.0915 old and 0.091515 new; at 0.0001 it is 0.08400005 old and 0.0840000501 new; at 0 it is 0.084 in both arms.
+  for (const [what, token] of [['1e-400', '1e-400'], ['a subnormal 1e-320', '1e-320'], ['the smallest subnormal', '5e-324'], ['an exponent form that is 15', '1.5e1'], ['an exponent form with a capital E', '15E0'],
+    ['an exponent form that is 15 with a sign', '15e+0'], ['seventeen digits (0.1 + 0.2)', '0.30000000000000004'], ['a very long fraction', '0.1000000000000000000000000000001'],
+    ['seven fractional digits', '0.0000001'], ['seven whole digits', '1234567'], ['one million', '1000000'], ['a negative zero', '-0'], ['a zero with an exponent', '0e0']]) {
+    const run = cli(['read', '--records', writeRows(oneMoreOutput()), '--prices', rawPrices(token)]);
+    surfaceOk(run, what);
+    assert.equal(run.status, 0, `${what}: ${run.stderr}`);
+    const result = jsonOf(run.stdout, what);
+    assert.equal(result.d7.status, 'BLOCKED', `${what}: ${result.d7.status} at ${result.duties.F1.cost.median_new}`);
+    assert.deepEqual([...result.d7.blockers].sort(), [`price_null:${MODEL}`, 'price_rate_form:1'], what);
+    assert.equal(result.duties.F1.cost.median_old, null, what);
+    assert.equal(result.duties.F1.cost.median_new, null, what);
+  }
+  // A rate of any of the five categories is read the same way; two rates outside the form are two; a model that no run uses is read as well.
+  for (const key of ['input', 'output', 'cache_write_5m', 'cache_write_1h', 'cache_read']) {
+    const file = path.join(temp(), 'prices.json');
+    writeFileSync(file, JSON.stringify({ unit: 'USD per million tokens', models: { [MODEL]: PRICE_ROW } }).replace(new RegExp(`"${key}":[0-9.]+`), `"${key}":1e-400`));
+    const result = jsonOf(cli(['read', '--records', writeRows(oneMoreOutput()), '--prices', file]).stdout, key);
+    assert.equal(result.d7.status, 'BLOCKED', key);
+    assert.deepEqual([...result.d7.blockers].sort(), [`price_null:${MODEL}`, 'price_rate_form:1'], key);
+  }
+  const two = jsonOf(cli(['read', '--records', writeRows(oneMoreOutput()), '--prices', rawPrices('1e-400', { input: '1e-400' })]).stdout, 'two rates');
+  assert.deepEqual([...two.d7.blockers].sort(), [`price_null:${MODEL}`, 'price_rate_form:2']);
+  const idle = jsonOf(cli(['read', '--records', writeRows(writtenGrid()), '--prices', rawPrices('15', { extra: ',"idle-model":{"input":1e-400,"output":1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1}' })]).stdout, 'unused model');
+  assert.deepEqual(idle.d7.blockers, ['price_rate_form:1']);
+  // The text that JSON itself refuses (a leading plus, a leading zero, a bare fraction, a trailing point) is not a price file: exit 3, a fixed message, nothing on the output.
+  for (const token of ['+15', '015', '00.5', '.5', '5.', '1e', '0x10']) {
+    const run = cli(['read', '--records', writeRows(writtenGrid()), '--prices', rawPrices(token)]);
+    assert.equal(run.status, 3, token);
+    assert.equal(run.stdout, '', token);
+    assert.equal(run.stderr, 'orchestrator-replay: the price file is not JSON\n', token);
+  }
+  // A plain decimal is priced from its digits. 15, 15.0 and 15.000000 are one rate (15000000 units); 0.0001 is 100 units; 0.000001 is 1 unit; 0 is no charge.
+  for (const [token, verdict, old, next] of [['15', 'INCONCLUSIVE', 0.0915, 0.091515], ['15.0', 'INCONCLUSIVE', 0.0915, 0.091515], ['15.000000', 'INCONCLUSIVE', 0.0915, 0.091515],
+    ['0.0001', 'INCONCLUSIVE', 0.08400005, 0.0840000501], ['0.000001', 'INCONCLUSIVE', 0.084000000500, 0.084000000501], ['0', 'MET', 0.084, 0.084]]) {
+    const result = jsonOf(cli(['read', '--records', writeRows(oneMoreOutput()), '--prices', rawPrices(token)]).stdout, token);
+    assert.equal(result.d7.status, verdict, token);
+    assert.deepEqual(result.d7.blockers, [], token);
+    assert.equal(result.duties.F1.cost.median_old, old, token);
+    assert.equal(result.duties.F1.cost.median_new, next, token);
+  }
+  // 999999.999999 is the largest rate: 999999999999 units. 1000 input tokens are 999.999999999 dollars, 1001 are 1000.999999 something: only the exact figures are compared.
+  const largest = jsonOf(cli(['read', '--records', writeRows(writtenGrid()), '--prices', rawPrices('15', { input: '999999.999999' })]).stdout, 'largest');
+  assert.equal(largest.d7.status, 'MET');
+  assert.equal(largest.duties.F1.cost.median_old, 1000.0885);
+});
+
+test('R7 F-22 S-2 a sum of two decimals is exact: 0.1 and 0.2 a million tokens, a million tokens of each, cost 0.3 and not 0.30000000000000004; one more token of output is 0.3000002', () => {
+  // Input at 0.1 (100000 units) and output at 0.2 (200000 units), every other rate 0 and no cache figure: a run of 1000000 and 1000000 tokens costs 0.1 + 0.2 = 0.3 exactly;
+  // with 1000001 output tokens in the new runs the cost is 0.1 + 0.2000002 = 0.3000002.
+  const none = { cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_write_1h_tokens: 0, cache_write_5m_tokens: 0 };
+  const file = path.join(temp(), 'prices.json');
+  writeFileSync(file, `{"unit":"USD per million tokens","models":{"${MODEL}":{"input":0.1,"output":0.2,"cache_write_5m":0,"cache_write_1h":0,"cache_read":0}}}`);
+  const rows = extra => writtenGrid((duty, text) => ({ usage: { ...none, input_tokens: 1000000, output_tokens: 1000000 + (text === 'new' ? extra : 0) } }));
+  const same = jsonOf(cli(['read', '--records', writeRows(rows(0)), '--prices', file]).stdout);
+  assert.equal(same.d7.status, 'MET');
+  assert.equal(same.duties.F1.cost.median_new, 0.3);
+  const more = jsonOf(cli(['read', '--records', writeRows(rows(1)), '--prices', file]).stdout);
+  assert.equal(more.d7.status, 'INCONCLUSIVE');
+  assert.equal(more.duties.F1.cost.median_old, 0.3);
+  assert.equal(more.duties.F1.cost.median_new, 0.3000002);
+});
+
+test('R4 F-22 S-1 a count of a record is read from the text of the number: 1e-400, 5e2, 500.0, a capital E and a negative zero are no count, whatever float they read to, in every figure of a record', () => {
+  const line = writeRows(writtenGrid()); // the control
+  const control = jsonOf(cli(['read', '--records', line, '--prices', pricesFile(temp())]).stdout);
+  assert.equal(control.d7.status, 'MET');
+  // Each figure is changed in its F1-new-1 record only, wherever the record holds it (the usage, its model and the result of the tool hold the same figure).
+  const figures = [
+    ['output tokens', '"output_tokens":500', 'output_tokens'], ['input tokens', '"input_tokens":1000', 'input_tokens'], ['cache creation', '"cache_creation_input_tokens":10000', 'cache_creation_input_tokens'],
+    ['cache read', '"cache_read_input_tokens":100000', 'cache_read_input_tokens'], ['1h writes', '"cache_write_1h_tokens":6000', 'cache_write_1h_tokens'], ['5m writes', '"cache_write_5m_tokens":4000', 'cache_write_5m_tokens'],
+    ['the calls of the model', '"calls":10', 'calls'], ['the turns', '"result_turns":10', 'result_turns'], ['the first context', '"context_first":1000', 'context_first'],
+    ['the last context', '"context_last":10000', 'context_last'], ['the largest context', '"context_max":10000', 'context_max'], ['the position', '"position":1', 'position'],
+    ['the calls without a split', '"split_missing_calls":0', 'split_missing_calls'],
+  ];
+  for (const [what, pattern, key] of figures) {
+    for (const token of ['1e-400', '5e-324', '1e0', '10E0', '1.0', '0.0', '-0', '1000000000000000000000000']) {
+      const text = writtenGrid().map(entry => JSON.stringify(entry)).map(row => (row.includes('"run_id":"F1-new-1"') ? row.replaceAll(pattern, `"${key}":${token}`) : row)).join('\n');
+      assert.notEqual(text, writtenGrid().map(entry => JSON.stringify(entry)).join('\n'), `${what}: the pattern ${pattern} is in the record`);
+      const file = path.join(temp(), 'records.jsonl');
+      writeFileSync(file, `${text}\n`);
+      const run = cli(['read', '--records', file, '--prices', pricesFile(temp())]);
+      surfaceOk(run, `${what} ${token}`);
+      assert.ok(run.status === 3 || jsonOf(run.stdout).d7.status === 'BLOCKED', `${what} as ${token}: exit ${run.status} ${run.stdout.slice(0, 40)}`);
+      if (run.status === 3) assert.equal(run.stdout, '', `${what} as ${token}`);
+    }
+  }
+  // The count 0 itself is a plain digit: a run of a model that has no output at all is a count of zero and is read as one (hand calculation: 1000 in 0.003 + 0 out + 0.081 = 0.084).
+  const zero = writtenGrid().map(entry => JSON.stringify(entry)).map(row => (row.includes('"run_id":"F1-new-1"') ? row.replaceAll('"output_tokens":500', '"output_tokens":0') : row)).join('\n');
+  const zeroFile = path.join(temp(), 'records.jsonl');
+  writeFileSync(zeroFile, `${zero}\n`);
+  const zeroRun = jsonOf(cli(['read', '--records', zeroFile, '--prices', pricesFile(temp())]).stdout);
+  assert.equal(zeroRun.d7.status, 'MET');
+  assert.equal(zeroRun.duties.F1.cost.new[0], 0.084);
+});
+
+test('R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads', () => {
+  for (const token of ['3.0', '3e0', '3E0', '1e-400', '-0']) {
+    const copy = runnerCopy();
+    const file = path.join(copy.fixture, 'fixture.json');
+    const text = readFileSync(file, 'utf8');
+    assert.equal(text.split('"runs_per_cell": 3,').length, 2);
+    writeFileSync(file, text.replace('"runs_per_cell": 3,', `"runs_per_cell": ${token},`));
+    const run = cli(['read', '--records', writeRows(writtenGrid()), '--prices', pricesFile(temp())], { script: copy.script });
+    assert.equal(run.status, 3, `${token}: ${run.stdout.slice(0, 60)}`);
+    assert.equal(run.stdout, '', token);
+    assert.equal(run.stderr, 'orchestrator-replay: the fixture has a number that is not a whole number written in digits\n', token);
+  }
+  assert.equal(cli(['read', '--records', writeRows(writtenGrid()), '--prices', pricesFile(temp())], { script: runnerCopy().script }).status, 0);
+});
+
+const PLACEHOLDER = 'unrecognized';
+const underPlaceholder = (extra = {}) => writtenGrid((duty, text) => (text === 'new' ? { usage: { output_tokens: 1000, ...extra } } : {})).map(entry => (entry.text === 'new' ? { ...entry, by_model: { [PLACEHOLDER]: entry.by_model[MODEL] } } : entry));
+
+test('R7 F-23 S-2 the placeholder of an unknown model is never a priced model: a price for it is refused, a run with usage under it is unpriceable and the records are counted, with or without a price', () => {
+  // The twelve new runs have 1000 output tokens against 500, all under the placeholder, which a price file lists at 1 a million. If it were a model, a new run would cost
+  // 0.003 + 1000 at 1 (0.001) + 0.015 + 0.036 + 0.03 = 0.085 against 0.0915 old: MET at a lower cost. It is no model: no price, no cost.
+  const priced = { [MODEL]: PRICE_ROW, [PLACEHOLDER]: { ...PRICE_ROW, output: 1 } };
+  const withPrice = jsonOf(cli(['read', '--records', writeRows(underPlaceholder()), '--prices', pricesFile(temp(), priced)]).stdout);
+  assert.equal(withPrice.d7.status, 'BLOCKED');
+  assert.deepEqual([...withPrice.d7.blockers].sort(), ['price_null:unrecognized', 'price_reserved_id', 'unrecognized_model_ids:12']);
+  assert.equal(withPrice.duties.F1.cost.median_new, null);
+  assert.equal(withPrice.duties.F1.cost.verdict, 'BLOCKED');
+  const withoutPrice = jsonOf(cli(['read', '--records', writeRows(underPlaceholder()), '--prices', pricesFile(temp())]).stdout);
+  assert.equal(withoutPrice.d7.status, 'BLOCKED');
+  assert.deepEqual([...withoutPrice.d7.blockers].sort(), ['price_null:unrecognized', 'unrecognized_model_ids:12']);
+  assert.equal(withoutPrice.duties.F1.cost.median_new, null);
+  // One record only under the placeholder: one record counted; the other runs are priced as before (the old arm is 0.0915).
+  const one = writtenGrid().map(entry => (entry.run_id === 'F3-new-2' ? { ...entry, by_model: { [PLACEHOLDER]: entry.by_model[MODEL] } } : entry));
+  const single = jsonOf(cli(['read', '--records', writeRows(one), '--prices', pricesFile(temp(), priced)]).stdout);
+  assert.deepEqual([...single.d7.blockers].sort(), ['price_null:unrecognized', 'price_reserved_id', 'unrecognized_model_ids:1']);
+  assert.equal(single.duties.F1.cost.median_old, 0.0915);
+  assert.equal(single.duties.F3.cost.median_new, null);
+  // A price table with the placeholder as a key and no run under it: refused all the same, never read as a price. A table and a run without it: MET at 0.0915.
+  const listed = jsonOf(cli(['read', '--records', writeRows(writtenGrid()), '--prices', pricesFile(temp(), priced)]).stdout);
+  assert.equal(listed.d7.status, 'BLOCKED');
+  assert.deepEqual(listed.d7.blockers, ['price_reserved_id']);
+  const clean = jsonOf(cli(['read', '--records', writeRows(writtenGrid()), '--prices', pricesFile(temp())]).stdout);
+  assert.equal(clean.d7.status, 'MET');
+  assert.deepEqual(clean.d7.blockers, []);
+  assert.equal(clean.duties.F1.cost.median_new, 0.0915);
+});
