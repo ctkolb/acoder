@@ -2334,13 +2334,13 @@
   {
     "name": "r7-price-entry-type",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "typeof entry[key] === 'number' && Number.isFinite(entry[key]) && entry[key] >= 0",
+    "anchor": "entry[key] === undefined || entry[key] === null || typeof entry[key] === 'bigint' || entry[key] === OUT_OF_FORM",
     "replacement": "true",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A price that is not a number is accepted. Killed by the test \"R4 the reading refuses what it cannot read: a record that is not JSON, a record of another format, a missing or unreadable price file\"."
+    "why": "A price that is not a number is accepted (the rate of an entry is its units, OUT_OF_FORM or null; anything else is refused). Killed by the test \"R4 the reading refuses what it cannot read: a record that is not JSON, a record of another format, a missing or unreadable price file\" and by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\" (a string, a negative number and true are exit 3)."
   },
   {
     "name": "r5-per-ticket-denominator",
@@ -4138,24 +4138,24 @@
   {
     "name": "s2-rate-fraction-truncated",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "else if (digits % 10n ** BigInt(-shift) === 0n) units = digits / 10n ** BigInt(-shift);\n  else return null;",
-    "replacement": "else units = digits / 10n ** BigInt(-shift);",
+    "anchor": "  const found = /^(0|[1-9][0-9]*)(?:\\.([0-9]{1,6}))?$/.exec(source);\n  if (found === null) return null;\n  const units = BigInt(found[1] + (found[2] ?? '').padEnd(6, '0'));",
+    "replacement": "  const found = /^(0|[1-9][0-9]*)(?:\\.([0-9]+))?$/.exec(source);\n  if (found === null) return null;\n  const units = BigInt(found[1] + (found[2] ?? '').slice(0, 6).padEnd(6, '0'));",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A rate with more than six fractional digits is truncated and priced. Killed by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"; \"R7 F-21 S-2 the costs are exact\"."
+    "why": "A rate with more than six fractional digits is truncated and priced. Killed by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"; \"R7 F-21 S-2 the costs are exact\"; \"R7 F-22 S-2 a rate is read from the text of the number\"."
   },
   {
     "name": "s2-rate-exponent-ignored",
     "file": "scripts/orchestrator-replay.mjs",
-    "anchor": "Number(found[3] ?? 0) -",
-    "replacement": "0 -",
+    "anchor": "  const found = /^(0|[1-9][0-9]*)(?:\\.([0-9]{1,6}))?$/.exec(source);\n",
+    "replacement": "  const found = /^(0|[1-9][0-9]*)(?:\\.([0-9]{1,6}))?(?:[eE][+-]?[0-9]+)?$/.exec(source);\n",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The exponent of a rate is ignored, so 1e-7 is 1 and 1e21 is 1. Killed by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"."
+    "why": "The exponent of a rate is accepted and ignored, so 1e-7 is 1 and 1e21 is 1. Killed by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"; \"R7 F-22 S-2 a rate is read from the text of the number\"."
   },
   {
     "name": "s2-price-model-id-not-required",
@@ -4387,5 +4387,214 @@
     ],
     "expect": "KILLED",
     "why": "A manifest that is not 64 hexadecimal digits is a manifest. Killed by \"R4 F-17 S-1 the reader recomputes what a record claims\" (a manifest of one space)."
+  },
+  {
+    "name": "f22-readjson-reviver-dropped",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "JSON.parse(readText(file, what), reviver)",
+    "replacement": "JSON.parse(readText(file, what))",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No file is read from the text of its numbers (neither the price file nor the fixture). Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\" and \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+  },
+  {
+    "name": "f22-price-reviver-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "readJson(file, 'the price file', priceReviver)",
+    "replacement": "readJson(file, 'the price file')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The price file is read as floats: a rate is no units, and every entry is refused. Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\"."
+  },
+  {
+    "name": "f22-rate-from-float",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "rateUnits(context.source) ?? OUT_OF_FORM",
+    "replacement": "rateUnits(String(value)) ?? OUT_OF_FORM",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The units of a rate are made from the float that JSON.parse read, not from its text: 1e-400 is 0 and priced at nothing, 15E0 is 15. Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\"."
+  },
+  {
+    "name": "f22-rate-negative-not-refused",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "!Number.isFinite(value) || value < 0 ? NOT_A_RATE",
+    "replacement": "!Number.isFinite(value) ? NOT_A_RATE",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A negative rate is no longer refused (it is a rate outside the form instead, and the run reads with exit 0). Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\" and by \"R7 S-2 a rate is a decimal of at most six whole and six fractional digits\"."
+  },
+  {
+    "name": "f22-rate-nonfinite-not-refused",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "!Number.isFinite(value) || value < 0 ? NOT_A_RATE",
+    "replacement": "value < 0 ? NOT_A_RATE",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rate that is no finite number (1e999) is no longer refused: it is a rate outside the form, and the run reads with exit 0. Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\"."
+  },
+  {
+    "name": "f22-rate-fraction-padding",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(found[2] ?? '').padEnd(6, '0')",
+    "replacement": "(found[2] ?? '').padEnd(5, '0')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rate of fewer than six fractional digits is priced ten times too low (0.0001 is 10 units). Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\"."
+  },
+  {
+    "name": "f22-rate-form-fraction-seven",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "(?:\\.([0-9]{1,6}))?$/.exec(source);",
+    "replacement": "(?:\\.([0-9]{1,7}))?$/.exec(source);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A seventh fractional digit is read as a digit of the rate (units ten times too large) instead of blocking it. Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\"."
+  },
+  {
+    "name": "f22-count-form-point",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const COUNT_FORM = /^(?:0|[1-9][0-9]*)$/;",
+    "replacement": "const COUNT_FORM = /^(?:0|[1-9][0-9]*)(?:\\.0+)?$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A count written as 500.0 is a count. Killed by \"R4 F-22 S-1 a count of a record is read from the text of the number: 1e-400, 5e2, 500.0, a capital E and a negative zero are no count, whatever float they read to, in every figure of a record\" and \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+  },
+  {
+    "name": "f22-count-form-exponent",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const COUNT_FORM = /^(?:0|[1-9][0-9]*)$/;",
+    "replacement": "const COUNT_FORM = /^(?:0|[1-9][0-9]*)(?:[eE][0-9]+)?$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A count written as 1e0 or 10E0 is a count. Killed by \"R4 F-22 S-1 a count of a record is read from the text of the number: 1e-400, 5e2, 500.0, a capital E and a negative zero are no count, whatever float they read to, in every figure of a record\" and \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+  },
+  {
+    "name": "f22-count-form-sign",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const COUNT_FORM = /^(?:0|[1-9][0-9]*)$/;",
+    "replacement": "const COUNT_FORM = /^(?:-?0|[1-9][0-9]*)$/;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A count written as -0 is a count. Killed by \"R4 F-22 S-1 a count of a record is read from the text of the number: 1e-400, 5e2, 500.0, a capital E and a negative zero are no count, whatever float they read to, in every figure of a record\" and \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+  },
+  {
+    "name": "f22-count-never-out-of-form",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const outOfForm = (value, context) => typeof value === 'number' && !COUNT_FORM.test(context.source);",
+    "replacement": "const outOfForm = (value, context) => false;",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No count is checked against its text. Killed by \"R4 F-22 S-1 a count of a record is read from the text of the number: 1e-400, 5e2, 500.0, a capital E and a negative zero are no count, whatever float they read to, in every figure of a record\" and \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+  },
+  {
+    "name": "f22-record-reviver-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "JSON.parse(line, recordReviver)",
+    "replacement": "JSON.parse(line)",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The records are read as floats: 1e-400 is the count 0, 5e2 is 500. Killed by \"R4 F-22 S-1 a count of a record is read from the text of the number: 1e-400, 5e2, 500.0, a capital E and a negative zero are no count, whatever float they read to, in every figure of a record\"."
+  },
+  {
+    "name": "f22-record-count-read-as-zero",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "const recordReviver = (key, value, context) => (outOfForm(value, context) ? Number.NaN : value);",
+    "replacement": "const recordReviver = (key, value, context) => (outOfForm(value, context) ? 0 : value);",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A count that is outside the form is read as 0 (a count of a record, silently). Killed by \"R4 F-22 S-1 a count of a record is read from the text of the number: 1e-400, 5e2, 500.0, a capital E and a negative zero are no count, whatever float they read to, in every figure of a record\"."
+  },
+  {
+    "name": "f22-fixture-reviver-removed",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "readJson(path.join(FIXTURE_DIR, 'fixture.json'), 'the fixture', fixtureReviver)",
+    "replacement": "readJson(path.join(FIXTURE_DIR, 'fixture.json'), 'the fixture')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The fixture is read as floats: 3.0 and 3e0 are the count 3. Killed by \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+  },
+  {
+    "name": "f22-fixture-refusal-code",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "refuse(STATUS.input, 'the fixture has a number that is not a whole number written in digits')",
+    "replacement": "refuse(STATUS.refused, 'the fixture has a number that is not a whole number written in digits')",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The refusal of a fixture number has the exit code of a refused start (6), not an input that is not what it must be (3). Killed by \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+  },
+  {
+    "name": "f23-priceof-placeholder-priced",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "  if (model === UNRECOGNIZED) return null;\n",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The placeholder is priced when a price file lists it (and only the reserved-id blocker is left). Killed by \"R7 F-23 S-2 the placeholder of an unknown model is never a priced model: a price for it is refused, a run with usage under it is unpriceable and the records are counted, with or without a price\"."
+  },
+  {
+    "name": "f23-reserved-not-blocked",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "  if (prices !== null && prices.reserved) blockers.push('price_reserved_id');\n",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A price file that lists the placeholder is no longer BLOCKED for it. Killed by \"R7 F-23 S-2 the placeholder of an unknown model is never a priced model: a price for it is refused, a run with usage under it is unpriceable and the records are counted, with or without a price\"."
+  },
+  {
+    "name": "f23-reserved-not-read",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "reserved: Object.hasOwn(models, UNRECOGNIZED)",
+    "replacement": "reserved: false",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The price file never reports that it lists the placeholder. Killed by \"R7 F-23 S-2 the placeholder of an unknown model is never a priced model: a price for it is refused, a run with usage under it is unpriceable and the records are counted, with or without a price\"."
+  },
+  {
+    "name": "f23-placeholder-key-not-counted",
+    "file": "scripts/orchestrator-replay.mjs",
+    "anchor": "    else if (model === UNRECOGNIZED) unrecognized++;\n",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-replay.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The runs that are keyed by the placeholder itself are not counted (unrecognized_model_ids). Killed by \"R7 F-23 S-2 the placeholder of an unknown model is never a priced model: a price for it is refused, a run with usage under it is unpriceable and the records are counted, with or without a price\"."
   }
 ]
