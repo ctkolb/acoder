@@ -2016,12 +2016,12 @@
     "name": "r4-blocked-verdict",
     "file": "scripts/orchestrator-replay.mjs",
     "anchor": "if (blocked) return 'BLOCKED';",
-    "replacement": "",
+    "replacement": "if (blocked) return 'NOT_HIGHER';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A null price does not block the cost verdict. Killed by the test \"R7 a null price blocks the result: a model missing from the price file, a null rate, no price file, and a run without the cache-write split\"."
+    "why": "A null price does not block the cost verdict: the blocked branch returns a well-formed wrong verdict (NOT_HIGHER, the verdict of the two empty statistics) instead of removing the line, which would make the later statistics sort a null and the reader throw. Killed by the assertion on the verdict BLOCKED in the test \"R7 a null price blocks the result: a model missing from the price file, a null rate, no price file, and a run without the cache-write split\"."
   },
   {
     "name": "r4-inconclusive-listed",
@@ -2417,7 +2417,7 @@
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The invalid runs are not listed in the result. Killed by the test \"R4 an invalid run is reported with its reason, is never counted, and blocks D7: a text with fewer than 3 valid runs of a duty has no result for it\"."
+    "why": "The invalid runs are not listed in the result. Killed by the assertion that the result lists the invalid run (`result.invalid.length` is 1 and `result.invalid.some(r => r.run_id === 'F3-new-2' ...)`) in the test \"R4 an invalid run is reported with its reason, is never counted, and blocks D7: a text with fewer than 3 valid runs of a duty has no result for it\"; the length assertion added before each read of `result.invalid[0]` in \"R4 S-1 the records of the writer are the records that the reader accepts\" and \"R4 S-3 a reason that is printed is a fixed code\" makes the empty list an assertion failure there and not a TypeError."
   },
   {
     "name": "r5-median-even",
@@ -3930,12 +3930,12 @@
     "name": "r19-f14-model-key-printed",
     "file": "scripts/orchestrator-replay.mjs",
     "anchor": "const shown = MODEL_ID.test(model) ? model : UNRECOGNIZED;",
-    "replacement": "const shown = model;",
+    "replacement": "const shown = model.replace(/[^A-Za-z0-9._:-]/g, '_').slice(0, 120) || '_';",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A model key that is not a closed model id is printed in the blocker. Killed by the test \"R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price\"."
+    "why": "A model key that is not a closed model id is printed in the blocker, cut to the characters that the last output gate lets through: the raw key would make the reader throw at that gate, and a thrown reader is not a kill. The blocker then names the cut key and not the placeholder. Killed by the assertion on the blocker `price_null:unrecognized` in the test \"R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price\"."
   },
   {
     "name": "r19-f14-placeholder-not-counted",
@@ -4265,7 +4265,7 @@
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The invalid runs are not shown. Killed by \"R4 S-3 a reason that is printed is a fixed code\"."
+    "why": "The invalid runs are not shown, and none of their values goes through the sanitizer, so none is counted. Killed by the assertion that the invalid run is listed (`result.invalid.length` is 1) and by the assertions on the reason of the listed run in \"R4 S-3 a reason that is printed is a fixed code\"; the length assertion added there makes the empty list an assertion failure and not a TypeError."
   },
   {
     "name": "s3-reason-launch-codes",
