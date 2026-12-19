@@ -3941,12 +3941,12 @@
     "name": "r19-f14-placeholder-not-counted",
     "file": "scripts/orchestrator-replay.mjs",
     "anchor": "if (!MODEL_ID.test(model)) unrecognized++;",
-    "replacement": "",
+    "replacement": "if (false) unrecognized++;",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The keys replaced by the placeholder are not counted. Killed by the test \"R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price\"."
+    "why": "The keys replaced by the placeholder are not counted (the branch of the placeholder named as a key stays: the row changes the count without leaving a loose else). Killed by the test \"R7 F-14 a model key of a breakdown that is not a closed model id is never printed: the placeholder takes its place and the keys it replaced are counted, on each branch that names a price\"."
   },
   {
     "name": "r19-f14-count-not-reported",
@@ -4392,23 +4392,23 @@
     "name": "f22-readjson-reviver-dropped",
     "file": "scripts/orchestrator-replay.mjs",
     "anchor": "JSON.parse(readText(file, what), reviver)",
-    "replacement": "JSON.parse(readText(file, what))",
+    "replacement": "JSON.parse(readText(file, what), reviver === undefined ? undefined : (key, value, context) => reviver(key, value, { source: String(value) }))",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "No file is read from the text of its numbers (neither the price file nor the fixture). Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\" and \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
+    "why": "The reviver of every file is given the printed float of a number instead of its source text (neither the price file nor the fixture is read from the text of its numbers: 1e-400 is 0, 3.0 is 3, 3e0 is 3; a plain number reads as before, so nothing is refused and nothing throws). Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\" and \"R4 F-22 S-1 the fixture is read from the text of its numbers: a count written as 3.0, 3e0 or 1e-400 is refused with a fixed message, and the fixture as it is reads\"."
   },
   {
     "name": "f22-price-reviver-removed",
     "file": "scripts/orchestrator-replay.mjs",
     "anchor": "readJson(file, 'the price file', priceReviver)",
-    "replacement": "readJson(file, 'the price file')",
+    "replacement": "readJson(file, 'the price file', (key, value) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? BigInt(Math.round(value * 1e6)) : value))",
     "modules": [
       "scripts/orchestrator-replay.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The price file is read as floats: a rate is no units, and every entry is refused. Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\"."
+    "why": "The price file is read as floats: a rate is the rounded float times a million, never its text (1e-400 is 0 units and priced at nothing, 15E0 is 15; a negative or non-finite rate is left to the entry check, as before; nothing throws). Killed by \"R7 F-22 S-2 a rate is read from the text of the number: 1e-400 and 1e-320 are not zero, an exponent form, a long fraction and a seventeen-digit sum are BLOCKED (price_null of the model), and a plain decimal is priced exactly\"."
   },
   {
     "name": "f22-rate-from-float",
