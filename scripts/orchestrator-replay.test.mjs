@@ -2428,6 +2428,7 @@ test('R4 S-1 the records of the writer are the records that the reader accepts: 
     const grid24 = real.map(entry => (entry.run_id === 'F1-old-1' ? odd : entry));
     const { result } = readRows(grid24, { prices: path.join(full().dir, 'prices.json') });
     assert.deepEqual(result.d7.blockers, blockers, what);
+    if (reason !== null) assert.equal(result.invalid.length, 1, `${what}: the invalid run is listed`);
     if (reason !== null) assert.ok(result.invalid[0].reason.startsWith(reason) && !result.invalid[0].reason.includes('unrecognized'), `${what}: ${result.invalid[0].reason}`);
   }
 });
@@ -2656,11 +2657,13 @@ test('R4 S-3 a reason that is printed is a fixed code: each launch, tool and bou
     'boundary_changed:repo', 'boundary_changed:skill', 'boundary_changed:settings', 'boundary_changed:cwd', 'end_state:f1.ticket_file', 'end_state:f4.state_tag', 'end_state:common.project_prefix'];
   for (const reason of reasons) {
     const { result } = readRows(changeRow('F2-old-3', r => { r.valid = false; r.reason = reason; }));
+    assert.equal(result.invalid.length, 1, `${reason}: the invalid run is listed`);
     assert.equal(result.invalid[0].reason, reason, reason);
     assert.ok(!result.d7.blockers.some(blocker => blocker.startsWith('unrecognized_values')), reason);
   }
   for (const reason of ['end_state:f1.no_such_check', 'boundary_changed:other', 'tool error', 'End_state:f1.ticket_file', '', 7, ['tool_error']]) {
     const { result } = readRows(changeRow('F2-old-3', r => { r.valid = false; r.reason = reason; }));
+    assert.equal(result.invalid.length, 1, `${JSON.stringify(reason)}: the invalid run is listed`);
     assert.equal(result.invalid[0].reason, 'unrecognized', JSON.stringify(reason));
     assert.ok(result.d7.blockers.includes('unrecognized_values:1'), JSON.stringify(reason));
   }
