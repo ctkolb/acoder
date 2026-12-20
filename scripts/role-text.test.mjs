@@ -1215,10 +1215,10 @@ test('S6: outside its two removed lines the block holds none of the removed kind
 test('S6: no pattern of the table occurs in the role texts, the block, project-block.md, README.md, the root prompt files or the examples', async () => {
   const patterns = await patternsOfTable();
   assert.ok(patterns.length >= 3, 'the table has its patterns');
-  const names = [ROLE_TEXT.ORCHESTRATOR, ROLE_TEXT.BUILDER, ROLE_TEXT.REVIEWER, 'project-block.md', 'README.md', 'builder.md', 'reviewer.md', 'orchestrator.md', 'orchestrator-directed.md',
+  const names = [ROLE_TEXT.ORCHESTRATOR, ...Object.values(REFS), ROLE_TEXT.BUILDER, ROLE_TEXT.REVIEWER, 'project-block.md', 'README.md', 'builder.md', 'reviewer.md', 'orchestrator.md', 'orchestrator-directed.md',
     ...(await readdir(fileURLToPath(new URL('../examples', import.meta.url)))).map(name => `examples/${name}`)];
   for (const name of names) {
-    const text = await read(name);
+    const text = await readIfThere(name);
     for (const pattern of patterns) assert.ok(!text.includes(pattern), `${name} holds a pattern of the table`);
   }
 });
@@ -1370,12 +1370,12 @@ test('S7: the stage-close block has a USAGE READING line after SESSIONS', async 
 });
 
 test('#59: no text of the skills, the README, project-block.md or the docs (except the history of the decisions and the release notes) asks for a /usage paste or names the owner-pasted source', async () => {
-  const files = ['skills/acoder-orchestrator/references/role.md', 'skills/acoder-orchestrator/references/directed.md', 'skills/acoder-builder/references/role.md',
+  const files = ['skills/acoder-orchestrator/references/role.md', ...Object.values(REFS), 'skills/acoder-orchestrator/references/directed.md', 'skills/acoder-builder/references/role.md',
     'skills/acoder-reviewer/references/role.md', 'skills/acoder-orchestrator/SKILL.md', 'skills/acoder-builder/SKILL.md', 'skills/acoder-reviewer/SKILL.md', 'README.md',
     'project-block.md', 'orchestrator.md', 'orchestrator-directed.md', 'builder.md', 'reviewer.md', 'docs/accepted-limits.md', 'docs/architecture.md', 'docs/ci.md',
     'docs/container-mode.md'];
   for (const file of files) {
-    const text = squash(await read(file));
+    const text = squash(await readIfThere(file));
     assert.doesNotMatch(text, /\/usage(?![-\w])|owner-pasted|no paste|paste what/i, file);
   }
   const five = await itemFive();
@@ -1779,7 +1779,7 @@ const SUCCESSOR_ORDER = [
 ].join('\n');
 const standingSection = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nSTANDING START (', '\nPROVIDER FILTER (');
 const SKILL_FILES = ['skills/acoder-orchestrator/SKILL.md', 'skills/acoder-builder/SKILL.md', 'skills/acoder-reviewer/SKILL.md'];
-const ROLE_FILES = () => [ROLE_TEXT.ORCHESTRATOR, ROLE_TEXT.BUILDER, ROLE_TEXT.REVIEWER, 'skills/acoder-orchestrator/references/directed.md'];
+const ROLE_FILES = () => [ROLE_TEXT.ORCHESTRATOR, ROLE_TEXT.BUILDER, ROLE_TEXT.REVIEWER, 'skills/acoder-orchestrator/references/directed.md', ...Object.values(REFS)];
 const inOrder = (text, phrases) => {
   const at = phrases.map(phrase => text.indexOf(squash(phrase)));
   return at.every(index => index !== -1) && [...at].sort((a, b) => a - b).join() === at.join();
@@ -1816,7 +1816,7 @@ test('S2B T-31: the STANDING START section sits between PROCESS DISPATCH step 9 
   assert.ok(inOrder(step4, ['(1) Read the ledger again', '(2) A record `dispatch-<tag>.json`', '(3) Such a record whose `state` is `ended`', '(4) Any other record file', '(5) The refusal is',
     '(6) After every other refusal']), 'the six cases, in order');
   assert.equal(step4.split('do not run `offer` for that new ticket').length - 1, 2, 'do not run offer for a reissue, twice');
-  for (const file of ROLE_FILES()) assert.doesNotMatch(squash(await read(file)), /remove (?:the|that|a|its) (?:`Dispatch[^`]*`|header) line/i, `${file}: no text removes a header line`);
+  for (const file of ROLE_FILES()) assert.doesNotMatch(squash(await readIfThere(file)), /remove (?:the|that|a|its) (?:`Dispatch[^`]*`|header) line/i, `${file}: no text removes a header line`);
 });
 
 // For each decision case, the sentence of the role text that gives its outcome (the last column of the sheet's table; DC-23 to DC-30 are the cases that the
@@ -1876,7 +1876,7 @@ test('S2B T-32: the stop list, the bounds and the exception of item 3 are presen
     assert.ok(after.includes(phrase.replace('you ask the owner what to change', 'ask the owner what to change')), `after item 5: ${phrase}`);
   }
   assert.ok(!standing.includes('always asks'), 'no "always asks"');
-  for (const file of ROLE_FILES()) assert.ok(!(await read(file)).toLowerCase().includes('journal'), `${file}: no journal`);
+  for (const file of ROLE_FILES()) assert.ok(!(await readIfThere(file)).toLowerCase().includes('journal'), `${file}: no journal`);
   const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
   const missing = DECISION_CASES.filter(([, sentence]) => !text.includes(squash(sentence))).map(([id]) => id);
   assert.deepEqual(missing, [], 'the decision cases');
@@ -1918,7 +1918,7 @@ test('S2B T-33: the other approved wordings of the orchestrator text and the DIR
   const directed = squash(await read('skills/acoder-orchestrator/references/directed.md'));
   assert.ok(directed.includes('This authorizes scope only; each ticket still needs the owner\'s dispatch, the owner\'s yes under PROCESS DISPATCH, or the owner\'s `Dispatch standing:` line for a ticket that it covers (STANDING START).'));
   assert.ok(!directed.includes('owner dispatch is still required for each ticket') && !directed.includes('The normal owner dispatch rule still applies.'));
-  for (const file of [...SKILL_FILES, 'project-block.md', 'README.md', ...ROLE_FILES()]) assert.doesNotMatch(squash(await read(file)), /retry always asks|retries always ask/i, file);
+  for (const file of [...SKILL_FILES, 'project-block.md', 'README.md', ...ROLE_FILES()]) assert.doesNotMatch(squash(await readIfThere(file)), /retry always asks|retries always ask/i, file);
 });
 
 test('S2B T-34: the builder and reviewer texts accept a pointer of a standing start; the skill files name the standing line; no SKILL.md says owner-dispatched', async () => {
@@ -1986,7 +1986,7 @@ test('S2B T-37: "yes to all" stays declined, step 2 keeps its retained passages,
     'When another question for the owner is due in the same message, the reply must name both answers (for example "budget yes, run no"); a bare yes or no is asked again.',
     'For a claude reviewer the helper also refuses, with `reviewer-context-file`,', 'tell the owner and dispatch manually, or remove the file first.']) assert.ok(process.includes(sentence), sentence);
   for (const file of [...ROLE_FILES(), ...SKILL_FILES, 'project-block.md', 'README.md']) {
-    for (const sentence of squash(await read(file)).split(/(?<=[.;])\s/)) {
+    for (const sentence of squash(await readIfThere(file)).split(/(?<=[.;])\s/)) {
       if (/yes to all/i.test(sentence)) assert.match(sentence, /declined/, `${file}: ${sentence}`);
       assert.doesNotMatch(sentence, /\b(?:answer|reply|chat)\b[^.]*\bgrants?\b[^.]*standing start/i, `${file}: ${sentence}`);
     }
