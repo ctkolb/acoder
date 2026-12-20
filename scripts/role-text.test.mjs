@@ -1170,7 +1170,10 @@ test('S5 O: the other reworded lines (F8): cards, REWORK, SURVEY, SELF-VALIDATIO
 // A review that the provider stopped is recovered by a narrower fallback ticket and small follow-ups. These tests pin the detection steps, the fixed block,
 // the header lines, the closure rule and the plain wording. The pattern table is read from its file, so no pattern is written in this file.
 const FILTER_START = '\nPROVIDER FILTER (';
-const filterSection = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), FILTER_START, '\nSESSION START\n');
+// B2 (r33): the section is in two files. filterCore is what stays in role.md (816-824 and 893-905 of the base, with T2 and the standing-start veto),
+// filterReference is the moved detection and what follows a block. A pin names the one that holds its literal.
+const filterCore = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), FILTER_START, '\nSESSION START\n');
+const filterReference = () => readRef('filter');
 const blockOf = text => {
   const lines = text.split('\n').map(line => line.trim());
   const begin = lines.indexOf('FALLBACK BLOCK BEGIN');
@@ -1180,9 +1183,14 @@ const blockOf = text => {
 const patternsOfTable = async () => Object.values(JSON.parse(await read('skills/acoder-orchestrator/scripts/refusal-patterns.json')).tools).flatMap(tool => tool.patterns);
 
 test('S6: the fixed fallback block appears once, between its two marker lines, and its kept and removed lists are the closed ones', async () => {
-  const text = await read(ROLE_TEXT.ORCHESTRATOR);
-  assert.equal(text.split('FALLBACK BLOCK BEGIN').length - 1, 1, 'one begin marker');
-  assert.equal(text.split('FALLBACK BLOCK END').length - 1, 1, 'one end marker');
+  // B2 (r33): once in the orchestrator text as a whole (role.md and the three files together), and that one is in provider-filter.md, not in role.md
+  const all = (await orchestratorFiles()).join('\n');
+  assert.equal(all.split('FALLBACK BLOCK BEGIN').length - 1, 1, 'one begin marker');
+  assert.equal(all.split('FALLBACK BLOCK END').length - 1, 1, 'one end marker');
+  const text = await readRef('filter');
+  assert.equal(text.split('FALLBACK BLOCK BEGIN').length - 1, 1, 'the begin marker is in provider-filter.md');
+  assert.equal(text.split('FALLBACK BLOCK END').length - 1, 1, 'the end marker is in provider-filter.md');
+  assert.ok(!(await read(ROLE_TEXT.ORCHESTRATOR)).includes('FALLBACK BLOCK'), 'role.md holds no block');
   for (const other of [ROLE_TEXT.BUILDER, ROLE_TEXT.REVIEWER]) assert.ok(!(await read(other)).includes('FALLBACK BLOCK'), `${other} holds no block`);
   const block = blockOf(text);
   assert.deepEqual(block, [
@@ -1202,12 +1210,12 @@ test('S6: the fixed fallback block appears once, between its two marker lines, a
 });
 
 test('S6: outside its two removed lines the block holds none of the removed kinds and none of the words the plain-wording rule avoids', async () => {
-  const block = blockOf(await read(ROLE_TEXT.ORCHESTRATOR));
+  const block = blockOf(await readRef('filter'));
   const kept = block.filter(line => !/^- (Checks that try to get around|Checks with unusual input)/.test(line)).join('\n');
   for (const word of ['isolation', 'credential', 'sandbox', 'mount', 'escape', 'probe', 'attack', 'exploit', 'payload', 'hostile', 'malicious', 'bypass', 'file type', 'link', 'oversized', 'injected']) {
     assert.ok(!kept.toLowerCase().includes(word), `the block holds "${word}" outside the removed lines`);
   }
-  const wording = [await filterSection(), section(await read(ROLE_TEXT.REVIEWER), '\nPROVIDER FILTER\n', '\nSTOPPING\n')].join('\n');
+  const wording = [await filterCore(), await filterReference(), section(await read(ROLE_TEXT.REVIEWER), '\nPROVIDER FILTER\n', '\nSTOPPING\n')].join('\n');
   assert.ok(wording.includes('PROVIDER FILTER (') && wording.includes('\nPROVIDER FILTER\n'), 'both new sections exist');
   for (const word of ['attack', 'exploit', 'payload', 'hostile', 'malicious']) assert.ok(!wording.toLowerCase().includes(word), `the new texts hold "${word}"`);
 });
@@ -1224,45 +1232,88 @@ test('S6: no pattern of the table occurs in the role texts, the block, project-b
 });
 
 test('S6: the detection steps (F4, F5): the command, the order, the limits of step 1, the exact report entry, the exact phrase and the ask', async () => {
-  const text = squash(await filterSection());
+  const text = squash(await filterCore());
+  const reference = squash(await filterReference());
   for (const phrase of [
-    'This section applies only to a REVIEWER ticket.', 'It adds no approval and moves no gate', 'issuing a ticket is not dispatching it', 'it goes through PROCESS DISPATCH like any ticket',
-    'scripts/refusal.mjs detect', 'it reads files, writes nothing and prints one line', 'a step is tried only when the one before it did not decide',
-    'whose record says `end_marker_found` false', 'one table that maps each tool to literal, case-sensitive text and an optional exit code that must also match',
-    'Output that matches nothing is not a block.', 'This step does not apply when the end marker exists', 'to a BUILDER ticket, or to a container-dispatched reviewer.',
-    'its status is "blocked" and the first entry of its `not_checked` list is exactly `provider filter`. No other field and no other entry is read.',
-    'the owner\'s message is exactly `blocked by provider filter`, or that phrase followed by a space and the ticket\'s tag', 'ask the owner to confirm',
-    'issue no fallback. Send `decision` (NOTIFY) and ask the owner what happened.',
+    'This section applies only to a REVIEWER ticket.',
+ 'It adds no approval and moves no gate',
+ 'issuing a ticket is not dispatching it',
+ 'it goes through PROCESS DISPATCH like any ticket',
   ]) assert.ok(text.includes(phrase), phrase);
-  const at = ['1. A process you started', '2. The report says so', '3. The owner says so', '4. None of the above'].map(phrase => text.indexOf(phrase));
+  for (const phrase of [
+
+    'scripts/refusal.mjs detect',
+ 'it reads files, writes nothing and prints one line',
+ 'a step is tried only when the one before it did not decide',
+
+    'whose record says `end_marker_found` false',
+ 'one table that maps each tool to literal, case-sensitive text and an optional exit code that must also match',
+
+    'Output that matches nothing is not a block.',
+ 'This step does not apply when the end marker exists',
+ 'to a BUILDER ticket, or to a container-dispatched reviewer.',
+
+    'its status is "blocked" and the first entry of its `not_checked` list is exactly `provider filter`. No other field and no other entry is read.',
+
+    'the owner\'s message is exactly `blocked by provider filter`, or that phrase followed by a space and the ticket\'s tag',
+ 'ask the owner to confirm',
+
+    'issue no fallback. Send `decision` (NOTIFY) and ask the owner what happened.',
+  ]) assert.ok(reference.includes(phrase), phrase);
+  const at = ['1. A process you started', '2. The report says so', '3. The owner says so', '4. None of the above'].map(phrase => reference.indexOf(phrase));
   assert.ok(at.every(index => index !== -1) && [...at].sort((a, b) => a - b).join() === at.join(), `the four steps are in order: ${at}`);
 });
 
 test('S6: the first block (F22): the rule applies to a ticket with none of the three header lines; the superseded entry keeps its reason; a fallback is issued without asking and the owner dispatches it', async () => {
-  const text = squash(await filterSection());
+  const text = squash(await filterCore());
+  const reference = squash(await filterReference());
   for (const phrase of [
-    'On the first block of a review (the blocked ticket has none of the header lines `Fallback of:`, `Retry of:` and `Follow-up of:`)',
-    'Record it blocked, reason `provider filter`; when the fallback is written, record it superseded by the fallback tag (`superseded_by`). The superseded entry keeps the reason `provider filter`.',
-    'Partial work from the blocked attempt is not used.', 'Issue one fallback ticket without asking how to go on', 'to the same reviewer model as the blocked ticket (no other model than the plan\'s)',
-    'the header line `Fallback of: <the blocked tag>`', 'the fixed block below pasted unchanged after the checks list', 'Tell the owner. To issue the fallback, take the next rN as its tag and prepare its content; then take it through the check of ESTIMATE AND BUDGET and PROCESS DISPATCH from step 1 like any ticket, and write it, with its ledger entry and the `superseded_by` of the blocked entry, where that procedure writes a ticket: a standing start when STANDING START covers it and no item of its stop list holds (no event is sent); the question of step 2 when the helper answers `ask`, or `standing` while an item holds; with `dispatch: manual` send `dispatch`, and the owner dispatches it as always.',
+
     'a yes for the blocked ticket does not cover it',
   ]) assert.ok(text.includes(phrase), phrase);
+  for (const phrase of [
+    'On the first block of a review (the blocked ticket has none of the header lines `Fallback of:`, `Retry of:` and `Follow-up of:`)',
+
+    'Record it blocked, reason `provider filter`; when the fallback is written, record it superseded by the fallback tag (`superseded_by`). The superseded entry keeps the reason `provider filter`.',
+
+    'Partial work from the blocked attempt is not used.',
+ 'Issue one fallback ticket without asking how to go on',
+ 'to the same reviewer model as the blocked ticket (no other model than the plan\'s)',
+
+    'the header line `Fallback of: <the blocked tag>`',
+ 'the fixed block below pasted unchanged after the checks list',
+ 'Tell the owner. To issue the fallback, take the next rN as its tag and prepare its content; then take it through the check of ESTIMATE AND BUDGET and PROCESS DISPATCH from step 1 like any ticket, and write it, with its ledger entry and the `superseded_by` of the blocked entry, where that procedure writes a ticket: a standing start when STANDING START covers it and no item of its stop list holds (no event is sent); the question of step 2 when the helper answers `ask`, or `standing` while an item holds; with `dispatch: manual` send `dispatch`, and the owner dispatches it as always.',
+  ]) assert.ok(reference.includes(phrase), phrase);
 });
 
 test('S6: a blocked follow-up is retried once, unchanged, with Retry of; a blocked fallback or retry stops the stage; follow-ups carry Follow-up of and run one at a time', async () => {
-  const text = squash(await filterSection());
+  const text = squash(await filterCore());
+  const reference = squash(await filterReference());
   for (const phrase of [
     'A blocked ticket with `Follow-up of:` is retried once, unchanged: a new rN with the header line `Retry of: <blocked tag>`, the same checks and model, no fallback block.',
-    'A blocked ticket with `Fallback of:` or `Retry of:` stops the stage: tell the owner, send `decision`, and ask.', 'a fallback is never replaced by a fallback',
-    'The count needs no memory', 'with the header line `Follow-up of: <fallback tag>`', 'Issue them one at a time (one pending ticket per role)', 'A block does not count against a model for later reviews.',
-    'Follow-ups are not retries.', 'cover each removed area with one small REVIEWER ticket', 'Each removed check appears in exactly one follow-up ticket or in an owner acceptance recorded in the decisions file.',
-    'to the model named by the PROJECT block\'s `Follow-up reviewer:` line. Without that line, ask the owner once which model to use',
-    'the model follows the same family rule as any reviewer (never the model that built the code, never another model than the plan\'s)',
+
+    'A blocked ticket with `Fallback of:` or `Retry of:` stops the stage: tell the owner, send `decision`, and ask.',
+ 'a fallback is never replaced by a fallback',
+
+    'The count needs no memory',
   ]) assert.ok(text.includes(phrase), phrase);
+  for (const phrase of [
+ 'with the header line `Follow-up of: <fallback tag>`',
+ 'Issue them one at a time (one pending ticket per role)',
+ 'A block does not count against a model for later reviews.',
+
+    'Follow-ups are not retries.',
+ 'cover each removed area with one small REVIEWER ticket',
+ 'Each removed check appears in exactly one follow-up ticket or in an owner acceptance recorded in the decisions file.',
+
+    'to the model named by the PROJECT block\'s `Follow-up reviewer:` line. Without that line, ask the owner once which model to use',
+
+    'the model follows the same family rule as any reviewer (never the model that built the code, never another model than the plan\'s)',
+  ]) assert.ok(reference.includes(phrase), phrase);
 });
 
 test('S6: closure after a fallback (F21): LOW and STANDARD, HIGH with any ticket, and the second-review sentence; CLOSURE points to it', async () => {
-  const text = squash(await filterSection());
+  const text = squash(await filterCore());
   for (const phrase of [
     'Closure after a fallback. LOW and STANDARD: the fallback review counts as the stage\'s review and each removed check not covered is recorded as a gap in the handoff and the stage close.',
     'HIGH, any ticket: the stage closes only when every removed check is covered by an accepted follow-up report, or the owner accepts the gap and a builder ticket records that acceptance from the owner\'s text.',
@@ -1469,10 +1520,11 @@ test('r44 F-6 and #59: the report-counted entry says that the tag is the ticket\
 });
 
 test('r44 F-7: the owner\'s message for refusal.mjs is read from a named file inside the mailbox, and the layout lists it as data that is not given to a reviewer', async () => {
-  const filter = squash(await filterSection());
+  const filter = squash(await filterReference());
   assert.ok(filter.includes('the owner\'s message goes in the file `<mailbox>/orchestrator/owner-message.txt`, which you write inside the mailbox and which holds the owner\'s message unchanged and nothing else; a message of more than one line is not written: ask the owner). '
     + 'Write it anew for each detection in which the owner has spoken, pass `--owner-message-file` only then, and remove the file after the run.'), 'N-4 and N-5');
-  assert.ok(!filter.includes('which holds only the owner\'s phrase, with the ticket\'s tag when the owner gave it') && !filter.includes('the owner\'s message goes in a file)'), 'the old words are gone');
+  const both = squash(`${await filterCore()}\n${await filterReference()}`); // the scan covers both halves of the section
+  assert.ok(!both.includes('which holds only the owner\'s phrase, with the ticket\'s tag when the owner gave it') && !both.includes('the owner\'s message goes in a file)'), 'the old words are gone');
   const layout = (await read(ROLE_TEXT.ORCHESTRATOR)).split('\n');
   const at = layout.findIndex(line => line.startsWith('  <mailbox>/orchestrator/owner-message.txt'));
   assert.ok(at > 0, 'the row exists');
@@ -1481,9 +1533,8 @@ test('r44 F-7: the owner\'s message for refusal.mjs is read from a named file in
 });
 
 test('r44 F-9: when the Follow-up reviewer line is absent the orchestrator asks the owner once which model to use', async () => {
-  const filter = squash(await filterSection());
-  assert.ok(filter.includes('Without that line, ask the owner once which model to use;'));
-  assert.ok(!filter.includes('ask the owner once and name the model'));
+  assert.ok(squash(await filterReference()).includes('Without that line, ask the owner once which model to use;'));
+  assert.ok(!squash(`${await filterCore()}\n${await filterReference()}`).includes('ask the owner once and name the model'), 'the old words are gone from both halves');
 });
 
 test('r44 F-11 (i): no sentence of the builder\'s "Estimate and stopping" paragraph or the reviewer\'s STOPPING section ends a session, and none names a multiple of the Estimate', async () => {
@@ -1878,7 +1929,8 @@ test('S2B T-32: the stop list, the bounds and the exception of item 3 are presen
   assert.ok(!standing.includes('always asks'), 'no "always asks"');
   for (const file of ROLE_FILES()) assert.ok(!(await readIfThere(file)).toLowerCase().includes('journal'), `${file}: no journal`);
   const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
-  const missing = DECISION_CASES.filter(([, sentence]) => !text.includes(squash(sentence))).map(([id]) => id);
+  const filterFile = squash(await filterReference()); // DC-29 lies in the moved text of PROVIDER FILTER; every other case is in role.md
+  const missing = DECISION_CASES.filter(([id, sentence]) => !(id === 'DC-29' ? filterFile : text).includes(squash(sentence))).map(([id]) => id);
   assert.deepEqual(missing, [], 'the decision cases');
   const step6 = squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\n6. When the record says `ended`', '\n7. A dispatched process never sends'));
   assert.ok(inOrder(step6, ['a. With `end_marker_found` true', 'b. Without it', 'c. The model gate of step 8', 'd. For a REVIEWER ticket that a or b blocked, the detection of PROVIDER FILTER',
@@ -1889,31 +1941,54 @@ test('S2B T-32: the stop list, the bounds and the exception of item 3 are presen
 
 test('S2B T-33: the other approved wordings of the orchestrator text and the DIRECTED module are present, and the sentences they replace are gone', async () => {
   const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+  const reference = squash(await filterReference());
+  // The order of successors with the veto before it is one contiguous passage of the original text: the veto is in role.md, the order is in provider-filter.md.
+  assert.ok(squash(await orchestratorOriginalView()).includes(squash(SUCCESSOR_ORDER)), 'the veto and the order of successors, contiguous in the original text');
+  assert.ok(text.includes(squash(n0Text('F6-V'))) && reference.includes(squash(SUCCESSOR_ORDER.slice(SUCCESSOR_ORDER.indexOf('Every successor')))), 'each half in its file');
   for (const sentence of [
     'dispatch stays with the owner, who starts the session (MAILBOX), says yes to PROCESS DISPATCH, or has written a `Dispatch standing:` line that covers the ticket (STANDING START).',
+
     'except a process you start under PROCESS DISPATCH after the owner\'s yes, or as a standing start (STANDING START).',
+
     'either the owner\'s yes to its question for one ticket, or a `Dispatch standing:` line that covers that ticket (STANDING START), you run this skill\'s dispatch helper',
+
     'the owner\'s yes to the question for one ticket, or the owner\'s `Dispatch standing:` line for a ticket that it covers, after which the helper starts a process',
+
     '`Run <tag> myself with <tool> <x.y.z> on <model> (<model id>), <effort>? yes / no`, with the tool, the version, the model id and the effort of the helper\'s `offered:` line.',
+
     'A yes covers that one ticket and exactly the offered value; "yes to all" and every other standing wording in an answer are declined',
+
     'or a standing start when STANDING START covers it. That section can cover a fallback, a follow-up or a retry only when the ticket that it names was itself a standing start',
-    squash(SUCCESSOR_ORDER),
-    'with `dispatch: manual` send `dispatch`, and the owner dispatches it as always.',
+
     'The retry goes through PROCESS DISPATCH like the fallback, in the same order.',
+
     'This holds also when that ticket was a standing start, and nothing is started on a standing basis in that stage until the owner has answered.',
+
     'Dispatch: process <tool> (only after the owner\'s yes under PROCESS DISPATCH or, with the word `standing` after the tool, when STANDING START covers the ticket (its step b)',
+
     'or a process that you started has ended (PROCESS DISPATCH step 6), do intake. Then, in the same turn, go on to the next authorized ticket.',
+
     'the bounds of STANDING START, the flags and settings of a process and the write boundary stay as written.',
+
     'The same holds for a ticket with the line in its form `Dispatch: process <tool> standing`.',
+
     'A ticket is a proposal until owner dispatch, the owner\'s yes under PROCESS DISPATCH, or a standing start (STANDING START); do not treat its creation as execution authorization.',
+
     'owner dispatches it, the owner says yes under PROCESS DISPATCH, or it is a standing start (STANDING START).',
+
     'A ticket that you start under PROCESS DISPATCH, on the owner\'s yes or as a standing start, stays pending while its process runs and becomes active when its record says `ended` (step 6).',
+
     'The `dispatch` event is not sent for a standing start (STANDING START)',
+
     'Two blocks in a row (the original and its fallback, or a follow-up and its retry) stop the stage',
   ]) assert.ok(text.includes(squash(sentence)), sentence);
+  for (const sentence of [
+
+    'with `dispatch: manual` send `dispatch`, and the owner dispatches it as always.',
+  ]) assert.ok(reference.includes(squash(sentence)), sentence);
   for (const gone of ['the owner dispatches every ticket as always', 'Tell the owner and send `dispatch`. The owner dispatches it as always.', 'offer manual dispatch once',
     'prepare the next authorized ticket, leave it pending, and name the one owner action', 'PROCESS DISPATCH asks again', 'then superseded by the fallback tag']) {
-    assert.ok(!text.includes(gone), `gone: ${gone}`);
+    assert.ok(!(await orchestratorAll()).includes(gone), `gone: ${gone}`); // role.md and the three files
   }
   const directed = squash(await read('skills/acoder-orchestrator/references/directed.md'));
   assert.ok(directed.includes('This authorizes scope only; each ticket still needs the owner\'s dispatch, the owner\'s yes under PROCESS DISPATCH, or the owner\'s `Dispatch standing:` line for a ticket that it covers (STANDING START).'));
@@ -4201,6 +4276,30 @@ const MOVES = {
       'restore it. Do not dispatch that ticket another way, reissue it, or improvise the',
       'steps from memory.',
     ].join('\n'),
+    missing: 'If the file is unavailable, pause that path: report the missing file and ask the owner to restore it. Do not dispatch that ticket another way, reissue it, or improvise the steps from memory.',
+  },
+  filter: {
+    file: REFS.filter,
+    header: ['PROVIDER FILTER, detection and what follows a block (orchestrator reference)', "Companion to the orchestrator prompt's PROVIDER FILTER section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      'The detection, and what follows a block (the fallback and its fixed block, the',
+      'follow-ups), are in [the provider filter reference](provider-filter.md). Load it in',
+      'full before you run the detection or record anything for a block, before you resume',
+      'any provider successor (a fallback, a follow-up or a retry), when you accept a fallback',
+      'report for follow-up planning, and when you continue after an owner answer about a',
+      'block. Do not load it otherwise. If the file is unavailable, pause each of those',
+      'paths: report the missing file and ask the owner to restore it. Issue no fallback,',
+      'follow-up or retry, accept no fallback report, and do not improvise the procedure',
+      'from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause each of those paths: report the missing file and ask the owner to restore it. Issue no fallback, follow-up or retry, accept no fallback report, and do not improvise the procedure from memory.',
+    // The standing-start veto stays in role.md directly after T2 (owner decision 3); the file holds the pieces before and after it, in order.
+    restore: (text, move, body) => {
+      const veto = n0Text('F6-V');
+      const at = body.indexOf('Every successor of this section');
+      assert.ok(at > 0, 'the file holds the order of successors');
+      return text.replace(`${move.trigger}\n${veto}\n`, () => `${body.slice(0, at)}${veto}\n${body.slice(at)}`);
+    },
   },
 };
 const headerOf = move => `${move.header.join('\n')}\n\n${move.lint ?? ''}`;
@@ -4212,10 +4311,10 @@ const bodyOf = (file, move) => {
 // is role.md itself on the base text; N-1 asserts that each trigger and each file exists.
 async function reconstructOriginal() {
   let text = await read(ROLE_FILE);
-  for (const move of Object.values(MOVES)) {
+  for (const [name, move] of Object.entries(MOVES)) {
     if (!text.includes(`${move.trigger}\n`)) continue;
-    const body = bodyOf(await readRef(move.file === REFS.container ? 'container' : 'filter'), move);
-    text = text.replace(`${move.trigger}\n`, () => body);
+    const body = bodyOf(await readRef(name), move);
+    text = move.restore ? move.restore(text, move, body) : text.replace(`${move.trigger}\n`, () => body);
   }
   return text;
 }
@@ -4227,32 +4326,51 @@ test('B2 conservation: the original orchestrator text, rebuilt from role.md and 
   assert.equal(sha256(original), BASE_ROLE_SHA, 'its sha256');
 });
 
-test('B2 N-1 (container): the file exists, begins with its three-line header and is linked by the whole of trigger T1, which follows step 1 and precedes PROCESS DISPATCH', async () => {
-  const move = MOVES.container;
-  const file = await readRef('container');
-  assert.ok(file.startsWith(headerOf(move)), 'the header');
-  assert.equal(file.split('\n')[2], HEADER_COMMON);
-  const role = await read(ROLE_FILE);
-  assert.equal(occurrences(role, `${move.trigger}\n`), 1, 'T1 occurs once in role.md');
-  assert.ok(role.includes(`${n0Text('F6-C1')}\n${move.trigger}\n\nPROCESS DISPATCH (opt-in; BUILDER and REVIEWER tickets)\n`), 'step 1 (stays) is followed by T1, then PROCESS DISPATCH');
-  assert.ok(role.includes(`${n0Text('G-12')}\n`), 'the opening paragraph stays');
-});
+for (const [name, move] of Object.entries(MOVES)) {
+  test(`B2 N-1 (${name}): the file exists, begins with its three-line header and is linked by the whole of its trigger, which role.md holds once`, async () => {
+    const file = await readRef(name);
+    assert.ok(file.startsWith(headerOf(move)), 'the header');
+    assert.equal(file.split('\n')[2], HEADER_COMMON);
+    const role = await read(ROLE_FILE);
+    assert.equal(occurrences(role, `${move.trigger}\n`), 1, 'the trigger occurs once in role.md');
+    assert.ok(move.trigger.includes(`](${move.file.split('/').pop()})`), 'the trigger links the file');
+  });
 
-test('B2 N-2 (container): T1 holds "Do not load it otherwise." and its missing-file rule whole; the rule pauses the path and asks the owner to restore the file, with no fallback', async () => {
-  const role = squash(await read(ROLE_FILE));
-  for (const phrase of ['Do not load it otherwise.', 'If the file is unavailable, pause that path: report the missing file and ask the owner to restore it. Do not dispatch that ticket another way, reissue it, or improvise the steps from memory.']) {
-    assert.equal(occurrences(role, phrase), 1, phrase);
-    assert.ok(squash(MOVES.container.trigger).includes(phrase), `T1 holds: ${phrase}`);
-  }
-});
+  test(`B2 N-2 (${name}): the trigger holds "Do not load it otherwise." once and its missing-file rule whole; the rule pauses, reports, asks to restore and allows no manual fallback`, async () => {
+    assert.ok((await read(ROLE_FILE)).includes(move.trigger), 'role.md holds the trigger');
+    const trigger = squash(move.trigger);
+    assert.equal(occurrences(trigger, 'Do not load it otherwise.'), 1);
+    assert.equal(occurrences(trigger, move.missing), 1, 'the missing-file rule, whole, once');
+    assert.match(move.missing, /pause/);
+    assert.match(move.missing, /report the missing file and ask the owner to restore it/);
+    assert.match(move.missing, /improvise the (steps|procedure) from memory/);
+    assert.doesNotMatch(move.missing, /\bmanual(ly)?\b|abbreviated/i, 'no manual fallback, no abbreviated completion');
+  });
 
-test('B2 T1 and T5: T1 names each event that loads the file: prepare, watch or reconcile a container run, the question of PROCESS DISPATCH step 2 and a standing start for a claude REVIEWER ticket, and step 4\'s use of the classes of step 3 d', async () => {
-  const t1 = squash(MOVES.container.trigger);
-  assert.ok(squash(await read(ROLE_FILE)).includes(t1), 'role.md holds T1');
+  test(`B2 N-3 (${name}): no non-blank line of ${move.file.split('/').pop()} is also a line of role.md`, async () => {
+    const roleLines = new Set((await read(ROLE_FILE)).split('\n'));
+    const lines = (await readRef(name)).split('\n');
+    // The closed list is one structural line: the closing fence of a code block, which role.md also has; the file has exactly as many as it has opening fences.
+    const shared = lines.filter(line => line.trim() !== '' && line !== '```' && roleLines.has(line));
+    assert.deepEqual(shared, [], 'a line in both places');
+    assert.equal(lines.filter(line => line === '```').length, lines.filter(line => line.startsWith('```') && line !== '```').length, 'a closing fence for each opening fence, and no other fence');
+  });
+
+  test(`B2 (${name}): the new framing, the trigger and the header, is scanned like the rest: no limit, budget, backstop, wall clock, minutes, model id or machine path`, async () => {
+    assert.ok((await read(ROLE_FILE)).includes(move.trigger), 'role.md holds the trigger');
+    const framing = [move.trigger, ...move.header].join('\n');
+    for (const pattern of [/\blimits?\b/i, /\bbudget\b/i, /backstop/i, /wall-clock/i, /\bminutes\b/i, /calls_limit/, /claude-[a-z]+-\d/, /gpt-\d/i, /\/Users\/|\/home\/|[A-Za-z]:\\Users/]) assert.doesNotMatch(framing, pattern);
+    for (const word of ['attack', 'exploit', 'payload', 'hostile', 'malicious']) assert.ok(!framing.toLowerCase().includes(word), word);
+  });
+}
+
+test('B2 T1 and T5: T1 follows step 1, which stays, and precedes PROCESS DISPATCH; it names each event that loads the file and step 4\'s use of the classes of step 3 d', async () => {
+  const t1 = MOVES.container.trigger;
+  assert.ok((await read(ROLE_FILE)).includes(`${n0Text('F6-C1')}\n${t1}\n\nPROCESS DISPATCH (opt-in; BUILDER and REVIEWER tickets)\n`), 'step 1 (stays) is followed by T1, then PROCESS DISPATCH');
+  assert.ok((await read(ROLE_FILE)).includes(`${n0Text('G-12')}\n`), 'the opening paragraph stays');
   for (const phrase of ['Load it in full before you prepare, watch or reconcile a container run,',
     'and before you ask the question of PROCESS DISPATCH step 2 or start a standing start for a claude REVIEWER ticket',
-    '(PROCESS DISPATCH step 4 uses the exclusion classes of CONTAINER DISPATCH step 3 d)']) assert.ok(t1.includes(phrase), phrase);
-  assert.doesNotMatch(t1, /\bmanual(ly)?\b|abbreviated/i, 'no manual fallback, no abbreviated completion');
+    '(PROCESS DISPATCH step 4 uses the exclusion classes of CONTAINER DISPATCH step 3 d)']) assert.ok(squash(t1).includes(phrase), phrase);
 });
 
 test('B2 container-dispatch.md: steps 2 to 6 and the closing paragraph, byte for byte the original range, and no step 1', async () => {
@@ -4266,15 +4384,26 @@ test('B2 container-dispatch.md: steps 2 to 6 and the closing paragraph, byte for
   assert.ok(body.endsWith("the launcher's result, not your own observation.\n") && body.includes('\nThe run record is evidence of the environment and limits the launcher enforced,\n'), 'the closing paragraph');
 });
 
-test('B2 the new container framing is scanned like the rest: T1 and the header name no limit, budget, backstop, wall clock, minutes, model id or machine path', async () => {
-  assert.ok((await read(ROLE_FILE)).includes(MOVES.container.trigger), 'role.md holds T1');
-  const framing = [MOVES.container.trigger, ...MOVES.container.header].join('\n');
-  for (const pattern of [/\blimits?\b/i, /\bbudget\b/i, /backstop/i, /wall-clock/i, /\bminutes\b/i, /calls_limit/, /claude-[a-z]+-\d/, /gpt-\d/i, /\/Users\/|\/home\/|[A-Za-z]:\\Users/]) assert.doesNotMatch(framing, pattern);
-  for (const word of ['attack', 'exploit', 'payload', 'hostile', 'malicious']) assert.ok(!framing.toLowerCase().includes(word), word);
+test('B2 T2: the first sentence of the detection stays, T2 follows it in the same paragraph, the standing-start veto follows T2 unchanged, and the retry paragraph follows the veto', async () => {
+  const role = await read(ROLE_FILE);
+  const first = 'Run the detection when a REVIEWER ticket has ended without a finished report, when its report says it is blocked, or\nwhen the owner says the review was blocked. ';
+  assert.ok(role.includes(`${first}${MOVES.filter.trigger}\n${n0Text('F6-V')}\n${n0Text('G-16').split('\n')[0]}`), 'first sentence, T2, the veto, then the retry paragraph');
+  assert.equal(occurrences(role, n0Text('F6-V')), 1, 'the veto is in role.md once');
+  assert.ok(!(await readRef('filter')).includes('item 3 of STANDING START decides first'), 'the veto is not in the file');
+  const t2 = squash(MOVES.filter.trigger);
+  for (const phrase of ['before you run the detection or record anything for a block,', 'before you resume any provider successor (a fallback, a follow-up or a retry),',
+    'when you accept a fallback report for follow-up planning,', 'and when you continue after an owner answer about a block.']) assert.ok(t2.includes(phrase), phrase);
 });
 
-test('B2 N-3 (container): no non-blank line of container-dispatch.md is also a line of role.md', async () => {
-  const roleLines = new Set((await read(ROLE_FILE)).split('\n'));
-  const shared = (await readRef('container')).split('\n').filter(line => line.trim() !== '' && roleLines.has(line));
-  assert.deepEqual(shared, [], 'a line in both places');
+test('B2 provider-filter.md: the detection and what follows a block, byte for byte the original pieces before and after the veto, in order, with the fixed block once', async () => {
+  const body = bodyOf(await readRef('filter'), MOVES.filter);
+  const at = body.indexOf('Every successor of this section');
+  const [a, b] = [body.slice(0, at), body.slice(at)];
+  assert.equal(Buffer.byteLength(a), n0Range('RANGE-FILTER-A')[2], 'piece A, in bytes');
+  assert.equal(sha256(a), n0Range('RANGE-FILTER-A')[3], 'piece A, sha256');
+  assert.equal(Buffer.byteLength(b), n0Range('RANGE-FILTER-B')[2], 'piece B, in bytes');
+  assert.equal(sha256(b), n0Range('RANGE-FILTER-B')[3], 'piece B, sha256');
+  assert.ok(a.startsWith('Use `node <this skill\'s directory>/scripts/refusal.mjs detect`'), 'it starts at the second sentence of line 825');
+  assert.equal(occurrences(body, 'FALLBACK BLOCK BEGIN'), 1);
+  assert.ok(b.includes('Follow-ups. When the fallback report is accepted') && b.endsWith('count against a model for later reviews.\n'), 'it ends with the follow-ups');
 });
