@@ -149,3 +149,7 @@ The v0.3.1 context row of the baseline holds an early orchestrator session of 15
 ## L-33: the last two fixes of the replay reader were not confirmed by a second review (v0.4.2, D-91)
 
 The last two fixes of the replay reader (reading numbers from their source text, and the reserved placeholder for unknown models) were checked by the orchestrator's own gates and the reviewer's saved tests, and not by a second review (owner decision of 2026-12-19). The reader is used only in S5, where the orchestrator recomputes D7 from the raw per-run records as well.
+
+## L-34: the first code review of S2 was incomplete (v0.4.2, D-92)
+
+The first code review of S2 was incomplete: its own mutation rows were INVALID by the neutral-control trap of the runner, the tip suite was interrupted, the base suite was not run, and the red commits and an independent byte reconstruction were not checked. The owner accepted it as the first review (2026-12-20); the orchestrator reran the gate, the builder's mutation file and the tracked rows at the closing commit, and the second review (complete) covered the final behavior, but no second reviewer repeated the first review's unchecked items.
