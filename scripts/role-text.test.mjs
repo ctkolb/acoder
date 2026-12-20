@@ -4393,6 +4393,23 @@ test('B2 T1 and T5: T1 follows step 1, which stays, and precedes PROCESS DISPATC
     '(PROCESS DISPATCH step 4 uses the exclusion classes of CONTAINER DISPATCH step 3 d)']) assert.ok(squash(t1).includes(phrase), phrase);
 });
 
+// ---- v0.4.2, S2, FIX (r35), finding F1 of the review r34 (class R): every start of a claude REVIEWER ticket under PROCESS DISPATCH is a load event of T1 ----
+test('B2 T1 (r35 F1): the whole sentence names the question, the start after a yes (also in a resumed session), a standing start and the read before the exclusion flags; it stays between step 1 and PROCESS DISPATCH', async () => {
+  const role = await read(ROLE_FILE);
+  const sentence = 'Load it in full before you prepare, watch or reconcile a container run, before you ask the question of PROCESS DISPATCH step 2, '
+    + 'and before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a yes, also in a resumed session, and a standing start); '
+    + 'the file is read in full before the exclusion flags are computed (PROCESS DISPATCH step 4 computes them from the exclusion classes of CONTAINER DISPATCH step 3 d). '
+    + 'Do not load it otherwise. If the file is unavailable, pause that path: report the missing file and ask the owner to restore it. '
+    + 'Do not dispatch that ticket another way, reissue it, or improvise the steps from memory.';
+  assert.equal(occurrences(squash(role), sentence), 1, 'the whole new sentence of T1 is in role.md once, with "Do not load it otherwise." and the missing-file rule after it');
+  assert.ok(!squash(role).includes('or start a standing start for a claude REVIEWER ticket'), 'the old words of T1 are gone');
+  const step1 = role.indexOf(n0Text('F6-C1'));
+  const at = role.indexOf('Load it in full before you prepare, watch or');
+  const next = role.indexOf('\n\nPROCESS DISPATCH (opt-in; BUILDER and REVIEWER tickets)\n');
+  assert.ok(step1 >= 0 && step1 < at && at < next, 'T1 follows step 1 and precedes PROCESS DISPATCH');
+  assert.equal(role.slice(step1 + n0Text('F6-C1').length, at).startsWith('\nSteps 2 to 6 of this path'), true, 'T1 starts directly after step 1');
+});
+
 test('B2 container-dispatch.md: steps 2 to 6 and the closing paragraph, byte for byte the original range, and no step 1', async () => {
   const body = bodyOf(await readRef('container'), MOVES.container);
   assert.equal(Buffer.byteLength(body), n0Range('RANGE-CONTAINER-2-6')[2], 'the length of the original range, in bytes');
