@@ -4273,7 +4273,8 @@ const MOVES = {
       'Steps 2 to 6 of this path, and what its run record is evidence of, are in',
       '[the container dispatch reference](container-dispatch.md); "CONTAINER DISPATCH step N"',
       'in this text names a step of that file. Load it in full before you prepare, watch or',
-      'reconcile a container run, before you ask the question of PROCESS DISPATCH step 2, and',
+      'reconcile a container run, before you ask the question of PROCESS DISPATCH step 2 for a',
+      'claude REVIEWER ticket, and',
       'before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a',
       'yes, also in a resumed session, and a standing start); the file is read in full before',
       'the exclusion flags are computed (PROCESS DISPATCH step 4 computes them from the',
@@ -4393,14 +4394,14 @@ test('B2 T1 and T5: T1 follows step 1, which stays, and precedes PROCESS DISPATC
   assert.ok((await read(ROLE_FILE)).includes(`${n0Text('F6-C1')}\n${t1}\n\nPROCESS DISPATCH (opt-in; BUILDER and REVIEWER tickets)\n`), 'step 1 (stays) is followed by T1, then PROCESS DISPATCH');
   assert.ok((await read(ROLE_FILE)).includes(`${n0Text('G-12')}\n`), 'the opening paragraph stays');
   for (const phrase of ['Load it in full before you prepare, watch or reconcile a container run,',
-    'before you ask the question of PROCESS DISPATCH step 2, and before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a yes, also in a resumed session, and a standing start);',
+    'before you ask the question of PROCESS DISPATCH step 2 for a claude REVIEWER ticket, and before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a yes, also in a resumed session, and a standing start);',
     'the file is read in full before the exclusion flags are computed (PROCESS DISPATCH step 4 computes them from the exclusion classes of CONTAINER DISPATCH step 3 d)']) assert.ok(squash(t1).includes(phrase), phrase);
 });
 
 // ---- v0.4.2, S2, FIX (r35), finding F1 of the review r34 (class R): every start of a claude REVIEWER ticket under PROCESS DISPATCH is a load event of T1 ----
 test('B2 T1 (r35 F1): the whole sentence names the question, the start after a yes (also in a resumed session), a standing start and the read before the exclusion flags; it stays between step 1 and PROCESS DISPATCH', async () => {
   const role = await read(ROLE_FILE);
-  const sentence = 'Load it in full before you prepare, watch or reconcile a container run, before you ask the question of PROCESS DISPATCH step 2, '
+  const sentence = 'Load it in full before you prepare, watch or reconcile a container run, before you ask the question of PROCESS DISPATCH step 2 for a claude REVIEWER ticket, '
     + 'and before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a yes, also in a resumed session, and a standing start); '
     + 'the file is read in full before the exclusion flags are computed (PROCESS DISPATCH step 4 computes them from the exclusion classes of CONTAINER DISPATCH step 3 d). '
     + 'Do not load it otherwise. If the file is unavailable, pause that path: report the missing file and ask the owner to restore it. '

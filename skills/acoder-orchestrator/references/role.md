@@ -405,7 +405,8 @@ starts no container or session. You run no other launcher command.
 Steps 2 to 6 of this path, and what its run record is evidence of, are in
 [the container dispatch reference](container-dispatch.md); "CONTAINER DISPATCH step N"
 in this text names a step of that file. Load it in full before you prepare, watch or
-reconcile a container run, before you ask the question of PROCESS DISPATCH step 2, and
+reconcile a container run, before you ask the question of PROCESS DISPATCH step 2 for a
+claude REVIEWER ticket, and
 before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a
 yes, also in a resumed session, and a standing start); the file is read in full before
 the exclusion flags are computed (PROCESS DISPATCH step 4 computes them from the
