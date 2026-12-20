@@ -35,7 +35,8 @@ const section = (text, start, end) => {
 };
 const steps = text => [...text.matchAll(STEP)].map(match => `${match[1]} ${match[2].trim()}`);
 const releasing = async () => section(await read('docs/ci.md'), '\n## Releasing', '\n## ');
-const handoff = async () => section(await read('skills/acoder-orchestrator/references/role.md'), 'FINAL HAND-OFF', '\nOUTPUT\n');
+// B2 (r33): the hand-off steps are in release-close.md; the heading and trigger T3 stay in role.md (tested by the B2 tests at the end of this file)
+const handoff = () => readRef('close');
 
 test('docs/ci.md has a Releasing section with steps R1 to R8 in order', async () => {
   const found = steps(await releasing());
@@ -4067,7 +4068,8 @@ test('N-0 G-31: the builder SKILL.md passages end before and begin after the one
   assert.ok(!before.includes('For the reviewer') && !after.includes('For the reviewer'), 'neither passage holds it');
   assert.ok((await read(N0_PATH.SR)).includes(sentence), 'the reviewer file holds the same sentence');
   const orchestrator = await read(N0_PATH.SO);
-  assert.ok(orchestrator.includes(`${n0Text('G-31a')}\n\n${n0Text('G-31b')}`), 'the two orchestrator passages are the whole file on the base: B2 inserts one paragraph between them');
+  // B2 (r33): the one edit of a B1 assertion. B2 inserts T4 between the two passages, as the message below says, so the two are contiguous once T4 is taken out.
+  assert.ok(orchestrator.replace(`\n\n${T4}\n\n`, '\n\n').includes(`${n0Text('G-31a')}\n\n${n0Text('G-31b')}`), 'the two orchestrator passages are the whole file on the base: B2 inserts one paragraph between them');
 });
 
 test('N-0: the tier rule of BUILD LOOP step 4 follows the sentence of R-3 at the same place, and is held apart from it', async () => {
@@ -4277,6 +4279,7 @@ const MOVES = {
       'steps from memory.',
     ].join('\n'),
     missing: 'If the file is unavailable, pause that path: report the missing file and ask the owner to restore it. Do not dispatch that ticket another way, reissue it, or improvise the steps from memory.',
+    noFallback: /Do not dispatch that ticket another way, reissue it/,
   },
   filter: {
     file: REFS.filter,
@@ -4293,6 +4296,7 @@ const MOVES = {
       'from memory.',
     ].join('\n'),
     missing: 'If the file is unavailable, pause each of those paths: report the missing file and ask the owner to restore it. Issue no fallback, follow-up or retry, accept no fallback report, and do not improvise the procedure from memory.',
+    noFallback: /Issue no fallback, follow-up or retry, accept no fallback report/,
     // The standing-start veto stays in role.md directly after T2 (owner decision 3); the file holds the pieces before and after it, in order.
     restore: (text, move, body) => {
       const veto = n0Text('F6-V');
@@ -4300,6 +4304,21 @@ const MOVES = {
       assert.ok(at > 0, 'the file holds the order of successors');
       return text.replace(`${move.trigger}\n${veto}\n`, () => `${body.slice(0, at)}${veto}\n${body.slice(at)}`);
     },
+  },
+  // The blank line 1336 of the base is not in the file (a file that ends with a blank line fails MD012); it stays in role.md, between T3 and OUTPUT.
+  close: {
+    file: REFS.close,
+    header: ['FINAL HAND-OFF, the owner steps (orchestrator reference)', "Companion to the orchestrator prompt's FINAL HAND-OFF section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      'The content of this message (the tested commit, the files changed, the owner steps',
+      'R1 to R8) is in [the release close reference](release-close.md). Load it in full',
+      'before you compose the final message of a release or a run. Do not load it otherwise.',
+      'If the file is unavailable, pause: report the missing file and ask the owner to',
+      'restore it. Write no final message, not even an abbreviated one, and do not write',
+      'the owner steps from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no final message, not even an abbreviated one, and do not write the owner steps from memory.',
+    noFallback: /Write no final message, not even an abbreviated one/,
   },
 };
 const headerOf = move => `${move.header.join('\n')}\n\n${move.lint ?? ''}`;
@@ -4343,8 +4362,9 @@ for (const [name, move] of Object.entries(MOVES)) {
     assert.equal(occurrences(trigger, move.missing), 1, 'the missing-file rule, whole, once');
     assert.match(move.missing, /pause/);
     assert.match(move.missing, /report the missing file and ask the owner to restore it/);
-    assert.match(move.missing, /improvise the (steps|procedure) from memory/);
-    assert.doesNotMatch(move.missing, /\bmanual(ly)?\b|abbreviated/i, 'no manual fallback, no abbreviated completion');
+    assert.match(move.missing, /from memory/);
+    assert.match(move.missing, move.noFallback, 'the rule forbids the substitute of its path');
+    assert.doesNotMatch(move.missing, /dispatch(ed)? (it )?manually|instead|only the tested commit|manual dispatch/i, 'no manual fallback, no reduced completion');
   });
 
   test(`B2 N-3 (${name}): no non-blank line of ${move.file.split('/').pop()} is also a line of role.md`, async () => {
@@ -4406,4 +4426,52 @@ test('B2 provider-filter.md: the detection and what follows a block, byte for by
   assert.ok(a.startsWith('Use `node <this skill\'s directory>/scripts/refusal.mjs detect`'), 'it starts at the second sentence of line 825');
   assert.equal(occurrences(body, 'FALLBACK BLOCK BEGIN'), 1);
   assert.ok(b.includes('Follow-ups. When the fallback report is accepted') && b.endsWith('count against a model for later reviews.\n'), 'it ends with the follow-ups');
+});
+
+const HANDOFF_HEADING = 'FINAL HAND-OFF (the last message of a release or a run; no role pushes, merges or tags)';
+test('B2 T3 (G-26): the heading of FINAL HAND-OFF is unchanged, T3 follows it, and the blank line of the base and OUTPUT follow T3', async () => {
+  const role = await read(ROLE_FILE);
+  assert.ok(role.includes(`${HANDOFF_HEADING}\n${MOVES.close.trigger}\n\nOUTPUT\n`), 'heading, T3, a blank line, OUTPUT');
+  const t3 = squash(MOVES.close.trigger);
+  for (const phrase of ['the tested commit, the files changed, the owner steps R1 to R8', 'Load it in full before you compose the final message of a release or a run.']) assert.ok(t3.includes(phrase), phrase);
+});
+
+test('B2 release-close.md: lines 1314 to 1335 of the base byte for byte (with the blank line 1336 they are the original range), and the file does not end with a blank line', async () => {
+  const file = await readRef('close');
+  const body = bodyOf(file, MOVES.close);
+  assert.equal(Buffer.byteLength(`${body}\n`), n0Range('RANGE-HANDOFF')[2], 'the original range, in bytes, with the blank line that stays in role.md');
+  assert.equal(sha256(`${body}\n`), n0Range('RANGE-HANDOFF')[3], 'its sha256');
+  assert.ok(body.startsWith('Give, in this order:\n') && body.endsWith(`${SENTENCE}\n`), 'from "Give, in this order:" to the squash sentence');
+  assert.ok(file.endsWith('\n') && !file.endsWith('\n\n'), 'one final newline, no blank line at the end');
+});
+
+const SKILL_ORCHESTRATOR = 'skills/acoder-orchestrator/SKILL.md';
+// T4: one paragraph after the DIRECTED paragraph, before the owner-routing paragraph
+const T4 = [
+  'The protocol names three more reference files, each loaded only by its event:',
+  '[container dispatch](references/container-dispatch.md) before you prepare, watch or',
+  'reconcile a container run, or ask the question for or start a claude REVIEWER ticket;',
+  '[provider filter](references/provider-filter.md) before you run the detection for a',
+  'blocked review, resume a provider successor, accept a fallback report or continue after',
+  'an owner answer about a block; [release close](references/release-close.md) before you',
+  'compose the final message of a release or a run. "In full" above means the role',
+  'protocol; read none of these three before its event.',
+].join('\n');
+
+test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after the DIRECTED paragraph and before the owner-routing paragraph, and links each file', async () => {
+  const skill = await read(SKILL_ORCHESTRATOR);
+  assert.equal(occurrences(skill, T4), 1);
+  assert.ok(skill.includes(`${n0Text('G-31a')}\n\n${T4}\n\n${n0Text('G-31b')}`), 'the two passages of the base, with T4 between them');
+  for (const move of Object.values(MOVES)) assert.ok(skill.includes(`](references/${move.file.split('/').pop()})`), `links ${move.file}`);
+  const t4 = squash(T4);
+  for (const phrase of ['each loaded only by its event', 'before you prepare, watch or reconcile a container run, or ask the question for or start a claude REVIEWER ticket',
+    'before you run the detection for a blocked review, resume a provider successor, accept a fallback report or continue after an owner answer about a block',
+    'before you compose the final message of a release or a run', 'read none of these three before its event']) assert.ok(t4.includes(phrase), phrase);
+});
+
+test('B2 the text-only entry and the README name the three reference files', async () => {
+  const entry = squash(await read('orchestrator.md'));
+  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md or release-close.md in the references folder), also paste that file in full at that moment.'));
+  const readme = squash(await read('README.md'));
+  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md` and `references/release-close.md`, is installed.'));
 });
