@@ -405,9 +405,11 @@ starts no container or session. You run no other launcher command.
 Steps 2 to 6 of this path, and what its run record is evidence of, are in
 [the container dispatch reference](container-dispatch.md); "CONTAINER DISPATCH step N"
 in this text names a step of that file. Load it in full before you prepare, watch or
-reconcile a container run, and before you ask the question of PROCESS DISPATCH step 2
-or start a standing start for a claude REVIEWER ticket (PROCESS DISPATCH step 4 uses
-the exclusion classes of CONTAINER DISPATCH step 3 d). Do not load it otherwise. If
+reconcile a container run, before you ask the question of PROCESS DISPATCH step 2, and
+before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a
+yes, also in a resumed session, and a standing start); the file is read in full before
+the exclusion flags are computed (PROCESS DISPATCH step 4 computes them from the
+exclusion classes of CONTAINER DISPATCH step 3 d). Do not load it otherwise. If
 the file is unavailable, pause that path: report the missing file and ask the owner to
 restore it. Do not dispatch that ticket another way, reissue it, or improvise the
 steps from memory.
