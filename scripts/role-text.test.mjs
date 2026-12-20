@@ -1360,6 +1360,8 @@ test('S6: `Follow-up reviewer:` is described and in both templates of project-bl
   assert.ok(squashed.includes('No line, or the value `none`: the orchestrator asks once.'));
   assert.equal(text.split('\n').filter(line => line.startsWith('Follow-up reviewer: <model> <effort> | none   (')).length, 2, 'both templates');
   for (const name of [ROLE_TEXT.ORCHESTRATOR, ROLE_TEXT.BUILDER, ROLE_TEXT.REVIEWER, 'project-block.md', 'README.md']) assert.ok(!(await read(name)).includes('Reviewer mode:'), name);
+  // v0.4.2, S2, FIX (r37), finding F1 of the review r36: the three reference files hold orchestrator text that role.md held, so the same ban reads them (a missing file is empty here).
+  for (const name of Object.values(REFS)) assert.ok(!(await readIfThere(name)).includes('Reviewer mode:'), name);
 });
 
 test('S6: the README tells the owner what happens on a block and the phrase to say', async () => {
