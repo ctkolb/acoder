@@ -2087,6 +2087,28 @@ test('R7 F-10 a breakdown whose parts add up only through a negative part, or th
   }
 });
 
+test('R7 F-10 a usage part of a breakdown entry that is a boolean, null, an object, a negative, a fraction, a string, a list or too large is unpriceable: D7 is BLOCKED and names the run, and the reader does not crash', () => {
+  const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000 };
+  const zero = Object.fromEntries(Object.keys(u).map(key => [key, 0]));
+  const prices = pricesFile(temp(), { [MODEL]: { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 }, 'model-b': { input: 1, output: 5, cache_write_5m: 1.25, cache_write_1h: 2, cache_read: 0.1 } });
+  // `take` is what the bad part adds to the sum if it were read as a number (true adds 1), so that the first entry holds the rest and the sums of the breakdown are right
+  // wherever the part is read as a number: only the test of the part itself can refuse it. The bad part is in the second entry, which has one call.
+  for (const [what, bad, take] of [
+    ['true', true, 1], ['false', false, 0], ['null', null, 0], ['an object with a string toString', { toString: 'x' }, 0],
+    ['a negative', -5, 0], ['a fraction', 0.5, 0], ['a string', '5', 0], ['a list', [5], 0], ['too large', 1e20, 0],
+  ]) {
+    const entry = { calls: 9, usage: { ...u, input_tokens: u.input_tokens - take } };
+    const second = { calls: 1, usage: { ...zero, input_tokens: bad } };
+    const run = readRaw(grid().map(record => (record.run_id === 'F4-new-3' ? { ...record, by_model: { [MODEL]: entry, 'model-b': second } } : record)), { prices });
+    assert.equal(run.status, 0, `${what}: the reader refused or crashed: ${run.stderr.split('\n')[0]}`);
+    assert.doesNotMatch(run.stderr, /read_failed/, what);
+    const result = jsonOf(run.stdout);
+    assert.equal(result.d7.status, 'BLOCKED', what);
+    assert.deepEqual(result.d7.blockers, ['model_usage_incomplete:F4-new-3'], what);
+    for (const output of [run.stdout, run.stderr]) assert.ok(!stackLine.test(output) && !absolutePath.test(output), what);
+  }
+});
+
 test('R7 F-10 a breakdown that does not add up and holds a model with no price names the run and the model: both defects are reported, and a priced model adds nothing', () => {
   const u = { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, cache_write_1h_tokens: 6000, cache_write_5m_tokens: 4000 };
   const half = { ...u, input_tokens: 500 };
