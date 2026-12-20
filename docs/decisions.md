@@ -1156,3 +1156,14 @@ Decision, by the owner on 2026-12-15, as the objective brief of the v0.4.2 run (
 7. The review of the plan sheet found nine points; the owner accepted all of them. The five that bear on the tool are required corrections of the BUILD ticket acoder-S1-B-BUILD-r3: a start and an exclusive end for each release, with the calls outside them left out before bucketing and ticket boundaries that must be strictly increasing; the rules of a skill load that may calibrate the token estimate, and the estimate labelled as a snapshot; prices per million tokens with each token category charged once and a cost without rewrites beside the gross cost; tests without a lint exclusion, with hand-calculated cost fixtures; a `calls` sub-command whose records let the reviewer recompute the cells of every ticket offline from them and the price file (each call record says by `cache_write_split_present` whether its cache-write split was given, so that a call without it, which is not priced, is told apart from a call with an explicit zero split; the empty tickets and the counts after a ticket's completion come from the ledger, which the records do not copy).
 
 Amends or supersedes: none (a new run after v0.4.1; extends D-86 to D-89).
+
+## D-91 (2026-12-20): the closing record of stage S1, the measurement
+
+Decision, by the owner on 2026-12-20, as the BUILD ticket acoder-S1-B-BUILD-r28 records it; it is the closing record of stage S1 that item 7 of D-90 anticipates:
+
+1. Evidence. D1: the baseline of v0.4.1 is recorded in `docs/orchestrator-baseline.md` (calls, usage, list cost per ticket, with v0.3.1 and v0.4.0 as context rows; skill size per tag as bytes and words); the tool `scripts/orchestrator-cost.mjs` with 151 mutation rows (all killed) and the replay runner and fixture `scripts/orchestrator-replay.mjs` with 418 mutation rows (403 killed, 14 equivalent, none surviving, none invalid) are built and gated. D7 is evidenced in S5 by the replay.
+2. Reviews and fix rounds. One SPEC review of the plan sheet (nine findings, all accepted as required corrections), one bundled code review and three confirmation reviews, and nine builder fix, repair and resume tickets after the first build; the owner approved the rounds beyond the cap of three for a STANDARD stage (the fourth and fifth rounds, 2026-12-18 and 2026-12-19). Two review attempts by one model were stopped by the provider's filter; the confirmation was completed by a second reviewer model at the owner's decision.
+3. The owner's standing instructions of 2026-12-19 apply to the remaining stages: after two fix rounds the owner dispositions further work; findings are classed R or P; confirmation reviews stay focused.
+4. Class P proposal rejected by default: a separate reason code for a rate outside the allowed form (the pinned test allows only the existing code).
+
+Amends or supersedes: extends D-90 (its items 5 and 7 were corrected during S1).
