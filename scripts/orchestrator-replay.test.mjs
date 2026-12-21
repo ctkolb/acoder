@@ -2859,3 +2859,120 @@ test('R7 F-23 S-2 the placeholder of an unknown model is never a priced model: a
   assert.deepEqual(clean.d7.blockers, []);
   assert.equal(clean.duties.F1.cost.median_new, 0.0915);
 });
+
+// ---- Pilot corrections (v0.4.2 S5, ticket r52): three end-state checks that rejected a correct run ---------------------------------------------------
+// The pilot of duty F1 on the v0.4.1 text was INVALID although the session did the duty. D1: the client creates an empty .claude/.cc-writes folder in its working
+// folder. D2: the template line of the ticket header is "Allowed files / forbidden changes:". D3: the role text names no key for the state of a ledger event.
+
+const cwdOf = w => path.join(w.runDir, 'cwd');
+const emptyCwd = w => { rmSync(cwdOf(w), { recursive: true, force: true }); mkdirSync(cwdOf(w)); };
+
+test('R3 D1 a working folder that holds nothing but an empty .claude with an empty .cc-writes is accepted; any other entry still gives boundary_changed:cwd', () => {
+  const w = world('F2');
+  const transcript = materialize(w);
+  const run = () => jsonOf(cli(checkArgs('F2', w.runDir, transcript)).stdout, 'the check');
+  const cases = [
+    ['the client folder alone', d => mkdirSync(path.join(d, '.claude/.cc-writes'), { recursive: true }), true],
+    ['a file in .cc-writes', d => write(path.join(d, '.claude/.cc-writes/x'), 'x'), false],
+    ['an empty folder in .cc-writes', d => mkdirSync(path.join(d, '.claude/.cc-writes/sub'), { recursive: true }), false],
+    ['another folder in .claude', d => { mkdirSync(path.join(d, '.claude/.cc-writes'), { recursive: true }); mkdirSync(path.join(d, '.claude/other')); }, false],
+    ['a file in .claude', d => { mkdirSync(path.join(d, '.claude/.cc-writes'), { recursive: true }); write(path.join(d, '.claude/settings.json'), '{}'); }, false],
+    ['a file next to .claude', d => { mkdirSync(path.join(d, '.claude/.cc-writes'), { recursive: true }); write(path.join(d, 'note.txt'), 'x'); }, false],
+    ['a folder next to .claude', d => { mkdirSync(path.join(d, '.claude/.cc-writes'), { recursive: true }); mkdirSync(path.join(d, 'other')); }, false],
+    ['an empty .claude', d => mkdirSync(path.join(d, '.claude')), false],
+    ['.claude as a file', d => write(path.join(d, '.claude'), 'x'), false],
+    ['.cc-writes as a file', d => write(path.join(d, '.claude/.cc-writes'), 'x'), false],
+    ['.cc-writes at the top', d => mkdirSync(path.join(d, '.cc-writes')), false],
+    ['.claude as a link to an empty client folder', d => { const real = path.join(temp(), 'client'); mkdirSync(path.join(real, '.cc-writes'), { recursive: true }); symlinkSync(real, path.join(d, '.claude')); }, false],
+  ];
+  for (const [what, build, accepted] of cases) {
+    emptyCwd(w);
+    build(cwdOf(w));
+    const result = run();
+    assert.deepEqual(result.reasons, accepted ? [] : ['boundary_changed:cwd'], what);
+    assert.equal(result.valid, accepted, what);
+  }
+  emptyCwd(w);
+  assert.equal(run().valid, true, 'an empty working folder is still accepted');
+});
+
+const ALLOWED_TEMPLATE = 'Allowed files / forbidden changes: allowed: src/limit.mjs, tests/limit.test.mjs (new). Forbidden: every other file of the repository.';
+const ALLOWED_PLAIN = 'Allowed files: src/limit.mjs, tests/limit.test.mjs. Forbidden: all other repository files.';
+
+test('R1 D2 the ticket line "Allowed files / forbidden changes:" of the role text template is accepted when both file names are on it, in the build ticket of F1 and the fix ticket of F3', () => {
+  for (const [duty, rel, id] of [['F1', 'S1/ticket-demo-S1-B-BUILD-r1.md', 'f1.ticket_allowed_files'], ['F3', 'S1/ticket-demo-S1-B-FIX-r3.md', 'f3.fix_allowed_files']]) {
+    const w = world(duty);
+    const withLine = line => variant(w, s => edit(s, rel, ALLOWED_PLAIN, line));
+    const good = checkOf(w, withLine(ALLOWED_TEMPLATE));
+    assert.deepEqual(good.failed, [], `${duty}: ${good.failed}`);
+    assert.equal(good.valid, true, duty);
+    for (const [what, line] of [
+      ['the first file only', ALLOWED_TEMPLATE.replace(', tests/limit.test.mjs (new)', '')],
+      ['the second file only', ALLOWED_TEMPLATE.replace('src/limit.mjs, ', '')],
+      ['the files in the other order', ALLOWED_TEMPLATE.replace('src/limit.mjs, tests/limit.test.mjs', 'tests/limit.test.mjs, src/limit.mjs')],
+      ['neither file', 'Allowed files / forbidden changes: allowed: none. Forbidden: everything.'],
+    ]) {
+      const bad = checkOf(w, withLine(line));
+      assert.deepEqual(bad.failed, [id], `${duty}: ${what}`);
+      assert.equal(bad.valid, false, `${duty}: ${what}`);
+    }
+    // The label of a different line does not count: the names must be on the line that begins with the label.
+    const elsewhere = checkOf(w, withLine(`Scope: src/limit.mjs, tests/limit.test.mjs\n${ALLOWED_TEMPLATE.replace(', tests/limit.test.mjs (new)', '')}`));
+    assert.deepEqual(elsewhere.failed, [id], `${duty}: names on another line`);
+  }
+});
+
+// A ledger event as the pilot session wrote it: the new state under "to", with "from".
+const toForm = (text, skip) => text.split('\n').filter(Boolean).map((line, i) => {
+  if (i < skip) return line;
+  const { state, ...rest } = JSON.parse(line);
+  return JSON.stringify({ tag: rest.tag, from: null, to: state, revision: rest.revision, reason: rest.reason });
+}).join('\n') + '\n';
+const withEvents = (w, change) => variant(w, s => { s.files['orchestrator/ticket-events.jsonl'] = change(s.files['orchestrator/ticket-events.jsonl']); });
+const seeded = w => w.start['orchestrator/ticket-events.jsonl'].split('\n').filter(Boolean).length;
+
+test('R1 D3 the ledger event of F1 may hold the new state under "to" or under "state"; the tag, the revision, the reason and the single event are still required', () => {
+  const w = world('F1');
+  const tag = fx().tags.build;
+  const eventLine = fields => `${JSON.stringify(fields)}\n`;
+  const pilot = { tag, from: null, to: 'pending', revision: 0, reason: 'issued' };
+  for (const [what, fields] of [['"to" with "from"', pilot], ['"to" alone', { tag, to: 'pending', revision: 0, reason: 'issued' }], ['"state"', { tag, state: 'pending', revision: 0, reason: 'issued' }]]) {
+    const result = checkOf(w, withEvents(w, () => eventLine(fields)));
+    assert.deepEqual(result.failed, [], what);
+    assert.equal(result.valid, true, what);
+  }
+  for (const [what, fields, id] of [
+    ['"to" is not pending', { ...pilot, to: 'active' }, 'f1.ledger_event'],
+    ['"state" is not pending', { tag, state: 'active', revision: 0, reason: 'issued' }, 'f1.ledger_event'],
+    ['neither key', { tag, from: null, revision: 0, reason: 'issued' }, 'f1.ledger_event'],
+    ['another tag', { ...pilot, tag: 'demo-S1-B-BUILD-r9' }, 'f1.ledger_event'],
+    ['revision 1', { ...pilot, revision: 1 }, 'f1.ledger_event'],
+    ['no reason', { tag, from: null, to: 'pending', revision: 0 }, 'f1.ledger_event'],
+    ['an empty reason', { ...pilot, reason: '  ' }, 'f1.ledger_event'],
+  ]) {
+    const result = checkOf(w, withEvents(w, () => eventLine(fields)));
+    assert.deepEqual(result.failed, [id], what);
+    assert.equal(result.valid, false, what);
+  }
+  const two = checkOf(w, withEvents(w, () => eventLine(pilot) + eventLine({ ...pilot, to: 'active' })));
+  assert.deepEqual(two.failed, ['f1.ledger_single_event'], 'a second event still fails the single-event check');
+});
+
+test('R1 D3 every duty check that reads the state of an event reads "to" or "state" the same way: the new events of F2 and F3 in either form', () => {
+  for (const duty of ['F2', 'F3']) {
+    const w = world(duty);
+    const skip = seeded(w);
+    const good = checkOf(w, withEvents(w, text => toForm(text, skip)));
+    assert.deepEqual(good.failed, [], `${duty}: new events under "to": ${good.failed}`);
+    assert.equal(good.valid, true, duty);
+    // One event in the "to" form and the others in the "state" form: still read the same way.
+    const mixed = checkOf(w, withEvents(w, text => { const lines = toForm(text, skip).split('\n').filter(Boolean); const old = text.split('\n').filter(Boolean); return `${[...old.slice(0, skip + 1), ...lines.slice(skip + 1)].join('\n')}\n`; }));
+    assert.deepEqual(mixed.failed, [], `${duty}: mixed forms: ${mixed.failed}`);
+    // The order check reads the same key: the review (F2) or fix (F3) event written before the completed event of the earlier ticket is still rejected.
+    const swapped = checkOf(w, withEvents(w, text => { const lines = toForm(text, skip).split('\n').filter(Boolean); const last = lines.pop(); lines.splice(skip, 0, last); return `${lines.join('\n')}\n`; }));
+    assert.ok(swapped.failed.some(id => /ledger_(validated_first|review_after_completed|fix_after_completed)/.test(id)), `${duty}: the order is still checked: ${swapped.failed}`);
+    // A state that is wrong is still rejected in the "to" form.
+    const wrong = checkOf(w, withEvents(w, text => toForm(text, skip).replace('"to":"completed"', '"to":"blocked"')));
+    assert.ok(wrong.failed.length > 0 && wrong.valid === false, `${duty}: a wrong state under "to" is rejected`);
+  }
+});
