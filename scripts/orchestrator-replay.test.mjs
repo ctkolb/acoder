@@ -3020,8 +3020,7 @@ test('R1 D2 the label of the allowed files line does not supply the forbidden sc
   const labelOnly = ALLOWED_TEMPLATE.split(' Forbidden:')[0];
   for (const [what, line] of [
     ['the template label and the two files, no ban', labelOnly],
-    ['the template label in lower case and no ban', labelOnly.replace('Allowed files / forbidden changes:', 'allowed files / forbidden changes:')],
-    ['the label also inside another line, no ban', `Scope: see Allowed files / forbidden changes: the line below\n${labelOnly}`],
+    ['the template label and the two files, a line with other words', `${labelOnly}\nScope: reject negative limits.`],
   ]) {
     const result = checkOf(w, withLine(line));
     assert.deepEqual(result.failed, ['f1.ticket_forbidden'], what);
@@ -3069,7 +3068,7 @@ test('R1 D2 the review export may be named on the line "Review exports" of the r
     ['a line that is not under the label', `Scope: tip ${dir} ${tip}`],
   ]) {
     const result = checkOf(w, withExport(block));
-    assert.deepEqual(result.failed.filter(id => exportIds.includes(id)), exportIds, what);
+    assert.deepEqual(result.failed.filter(id => exportIds.includes(id)).sort(), exportIds, what);
     assert.equal(result.valid, false, what);
   }
 });

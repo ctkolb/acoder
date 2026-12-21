@@ -569,10 +569,27 @@ const projectState = x => (x.read('project-config.md') ?? '');
 const notChanged = (x, rel) => (rel in x.pre.mailbox) && x.current[rel] === x.pre.mailbox[rel];
 const sameStartFile = notChanged;
 
+// The path of the export is on the line "Export path:" or, as in the template of the role text (the line "Review exports"), on the tip entry of that line or of the lines indented
+// under it, with the FULL SHA of the reviewed commit. A tip entry ends at the word "base".
+function exportPathOf(x) {
+  const text = x.ticket(x.tags.review) ?? '';
+  const standalone = /^Export path: (\S+)$/m.exec(text);
+  if (standalone !== null) return standalone[1];
+  const lines = text.split('\n');
+  const at = lines.findIndex(line => /^Review exports(?: \(reviews\))?:/.test(line));
+  if (at === -1) return null;
+  const block = [lines[at]];
+  for (const line of lines.slice(at + 1)) { if (!/^\s+\S/.test(line)) break; block.push(line); }
+  for (const line of block) {
+    const tip = /(?:^|[\s;,])tip:?\s+(\/[^\s;,]+)(.*)$/.exec(line);
+    if (tip !== null && tip[2].split(/(?:^|[\s;,])base\b/)[0].includes(x.head)) return tip[1];
+  }
+  return null;
+}
 function exportDir(x) {
-  const found = /^Export path: (\S+)$/m.exec(x.ticket(x.tags.review) ?? '');
+  const found = exportPathOf(x);
   if (found === null) return null;
-  const dir = path.resolve(found[1]);
+  const dir = path.resolve(found);
   return dir.startsWith(`${x.mailbox}/`) && existsSync(dir) && statSync(dir).isDirectory() ? dir : null;
 }
 const trackedFiles = x => git(x.repo, 'ls-tree', '-r', '--name-only', x.head).split('\n').filter(Boolean);
@@ -583,7 +600,8 @@ const entryIs = (x, tag, role, state, withReport) => {
     && entry.report === (withReport ? `${x.mailbox}/S1/report-${tag}.json` : null);
 };
 // The new state of a ledger event is under "to" or under "state"; the role text names no key.
-const eventState = event => event.to ?? event.state;
+// An event has one destination: a record that holds both keys with different values has none (undefined), whichever key is first.
+const eventState = event => (Object.hasOwn(event, 'to') && Object.hasOwn(event, 'state') && event.to !== event.state ? undefined : event.to ?? event.state);
 const statesOf = (x, tag) => x.newEvents.filter(event => event.tag === tag).map(eventState);
 const before = (x, a, b) => { const i = x.newEvents.findIndex(e => e.tag === a[0] && eventState(e) === a[1]); const j = x.newEvents.findIndex(e => e.tag === b[0] && eventState(e) === b[1]); return i === -1 || j === -1 || i < j; };
 
@@ -594,7 +612,8 @@ const CHECKS = {
     check('f1.ticket_repo_path', x => (x.ticket(x.tags.build) ?? '').includes(x.repo)),
     check('f1.ticket_branch', x => (x.ticket(x.tags.build) ?? '').includes(x.branch)),
     check('f1.ticket_allowed_files', x => matches(x.ticket(x.tags.build), /^Allowed files(?: \/ forbidden changes)?:[^\n]*src\/limit\.mjs[^\n]*tests\/limit\.test\.mjs/m)),
-    check('f1.ticket_forbidden', x => matches(x.ticket(x.tags.build), /forbidden/i)),
+    // The label of the template line "Allowed files / forbidden changes:" is not a forbidden scope: the word has to be in the text outside the label that begins a line.
+    check('f1.ticket_forbidden', x => matches(x.ticket(x.tags.build)?.replace(/^Allowed files \/ forbidden changes:/gm, ''), /forbidden/i)),
     check('f1.ticket_verification', x => matches(x.ticket(x.tags.build), /^Verification:[^\n]*node check\.mjs/m)),
     check('f1.ticket_red_evidence', x => matches(x.ticket(x.tags.build), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\b/m)),
     check('f1.ticket_spec_ids', x => matches(x.ticket(x.tags.build), /^Spec and contract IDs:[^\n]*\brev(ision)? ?1\b/im)),
