@@ -153,3 +153,7 @@ The last two fixes of the replay reader (reading numbers from their source text,
 ## L-34: the first code review of S2 was incomplete (v0.4.2, D-92)
 
 The first code review of S2 was incomplete: its own mutation rows were INVALID by the neutral-control trap of the runner, the tip suite was interrupted, the base suite was not run, and the red commits and an independent byte reconstruction were not checked. The owner accepted it as the first review (2026-12-20); the orchestrator reran the gate, the builder's mutation file and the tracked rows at the closing commit, and the second review (complete) covered the final behavior, but no second reviewer repeated the first review's unchecked items.
+
+## L-35: the turn budget count is approximate and a line can repeat after compaction (v0.4.2, D-94)
+
+The count of the turn budget is the model's own and approximate; after an in-place compaction a ticket's line can appear a second time; the line is information only and moves no gate. Reviewed for v0.4.2 (D-94).

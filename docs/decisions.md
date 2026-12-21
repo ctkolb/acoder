@@ -1190,3 +1190,17 @@ Decision, by the owner on 2026-12-21, as the BUILD ticket acoder-S3-B-BUILD-r42 
 5. No accepted limit is needed.
 
 Amends or supersedes: extends D-92.
+
+## D-94 (2026-12-21): the closing record of stage S4, the per-ticket-kind turn budget (D6)
+
+Decision: one paragraph, "Turn budget (closed)", is added at the end of ESTIMATE AND BUDGET in the orchestrator role.md, after the last line of the budget check; no other line of the orchestrator text changes. A budget turn is one response of the orchestrator, counted by the orchestrator itself on the current reply; a ticket's turns run from the first response after its issue is recorded to the response that requests the next issue (an approximation of the timestamp attribution of docs/orchestrator-baseline.md). The figure by Mode is the median of its kind in that baseline, rounded down: BUILD 14, FIX 9, CODE 8 (v0.4.1 rows); PREPARE 8, SPEC 8, SURVEY 13, CONFIRM_FIX 8 (v0.4.0 context rows, n 10, 8, 3 and 2); AUDIT and DIGEST have none and are never reported (owner decision 2026-12-21: D6 covers the seven measured kinds). When the count is above the figure the orchestrator puts one line, `Turn budget: <tag> <Mode> at <count> turns, figure <N>.`, in the first reply it writes anyway, before any closing block, once per ticket tag; a count it cannot state is put once as "count unknown"; a session that resumes a ticket in progress puts no line for it. The line creates no reply, delays no work, asks the owner nothing, adds no approval, moves no gate, ends no session, writes no file and runs no helper.
+
+Evidence: sheet S4/sheet-acoder-S4-B-PREPARE-r43.md; SPEC review r44 (Astra) NOT_READY, 7 findings class R, all applied in r45 (S4/corrections-S4.md); build r45 (tip 4536756, red commit f2bd2da); CODE review r46 (Sol) READY_WITH_CHANGES, 2 findings; F-1 (B2 failing in the red step) rejected by the owner on 2026-12-21 after the orchestrator ran the real red commit (238 tests, 233 pass, 5 fail, T-1 to T-5 only); F-2 fixed in r47 (tip 4cd22f6, fix round 1) and confirmed FIXED by CONFIRM_FIX r48 (Sol); F-3 accepted as a limit (below). Gate at 4cd22f6 in a committed export: npm run check 1821 tests, 1692 pass, 0 fail, 129 container tests skipped (L-30); builder mutants 45 killed, 1 equivalent, 0 survived, control SURVIVED; tracked rows M-40, M-41, M-42, M-45 with the lead control 5 killed, 0 survived. Pins: T-1 to T-6 added; one existing line changed, the B2 conservation test (owner answer 1, option a: one anchored literal subtracted inside B2 only). Plan review: Astra reviewed the plan (r44).
+
+Sizes (wc on the tip): orchestrator SKILL.md plus role.md 109,901 bytes and 17,811 words (108,070 and 17,475 at dbdfb12; v0.4.1 baseline 123,066 and 19,948). The size says nothing about turns (S5).
+
+Limit (owner decision 2026-12-21, F-3): the count is the model's own and approximate; after an in-place compaction a ticket's line can appear a second time; the line is information only. Recorded as accepted limit L-35.
+
+Class P items not entered: P-1 a PROJECT `Turn budget:` line; P-2 the exact count per ticket at the stage close from scripts/orchestrator-cost.mjs; P-3 a notify event; P-4 tracked mutant rows for the paragraph; P-5 a maximum or percentile per kind and figures for AUDIT and DIGEST; P-6 a STAGE CLOSED line or run table column with the count of each ticket.
+
+Amends or supersedes: extends D-93.
