@@ -4347,8 +4347,8 @@ async function reconstructOriginal() {
 }
 // S3 (r40), owner decision E3: the rebuilt text is the base text after the four hunks of role.md (R-1, R-3, R-4, R-5). Base: role.md at 3fb5cf8 (= 9ed3651), 121,333 bytes,
 // sha256 bb2f4154689db4a06ec7875bea5b273bcb17a6b0be35eac198a3e2ab0c0a142e. The hunks themselves are pinned exact by the S3 absence pins and the diff.
-const REBUILT_BYTES = 121185;
-const REBUILT_SHA = 'dad0697d8fa55a67d412fd402aeb21221fd723283df81de13866c9ee8ccae7e6';
+const REBUILT_BYTES = 120709;
+const REBUILT_SHA = '58f4ba4ca015154b643bdadd98516a938a1b3bd8ff68ddbeb2d9146f116d768a';
 
 test('B2 conservation: the original orchestrator text, rebuilt from role.md and the reference files in order, has the digest of the base role.md', async () => {
   const original = await orchestratorOriginalView();

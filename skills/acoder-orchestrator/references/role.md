@@ -939,15 +939,9 @@ ticket file begins with a header block:
   Estimate: <N> tool calls | <N> tool calls; <M> tokens   (N and M: positive whole numbers; see ESTIMATE AND BUDGET)
   No progress: Stop and report after two attempts at the same step that leave its
     check failing, where an attempt is a distinct change or command aimed at that step.
-  Planned model and effort: (optional) <model and effort>. First action: read this
-    session's model and effort from the host's session record (for example
-    mcp__ccd_session_mgmt__get_session with session_id: "self", or the equivalent
-    session record your client provides) and compare them to this line. Those fields
-    are the authority. Do not infer effort from any number or wording in your own
-    prompt, and do not report from memory. If they match, record them in the report
-    and continue. If they differ, or no record is available, stop and report the
-    exact returned values (or say that none could be read and mark the model and
-    effort unverified). A manual session whose client has no session record stops
+  Planned model and effort: (optional) <model and effort>. The receiving role compares this
+    line with its host session record as its first action (builder START; reviewer
+    START AND ISOLATION). A manual session whose client has no session record stops
     and reports; the owner then confirms the model and effort in chat and the
     session continues, or issues a new ticket. A ticket with a "Dispatch: container"
     line is the exception: its reviewer has no host session record, so it does not
