@@ -4358,9 +4358,11 @@ const TURN_BUDGET_LINES = [
   "reply of yours that you write anyway, before any closing block that the reply requires: `Turn budget: <tag> <Mode> at",
   "<count> turns, figure <N>.` Put it once in total for each ticket tag, and never for AUDIT or DIGEST. A count that you",
   "cannot state is put once in the same way, as `Turn budget: <tag> <Mode> count unknown.`, is never estimated, and then",
-  "no other `Turn budget:` line is put for that tag. The line creates no reply and delays no authorized work. It is",
-  "information only: it asks the owner nothing, adds no approval, moves no gate, ends no session, writes no file and runs",
-  "no helper.",
+  "no other `Turn budget:` line is put for that tag. A session that resumes a ticket already in progress, that is, a",
+  "session whose first response of that ticket's window is not the response after the ticket's issue was recorded by that",
+  "session itself, puts no `Turn budget:` line for that ticket, neither the figure line nor the unknown line. The line",
+  "creates no reply and delays no authorized work. It is information only: it asks the owner nothing, adds no approval,",
+  "moves no gate, ends no session, writes no file and runs no helper.",
 ];
 const TURN_BUDGET = TURN_BUDGET_LINES.join('\n');
 const BUDGET_CHECK_LAST = '   removes none: it is an added question, and it never ends a session.';
@@ -4716,12 +4718,15 @@ const UNKNOWN_SENTENCE = 'A count that you cannot state is put once in the same 
 const NO_DELAY_SENTENCE = 'The line creates no reply and delays no authorized work.';
 const LAST_SENTENCE = 'It is information only: it asks the owner nothing, adds no approval, moves no gate, ends no session, writes no file and runs no helper.';
 const TURN_WINDOW_SENTENCE = 'The budget turns of a ticket begin with your first response after the ticket\'s issue is recorded and run through the response that requests the issue of the next ticket; the last ticket of a run ends with the run.';
+// v0.4.2, S4 (r47, F-2 of the review r46): the sentence for a session that resumes a ticket already in progress; pinned by T-6 and listed in the risk scan of T-5, which it matches by the word "session".
+const RESUME_SENTENCE = 'A session that resumes a ticket already in progress, that is, a session whose first response of that ticket\'s window is not the response after the ticket\'s issue was recorded by that session itself, puts no `Turn budget:` line for that ticket, neither the figure line nor the unknown line.';
 // Words that ask, stop, end a session, hold or start a dispatch, run a helper or name a file or an approval. A sentence that has one of them is one of these, by its exact text.
 const TURN_RISK = /\b(ask|asks|asked|question|whether|stop|stops|halt|session|dispatch\w*|helper|file|files|approval|gate|ledger|notify|write|writes|written)\b|\?/i;
 const TURN_RISK_ALLOWED = [
   'This approximates the attribution by timestamp with which the figures were measured and can differ from it where a session changes.',
   'Count them yourself: no tool counts them and the count is written in no file.',
   REPORT_SENTENCE,
+  RESUME_SENTENCE,
   LAST_SENTENCE,
 ];
 const turnRiskSentences = text => TURN_SENTENCES(text).filter(sentence => TURN_RISK.test(sentence));
@@ -4738,7 +4743,6 @@ test('S4 T-5: the report line, the once rule, the unknown count, the window and 
 
 // v0.4.2, S4 (r47, F-2 of the review r46): the window of a ticket can span sessions, and no state of the report crosses a session change. A session that resumes a ticket
 // already in progress puts no line for it, neither the figure line nor the unknown line. One sentence, after the unknown-count sentence, as a presence pin of its literal.
-const RESUME_SENTENCE = 'A session that resumes a ticket already in progress, that is, a session whose first response of that ticket\'s window is not the response after the ticket\'s issue was recorded by that session itself, puts no `Turn budget:` line for that ticket, neither the figure line nor the unknown line.';
 
 test('S4 T-6: the sentence for a session that resumes a ticket already in progress is in the paragraph, as one literal, once, right after the unknown-count sentence; it puts neither the figure line nor the unknown line', async () => {
   const paragraph = await turnBudgetParagraph();

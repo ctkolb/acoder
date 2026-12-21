@@ -1019,9 +1019,11 @@ CONFIRM_FIX 8; AUDIT and DIGEST have none. When the count of a ticket is above i
 reply of yours that you write anyway, before any closing block that the reply requires: `Turn budget: <tag> <Mode> at
 <count> turns, figure <N>.` Put it once in total for each ticket tag, and never for AUDIT or DIGEST. A count that you
 cannot state is put once in the same way, as `Turn budget: <tag> <Mode> count unknown.`, is never estimated, and then
-no other `Turn budget:` line is put for that tag. The line creates no reply and delays no authorized work. It is
-information only: it asks the owner nothing, adds no approval, moves no gate, ends no session, writes no file and runs
-no helper.
+no other `Turn budget:` line is put for that tag. A session that resumes a ticket already in progress, that is, a
+session whose first response of that ticket's window is not the response after the ticket's issue was recorded by that
+session itself, puts no `Turn budget:` line for that ticket, neither the figure line nor the unknown line. The line
+creates no reply and delays no authorized work. It is information only: it asks the owner nothing, adds no approval,
+moves no gate, ends no session, writes no file and runs no helper.
 
 The `No progress:` line of the header template above is the one definition of "no progress": copy it into every
 ticket header; the builder and reviewer texts refer to the ticket's line.
