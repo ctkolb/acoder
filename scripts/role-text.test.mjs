@@ -4345,6 +4345,26 @@ async function reconstructOriginal() {
   }
   return text;
 }
+// v0.4.2, S4 (r45, D6): the turn budget paragraph, the one insertion of ESTIMATE AND BUDGET, as its exact lines, and the last line of the budget check that it follows.
+const TURN_BUDGET_LINES = [
+  "Turn budget (closed). It is not the `Budget:` line and no part of the budget check. A budget turn is one response of",
+  "yours: tool calls sent together are one budget turn, and a reply is one. The response you are writing counts as one,",
+  "before you compose it, and a budget turn is not the turn of OWNER INTERACTION. The budget turns of a ticket begin with",
+  "your first response after the ticket's issue is recorded and run through the response that requests the issue of the",
+  "next ticket; the last ticket of a run ends with the run. This approximates the attribution by timestamp with which the",
+  "figures were measured and can differ from it where a session changes. Count them yourself: no tool counts them and the",
+  "count is written in no file. The figure, by the ticket's Mode: BUILD 14; FIX 9; CODE 8; PREPARE 8; SPEC 8; SURVEY 13;",
+  "CONFIRM_FIX 8; AUDIT and DIGEST have none. When the count of a ticket is above its figure, put one line in the first",
+  "reply of yours that you write anyway, before any closing block that the reply requires: `Turn budget: <tag> <Mode> at",
+  "<count> turns, figure <N>.` Put it once in total for each ticket tag, and never for AUDIT or DIGEST. A count that you",
+  "cannot state is put once in the same way, as `Turn budget: <tag> <Mode> count unknown.`, is never estimated, and then",
+  "no other `Turn budget:` line is put for that tag. The line creates no reply and delays no authorized work. It is",
+  "information only: it asks the owner nothing, adds no approval, moves no gate, ends no session, writes no file and runs",
+  "no helper.",
+];
+const TURN_BUDGET = TURN_BUDGET_LINES.join('\n');
+const BUDGET_CHECK_LAST = '   removes none: it is an added question, and it never ends a session.';
+const AFTER_BUDGET = 'The `No progress:` line of the header template above';
 // S3 (r40), owner decision E3: the rebuilt text is the base text after the four hunks of role.md (R-1, R-3, R-4, R-5). Base: role.md at 3fb5cf8 (= 9ed3651), 121,333 bytes,
 // sha256 bb2f4154689db4a06ec7875bea5b273bcb17a6b0be35eac198a3e2ab0c0a142e. The hunks themselves are pinned exact by the S3 absence pins and the diff.
 const REBUILT_BYTES = 120492;
@@ -4612,4 +4632,101 @@ test('S3 R-5: the builder and the reviewer role.md each keep the rule for missin
     const text = await roleText(role);
     assert.ok(text.includes('Never infer state from report-file existence. Missing or inconsistent state: stop and ask the orchestrator to reconcile it through the owner.'), role);
   }
+});
+
+// ---- v0.4.2, S4 (r45, D6): the turn budget paragraph of ESTIMATE AND BUDGET: presence pins T-1 to T-5 ----
+// Each test first asserts that the paragraph is there, by its literal heading, so that on a text without it the failure is the assertion of the missing text.
+const TURN_BUDGET_SECTION = ['\nESTIMATE AND BUDGET\n', '\nThe `No progress:` line of the header template'];
+const turnBudgetSection = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), ...TURN_BUDGET_SECTION);
+// The paragraph as the role text holds it: the lines between the heading's first word and the blank line after it, found in the section.
+const turnBudgetParagraph = async () => {
+  const budget = await turnBudgetSection();
+  const from = budget.indexOf('Turn budget (closed).');
+  assert.notEqual(from, -1, 'the paragraph "Turn budget (closed)." is missing from ESTIMATE AND BUDGET');
+  const to = budget.indexOf('\n\n', from);
+  return budget.slice(from, to === -1 ? undefined : to);
+};
+// A sentence ends at a full stop that is followed by white space, or by a closing backtick and white space (the report lines end with a full stop inside backticks).
+const TURN_SENTENCES = text => squash(text).split(/(?<=\.`?)\s+/);
+
+test('S4 T-1: ESTIMATE AND BUDGET holds the whole turn budget paragraph, as one literal, once', async () => {
+  const budget = await turnBudgetSection();
+  await turnBudgetParagraph();
+  assert.ok(budget.includes(TURN_BUDGET), 'the paragraph is not the literal of the closed wording');
+  assert.equal(occurrences(budget, TURN_BUDGET), 1, 'once in the section');
+  assert.equal(occurrences(await read(ROLE_TEXT.ORCHESTRATOR), TURN_BUDGET), 1, 'once in role.md');
+});
+
+test('S4 T-2: the paragraph follows the last line of the budget check and precedes "The `No progress:` line"; the words "Turn budget" are in no other file of the skills', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  await turnBudgetParagraph();
+  assert.equal(occurrences(role, `${BUDGET_CHECK_LAST}\n\n${TURN_BUDGET}\n\n${AFTER_BUDGET}`), 1, 'the last line of the budget check, a blank line, the paragraph, a blank line, then the line of the header template');
+  assert.equal(occurrences(role, 'Turn budget'), occurrences(TURN_BUDGET, 'Turn budget'), 'the words occur in role.md only inside the paragraph');
+  const others = [...Object.values(REFS), 'skills/acoder-orchestrator/references/directed.md', 'skills/acoder-orchestrator/SKILL.md', ROLE_TEXT.BUILDER, ROLE_TEXT.REVIEWER,
+    'skills/acoder-builder/SKILL.md', 'skills/acoder-reviewer/SKILL.md'];
+  for (const file of others) assert.ok(!(await read(file)).includes('Turn budget'), `${file} holds no turn budget text`);
+});
+
+const MODES_WITH_FIGURE = ['BUILD', 'FIX', 'CODE', 'PREPARE', 'SPEC', 'SURVEY', 'CONFIRM_FIX'];
+const figuresOf = paragraph => {
+  const found = /The figure, by the ticket's Mode: ([^.]*?); AUDIT and DIGEST have none\./.exec(squash(paragraph));
+  assert.ok(found, 'the closed list of figures ends with "AUDIT and DIGEST have none."');
+  return found[1].split('; ').map(entry => entry.split(' '));
+};
+
+test('S4 T-3: the list of figures is closed: the seven Modes with a figure and "AUDIT and DIGEST have none" are exactly the Modes of the header template; AUDIT and DIGEST have no figure and are never reported', async () => {
+  const paragraph = await turnBudgetParagraph();
+  const template = /^ {2}To: BUILDER \| REVIEWER {6}Mode: ([A-Z_|]+)$/m.exec(await read(ROLE_TEXT.ORCHESTRATOR));
+  assert.ok(template, 'the header template has its Mode list');
+  const figures = figuresOf(paragraph);
+  assert.deepEqual(figures.map(([mode]) => mode), MODES_WITH_FIGURE, 'the seven Modes with a figure, in this order');
+  assert.deepEqual([...figures.map(([mode]) => mode), 'AUDIT', 'DIGEST'].sort(), template[1].split('|').sort(), 'the Modes with a figure and the two without are the Modes of the template');
+  assert.ok(squash(paragraph).includes('AUDIT and DIGEST have none.'));
+  assert.doesNotMatch(squash(paragraph), /\b(AUDIT|DIGEST)\b \d|\b(AUDIT|DIGEST)\b: \d|\bfallback\b|\bdefault figure\b/, 'AUDIT and DIGEST get no figure, and there is no shared figure for a Mode without one');
+  assert.ok(squash(paragraph).includes('and never for AUDIT or DIGEST.'), 'a Mode with no figure is never reported');
+});
+
+// The kinds of the baseline are the Mode with a one-letter role prefix: B-BUILD is BUILD. v0.4.1 gives its row where it has the kind (BUILD, FIX, CODE); the context row of v0.4.0 gives the others.
+const baselineMedian = (document, release, kind) => {
+  const part = section(document, `\n## ${release}`, '\n## ');
+  const row = new RegExp(`^\\| [BR]-${kind} \\| \\d+ \\| ([0-9.]+) \\|`, 'm').exec(part);
+  return row === null ? null : Number(row[1]);
+};
+test('S4 T-4: each figure is the median of its kind in docs/orchestrator-baseline.md, rounded down: v0.4.1 where it has the kind, else v0.4.0', async () => {
+  const figures = figuresOf(await turnBudgetParagraph());
+  const document = await read('docs/orchestrator-baseline.md');
+  assert.equal(figures.length, 7);
+  for (const [mode, figure] of figures) {
+    const median = baselineMedian(document, 'v0.4.1', mode) ?? baselineMedian(document, 'v0.4.0', mode);
+    assert.notEqual(median, null, `${mode}: the baseline has a row`);
+    assert.equal(Number(figure), Math.floor(median), `${mode}: the figure is the median ${median} rounded down`);
+  }
+  assert.equal(baselineMedian(document, 'v0.4.1', 'CODE'), 8, 'CODE takes the row of v0.4.1 (8), not the row of v0.4.0 (13.5)');
+  for (const mode of ['AUDIT', 'DIGEST']) for (const release of ['v0.3.1', 'v0.4.0', 'v0.4.1']) assert.equal(baselineMedian(document, release, mode), null, `${mode} has no row in ${release}, so it has no figure`);
+});
+
+const REPORT_SENTENCE = 'When the count of a ticket is above its figure, put one line in the first reply of yours that you write anyway, before any closing block that the reply requires: `Turn budget: <tag> <Mode> at <count> turns, figure <N>.`';
+const ONCE_SENTENCE = 'Put it once in total for each ticket tag, and never for AUDIT or DIGEST.';
+const UNKNOWN_SENTENCE = 'A count that you cannot state is put once in the same way, as `Turn budget: <tag> <Mode> count unknown.`, is never estimated, and then no other `Turn budget:` line is put for that tag.';
+const NO_DELAY_SENTENCE = 'The line creates no reply and delays no authorized work.';
+const LAST_SENTENCE = 'It is information only: it asks the owner nothing, adds no approval, moves no gate, ends no session, writes no file and runs no helper.';
+const TURN_WINDOW_SENTENCE = 'The budget turns of a ticket begin with your first response after the ticket\'s issue is recorded and run through the response that requests the issue of the next ticket; the last ticket of a run ends with the run.';
+// Words that ask, stop, end a session, hold or start a dispatch, run a helper or name a file or an approval. A sentence that has one of them is one of these, by its exact text.
+const TURN_RISK = /\b(ask|asks|asked|question|whether|stop|stops|halt|session|dispatch\w*|helper|file|files|approval|gate|ledger|notify|write|writes|written)\b|\?/i;
+const TURN_RISK_ALLOWED = [
+  'This approximates the attribution by timestamp with which the figures were measured and can differ from it where a session changes.',
+  'Count them yourself: no tool counts them and the count is written in no file.',
+  REPORT_SENTENCE,
+  LAST_SENTENCE,
+];
+const turnRiskSentences = text => TURN_SENTENCES(text).filter(sentence => TURN_RISK.test(sentence));
+
+test('S4 T-5: the report line, the once rule, the unknown count, the window and the last sentence are literal, and no sentence of the paragraph asks, stops, ends a session, holds a dispatch or names a helper or a file, except the listed ones', async () => {
+  const paragraph = await turnBudgetParagraph();
+  const sentences = TURN_SENTENCES(paragraph);
+  for (const sentence of [REPORT_SENTENCE, ONCE_SENTENCE, UNKNOWN_SENTENCE, NO_DELAY_SENTENCE, LAST_SENTENCE, TURN_WINDOW_SENTENCE]) assert.ok(sentences.includes(sentence), `a sentence is missing or changed: ${sentence}`);
+  assert.ok(sentences.length >= 12, 'the whole paragraph is read');
+  assert.deepEqual(turnRiskSentences(paragraph), TURN_RISK_ALLOWED, 'a sentence of the paragraph with a word that asks, stops, ends a session, holds a dispatch or names a helper or a file');
+  // the scan matches the sentence that a mutant would add
+  for (const added of ['Ask the owner whether to go on.', 'Stop the session when the count is above the figure.', 'Dispatch no further ticket for this Mode.', 'Write the count in the ledger.', 'Run the notify helper.']) assert.deepEqual(turnRiskSentences(added), [added]);
 });
