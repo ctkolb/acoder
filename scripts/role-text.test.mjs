@@ -4066,7 +4066,9 @@ test('N-0 G-31: the builder SKILL.md passages end before and begin after the one
   const builder = await read(N0_PATH.SB);
   const before = n0Text('G-31c');
   const after = n0Text('G-31d');
-  assert.ok(builder.includes(`${before} ${sentence}\n\n${after}`), 'the sentence lies between the two passages');
+  // S3 (r40), owner decision E1: R-2 has removed the sentence, so the two passages are contiguous and the builder file no longer holds it.
+  assert.ok(builder.includes(`${before}\n\n${after}`), 'the two passages are contiguous');
+  assert.ok(!squash(builder).includes(squash(sentence)), 'the builder file no longer holds the sentence');
   assert.ok(!before.includes('For the reviewer') && !after.includes('For the reviewer'), 'neither passage holds it');
   assert.ok((await read(N0_PATH.SR)).includes(sentence), 'the reviewer file holds the same sentence');
   const orchestrator = await read(N0_PATH.SO);
