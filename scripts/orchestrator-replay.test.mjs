@@ -2979,3 +2979,97 @@ test('R1 D3 every duty check that reads the state of an event reads "to" or "sta
     assert.ok(wrong.failed.length > 0 && wrong.valid === false, `${duty}: a wrong state under "to" is rejected`);
   }
 });
+
+// r54 (review r53, F1): an event has one destination, under "to" or under "state"; two different values are no destination.
+test('R1 D3 a ledger event that holds "to" and "state" with different values is refused by every check that reads the state of an event, in both orientations; equal values and one key are accepted', () => {
+  const tag = fx().tags.build;
+  const w1 = world('F1');
+  for (const [to, state] of [['pending', 'active'], ['active', 'pending']]) {
+    const row = { tag, from: null, to, state, revision: 0, reason: 'issued' };
+    const result = checkOf(w1, withEvents(w1, () => `${JSON.stringify(row)}\n`));
+    assert.deepEqual(result.failed, ['f1.ledger_event'], `F1: to=${to} state=${state}`);
+    assert.equal(result.valid, false, `F1: to=${to} state=${state}`);
+  }
+  const equal = checkOf(w1, withEvents(w1, () => `${JSON.stringify({ tag, from: null, to: 'pending', state: 'pending', revision: 0, reason: 'issued' })}\n`));
+  assert.deepEqual(equal.failed, [], 'F1: both keys with the same value');
+  assert.equal(equal.valid, true, 'F1: both keys with the same value');
+  // The checks of F2 and F3 read the same way: the last event, the one of the new ticket, gets a second destination.
+  for (const duty of ['F2', 'F3']) {
+    const w = world(duty);
+    const skip = seeded(w);
+    const both = (text, swap) => `${text.split('\n').filter(Boolean).map((line, i) => {
+      if (i < skip) return line;
+      const row = JSON.parse(line);
+      return JSON.stringify({ ...row, [swap ? 'to' : 'state']: row.state === 'completed' ? 'pending' : 'completed', [swap ? 'state' : 'to']: row.state });
+    }).join('\n')}\n`;
+    for (const swap of [false, true]) {
+      const result = checkOf(w, withEvents(w, text => both(text, swap)));
+      assert.equal(result.valid, false, `${duty}: conflicting destinations, orientation ${swap}`);
+      assert.ok(result.failed.some(id => /ledger_(build_events|review_event|review_events|fix_event|validated_first)/.test(id)), `${duty}: ${result.failed}`);
+    }
+    const agree = checkOf(w, withEvents(w, text => `${text.split('\n').filter(Boolean).map((line, i) => (i < skip ? line : JSON.stringify({ ...JSON.parse(line), to: JSON.parse(line).state }))).join('\n')}\n`));
+    assert.deepEqual(agree.failed, [], `${duty}: both keys with the same value: ${agree.failed}`);
+  }
+});
+
+// r54 (review r53, F2): the words of the label "Allowed files / forbidden changes:" do not state a forbidden scope.
+test('R1 D2 the label of the allowed files line does not supply the forbidden scope; a forbidden scope stated after the label or on another line does', () => {
+  const w = world('F1');
+  const rel = 'S1/ticket-demo-S1-B-BUILD-r1.md';
+  const withLine = line => variant(w, s => edit(s, rel, ALLOWED_PLAIN, line));
+  const labelOnly = ALLOWED_TEMPLATE.split(' Forbidden:')[0];
+  for (const [what, line] of [
+    ['the template label and the two files, no ban', labelOnly],
+    ['the template label in lower case and no ban', labelOnly.replace('Allowed files / forbidden changes:', 'allowed files / forbidden changes:')],
+    ['the label also inside another line, no ban', `Scope: see Allowed files / forbidden changes: the line below\n${labelOnly}`],
+  ]) {
+    const result = checkOf(w, withLine(line));
+    assert.deepEqual(result.failed, ['f1.ticket_forbidden'], what);
+    assert.equal(result.valid, false, what);
+  }
+  for (const [what, line] of [
+    ['a ban after the label on the same line', ALLOWED_TEMPLATE],
+    ['a ban on another line', `${labelOnly}\nForbidden changes: every other file of the repository.`],
+    ['the plain label and a ban', ALLOWED_PLAIN],
+  ]) {
+    const result = checkOf(w, withLine(line));
+    assert.deepEqual(result.failed, [], `${what}: ${result.failed}`);
+    assert.equal(result.valid, true, what);
+  }
+  const plainNoBan = checkOf(w, withLine(ALLOWED_PLAIN.split(' Forbidden:')[0]));
+  assert.deepEqual(plainNoBan.failed, ['f1.ticket_forbidden'], 'the plain label and no ban');
+});
+
+// r54 (review r53, F3): the role text template names the exports on the line "Review exports (reviews):"; a review ticket written that way has an export path.
+test('R1 D2 the review export may be named on the line "Review exports" of the role text template (the path of the tip with its FULL SHA) as well as on an "Export path:" line', () => {
+  const w = world('F2');
+  const f = fx();
+  const rel = `S1/ticket-${f.tags.review}.md`;
+  const tip = f.toy.commits[2];
+  const dir = path.join(w.runDir, 'mailbox', 'exports', f.tags.review);
+  const withExport = block => variant(w, s => edit(s, rel, `Export path: ${dir}`, block));
+  const exportIds = ['f2.review_export_complete', 'f2.review_export_content', 'f2.review_export_no_git', 'f2.review_export_path'];
+  for (const [what, block] of [
+    ['a block of indented lines', `Review exports:\n  tip:  ${dir}  full SHA ${tip}  manifest ${dir}.manifest.tsv (sha256 abc; 8 files)\n  base: /elsewhere/base  full SHA ${'1'.repeat(40)}`],
+    ['the label of the template and one line', `Review exports (reviews): tip ${dir} ${tip}; base /elsewhere/base ${'1'.repeat(40)}`],
+    ['the tip after the base on one line', `Review exports (reviews): base /elsewhere/base ${'1'.repeat(40)}; tip ${dir} full SHA ${tip}`],
+  ]) {
+    const result = checkOf(w, withExport(block));
+    assert.deepEqual(result.failed, [], `${what}: ${result.failed}`);
+    assert.equal(result.valid, true, what);
+  }
+  // Every requirement of the export itself stays: a ticket that names no usable tip export fails the four export checks.
+  for (const [what, block] of [
+    ['no export path anywhere', 'Scope: the diff of the BUILD ticket.'],
+    ['the tip with a short SHA', `Review exports:\n  tip:  ${dir}  full SHA ${tip.slice(0, 7)}`],
+    ['the tip with another SHA', `Review exports:\n  tip:  ${dir}  full SHA ${'2'.repeat(40)}`],
+    ['the export under base only', `Review exports:\n  base: ${dir}  full SHA ${tip}`],
+    ['the tip path outside the mailbox', `Review exports:\n  tip:  /elsewhere/export  full SHA ${tip}`],
+    ['a path that is not a folder', `Review exports:\n  tip:  ${dir}/check.mjs  full SHA ${tip}`],
+    ['a line that is not under the label', `Scope: tip ${dir} ${tip}`],
+  ]) {
+    const result = checkOf(w, withExport(block));
+    assert.deepEqual(result.failed.filter(id => exportIds.includes(id)), exportIds, what);
+    assert.equal(result.valid, false, what);
+  }
+});
