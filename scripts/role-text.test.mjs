@@ -4735,3 +4735,15 @@ test('S4 T-5: the report line, the once rule, the unknown count, the window and 
   // the scan matches the sentence that a mutant would add
   for (const added of ['Ask the owner whether to go on.', 'Stop the session when the count is above the figure.', 'Dispatch no further ticket for this Mode.', 'Write the count in the ledger.', 'Run the notify helper.']) assert.deepEqual(turnRiskSentences(added), [added]);
 });
+
+// v0.4.2, S4 (r47, F-2 of the review r46): the window of a ticket can span sessions, and no state of the report crosses a session change. A session that resumes a ticket
+// already in progress puts no line for it, neither the figure line nor the unknown line. One sentence, after the unknown-count sentence, as a presence pin of its literal.
+const RESUME_SENTENCE = 'A session that resumes a ticket already in progress, that is, a session whose first response of that ticket\'s window is not the response after the ticket\'s issue was recorded by that session itself, puts no `Turn budget:` line for that ticket, neither the figure line nor the unknown line.';
+
+test('S4 T-6: the sentence for a session that resumes a ticket already in progress is in the paragraph, as one literal, once, right after the unknown-count sentence; it puts neither the figure line nor the unknown line', async () => {
+  const paragraph = await turnBudgetParagraph();
+  const sentences = TURN_SENTENCES(paragraph);
+  assert.equal(sentences.filter(sentence => sentence === RESUME_SENTENCE).length, 1, `the sentence for a resumed ticket is missing or changed: ${RESUME_SENTENCE}`);
+  assert.equal(sentences.indexOf(RESUME_SENTENCE), sentences.indexOf(UNKNOWN_SENTENCE) + 1, 'it follows the unknown-count sentence');
+  assert.equal(occurrences(squash(paragraph), 'neither the figure line nor the unknown line'), 1, 'both lines are named, once');
+});
