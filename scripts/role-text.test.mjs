@@ -4497,3 +4497,113 @@ test('B2 the text-only entry and the README name the three reference files', asy
   const readme = squash(await read('README.md'));
   assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md` and `references/release-close.md`, is installed.'));
 });
+
+// ---- v0.4.2, S3 (r40): the five removals of duplicated rules (R-1 to R-5), as absence pins at each removal and presence pins at each place where the rule stays ----
+// An absence pin reads the text of its own place (a section or a step), so that it cannot pass by another passage; a presence pin reads the literal that is there now.
+const ROLE_S3 = ROLE_TEXT.ORCHESTRATOR;
+const SKILL_BUILDER = 'skills/acoder-builder/SKILL.md';
+const SKILL_REVIEWER = 'skills/acoder-reviewer/SKILL.md';
+const placeOf = async (start, end) => {
+  const text = squash(section(await read(ROLE_S3), start, end));
+  assert.notEqual(text, '', `the place between ${JSON.stringify(start)} and ${JSON.stringify(end)} exists`);
+  return text;
+};
+
+// R-1: the ticket header template line "Planned model and effort"
+const R1_NEW = 'The receiving role compares this line with its host session record as its first action (builder START; reviewer START AND ISOLATION).';
+const planned = async () => {
+  const role = squash(await read(ROLE_S3));
+  const from = role.indexOf('Planned model and effort: (optional) <model and effort>. ');
+  assert.notEqual(from, -1, 'the template entry exists');
+  return role.slice(from, role.indexOf(' A ticket with a "Dispatch: process <tool>" line', from));
+};
+
+test('S3 R-1: the template entry "Planned model and effort" holds the one sentence that names the receiving role, once, in the place of the removed text', async () => {
+  const entry = await planned();
+  assert.equal(occurrences(entry, R1_NEW), 1, 'the new sentence is in the entry once');
+  assert.ok(entry.includes(`<model and effort>. ${R1_NEW} A manual session whose client has no session record stops and reports; the owner then confirms the model and effort in chat`), 'it follows the field and precedes the manual-session rule');
+  assert.equal(occurrences(squash(await read(ROLE_S3)), R1_NEW), 1, 'the new sentence is in role.md once');
+});
+
+test('S3 R-1: the orchestrator role.md no longer tells the receiving role how to read and compare its session record', async () => {
+  const role = squash(await read(ROLE_S3));
+  for (const phrase of ['First action: read this session\'s model and effort from the host\'s session record', 'mcp__ccd_session_mgmt__get_session', 'Those fields are the authority. Do not infer effort from any number or wording in your own prompt', 'mark the model and effort unverified']) {
+    assert.ok(!role.includes(phrase), `role.md still holds: ${phrase}`);
+  }
+});
+
+test('S3 R-1: the entry keeps the manual-session rule and the two exceptions (container, process) byte for byte', async () => {
+  const entry = await planned();
+  assert.ok(entry.includes('A manual session whose client has no session record stops and reports; the owner then confirms the model and effort in chat and the session continues, or issues a new ticket. A ticket with a "Dispatch: container" line is the exception: its reviewer has no host session record, so it does not stop; it writes null for run.model, run.effort and run.session_id, says so in its report and continues (reviewer CONTAINER MODE), and you compare the planned line with the run record\'s model and effort (CONTAINER DISPATCH step 6).'));
+  const role = squash(await read(ROLE_S3));
+  assert.ok(role.includes('A ticket with a "Dispatch: process <tool>" line'), 'the process exception');
+});
+
+test('S3 R-1: the builder START and the reviewer START AND ISOLATION each keep their own comparison with the host session record', async () => {
+  const builder = await roleText('BUILDER');
+  const reviewer = await roleText('REVIEWER');
+  assert.ok(builder.includes('When the ticket has a "Planned model and effort" line, your first action is to read your model and effort from the host\'s session record (for example `mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the equivalent record your client provides): those fields are the authority, never your prompt or your memory; if they match the ticket\'s line, record them in the report and continue, and if they differ or no record is available, stop and report the exact returned values (or say that none could be read and mark the model and effort unverified).'), 'builder');
+  assert.ok(reviewer.includes('When the ticket has a "Planned model and effort" line, your first action is to read your model and effort from the host\'s session record (for example `mcp__ccd_session_mgmt__get_session` with `session_id: "self"`, or the equivalent record your client provides): those fields are the authority, never your prompt or your memory; if they match the ticket\'s line, record them in the Markdown report and continue, and if they differ or no record is available, stop and report the exact returned values (or say that none could be read and mark the model and effort unverified).'), 'reviewer');
+});
+
+// R-2: one sentence of the builder's SKILL.md
+const R2 = 'For the reviewer, configuration access does not grant access to the live repository or permission to run Git.';
+test('S3 R-2: the builder SKILL.md does not hold the reviewer rule that configuration access grants no repository access or Git', async () => {
+  const builder = squash(await read(SKILL_BUILDER));
+  assert.ok(!builder.includes(R2), 'the builder SKILL.md still holds the sentence');
+  assert.ok(!builder.includes('For the reviewer'), 'no sentence of the builder SKILL.md is about the reviewer');
+});
+
+test('S3 R-2: the reviewer SKILL.md holds the sentence', async () => {
+  assert.equal(occurrences(squash(await read(SKILL_REVIEWER)), R2), 1);
+});
+
+// R-3: BUILD LOOP step 4 (the manifest sentence stays in EXECUTION BOUNDARY)
+const R3_REMOVED = 'For a container-dispatched reviewer ticket every manifest is produced by `acoder export manifest`, never by hand (CONTAINER DISPATCH step 2).';
+const R3_KEPT = 'For a container-dispatched reviewer ticket every export manifest is produced by `acoder export manifest` and never written by hand (CONTAINER DISPATCH step 2).';
+test('S3 R-3: BUILD LOOP step 4 does not hold the sentence about the manifest of a container-dispatched reviewer ticket', async () => {
+  const step = await placeOf('\n4. If checks pass,', '\n4b. REVIEW REPORT INTAKE');
+  assert.ok(step.includes('and dispatch REVIEWER/CODE.'), 'the text under test is step 4');
+  assert.ok(!step.includes(R3_REMOVED), 'step 4 still holds the sentence');
+  assert.ok(!step.includes('acoder export manifest'), 'step 4 names no manifest command');
+});
+
+test('S3 R-3: EXECUTION BOUNDARY holds the sentence whole, once; container-dispatch.md step 2 holds the command and the ban on writing by hand', async () => {
+  const boundary = await placeOf('\nEXECUTION BOUNDARY\n', '\nPROJECT RECORDS');
+  assert.equal(occurrences(boundary, R3_KEPT), 1);
+  const container = squash(await readRef('container'));
+  assert.ok(container.includes('For a container-dispatched reviewer ticket every export manifest is produced by `acoder export manifest --export <dir> --source-commit <sha> --out <file>` and never written by hand'), 'container step 2');
+});
+
+// R-4: MAILBOX
+const R4 = 'The receiving role checks that the tag in the pointer or card equals the tag inside the file and stops on a mismatch.';
+test('S3 R-4: MAILBOX does not hold the receiving role\'s own tag check', async () => {
+  const mailbox = await placeOf('\nMAILBOX (how the three sessions exchange work)', '\nTICKET STATE AND REPORT REVISIONS');
+  assert.ok(mailbox.includes('A link to the ticket file, or the tag in prose, is not a dispatch instruction.'), 'the text under test is MAILBOX');
+  assert.ok(!mailbox.includes(R4), 'MAILBOX still holds the sentence');
+  assert.ok(!mailbox.includes('equals the tag inside the file'), 'MAILBOX holds no tag check');
+});
+
+test('S3 R-4: the builder and the reviewer role.md each keep the tag check (INITIALIZATION AND WAITING)', async () => {
+  for (const [role, to] of [['BUILDER', 'BUILDER'], ['REVIEWER', 'REVIEWER']]) {
+    const text = await roleText(role);
+    assert.ok(text.includes(`The ticket file's first line must be exactly TICKET <tag>, matching the pointer and filename; its second line must start with "To: ${to}". On any mismatch, an unreadable file, or a ticket`), `${role}: the pointer and the first line of the file`);
+    assert.ok(text.includes(`Check that the tag inside the file matches the file name and that the file says "To: ${to}" before showing the card.`), `${role}: the card`);
+  }
+});
+
+// R-5: TICKET STATE AND REPORT REVISIONS
+const R5 = 'A role reports the gap and waits; it does not reconstruct state or select the newest-looking file.';
+test('S3 R-5: TICKET STATE AND REPORT REVISIONS does not tell a role what to do on a ledger gap', async () => {
+  const ledger = await placeOf('\nTICKET STATE AND REPORT REVISIONS\n', '\nCONTAINER DISPATCH (');
+  assert.ok(ledger.includes('If index and artifacts disagree or the index is missing, reconcile from tickets, reports and acknowledged owner actions before dispatch.'), 'the sentence before it stays');
+  assert.ok(!ledger.includes(R5), 'the section still holds the sentence');
+  assert.ok(!ledger.includes('newest-looking'), 'the section holds no rule about the newest-looking file');
+});
+
+test('S3 R-5: the builder and the reviewer role.md each keep the rule for missing or inconsistent state', async () => {
+  for (const role of ['BUILDER', 'REVIEWER']) {
+    const text = await roleText(role);
+    assert.ok(text.includes('Never infer state from report-file existence. Missing or inconsistent state: stop and ask the orchestrator to reconcile it through the owner.'), role);
+  }
+});
