@@ -4371,7 +4371,12 @@ const REBUILT_BYTES = 120492;
 const REBUILT_SHA = 'f18bb23f4a9e0c81f3332f869eacd76585a860ac4e56fc36137397c8e936427f';
 
 test('B2 conservation: the original orchestrator text, rebuilt from role.md and the reference files in order, has the digest of the base role.md', async () => {
-  const original = await orchestratorOriginalView();
+  // S4 (r45): the turn budget paragraph is the one added text. It is taken out here and nowhere else, as one exact literal anchored by the last line of the budget check
+  // and by the line that follows it, after a check that the literal occurs once; the helper that feeds the N-0 scans is not changed, so those scans read the whole text.
+  const rebuilt = await orchestratorOriginalView();
+  const anchored = `${BUDGET_CHECK_LAST}\n\n${TURN_BUDGET}\n\n${AFTER_BUDGET}`;
+  assert.equal(occurrences(rebuilt, anchored), 1, 'the turn budget paragraph occurs once, anchored');
+  const original = rebuilt.replace(anchored, () => `${BUDGET_CHECK_LAST}\n\n${AFTER_BUDGET}`);
   assert.equal(Buffer.byteLength(original), REBUILT_BYTES, 'its length');
   assert.equal(sha256(original), REBUILT_SHA, 'its sha256');
 });

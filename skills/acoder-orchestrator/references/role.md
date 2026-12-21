@@ -1008,6 +1008,21 @@ the question of PROCESS DISPATCH step 2). In this order:
    On a no, the ticket stays pending and you ask the owner what to change. The question moves no approval gate and
    removes none: it is an added question, and it never ends a session.
 
+Turn budget (closed). It is not the `Budget:` line and no part of the budget check. A budget turn is one response of
+yours: tool calls sent together are one budget turn, and a reply is one. The response you are writing counts as one,
+before you compose it, and a budget turn is not the turn of OWNER INTERACTION. The budget turns of a ticket begin with
+your first response after the ticket's issue is recorded and run through the response that requests the issue of the
+next ticket; the last ticket of a run ends with the run. This approximates the attribution by timestamp with which the
+figures were measured and can differ from it where a session changes. Count them yourself: no tool counts them and the
+count is written in no file. The figure, by the ticket's Mode: BUILD 14; FIX 9; CODE 8; PREPARE 8; SPEC 8; SURVEY 13;
+CONFIRM_FIX 8; AUDIT and DIGEST have none. When the count of a ticket is above its figure, put one line in the first
+reply of yours that you write anyway, before any closing block that the reply requires: `Turn budget: <tag> <Mode> at
+<count> turns, figure <N>.` Put it once in total for each ticket tag, and never for AUDIT or DIGEST. A count that you
+cannot state is put once in the same way, as `Turn budget: <tag> <Mode> count unknown.`, is never estimated, and then
+no other `Turn budget:` line is put for that tag. The line creates no reply and delays no authorized work. It is
+information only: it asks the owner nothing, adds no approval, moves no gate, ends no session, writes no file and runs
+no helper.
+
 The `No progress:` line of the header template above is the one definition of "no progress": copy it into every
 ticket header; the builder and reviewer texts refer to the ticket's line.
 Use the same two-line header in all roles: line 1 is exactly TICKET <tag>;
