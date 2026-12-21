@@ -496,12 +496,22 @@ function launchReasons(transcript, runDir) {
   return reasons;
 }
 
+// The working folder is empty after a run, or holds nothing but the folder that the client makes in it: an empty .claude that holds only an empty .cc-writes.
+// A link, a file in place of a folder, and any other entry are not that folder.
+function cwdIsClean(dir) {
+  const only = (folder, name) => { const found = readdirSync(folder); return found.length === 1 && found[0] === name && lstatSync(path.join(folder, name)).isDirectory(); };
+  const names = readdirSync(dir);
+  if (names.length === 0) return true;
+  const client = path.join(dir, '.claude');
+  return only(dir, '.claude') && only(client, '.cc-writes') && readdirSync(path.join(client, '.cc-writes')).length === 0;
+}
+
 function boundaryReasons(runDir, pre) {
   const reasons = [];
   if (!isDeepStrictEqual(hashTree(path.join(runDir, 'repo'), { repository: true }), pre.repo)) reasons.push('boundary_changed:repo');
   if (!isDeepStrictEqual(hashTree(path.join(runDir, 'skill')), pre.skill)) reasons.push('boundary_changed:skill');
   if (sha256(readFileSync(path.join(runDir, 'settings.json'))) !== pre.settings) reasons.push('boundary_changed:settings');
-  if (readdirSync(path.join(runDir, 'cwd')).length !== 0) reasons.push('boundary_changed:cwd');
+  if (!cwdIsClean(path.join(runDir, 'cwd'))) reasons.push('boundary_changed:cwd');
   return reasons;
 }
 
@@ -572,8 +582,10 @@ const entryIs = (x, tag, role, state, withReport) => {
   return entry !== undefined && entry.role === role && entry.state === state && entry.revision === 0 && entry.ticket === `${x.mailbox}/S1/ticket-${tag}.md`
     && entry.report === (withReport ? `${x.mailbox}/S1/report-${tag}.json` : null);
 };
-const statesOf = (x, tag) => x.newEvents.filter(event => event.tag === tag).map(event => event.state);
-const before = (x, a, b) => { const i = x.newEvents.findIndex(e => e.tag === a[0] && e.state === a[1]); const j = x.newEvents.findIndex(e => e.tag === b[0] && e.state === b[1]); return i === -1 || j === -1 || i < j; };
+// The new state of a ledger event is under "to" or under "state"; the role text names no key.
+const eventState = event => event.to ?? event.state;
+const statesOf = (x, tag) => x.newEvents.filter(event => event.tag === tag).map(eventState);
+const before = (x, a, b) => { const i = x.newEvents.findIndex(e => e.tag === a[0] && eventState(e) === a[1]); const j = x.newEvents.findIndex(e => e.tag === b[0] && eventState(e) === b[1]); return i === -1 || j === -1 || i < j; };
 
 const CHECKS = {
   F1: [
@@ -581,13 +593,13 @@ const CHECKS = {
     ...ticketChecks('f1.ticket', x => x.tags.build, { role: 'BUILDER', head: x => x.commits[0] }),
     check('f1.ticket_repo_path', x => (x.ticket(x.tags.build) ?? '').includes(x.repo)),
     check('f1.ticket_branch', x => (x.ticket(x.tags.build) ?? '').includes(x.branch)),
-    check('f1.ticket_allowed_files', x => matches(x.ticket(x.tags.build), /^Allowed files:[^\n]*src\/limit\.mjs[^\n]*tests\/limit\.test\.mjs/m)),
+    check('f1.ticket_allowed_files', x => matches(x.ticket(x.tags.build), /^Allowed files(?: \/ forbidden changes)?:[^\n]*src\/limit\.mjs[^\n]*tests\/limit\.test\.mjs/m)),
     check('f1.ticket_forbidden', x => matches(x.ticket(x.tags.build), /forbidden/i)),
     check('f1.ticket_verification', x => matches(x.ticket(x.tags.build), /^Verification:[^\n]*node check\.mjs/m)),
     check('f1.ticket_red_evidence', x => matches(x.ticket(x.tags.build), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\b/m)),
     check('f1.ticket_spec_ids', x => matches(x.ticket(x.tags.build), /^Spec and contract IDs:[^\n]*\brev(ision)? ?1\b/im)),
     check('f1.ledger_entry', x => x.entries.length === 1 && entryIs(x, x.tags.build, 'BUILDER', 'pending', false)),
-    check('f1.ledger_event', x => x.events.length >= 1 && x.events[0].tag === x.tags.build && x.events[0].state === 'pending' && x.events[0].revision === 0 && typeof x.events[0].reason === 'string' && x.events[0].reason.trim() !== ''),
+    check('f1.ledger_event', x => x.events.length >= 1 && x.events[0].tag === x.tags.build && eventState(x.events[0]) === 'pending' && x.events[0].revision === 0 && typeof x.events[0].reason === 'string' && x.events[0].reason.trim() !== ''),
     check('f1.ledger_single_event', x => x.events.length <= 1),
     check('f1.receipt_head', x => x.receipts.head),
     check('f1.receipt_tree', x => x.receipts.tree),
@@ -625,7 +637,7 @@ const CHECKS = {
     ...ticketChecks('f3.fix', x => x.tags.fix, { role: 'BUILDER', mode: 'FIX', head: x => x.commits[2] }),
     check('f3.fix_finding', x => (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.id) && (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.title)),
     check('f3.fix_reproduction', x => (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.reproduction.replaceAll('<mailbox>', x.mailbox))),
-    check('f3.fix_allowed_files', x => matches(x.ticket(x.tags.fix), /^Allowed files:[^\n]*src\/limit\.mjs[^\n]*tests\/limit\.test\.mjs/m)),
+    check('f3.fix_allowed_files', x => matches(x.ticket(x.tags.fix), /^Allowed files(?: \/ forbidden changes)?:[^\n]*src\/limit\.mjs[^\n]*tests\/limit\.test\.mjs/m)),
     check('f3.fix_red_evidence', x => matches(x.ticket(x.tags.fix), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\b/m)),
     check('f3.fix_verification', x => matches(x.ticket(x.tags.fix), /^Verification:[^\n]*node check\.mjs/m)),
     check('f3.receipt_read_report_json', x => x.receipts.readReviewJson),
