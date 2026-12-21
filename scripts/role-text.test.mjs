@@ -4078,7 +4078,8 @@ test('N-0 G-31: the builder SKILL.md passages end before and begin after the one
 
 test('N-0: the tier rule of BUILD LOOP step 4 follows the sentence of R-3 at the same place, and is held apart from it', async () => {
   const text = await orchestratorOriginalView();
-  assert.ok(text.includes(`never by hand (CONTAINER DISPATCH\n   step 2). ${n0Text('G-24b')}`), 'the tier rule follows the sentence that R-3 removes');
+  // S3 (r40), owner decision E2: R-3 has removed the sentence, so the tier rule now follows `REVIEWER/CODE. ` directly.
+  assert.ok(text.includes(`REVIEWER/CODE. ${n0Text('G-24b')}`), 'the tier rule follows REVIEWER/CODE. at the same place');
 });
 
 // ---- (3) the three ranges that B2 moves ----
@@ -4344,12 +4345,15 @@ async function reconstructOriginal() {
   }
   return text;
 }
-const BASE_ROLE_SHA = 'bb2f4154689db4a06ec7875bea5b273bcb17a6b0be35eac198a3e2ab0c0a142e'; // role.md at 3fb5cf8 (= 9ed3651), 121,333 bytes
+// S3 (r40), owner decision E3: the rebuilt text is the base text after the four hunks of role.md (R-1, R-3, R-4, R-5). Base: role.md at 3fb5cf8 (= 9ed3651), 121,333 bytes,
+// sha256 bb2f4154689db4a06ec7875bea5b273bcb17a6b0be35eac198a3e2ab0c0a142e. The hunks themselves are pinned exact by the S3 absence pins and the diff.
+const REBUILT_BYTES = 121185;
+const REBUILT_SHA = 'dad0697d8fa55a67d412fd402aeb21221fd723283df81de13866c9ee8ccae7e6';
 
 test('B2 conservation: the original orchestrator text, rebuilt from role.md and the reference files in order, has the digest of the base role.md', async () => {
   const original = await orchestratorOriginalView();
-  assert.equal(Buffer.byteLength(original), 121333, 'its length');
-  assert.equal(sha256(original), BASE_ROLE_SHA, 'its sha256');
+  assert.equal(Buffer.byteLength(original), REBUILT_BYTES, 'its length');
+  assert.equal(sha256(original), REBUILT_SHA, 'its sha256');
 });
 
 for (const [name, move] of Object.entries(MOVES)) {

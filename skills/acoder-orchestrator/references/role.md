@@ -1059,9 +1059,7 @@ BUILD LOOP
    `.git` anywhere), plus the patch and the commit list; make the exports
    read-only at the filesystem level, verify identity (the SHA the export was made
    from, the changed-file list against the base, a failing write), and dispatch
-   REVIEWER/CODE. For a container-dispatched reviewer ticket every manifest is
-   produced by `acoder export manifest`, never by hand (CONTAINER DISPATCH
-   step 2). HIGH and STANDARD tiers review every stage (a bundle counts as
+   REVIEWER/CODE. HIGH and STANDARD tiers review every stage (a bundle counts as
    one stage, PROCESS OPTIONS b).
 4b. REVIEW REPORT INTAKE. When the reviewer's report is ready, run the report
    validator on the selected revision first (if none is configured, perform
