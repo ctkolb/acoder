@@ -3055,6 +3055,7 @@ test('R1 D2 the review export may be named on the line "Review exports" of the r
     ['the tip after the base on one line', `Review exports (reviews): base /elsewhere/base ${'1'.repeat(40)}; tip ${dir} full SHA ${tip}`],
     ['the path of the tip followed by a semicolon', `Review exports (reviews): tip ${dir}; full SHA ${tip}`],
     ['the path of the tip followed by a comma', `Review exports (reviews): tip ${dir}, full SHA ${tip}`],
+    ['the first word tip is no entry', `Review exports (reviews): tip is below; tip ${dir} full SHA ${tip}`],
   ]) {
     const result = checkOf(w, withExport(block));
     assert.deepEqual(result.failed, [], `${what}: ${result.failed}`);
