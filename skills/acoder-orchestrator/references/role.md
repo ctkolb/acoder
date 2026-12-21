@@ -315,8 +315,7 @@ the line gives it in the receiving client's form: for Claude Code,
 `claude -n "<name>"` to start a new session or `/rename <name>` in a running one;
 for a client without a documented form, the line says to name the session
 `<name>` by hand. A link to the ticket file, or the tag in prose, is not a dispatch
-instruction. (Container dispatch: CONTAINER DISPATCH step 4.) The receiving role checks that the tag in the
-pointer or card equals the tag inside the file and stops on a mismatch. When the
+instruction. (Container dispatch: CONTAINER DISPATCH step 4.) When the
 owner says a report is ready, read the exact revision recorded as awaiting
 validation in the state ledger, both .json and .md. For a manual ticket a report is
 finished only when the last non-empty line of its .md is exactly
