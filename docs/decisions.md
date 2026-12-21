@@ -1178,3 +1178,15 @@ Decision, by the owner on 2026-12-20, as the BUILD ticket acoder-S2-B-BUILD-r38 
 4. Class P not entered (proposals of the plan sheet, listed apart): moving PROCESS DISPATCH and STANDING START on demand (30.9 KB, HIGH, its own stage), moving SESSION HYGIENE item 5, BOOTSTRAP, EXECUTION READINESS or the budget table, a HIGH-tier module, a row per reference file in `orchestrator-cost.mjs` skill-size, splitting the builder and reviewer texts (needs a dispatch helper change first), and retiring the pin of "S2 F3".
 
 Amends or supersedes: nothing; extends D-90 and D-91.
+
+## D-93 (2026-12-21): the closing record of stage S3, five duplicated rules removed
+
+Decision, by the owner on 2026-12-21, as the BUILD ticket acoder-S3-B-BUILD-r42 records it; it is the closing record of stage S3 (D5 of the brief; the build is ticket r40):
+
+1. What was removed. The orchestrator text drops four sentences and shortens one, and the builder `SKILL.md` drops one sentence, each rule staying where its own role holds it. R-1: the model-and-effort comparison text of the ticket header template becomes one sentence naming builder START and reviewer START AND ISOLATION. R-2: the reviewer's configuration-access sentence leaves the builder `SKILL.md` (it stays in the reviewer `SKILL.md` and in START AND ISOLATION). R-3: the manifest sentence of BUILD LOOP step 4 (it stays in EXECUTION BOUNDARY and in `container-dispatch.md` step 2). R-4: the tag-check sentence of MAILBOX (it stays in the builder and reviewer INITIALIZATION AND WAITING). R-5: the ledger-gap sentence of TICKET STATE AND REPORT REVISIONS (the same places hold it).
+2. Text size. The orchestrator `SKILL.md` plus `references/role.md` goes from 108,911 to 108,070 bytes; the builder `SKILL.md` from 1,488 to 1,378 bytes. The size says nothing about turns (S5).
+3. Pins. Twelve new tests; three existing pins edited by the owner's decision of 2026-12-21 (N-0 G-31, the N-0 tier rule of BUILD LOOP step 4, the B2 conservation length and sha256), each keeping the same neighbours.
+4. Review. Ticket r41 (GPT-6.2 Sol) found the stage READY, with no findings.
+5. No accepted limit is needed.
+
+Amends or supersedes: extends D-92.
