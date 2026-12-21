@@ -2919,6 +2919,9 @@ test('R1 D2 the ticket line "Allowed files / forbidden changes:" of the role tex
     // The label of a different line does not count: the names must be on the line that begins with the label.
     const elsewhere = checkOf(w, withLine(`Scope: src/limit.mjs, tests/limit.test.mjs\n${ALLOWED_TEMPLATE.replace(', tests/limit.test.mjs (new)', '')}`));
     assert.deepEqual(elsewhere.failed, [id], `${duty}: names on another line`);
+    // The label begins its line: the same words inside another line are not the line.
+    const midline = checkOf(w, withLine(`Scope: see Allowed files / forbidden changes: src/limit.mjs, tests/limit.test.mjs`));
+    assert.deepEqual(midline.failed, [id], `${duty}: the label inside another line`);
   }
 });
 
