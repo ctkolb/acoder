@@ -3021,6 +3021,7 @@ test('R1 D2 the label of the allowed files line does not supply the forbidden sc
   for (const [what, line] of [
     ['the template label and the two files, no ban', labelOnly],
     ['the template label and the two files, a line with other words', `${labelOnly}\nScope: reject negative limits.`],
+    ['the label on two lines, no ban', `${labelOnly}\n${labelOnly}`],
   ]) {
     const result = checkOf(w, withLine(line));
     assert.deepEqual(result.failed, ['f1.ticket_forbidden'], what);
@@ -3052,6 +3053,8 @@ test('R1 D2 the review export may be named on the line "Review exports" of the r
     ['a block of indented lines', `Review exports:\n  tip:  ${dir}  full SHA ${tip}  manifest ${dir}.manifest.tsv (sha256 abc; 8 files)\n  base: /elsewhere/base  full SHA ${'1'.repeat(40)}`],
     ['the label of the template and one line', `Review exports (reviews): tip ${dir} ${tip}; base /elsewhere/base ${'1'.repeat(40)}`],
     ['the tip after the base on one line', `Review exports (reviews): base /elsewhere/base ${'1'.repeat(40)}; tip ${dir} full SHA ${tip}`],
+    ['the path of the tip followed by a semicolon', `Review exports (reviews): tip ${dir}; full SHA ${tip}`],
+    ['the path of the tip followed by a comma', `Review exports (reviews): tip ${dir}, full SHA ${tip}`],
   ]) {
     const result = checkOf(w, withExport(block));
     assert.deepEqual(result.failed, [], `${what}: ${result.failed}`);
@@ -3066,6 +3069,10 @@ test('R1 D2 the review export may be named on the line "Review exports" of the r
     ['the tip path outside the mailbox', `Review exports:\n  tip:  /elsewhere/export  full SHA ${tip}`],
     ['a path that is not a folder', `Review exports:\n  tip:  ${dir}/check.mjs  full SHA ${tip}`],
     ['a line that is not under the label', `Scope: tip ${dir} ${tip}`],
+    ['a tip line that is not indented under the label', `Review exports:\nScope: tip ${dir} ${tip}`],
+    ['the label inside another line', `Scope: see Review exports: tip ${dir} ${tip}`],
+    ['the SHA belongs to the base entry of the same line', `Review exports (reviews): tip ${dir} full SHA ${'2'.repeat(40)}; base /elsewhere/base ${tip}`],
+    ['the word tip ends the path of the base', `Review exports:\n  base: /elsewhere/tip ${dir}  full SHA ${tip}`],
   ]) {
     const result = checkOf(w, withExport(block));
     assert.deepEqual(result.failed.filter(id => exportIds.includes(id)).sort(), exportIds, what);
