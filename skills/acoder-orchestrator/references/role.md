@@ -360,8 +360,7 @@ transition and reason in an append-only <mailbox>/orchestrator/ticket-events.jso
 Record supersession before issuing the replacement for dispatch; tell the owner
 to stop an active replaced session. Never infer authorization from the index.
 If index and artifacts disagree or the index is missing, reconcile from tickets,
-reports and acknowledged owner actions before dispatch. A role reports the gap
-and waits; it does not reconstruct state or select the newest-looking file.
+reports and acknowledged owner actions before dispatch.
 
 CONTAINER DISPATCH (opt-in; REVIEWER tickets only)
 Manual dispatch is the default and nothing above changes for it. Use this path
