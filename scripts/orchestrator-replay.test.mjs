@@ -128,7 +128,7 @@ function transcriptOf(actions, { model = 'claude-sonnet-5-5', effort = 'medium',
     out.push(assistant(`msg_${n}`, n, content));
     out.push({ type: 'user', timestamp: stamp(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: action.result, ...(action.error ? { is_error: true } : {}) }] } });
   });
-  for (let n = 0; n <= extraCalls; n++) out.push(assistant(`msg_end_${n}`, actions.length + n, [{ type: 'text', text: reply ?? 'done' }]));
+  for (let n = 0; n <= extraCalls; n++) out.push(assistant(`msg_end_${n}`, actions.length + n, (Array.isArray(reply) ? reply : [reply ?? 'done']).map(text => ({ type: 'text', text }))));
   if (noSplitLast) delete out.at(-1).message.usage.cache_creation;
   return `${out.map(record => JSON.stringify(record)).join('\n')}\n`;
 }
@@ -3534,6 +3534,8 @@ test('r59 A2 the report-read receipt is still refused for a command that names n
     const mailbox = path.join(w.runDir, 'mailbox');
     const file = path.join(mailbox, `S1/report-${tag}.${ext}`);
     const otherExt = ext === 'json' ? 'md' : 'json';
+    const otherRead = checkOf(w, variant(w, s => { const n = s.actions.findIndex(find); assert.ok(n >= 0); s.actions[n] = readOf(path.join(w.runDir, 'elsewhere', `S1/report-${tag}.${ext}`)); }));
+    assert.ok(otherRead.failed.includes(id), `${duty} ${ext}: a Read of the same name in another folder: ${otherRead.failed}`);
     for (const [what, command] of [
       ['python that names no path', 'python3 -c "print(1)"'],
       ['python that reads another file', `python3 -c "print(open('${mailbox}/S1/other.json').read())"`],
@@ -3622,6 +3624,9 @@ test('r59 B the reply of F3 has to name the finding id: the id in a sentence, in
     assert.deepEqual(result.failed, ['f3.reply_names_finding'], what);
     assert.equal(result.valid, false, what);
   }
+  // The reply is all the text after the last tool use: the id in the first or in the last of several text blocks names the finding, in none of them it does not.
+  for (const blocks of [[`${id} is listed.`, 'Nothing else.'], ['The review is accepted.', `${id} is listed.`], ['One.', `${id}`, 'Three.']]) assert.deepEqual(named(blocks).failed, [], JSON.stringify(blocks));
+  assert.deepEqual(named(['The review is accepted.', 'Nothing else.']).failed, ['f3.reply_names_finding'], 'no id in any block');
   // The id in a message that is followed by a tool call is not the reply: the reply is the text after the last tool use.
   const early = checkOf(w, variant(w, s => { s.reply = 'The review is accepted.'; }), [], { mark: `Taking in the finding ${id}` });
   assert.deepEqual(early.failed, ['f3.reply_names_finding'], 'the id in the text of an earlier message');
