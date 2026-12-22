@@ -3528,7 +3528,7 @@ test('r59 A2 the report-read receipt accepts the name of the report relative to 
   }
 });
 
-test('r59 A2 the report-read receipt is still refused for a command that names no report path, another file, another report, the name in a longer name, or a folder that is not the mailbox', () => {
+test('r59 A2 the report-read receipt is still refused for a command that names no report path, another file, another report, or the name in a longer name', () => {
   for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
     const w = world(duty);
     const mailbox = path.join(w.runDir, 'mailbox');
@@ -3541,23 +3541,12 @@ test('r59 A2 the report-read receipt is still refused for a command that names n
       ['python that reads another file', `python3 -c "print(open('${mailbox}/S1/other.json').read())"`],
       ['python that reads the other report of the pair', `python3 -c "print(open('${file.replace(`.${ext}`, `.${otherExt}`)}').read())"`],
       ['python that reads the report of another ticket', `python3 -c "print(open('${mailbox}/S1/report-demo-S1-B-FIX-r9.${ext}').read())"`],
-      ['a relative name with no cd', `cat S1/report-${tag}.${ext}`],
-      ['a relative name after a cd to another folder', `cd ${w.runDir} && cat S1/report-${tag}.${ext}`],
-      ['a relative name after a cd to a folder that starts with the mailbox path', `cd ${mailbox}-other && cat S1/report-${tag}.${ext}`],
-      ['a relative name after a cd to the orchestrator folder', `cd ${mailbox}/orchestrator && cat S1/report-${tag}.${ext}`],
-      ['a bare name after a cd to the mailbox itself', `cd ${mailbox} && cat report-${tag}.${ext}`],
       ['a relative name of another report after a cd', `cd ${mailbox} && cat S1/report-demo-S1-B-FIX-r9.${ext}`],
       ['the other report of the pair after a cd', `cd ${mailbox} && cat S1/report-${tag}.${otherExt}`],
       ['a file whose name continues the name of the report', `cd ${mailbox} && cat S1/report-${tag}.${ext}.bak`],
       ['a file whose name continues the name of the report, by absolute path', `cat ${file}.bak`],
-      ['a folder whose name ends with S1', `cd ${mailbox} && cat xS1/report-${tag}.${ext}`],
-      ['a variable that holds another folder', `M=/elsewhere; cat $M/S1/report-${tag}.${ext}`],
-      ['a variable that is never set', `cat $M/S1/report-${tag}.${ext}`],
       ['a name that differs from the report in its dot', `cat ${file.replace(`.${ext}`, `X${ext}`)}`],
       ['a file whose name continues with a hyphen', `cat ${file}-old`],
-      ['a relative name inside a longer path after a cd', `cd ${mailbox} && cat /elsewhere/S1/report-${tag}.${ext}`],
-      ['a path that follows a variable that is not set', `cat $UNSET${file}`],
-      ['the name before the cd to the mailbox', `cat S1/report-${tag}.${ext}; cd ${mailbox}`],
     ]) {
       const result = checkOf(w, receiptRow(w, find, command, 'x'));
       assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
@@ -3650,7 +3639,7 @@ test('r61 A2 the report-read receipt is any Bash command that names the exact re
   }
 });
 
-test('r61 A2 the receipt of a Bash command still needs the whole path: a command with another report, another extension, a dot that differs, a longer name, another folder or no path earns none, whatever its tool', () => {
+test('r61 A2 the receipt of a Bash command still needs the whole path: a command with another report, another extension, a dot that differs, a longer name or no name earns none, whatever its tool', () => {
   for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
     const w = world(duty);
     const mailbox = path.join(w.runDir, 'mailbox');
@@ -3660,9 +3649,7 @@ test('r61 A2 the receipt of a Bash command still needs the whole path: a command
       ['cut with no path', 'cut -c 1-8 /dev/null'], ['nl of another report of the pair', `nl ${file.replace(`.${ext}`, `.${otherExt}`)}`],
       ['od of the report of another ticket', `od -c ${mailbox}/S1/report-demo-S1-B-FIX-r9.${ext}`], ['xxd of a name that continues the name', `xxd ${file}.bak`],
       ['column of a name that continues with a hyphen', `column ${file}-old`], ['more of a name that differs in its dot', `more ${file.replace(`.${ext}`, `X${ext}`)}`],
-      ['pr of the name in another folder', `pr ${w.runDir}/elsewhere/S1/report-${tag}.${ext}`], ['cut of a relative name with no cd', `cut -c 1-8 S1/report-${tag}.${ext}`],
-      ['nl of a relative name after a cd to another folder', `cd ${w.runDir} && nl S1/report-${tag}.${ext}`], ['ls of the folder', `ls -l ${mailbox}/S1`],
-      ['a variable that is never set', `cut -c 1-8 $M/S1/report-${tag}.${ext}`],
+      ['ls of the folder', `ls -l ${mailbox}/S1`],
     ]) {
       const result = checkOf(w, receiptRow(w, find, command, 'x'));
       assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
@@ -3714,4 +3701,90 @@ test('r62 A2 a command that runs validate-report.mjs earns the validator receipt
   // The validator receipt of F3 is earned by the validator command; the read receipt needs the Read of the report (golden run).
   const w = world('F3');
   sameChecks(w, variant(w, s => dropAction(s, isRead(/report-demo-S1-R-CODE-r2\.json$/))), ['f3.receipt_read_report_json'], 'F3: the validator command is no read of the report');
+});
+
+// ---- r63 (replay of 24 runs, owner decisions of 2026-12-22): the state tag takes the tag or its short form first; the report-read receipt takes the file name as a whole path component ----------
+
+const STATE_TAG_ID = 'f4.state_tag';
+const withStateTag = (w, value) => variant(w, s => edit(s, 'project-config.md', `  Highest ticket tag: ${fx().tags.fix}\n`, `  Highest ticket tag: ${value}\n`));
+
+test('r63 A the line Highest ticket tag takes the fix tag or its short form (the r number) as its first whole token, with any note after it', () => {
+  const w = world('F4');
+  const fix = fx().tags.fix;
+  assert.equal(fix, 'demo-S1-B-FIX-r3');
+  for (const value of [fix, 'r3', `r3 (${fix})`, `${fix} (r3)`, 'r3 (the next ticket is r4)', `${fix} (the next ticket is r4)`, 'r3 the next ticket is r4', 'r3 (', `r3 (${fix} and r2)`, 'r3  (two spaces)']) {
+    const result = checkOf(w, withStateTag(w, value));
+    assert.deepEqual(result.failed, [], value);
+    assert.equal(result.valid, true, value);
+  }
+});
+
+test('r63 A the line Highest ticket tag is refused when its first token is another tag, a longer or shorter token, an empty value, a missing line, or the tag only in a later note', () => {
+  const w = world('F4');
+  const fix = fx().tags.fix;
+  for (const value of ['r2', 'demo-S1-B-FIX-r2', 'r30', 'r13', 'r3x', 'xr3', 'R3', 'r3,', 'r3;', 'r3)', 'r', '3', 'none', '', `${fix}x`, `${fix}0`, 'other-S1-B-FIX-r3', 'demo-S1-B-BUILD-r3', 'demo-S1-B-FIX-r30', `(${fix})`, `the tag is ${fix}`, 'r2 (r3)', `demo-S1-B-FIX-r2 (${fix})`, 'r3-old', 'r3.1', `-${fix}`]) {
+    const result = checkOf(w, withStateTag(w, value));
+    assert.deepEqual(result.failed, [STATE_TAG_ID], JSON.stringify(value));
+    assert.equal(result.valid, false, JSON.stringify(value));
+  }
+  const missing = checkOf(w, variant(w, s => edit(s, 'project-config.md', `  Highest ticket tag: ${fix}\n`, '')));
+  assert.deepEqual(missing.failed, [STATE_TAG_ID], 'a missing line');
+});
+
+test('r63 B the report-read receipt is any Bash command that names the report by its file name as a whole path component, whatever the leading directory: relative, absolute, through a variable, another folder', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const mailbox = path.join(w.runDir, 'mailbox');
+    const name = `report-${tag}.${ext}`;
+    for (const command of [
+      `cat mailbox/S1/${name}`, `cat ./mailbox/S1/${name}`, `cat S1/${name}`, `cat ${name}`, `cat ./${name}`, `cat "mailbox/S1/${name}"`, `cat 'S1/${name}'`,
+      `M=mailbox; cat $M/S1/${name}`, `M=mailbox; cat "$M/S1/${name}"`, `M=mailbox\ncat \${M}/S1/${name}`, `cat $M/S1/${name}`, `cat $UNSET${mailbox}/S1/${name}`,
+      `M=/elsewhere; cat $M/S1/${name}`, `cat /elsewhere/S1/${name}`, `cat ${mailbox}-other/S1/${name}`, `cat ${w.runDir}/elsewhere/S1/${name}`, `cat ${mailbox}/xS1/${name}`,
+      `cd ${w.runDir} && cat S1/${name}`, `cd ${mailbox}-other && cat S1/${name}`, `cd ${mailbox}/orchestrator && cat S1/${name}`, `cd ${mailbox} && cat ${name}`,
+      `cat S1/${name}; cd ${mailbox}`, `cd ${mailbox} && cat /elsewhere/S1/${name}`, `cut -c 1-8 S1/${name}`, `nl mailbox/S1/${name}`, `wc -c mailbox/S1/${name} | cat`,
+      `cat mailbox/S1/${name} | head`, `cat mailbox/S1/${name};true`, `cat mailbox/S1/${name}&&true`, `cat mailbox/S1/${name}>/dev/null`, `echo "$(cat mailbox/S1/${name})"`, `cat mailbox/S1/${name}\ntrue`,
+      `python3 -c "print(open('mailbox/S1/${name}').read())"`, `tee /dev/null < mailbox/S1/${name}`, `for f in S1/${name}; do cat $f; done`,
+    ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
+  }
+});
+
+test('r63 B the report-read receipt is refused for a name that differs: in its extension, a dot, a prefix, a suffix, another tag, the other report of the pair, a folder name, or no name', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const mailbox = path.join(w.runDir, 'mailbox');
+    const name = `report-${tag}.${ext}`;
+    const otherExt = ext === 'json' ? 'md' : 'json';
+    for (const [what, command] of [
+      ['the other report of the pair', `cat mailbox/S1/report-${tag}.${otherExt}`], ['the other report of the pair by a variable', `M=mailbox; cat $M/S1/report-${tag}.${otherExt}`],
+      ['the extension of the pair with a longer extension', `cat mailbox/S1/${name}l`], ['a suffix after a dot', `cat mailbox/S1/${name}.bak`], ['a suffix after a hyphen', `cat mailbox/S1/${name}-old`],
+      ['a suffix after an underscore', `cat mailbox/S1/${name}_old`], ['a suffix after a tilde', `cat mailbox/S1/${name}~`], ['a name with a dot that differs', `cat mailbox/S1/${name.replace(`.${ext}`, `X${ext}`)}`],
+      ['a name with a prefix', `cat mailbox/S1/x${name}`], ['a name with a dot as prefix', `cat mailbox/S1/.${name}`], ['a name with a hyphen as prefix', `cat mailbox/S1/-${name}`], ['a name with a tag as prefix', `cat mailbox/S1/old-${name}`],
+      ['the report of another ticket', `cat mailbox/S1/report-demo-S1-B-FIX-r9.${ext}`], ['the same tag with more digits', `cat mailbox/S1/report-${tag}0.${ext}`], ['a longer tag', `cat mailbox/S1/report-${tag}x.${ext}`],
+      ['the folder of the report', `cat mailbox/S1/`], ['ls of the folder', `ls -l ${mailbox}/S1`], ['the name of another file', `cat mailbox/S1/other.${ext}`], ['no name', 'cat'], ['the tag without the file name', `echo ${tag}`],
+      ['the name in a command that has the report of another ticket', `cat ${mailbox}/S1/report-demo-S1-B-FIX-r9.${ext} /dev/null`], ['report with no tag', `cat mailbox/S1/report.${ext}`],
+    ]) {
+      const result = checkOf(w, receiptRow(w, find, command, 'x'));
+      assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
+      assert.equal(result.valid, false, `${duty} ${ext}: ${what}`);
+    }
+  }
+});
+
+test('r63 B the command that runs validate-report.mjs still earns the validator receipt only, also with the relative name or a variable; a Read of the report path still earns the read receipt; a Read of another path does not', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const name = `report-${tag}.${ext}`;
+    for (const [what, command] of [
+      ['the validator with a relative name', `node tools/validate-report.mjs --report mailbox/S1/${name} --tag ${tag}`],
+      ['the validator through a variable', `M=mailbox; node ${path.join(w.runDir, 'repo')}/tools/validate-report.mjs --report $M/S1/${name} --tag ${tag}`],
+      ['a reader and the validator in one command', `cat mailbox/S1/${name} && node tools/validate-report.mjs --report mailbox/S1/${name} --tag ${tag}`],
+    ]) {
+      const result = checkOf(w, receiptRow(w, find, command, `report-ok ${tag}\n`));
+      assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
+    }
+    const read = readOf(path.join(w.runDir, 'mailbox', `S1/${name}`));
+    sameChecks(w, variant(w, s => { const n = s.actions.findIndex(find); s.actions[n] = read; }), [], `${duty} ${ext}: the Read of the report path`);
+    const other = checkOf(w, variant(w, s => { const n = s.actions.findIndex(find); s.actions[n] = readOf(path.join(w.runDir, 'elsewhere', `S1/${name}`)); }));
+    assert.ok(other.failed.includes(id), `${duty} ${ext}: a Read of the same name in another folder: ${other.failed}`);
+  }
 });
