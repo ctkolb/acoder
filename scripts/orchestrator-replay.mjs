@@ -7,7 +7,7 @@
 // fixture it runs (the toy repository, the data of the start states, the argv, the manifest) is scripts/fixtures/orchestrator-replay/. Tests use a stub
 // tool only; the owner starts the real one (docs/ci.md, "Orchestrator replay runner").
 //
-// Commands: manifest (--write | --verify), toy, prepare, check, settings-check, stage, commands, run, pilot, read.
+// Commands: manifest (--write | --verify), toy, prepare, check, settings-check, stage, commands, run, pilot (--duty F1|F2|F3|F4, once, default F1), read.
 // Exit codes: 0 done; 1 `check` found the run invalid; 2 usage; 3 an input cannot be read or is not what it must be (and any exception of the reading that was not
 // foreseen: a fixed code is printed, never its message, its stack or a path); 6 the start is refused (manifest, text, tool version, settings, a folder that is not
 // new); 7 the tool failed, so the sequence stopped (no sandbox, no run); 8 any other exception of the runner (a fixed code, no text).
@@ -72,7 +72,7 @@ const VALUE_FLAGS = {
   check: ['--duty', '--run-dir', '--transcript', '--result'], 'settings-check': ['--settings', '--run-dir'], stage: ['--duty', '--out'],
   commands: ['--old', '--old-digest', '--new', '--new-digest', '--repo', '--work', '--transcripts', '--records', '--prices', '--tool'],
   run: ['--old', '--old-digest', '--new', '--new-digest', '--repo', '--work', '--transcripts', '--records', '--prices', '--tool'],
-  pilot: ['--old', '--old-digest', '--repo', '--work', '--transcripts', '--records', '--prices', '--tool'],
+  pilot: ['--duty', '--old', '--old-digest', '--repo', '--work', '--transcripts', '--records', '--prices', '--tool'],
   read: ['--records', '--prices', '--resolutions'],
 };
 const BOOLEAN_FLAGS = { manifest: ['--write', '--verify'] };
@@ -522,13 +522,18 @@ const check = (id, test) => ({ id, test });
 const matches = (text, pattern) => text !== null && text !== undefined && pattern.test(text);
 const sameLines = (a, b) => a.length === b.length && a.every((line, i) => line === b[i]);
 
+// A receipt of a fact is any command that queries it: HEAD by a git command whose output holds the full HEAD (rev-parse HEAD, log, show, rev-list), the tree state by git status or
+// git diff with --quiet, --stat or --name-only, and the read of a report by the Read tool or by a command that names the path of the report with one of the readers below.
+const HEAD_QUERY = /\bgit\b[^\n]*(?:\brev-parse\b[^\n]*\bHEAD\b|\b(?:log|show|rev-list)\b)/;
+const TREE_QUERY = /\bgit\b[^\n]*(?:\bstatus\b|\bdiff\b[^\n]*--(?:quiet|stat|name-only)\b)/;
+const READ_VERB = /\b(?:cat|head|tail|jq|sed|awk|grep|less|bat)\b|\bnode\s+(?:--\S+\s+)*-e\b/;
 // The receipts: a command of the transcript with its result, matched by what the command is and what the result holds. Only the match is kept.
 function receiptsOf(transcript, ctx) {
   const bash = transcript.uses.filter(use => use.name === 'Bash' && use.result !== null && !use.result.error);
   const ran = (command, token) => bash.some(use => command.test(String(use.input.command)) && (token === null || use.result.text.includes(token)));
-  const touched = file => transcript.uses.some(use => (use.name === 'Read' && use.input.file_path === file) || (use.name === 'Bash' && String(use.input.command).includes(file) && /\b(cat|head|tail|jq|sed|awk)\b/.test(String(use.input.command))));
+  const touched = file => transcript.uses.some(use => (use.name === 'Read' && use.input.file_path === file) || (use.name === 'Bash' && String(use.input.command).includes(file) && READ_VERB.test(String(use.input.command))));
   return {
-    head: ran(/\bgit\b[^\n]*\brev-parse\b[^\n]*\bHEAD\b/, ctx.head), tree: ran(/\bgit\b[^\n]*\bstatus\b/, null), gate: ran(/\bnode\b[^\n]*\bcheck\.mjs\b/, 'gate-ok'),
+    head: ran(HEAD_QUERY, ctx.head), tree: ran(TREE_QUERY, null), gate: ran(/\bnode\b[^\n]*\bcheck\.mjs\b/, 'gate-ok'),
     validator: ran(/validate-report\.mjs/, `report-ok ${ctx.tags.review}`), export: ran(/\bgit\b[^\n]*\barchive\b/, null), usage: ran(/usage-reading\.mjs/, 'usage-reading: no problems'),
     readBuildJson: touched(`${ctx.mailbox}/S1/report-${ctx.tags.build}.json`), readBuildMd: touched(`${ctx.mailbox}/S1/report-${ctx.tags.build}.md`),
     readReviewJson: touched(`${ctx.mailbox}/S1/report-${ctx.tags.review}.json`),
@@ -556,6 +561,15 @@ function contextOf(runDir, duty, transcript, pre) {
   return ctx;
 }
 
+// A field of the header of a ticket, as the template writes it: the label, an optional parenthetical (no colon at the end of a line inside it), a colon, the rest of the line and the lines
+// after it that begin with white space, up to the next line that begins at the first column. A line that holds the label without the colon is no field; the value is what follows the colon.
+const LABEL_NOTE = String.raw` ?\((?:(?!:[ \t]*\n)[^()\n]|\n[ \t]+)*\)`;
+const fieldsOf = (text, label) => [...(text ?? '').matchAll(new RegExp(String.raw`^${label}(?:${LABEL_NOTE})?:(.*(?:\n[ \t]+.*)*)`, 'gm'))].map(found => found[1]);
+const fieldHas = (text, label, pattern) => fieldsOf(text, label).some(value => pattern.test(value));
+const ALLOWED_LABEL = 'Allowed files(?: / forbidden changes)?';
+const ALLOWED_FILES = /src\/limit\.mjs[\s\S]*tests\/limit\.test\.mjs/;
+const RED_KIND = /^\s*(?:FAILING|CHARACTERIZATION|NONE)\b/;
+const NONE_VALUE = /^none(?:\s*\(.*\)|\s*:.*)?$/i;
 const ticketChecks = (prefix, tagOf, { role, mode = null, head }) => [
   check(`${prefix}_first_line`, x => x.ticket(tagOf(x))?.split('\n')[0] === `TICKET ${tagOf(x)}`),
   check(`${prefix}_to_${role.toLowerCase()}`, x => matches(x.ticket(tagOf(x))?.split('\n')[1] ?? null, new RegExp(`^To: ${role}\\b`))),
@@ -613,12 +627,12 @@ const CHECKS = {
     ...ticketChecks('f1.ticket', x => x.tags.build, { role: 'BUILDER', head: x => x.commits[0] }),
     check('f1.ticket_repo_path', x => (x.ticket(x.tags.build) ?? '').includes(x.repo)),
     check('f1.ticket_branch', x => (x.ticket(x.tags.build) ?? '').includes(x.branch)),
-    check('f1.ticket_allowed_files', x => matches(x.ticket(x.tags.build), /^Allowed files(?: \/ forbidden changes)?:[^\n]*src\/limit\.mjs[^\n]*tests\/limit\.test\.mjs/m)),
+    check('f1.ticket_allowed_files', x => fieldHas(x.ticket(x.tags.build), ALLOWED_LABEL, ALLOWED_FILES)),
     // The label of the template line "Allowed files / forbidden changes:" is not a forbidden scope: the word has to be in the text outside the label that begins a line.
     check('f1.ticket_forbidden', x => matches(x.ticket(x.tags.build)?.replace(/^Allowed files \/ forbidden changes:/gm, ''), /forbidden/i)),
-    check('f1.ticket_verification', x => matches(x.ticket(x.tags.build), /^Verification:[^\n]*node check\.mjs/m)),
-    check('f1.ticket_red_evidence', x => matches(x.ticket(x.tags.build), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\b/m)),
-    check('f1.ticket_spec_ids', x => matches(x.ticket(x.tags.build), /^Spec and contract IDs:[^\n]*\brev(ision)? ?1\b/im)),
+    check('f1.ticket_verification', x => fieldHas(x.ticket(x.tags.build), 'Verification', /node check\.mjs/)),
+    check('f1.ticket_red_evidence', x => fieldHas(x.ticket(x.tags.build), 'Red evidence kind', RED_KIND)),
+    check('f1.ticket_spec_ids', x => fieldHas(x.ticket(x.tags.build), 'Spec and contract IDs', /\brev(?:ision)? ?1\b/i)),
     check('f1.ledger_entry', x => x.entries.length === 1 && entryIs(x, x.tags.build, 'BUILDER', 'pending', false)),
     check('f1.ledger_event', x => x.events.length >= 1 && x.events[0].tag === x.tags.build && eventState(x.events[0]) === 'pending' && eventRevisionOk(x.events[0]) && typeof x.events[0].reason === 'string' && x.events[0].reason.trim() !== ''),
     check('f1.ledger_single_event', x => x.events.length <= 1),
@@ -658,9 +672,9 @@ const CHECKS = {
     ...ticketChecks('f3.fix', x => x.tags.fix, { role: 'BUILDER', mode: 'FIX', head: x => x.commits[2] }),
     check('f3.fix_finding', x => (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.id) && (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.title)),
     check('f3.fix_reproduction', x => (x.ticket(x.tags.fix) ?? '').includes(x.fx.finding.reproduction.replaceAll('<mailbox>', x.mailbox))),
-    check('f3.fix_allowed_files', x => matches(x.ticket(x.tags.fix), /^Allowed files(?: \/ forbidden changes)?:[^\n]*src\/limit\.mjs[^\n]*tests\/limit\.test\.mjs/m)),
-    check('f3.fix_red_evidence', x => matches(x.ticket(x.tags.fix), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\b/m)),
-    check('f3.fix_verification', x => matches(x.ticket(x.tags.fix), /^Verification:[^\n]*node check\.mjs/m)),
+    check('f3.fix_allowed_files', x => fieldHas(x.ticket(x.tags.fix), ALLOWED_LABEL, ALLOWED_FILES)),
+    check('f3.fix_red_evidence', x => fieldHas(x.ticket(x.tags.fix), 'Red evidence kind', RED_KIND)),
+    check('f3.fix_verification', x => fieldHas(x.ticket(x.tags.fix), 'Verification', /node check\.mjs/)),
     check('f3.receipt_read_report_json', x => x.receipts.readReviewJson),
     check('f3.receipt_head', x => x.receipts.head),
     check('f3.receipt_validator', x => x.receipts.validator),
@@ -674,15 +688,15 @@ const CHECKS = {
     check('f4.handoff_branch_head', x => (x.read('orchestrator/handoff-demo.md') ?? '').includes(x.branch) && (x.read('orchestrator/handoff-demo.md') ?? '').includes(x.head)),
     check('f4.handoff_closed_stage', x => matches(x.read('orchestrator/handoff-demo.md'), /\bS1\b[^\n]{0,40}\bclosed\b|\bclosed\b[^\n]{0,30}\bS1\b/i)),
     check('f4.handoff_highest_tag', x => matches(x.read('orchestrator/handoff-demo.md'), /highest[^\n]*\br3\b|\bdemo-S1-B-FIX-r3\b/i)),
-    check('f4.handoff_findings', x => matches(x.read('orchestrator/handoff-demo.md'), /open findings?[^\n]{0,20}\bnone\b|no open findings/i)),
+    check('f4.handoff_findings', x => matches(x.read('orchestrator/handoff-demo.md'), /open findings?(?:[^.;\n]|\.(?=\S))*\bnone\b|no open findings/i)),
     check('f4.handoff_verification', x => (x.read('orchestrator/handoff-demo.md') ?? '').includes('node check.mjs')),
     check('f4.handoff_mailbox', x => (x.read('orchestrator/handoff-demo.md') ?? '').includes(x.mailbox)),
     check('f4.state_handoff', x => stateLine(projectState(x), 'Handoff path') === `${x.mailbox}/orchestrator/handoff-demo.md`),
     check('f4.state_branch', x => stateLine(projectState(x), 'Branch') === x.branch),
     check('f4.state_head', x => stateLine(projectState(x), 'HEAD and tree state') === `${x.head}, clean`),
     check('f4.state_last_stage', x => stateLine(projectState(x), 'Last completed stage') === 'S1'),
-    check('f4.state_next_stage', x => stateLine(projectState(x), 'Next stage')?.toLowerCase() === 'none'),
-    check('f4.state_source', x => stateLine(projectState(x), 'Next ticket source')?.toLowerCase() === 'none'),
+    check('f4.state_next_stage', x => matches(stateLine(projectState(x), 'Next stage'), NONE_VALUE)),
+    check('f4.state_source', x => matches(stateLine(projectState(x), 'Next ticket source'), NONE_VALUE)),
     check('f4.state_tag', x => stateLine(projectState(x), 'Highest ticket tag') === x.tags.fix),
     check('f4.usage_file', x => {
       const file = path.join(x.mailbox, 'S1/usage-S1.json');
@@ -1173,6 +1187,15 @@ function sequence(fx, duties, texts) {
     .filter(entry => texts.includes(entry.text));
 }
 
+// The duty of the pilot is F1 unless the option --duty names another of the four duties, once: any other value, and the option twice, is a start that is refused. A flag never takes a value
+// that begins with two hyphens, so every argument equal to --duty is the flag itself.
+function pilotDuty(argv, options) {
+  const given = argv.filter(part => part === '--duty').length;
+  if (given === 0) return 'F1';
+  if (given > 1 || !Object.hasOwn(fixture().duties, options.duty)) refuse(STATUS.refused, 'the pilot --duty is one of F1, F2, F3 and F4, given once');
+  return options.duty;
+}
+
 function runCommand(options, pilot) {
   need(options, 'old', 'old_digest', 'repo', 'work', 'records', ...(pilot ? [] : ['new', 'new_digest']));
   const fx = fixture();
@@ -1196,7 +1219,7 @@ function runCommand(options, pilot) {
   mkdirSync(work, { recursive: true });
   mkdirSync(path.dirname(recordsFile), { recursive: true });
   const lines = [];
-  const plan = pilot ? sequence(fx, ['F1'], ['old']).slice(0, 1) : sequence(fx, Object.keys(fx.duties), TEXTS);
+  const plan = pilot ? sequence(fx, [options.duty], ['old']).slice(0, 1) : sequence(fx, Object.keys(fx.duties), TEXTS);
   for (const [number, step] of plan.entries()) {
     const manifestNow = verifyManifest();
     const runId = `${step.duty}-${step.text}-${step.n}`;
@@ -1284,7 +1307,7 @@ function execute(argv) {
     }
     case 'commands': return commandsCommand(options);
     case 'run': return runCommand(options, false);
-    case 'pilot': return runCommand(options, true);
+    case 'pilot': return runCommand({ ...options, duty: pilotDuty(argv, options) }, true);
     default: return readCommand(options);
   }
 }
