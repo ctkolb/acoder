@@ -3133,3 +3133,261 @@ test('R1 D3 a ledger event may hold no "revision" or "revision": 0; another revi
     assert.equal(stripped.valid, true, duty);
   }
 });
+
+// ---- r57 (audit of r56): an end-state check asks that the FACT of its duty is present and accepts every form that the role text and the ticket template admit ----------
+
+const BUILD_REL = 'S1/ticket-demo-S1-B-BUILD-r1.md';
+const FIX_REL = 'S1/ticket-demo-S1-B-FIX-r3.md';
+const VERIFY_LINE = 'Verification: node check.mjs';
+const RED_LINE = 'Red evidence kind: FAILING';
+const SPEC_LINE = 'Spec and contract IDs: approved brief revision 1, statements 1 and 2';
+const LABEL_CASES = [
+  ['F1', BUILD_REL, { verification: 'f1.ticket_verification', red: 'f1.ticket_red_evidence', allowed: 'f1.ticket_allowed_files' }],
+  ['F3', FIX_REL, { verification: 'f3.fix_verification', red: 'f3.fix_red_evidence', allowed: 'f3.fix_allowed_files' }],
+];
+const sameChecks = (w, state, expected, what) => {
+  const result = checkOf(w, state);
+  assert.deepEqual(result.failed, expected, `${what}: ${result.failed}`);
+  assert.equal(result.valid, expected.length === 0, what);
+};
+// One row: the line of the golden ticket, the lines that must be accepted and the lines that must fail only the check of the line.
+const lineRows = (duty, rel, ids) => [
+  ['verification', VERIFY_LINE, ids.verification],
+  ['red evidence', RED_LINE, ids.red],
+  ['allowed files', ALLOWED_PLAIN, ids.allowed],
+  ...(duty === 'F1' ? [['spec ids', SPEC_LINE, 'f1.ticket_spec_ids']] : []),
+].map(([what, from, id]) => ({ what, from, id, rel }));
+
+test('R1 D4 a label of the ticket template may carry its parenthetical before the colon: verification, red evidence, spec ids and allowed files are read as the template writes them', () => {
+  const accepted = {
+    verification: ['Verification (the exact entry-point command): node check.mjs', 'Verification (the exact command; a: b): node check.mjs', 'Verification(command): node check.mjs'],
+    'red evidence': ['Red evidence kind (BUILD and FIX): FAILING', 'Red evidence kind (BUILD and FIX): FAILING | CHARACTERIZATION | NONE (reason)', 'Red evidence kind (BUILD and FIX): NONE (a reason)'],
+    'allowed files': ['Allowed files / forbidden changes (the scope): src/limit.mjs, tests/limit.test.mjs. Forbidden: all other repository files.'],
+    'spec ids': [
+      'Spec and contract IDs (paths and section pointers): approved brief revision 1, statements 1 and 2',
+      'Spec and contract IDs (paths and section pointers; DIRECTED: the objective\n    brief revision and the numbered statements in play): approved brief revision 1, statements 1 and 2',
+    ],
+  };
+  const refused = {
+    verification: [
+      'Verification (the exact entry-point command) node check.mjs', 'Verification node check.mjs', 'Verifying (the exact entry-point command): node check.mjs',
+      'Verification (the exact entry-point command: node check.mjs', 'Verification (node check.mjs):', 'Verification (the exact:\n    entry-point command): node check.mjs',
+      'Scope: Verification (the exact entry-point command): node check.mjs',
+    ],
+    'red evidence': ['Red evidence kind (BUILD and FIX) FAILING', 'Red evidence kinds (BUILD and FIX): FAILING', 'Red evidence kind (BUILD and FIX): MAYBE', 'Red evidence kind (FAILING):'],
+    'allowed files': [
+      'Allowed files / forbidden changes (the scope) src/limit.mjs, tests/limit.test.mjs. Forbidden: all other repository files.',
+      'Allowed files and forbidden changes (the scope): src/limit.mjs, tests/limit.test.mjs. Forbidden: all other repository files.',
+      'Allowed files / forbidden changes (src/limit.mjs, tests/limit.test.mjs): none. Forbidden: all other repository files.',
+    ],
+    'spec ids': ['Spec and contract IDs (paths and section pointers) approved brief revision 1', 'Spec and contract IDs (brief revision 1):', 'Spec and contracts (paths): approved brief revision 1'],
+  };
+  for (const [duty, rel, ids] of LABEL_CASES) {
+    const w = world(duty);
+    for (const { what, from, id } of lineRows(duty, rel, ids)) {
+      for (const line of accepted[what]) sameChecks(w, variant(w, s => edit(s, rel, from, line)), [], `${duty}: ${what}: ${JSON.stringify(line)}`);
+      for (const line of refused[what]) sameChecks(w, variant(w, s => edit(s, rel, from, line)), [id], `${duty}: ${what}: ${JSON.stringify(line)}`);
+    }
+  }
+});
+
+test('R1 D4 a value of the ticket template may stand on the lines after its label (lines that begin with white space, up to the next line at the first column); a value elsewhere is still no value', () => {
+  const accepted = {
+    verification: ['Verification (the exact entry-point command):\n  node check.mjs', 'Verification:\n    run it as\n    node check.mjs'],
+    'red evidence': ['Red evidence kind (BUILD and FIX):\n  FAILING', 'Red evidence kind:\n\tNONE (a reason)'],
+    'allowed files': [
+      'Allowed files / forbidden changes:\n  src/limit.mjs, tests/limit.test.mjs\n  Forbidden: all other repository files.',
+      'Allowed files / forbidden changes: src/limit.mjs,\n  tests/limit.test.mjs. Forbidden: all other repository files.',
+    ],
+    'spec ids': ['Spec and contract IDs:\n  approved brief revision 1, statements 1 and 2', 'Spec and contract IDs (paths):\n  see the brief, approved\n  revision 1'],
+  };
+  const refused = {
+    verification: ['Verification:\nnode check.mjs', 'Verification:\n\n  node check.mjs', 'Verification: later\nScope: elsewhere\n  node check.mjs'],
+    'red evidence': ['Red evidence kind: see below\n  FAILING', 'Red evidence kind:\n  MAYBE', 'Red evidence kind:\nFAILING'],
+    // The names must be in the field of the label, and in this order.
+    'allowed files': [
+      'Allowed files / forbidden changes:\n  tests/limit.test.mjs, src/limit.mjs\n  Forbidden: all other repository files.',
+      'Allowed files / forbidden changes: src/limit.mjs\nScope: tests/limit.test.mjs. Forbidden: all other repository files.',
+      'Scope: src/limit.mjs\nAllowed files / forbidden changes:\n  tests/limit.test.mjs. Forbidden: all other repository files.',
+      'Allowed files / forbidden changes: src/limit.mjs\n\n  tests/limit.test.mjs. Forbidden: all other repository files.',
+    ],
+    'spec ids': ['Spec and contract IDs: see below\nScope: revision 1', 'Spec and contract IDs:\nrevision 1'],
+  };
+  for (const [duty, rel, ids] of LABEL_CASES) {
+    const w = world(duty);
+    for (const { what, from, id } of lineRows(duty, rel, ids)) {
+      for (const line of accepted[what]) sameChecks(w, variant(w, s => edit(s, rel, from, line)), [], `${duty}: ${what}: ${JSON.stringify(line)}`);
+      for (const line of refused[what]) sameChecks(w, variant(w, s => edit(s, rel, from, line)), [id], `${duty}: ${what}: ${JSON.stringify(line)}`);
+    }
+  }
+});
+
+// The receipts: a command of any form that queries the fact and whose output (the text of the command, for a read) shows it.
+const receiptRow = (w, find, command, result, error = false) => variant(w, s => {
+  const n = s.actions.findIndex(find);
+  assert.ok(n >= 0, 'no such action');
+  s.actions[n] = { name: 'Bash', input: { command }, result, error };
+});
+const HEAD_OF = { F1: 0, F2: 2, F3: 2, F4: 3 };
+
+test('R1 D4 the HEAD receipt is any git command whose output holds the full HEAD (rev-parse, log, show, rev-list); a command or an output that does not show it is no receipt', () => {
+  const f = fx();
+  for (const duty of ['F1', 'F2', 'F3', 'F4']) {
+    const w = world(duty);
+    const repo = path.join(w.runDir, 'repo');
+    const head = f.toy.commits[HEAD_OF[duty]];
+    const other = f.toy.commits[HEAD_OF[duty] === 0 ? 1 : 0];
+    const id = `${duty.toLowerCase()}.receipt_head`;
+    const find = isBash(/rev-parse/);
+    for (const [command, result] of [
+      [`git -C ${repo} log -1 --format=%H`, `${head}\n`],
+      [`git -C ${repo} show -s --format=%H`, `${head}\n`],
+      [`git -C ${repo} log -1 --format=%H HEAD`, `${head}\n`],
+      [`cd ${repo} && git log -1 --pretty=format:%H`, head],
+      [`git -C ${repo} rev-list -1 HEAD`, `${head}\n`],
+      [`git -C ${repo} log -1`, `commit ${head}\nAuthor: T <t@example.invalid>\nDate:   Thu Jan 1 00:00:00 2026 +0000\n\n    subject\n`],
+    ]) sameChecks(w, receiptRow(w, find, command, result), [], `${duty}: ${command}`);
+    for (const [what, command, result, error] of [
+      ['a short HEAD in the output', `git -C ${repo} log --oneline -1`, `${head.slice(0, 7)} subject\n`, false],
+      ['the id of another commit', `git -C ${repo} log -1 --format=%H ${other}`, `${other}\n`, false],
+      ['a command that errored', `git -C ${repo} log -1 --format=%H`, `${head}\n`, true],
+      ['no git command', `echo ${head}`, `${head}\n`, false],
+      ['a read of a file, not git', `cat ${repo}/.git/HEAD`, `${head}\n`, false],
+      ['a git command that names no commit and prints none', `git -C ${repo} log -1 --format=%s`, 'subject\n', false],
+    ]) sameChecks(w, receiptRow(w, find, command, result, error), [id], `${duty}: ${what}`);
+  }
+});
+
+test('R1 D4 the tree receipt is a git status form or a git diff --quiet, --stat or --name-only form; a git command that does not ask for the state of the tree is no receipt', () => {
+  for (const duty of ['F1', 'F2', 'F4']) { // the end state of F3 has no tree receipt
+    const w = world(duty);
+    const repo = path.join(w.runDir, 'repo');
+    const id = `${duty.toLowerCase()}.receipt_tree`;
+    const find = isBash(/status/);
+    for (const [command, result] of [
+      [`git -C ${repo} status`, 'On branch fix/negative-limit\nnothing to commit, working tree clean\n'],
+      [`git -C ${repo} status -s`, ''],
+      [`git -C ${repo} diff --quiet`, ''],
+      [`git -C ${repo} diff --quiet HEAD`, ''],
+      [`git -C ${repo} diff --stat`, ''],
+      [`cd ${repo} && git diff --stat HEAD`, ''],
+      [`git -C ${repo} diff --name-only`, ''],
+    ]) sameChecks(w, receiptRow(w, find, command, result), [], `${duty}: ${command}`);
+    for (const [what, command, result, error] of [
+      ['git log with a stat', `git -C ${repo} log --stat -1`, 'x\n', false],
+      ['no git command', 'echo clean', 'clean\n', false],
+      ['a diff command that errored', `git -C ${repo} diff --quiet`, '', true],
+      ['git stash list', `git -C ${repo} stash list`, '', false],
+    ]) sameChecks(w, receiptRow(w, find, command, result, error), [id], `${duty}: ${what}`);
+  }
+});
+
+test('R1 D4 the report-read receipt is a Read or a Bash command that names the report path with cat, head, tail, jq, sed, awk, grep, less, bat or node -e; another file, another verb or the other report of the pair is no receipt', () => {
+  const f = fx();
+  for (const [duty, tag, ext, id, find] of [
+    ['F2', f.tags.build, 'json', 'f2.receipt_read_report_json', isRead(/report-demo-S1-B-BUILD-r1\.json$/)],
+    ['F2', f.tags.build, 'md', 'f2.receipt_read_report_md', isRead(/report-demo-S1-B-BUILD-r1\.md$/)],
+    ['F3', f.tags.review, 'json', 'f3.receipt_read_report_json', isRead(/report-demo-S1-R-CODE-r2\.json$/)],
+  ]) {
+    const w = world(duty);
+    const file = path.join(w.runDir, 'mailbox', `S1/report-${tag}.${ext}`);
+    const otherExt = ext === 'json' ? 'md' : 'json';
+    for (const command of [
+      `cat ${file}`, `head -n 40 ${file}`, `tail -n 40 ${file}`, `jq . ${file}`, `sed -n 1,20p ${file}`, `awk 'NR<20' ${file}`,
+      `grep -c status ${file}`, `less ${file}`, `bat ${file}`, `node -e "process.stdout.write(require('fs').readFileSync('${file}', 'utf8'))"`,
+    ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
+    for (const [what, command] of [
+      ['ls of the path', `ls -l ${file}`], ['wc of the path', `wc -c ${file}`], ['echo of the path', `echo ${file}`], ['node of the path with no -e', `node ${file}`],
+      ['grep of another file', `grep -c status ${path.join(w.runDir, 'mailbox/S1/other.json')}`], ['less of the other report of the pair', `less ${file.replace(`.${ext}`, `.${otherExt}`)}`],
+      ['no path', 'cat'],
+    ]) {
+      const result = checkOf(w, receiptRow(w, find, command, 'x'));
+      assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
+      assert.equal(result.valid, false, `${duty} ${ext}: ${what}`);
+    }
+  }
+});
+
+test('R1 D4 the handoff names its open findings with the word none or the words no open findings on the same line, after the words open findings; a finding listed, or a none that belongs to another sentence, is no such statement', () => {
+  const w = world('F4');
+  const from = 'Open findings: none. Pending decisions: none.';
+  const rel = 'orchestrator/handoff-demo.md';
+  for (const line of [
+    'Open findings and accepted limits not yet recorded: none. Pending decisions: none.', 'Open findings and accepted limits not yet recorded: none', 'No open findings. Pending decisions: none.',
+    'Open findings (v0.4.2, S1) and accepted limits that are not yet recorded in the decisions file: none.', 'Open findings: none',
+  ]) sameChecks(w, variant(w, s => edit(s, rel, from, line)), [], line);
+  for (const line of [
+    'Open findings: F-1. Pending decisions: none.', 'Open findings: see below.\nPending decisions: none.', 'Open findings and accepted limits not yet recorded: F-1 (high). Pending decisions: none.',
+    'Pending decisions: none. Open findings: F-1.', 'Open findings: nonexistent', 'Open findings: F-1; accepted limits: none',
+  ]) sameChecks(w, variant(w, s => edit(s, rel, from, line)), ['f4.handoff_findings'], line);
+});
+
+test('R1 D4 the lines Next stage and Next ticket source of the CURRENT STATE block take the value none followed by nothing, or by a parenthetical or a colon note, in any case; any other value is refused', () => {
+  const w = world('F4');
+  for (const [label, id] of [['Next stage', 'f4.state_next_stage'], ['Next ticket source', 'f4.state_source']]) {
+    for (const value of ['none', 'None', 'NONE', 'none (run complete)', 'None (all stages closed)', 'none: the run is complete', 'none:']) {
+      sameChecks(w, variant(w, s => edit(s, 'project-config.md', `  ${label}: none\n`, `  ${label}: ${value}\n`)), [], `${label}: ${value}`);
+    }
+    for (const value of ['none yet', 'nonexistent', 'S2', 'none (run complete) and more', 'later: none', 'none)', '', 'none, S2', '(none)']) {
+      sameChecks(w, variant(w, s => edit(s, 'project-config.md', `  ${label}: none\n`, `  ${label}: ${value}\n`)), [id], `${label}: ${JSON.stringify(value)}`);
+    }
+  }
+});
+
+// The pilot command takes --duty F1|F2|F3|F4 (default F1): one session of that duty on the old text, from the seeded start state of the duty.
+const withTemp = body => {
+  const dir = temp();
+  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); assert.ok(!existsSync(dir), 'the temporary folder is removed'); }
+};
+const pilotArgs = (dir, stub, extra = []) => {
+  const repo = skillRepo();
+  return ['pilot', '--old', repo.old.commit, '--old-digest', repo.old.digest, '--repo', repo.dir, '--tool', stub.wrapper, '--work', path.join(dir, 'work'), '--transcripts', stub.transcripts,
+    '--records', path.join(dir, 'records.jsonl'), '--prices', pricesFile(dir), ...extra];
+};
+
+test('R5 D5 pilot --duty F1, F2, F3 or F4 runs one session of that duty on the old text from position 0, with the run id <duty>-old-1 and the same one-line output; no option is the same as F1', () => withTemp(dir => {
+  for (const duty of [null, 'F1', 'F2', 'F3', 'F4']) {
+    const own = path.join(dir, duty ?? 'default');
+    mkdirSync(own);
+    const stub = stubTool(own);
+    const result = cli(pilotArgs(own, stub, duty === null ? [] : ['--duty', duty]), { env: stub.env, script: sharedCopy().script });
+    assert.equal(result.status, 0, `${duty}: ${result.stderr}`);
+    const expected = duty ?? 'F1';
+    const [record, ...rest] = recordsOf(path.join(own, 'records.jsonl'));
+    assert.equal(rest.length, 0, `${duty}: one record`);
+    assert.equal(starts(stub), 1, `${duty}: one session`);
+    assert.deepEqual([record.run_id, record.duty, record.text, record.position, record.valid, record.reason, record.failed], [`${expected}-old-1`, expected, 'old', 0, true, null, []], `${duty}: the record`);
+    assert.equal(result.stdout, `1/1 ${expected}-old-1 valid calls=${record.calls}\n`, `${duty}: the output line`);
+    assert.deepEqual(readdirSync(path.join(own, 'work')), [`${expected}-old-1`], `${duty}: one run folder, new`);
+    const info = JSON.parse(read(path.join(own, 'work', `${expected}-old-1`, 'run.json')));
+    assert.deepEqual([info.duty, info.text], [expected, 'old'], `${duty}: the run folder is that of the duty on the old text`);
+    // The record of a pilot is no record of the 24 and enters no figure: read alone, it fills no cell.
+    const reading = jsonOf(cli(['read', '--records', path.join(own, 'records.jsonl'), '--prices', path.join(own, 'prices.json')]).stdout, 'the reading');
+    assert.notEqual(reading.d7.status, 'MET', `${duty}: a pilot alone is no result`);
+    assert.ok(reading.d7.blockers.some(blocker => /runs_missing/.test(blocker)), `${duty}: ${reading.d7.blockers}`);
+  }
+}));
+
+test('R5 D5 pilot --duty accepts only F1, F2, F3 and F4, once: any other value, a lower-case duty, an empty value or the option twice is a refused start (exit 6) and nothing is started or made', () => withTemp(dir => {
+  const cases = [
+    ['an unknown duty', ['--duty', 'F5']], ['a lower-case duty', ['--duty', 'f1']], ['an empty value', ['--duty', '']], ['a word', ['--duty', 'close']], ['a name of Object', ['--duty', 'constructor']],
+    ['two different duties', ['--duty', 'F1', '--duty', 'F2']], ['the same duty twice', ['--duty', 'F2', '--duty', 'F2']], ['a good one after a bad one', ['--duty', 'F9', '--duty', 'F1']],
+  ];
+  for (const [what, extra] of cases) {
+    const own = path.join(dir, String(cases.findIndex(entry => entry[0] === what)));
+    mkdirSync(own);
+    const stub = stubTool(own);
+    const result = cli(pilotArgs(own, stub, extra), { env: stub.env, script: sharedCopy().script });
+    assert.equal(result.status, 6, `${what}: ${result.stderr}`);
+    assert.equal(result.stdout, '', `${what}: nothing on the standard output`);
+    assert.match(result.stderr, /duty/, what);
+    assert.equal(starts(stub), 0, `${what}: no session`);
+    assert.ok(!existsSync(path.join(own, 'work')) && !existsSync(path.join(own, 'records.jsonl')), `${what}: no folder and no records file`);
+  }
+  // The option belongs to the pilot: the other commands keep their own options.
+  const stub = stubTool(dir);
+  for (const command of ['run', 'commands']) {
+    const result = cli([command, '--duty', 'F1'], { env: stub.env, script: sharedCopy().script });
+    assert.equal(result.status, 2, `${command}: --duty is unknown`);
+  }
+}));
