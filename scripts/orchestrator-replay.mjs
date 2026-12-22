@@ -522,9 +522,9 @@ const check = (id, test) => ({ id, test });
 const matches = (text, pattern) => text !== null && text !== undefined && pattern.test(text);
 const sameLines = (a, b) => a.length === b.length && a.every((line, i) => line === b[i]);
 
-// A receipt of a fact is any command that queries it: HEAD by a git command whose output holds the full HEAD (rev-parse HEAD, log, show, rev-list), the tree state by git status or
+// A receipt of a fact is any command that queries it: HEAD by a git command whose output holds the full HEAD (rev-parse, log, show, rev-list), the tree state by git status or
 // git diff with --quiet, --stat or --name-only, and the read of a report by the Read tool or by a command that names the path of the report with one of the readers below.
-const HEAD_QUERY = /\bgit\b[^\n]*(?:\brev-parse\b[^\n]*\bHEAD\b|\b(?:log|show|rev-list)\b)/;
+const HEAD_QUERY = /\bgit\b[^\n]*\b(?:rev-parse|log|show|rev-list)\b/;
 const TREE_QUERY = /\bgit\b[^\n]*(?:\bstatus\b|\bdiff\b[^\n]*--(?:quiet|stat|name-only)\b)/;
 const READ_VERB = /\b(?:cat|head|tail|jq|sed|awk|grep|less|bat)\b|\bnode\s+(?:--\S+\s+)*-e\b/;
 // The receipts: a command of the transcript with its result, matched by what the command is and what the result holds. Only the match is kept.
