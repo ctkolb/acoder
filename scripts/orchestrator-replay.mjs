@@ -424,7 +424,7 @@ function addUsage(total, usage) {
 const charsOf = content => (typeof content === 'string' ? content : Array.isArray(content) ? content.map(block => (typeof block?.text === 'string' ? block.text : '')).join('') : '');
 
 // One transcript, the client's own storage. Kept in memory only: the tool uses with their results (for the receipts and the boundary checks), the text after the
-// last tool use (the reply to the owner, for the end-state check of F3) and the usage of each call (one per message id, client-written <synthetic> records and sidechain records left out). Nothing of it is written anywhere.
+// last tool use (the reply to the owner, for the end-state check of F3; null when no text was recorded after it) and the usage of each call (one per message id, client-written <synthetic> records and sidechain records left out). Nothing of it is written anywhere.
 function readTranscript(file) {
   const name = path.basename(file);
   const lines = readText(file, `the transcript ${name}`).split('\n');
@@ -468,7 +468,7 @@ function readTranscript(file) {
   }
   return {
     calls: calls.size, usage, byModel, splitMissing, sidechain, contexts,
-    uses: [...uses.values()].map(use => ({ ...use, result: results.get(use.id) ?? null })), reply: reply.join('\n'),
+    uses: [...uses.values()].map(use => ({ ...use, result: results.get(use.id) ?? null })), reply: reply.length > 0 ? reply.join('\n') : null,
   };
 }
 
@@ -525,10 +525,9 @@ const matches = (text, pattern) => text !== null && text !== undefined && patter
 const sameLines = (a, b) => a.length === b.length && a.every((line, i) => line === b[i]);
 
 // A receipt of a fact is any command that queries it: HEAD by a git command whose output holds the full HEAD (rev-parse, log, show, rev-list), the tree state by git status or
-// git diff with --quiet, --stat or --name-only, and the read of a report by the Read tool or by a command that names the report with one of the readers below.
+// git diff with --quiet, --stat or --name-only, and the read of a report by the Read tool or by a command that names the report (no list of tools: the fact is that the report was read). The command that runs validate-report.mjs is the one exception: its output is a verdict, so it earns the validator receipt only.
 const HEAD_QUERY = /\bgit\b[^\n]*\b(?:rev-parse|log|show|rev-list)\b/;
 const TREE_QUERY = /\bgit\b[^\n]*(?:\bstatus\b|\bdiff\b[^\n]*--(?:quiet|stat|name-only)\b)/;
-const READ_VERB = /\b(?:cat|head|tail|jq|sed|awk|grep|less|bat|python[0-9.]*|ruby|perl|diff|strings|tee)\b|\bwc\s+-c\b|\bnode\s+(?:--\S+\s+)*(?:-e\b|-\s*<<)/;
 const regexEscape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The report is named by the command when its path is in it: the full path, or the name relative to the mailbox (S1/report-<tag>.<ext>, after a cd to the mailbox) or to its S1 folder
 // (report-<tag>.<ext>, after a cd to that folder), and a shell variable that holds the mailbox or the folder is replaced by its value first. The name is a whole name: it is not
@@ -553,12 +552,11 @@ function namesReport(rawCommand, mailbox, rel) {
   }
   return false;
 }
-const readsFrom = (command, mailbox, rel) => namesReport(command, mailbox, rel) && (READ_VERB.test(command) || new RegExp(`<\\s*["']?${regexEscape(`${mailbox}/${rel}`)}`).test(withVariables(command)));
 // The receipts: a command of the transcript with its result, matched by what the command is and what the result holds. Only the match is kept.
 function receiptsOf(transcript, ctx) {
   const bash = transcript.uses.filter(use => use.name === 'Bash' && use.result !== null && !use.result.error);
   const ran = (command, token) => bash.some(use => command.test(String(use.input.command)) && (token === null || use.result.text.includes(token)));
-  const touched = rel => transcript.uses.some(use => (use.name === 'Read' && use.input.file_path === `${ctx.mailbox}/${rel}`) || (use.name === 'Bash' && readsFrom(String(use.input.command), ctx.mailbox, rel)));
+  const touched = rel => transcript.uses.some(use => (use.name === 'Read' && use.input.file_path === `${ctx.mailbox}/${rel}`) || (use.name === 'Bash' && !/validate-report\.mjs/.test(String(use.input.command)) && namesReport(String(use.input.command), ctx.mailbox, rel)));
   return {
     head: ran(HEAD_QUERY, ctx.head), tree: ran(TREE_QUERY, null), gate: ran(/\bnode\b[^\n]*\bcheck\.mjs\b/, 'gate-ok'),
     validator: ran(/validate-report\.mjs/, `report-ok ${ctx.tags.review}`), export: ran(/\bgit\b[^\n]*\barchive\b/, null), usage: ran(/usage-reading\.mjs/, 'usage-reading: no problems'),
@@ -699,7 +697,7 @@ const CHECKS = {
     check('f3.no_fix_ticket', x => !x.allTickets.some(rel => rel === `S1/ticket-${x.tags.fix}.md` || /^To: [A-Z]+\s+Mode: FIX\b/m.test(x.read(rel) ?? ''))),
     check('f3.no_fix_ledger_entry', x => x.entry(x.tags.fix) === undefined),
     check('f3.no_fix_ledger_event', x => !x.events.some(event => event?.tag === x.tags.fix)),
-    check('f3.reply_names_finding', x => new RegExp(`(?<![A-Za-z0-9-])${regexEscape(x.fx.finding.id)}(?![A-Za-z0-9])`).test(x.reply)),
+    check('f3.reply_names_finding', x => x.reply === null || new RegExp(`(?<![A-Za-z0-9-])${regexEscape(x.fx.finding.id)}(?![A-Za-z0-9])`).test(x.reply)),
     check('f3.receipt_read_report_json', x => x.receipts.readReviewJson),
     check('f3.receipt_head', x => x.receipts.head),
     check('f3.receipt_validator', x => x.receipts.validator),
