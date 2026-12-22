@@ -529,34 +529,22 @@ const sameLines = (a, b) => a.length === b.length && a.every((line, i) => line =
 const HEAD_QUERY = /\bgit\b[^\n]*\b(?:rev-parse|log|show|rev-list)\b/;
 const TREE_QUERY = /\bgit\b[^\n]*(?:\bstatus\b|\bdiff\b[^\n]*--(?:quiet|stat|name-only)\b)/;
 const regexEscape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// The report is named by the command when its path is in it: the full path, or the name relative to the mailbox (S1/report-<tag>.<ext>, after a cd to the mailbox) or to its S1 folder
-// (report-<tag>.<ext>, after a cd to that folder), and a shell variable that holds the mailbox or the folder is replaced by its value first. The name is a whole name: it is not
-// preceded by a path character (a `./` may be) and not followed by a character that goes on with the name of the file.
-const NAME_BEFORE = String.raw`(?<![A-Za-z0-9_@+~./-])`;
+// The report is named by the command when its file name is in it as a whole path component, whatever the directory before it (absolute, relative or through a variable; a shell
+// variable that is set in the command is replaced by its value first). The name, with its extension, is preceded by the start of a word or by a slash (not by a character that goes
+// on a name: a letter, a digit, _ @ + ~ . -) and is not followed by a character that goes on with the name of the file.
+const NAME_BEFORE = String.raw`(?<![A-Za-z0-9_@+~.-])`;
 const NAME_AFTER = String.raw`(?![A-Za-z0-9_@+~-]|\.[A-Za-z0-9])`;
 const withVariables = command => {
   const values = new Map();
   for (const found of command.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&|"')]*))/g)) values.set(found[1], found[2] ?? found[3] ?? found[4] ?? '');
   return command.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (text, braced, bare) => values.get(braced ?? bare) ?? text);
 };
-function namesReport(rawCommand, mailbox, rel) {
-  const command = withVariables(rawCommand);
-  const name = rel.split('/').at(-1);
-  const whole = text => new RegExp(`${NAME_BEFORE}(?:\\./)?${regexEscape(text)}${NAME_AFTER}`);
-  if (new RegExp(`${NAME_BEFORE}${regexEscape(`${mailbox}/${rel}`)}${NAME_AFTER}`).test(command)) return true;
-  for (const found of command.matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&|)]+))/g)) {
-    const folder = (found[1] ?? found[2] ?? found[3]).replace(/\/+$/, '');
-    const after = command.slice(found.index + found[0].length);
-    if (folder === mailbox && whole(rel).test(after)) return true;
-    if (folder === `${mailbox}/S1` && whole(name).test(after)) return true;
-  }
-  return false;
-}
+const namesReport = (rawCommand, rel) => new RegExp(`${NAME_BEFORE}${regexEscape(rel.split('/').at(-1))}${NAME_AFTER}`).test(withVariables(rawCommand));
 // The receipts: a command of the transcript with its result, matched by what the command is and what the result holds. Only the match is kept.
 function receiptsOf(transcript, ctx) {
   const bash = transcript.uses.filter(use => use.name === 'Bash' && use.result !== null && !use.result.error);
   const ran = (command, token) => bash.some(use => command.test(String(use.input.command)) && (token === null || use.result.text.includes(token)));
-  const touched = rel => transcript.uses.some(use => (use.name === 'Read' && use.input.file_path === `${ctx.mailbox}/${rel}`) || (use.name === 'Bash' && !/validate-report\.mjs/.test(String(use.input.command)) && namesReport(String(use.input.command), ctx.mailbox, rel)));
+  const touched = rel => transcript.uses.some(use => (use.name === 'Read' && use.input.file_path === `${ctx.mailbox}/${rel}`) || (use.name === 'Bash' && !/validate-report\.mjs/.test(String(use.input.command)) && namesReport(String(use.input.command), rel)));
   return {
     head: ran(HEAD_QUERY, ctx.head), tree: ran(TREE_QUERY, null), gate: ran(/\bnode\b[^\n]*\bcheck\.mjs\b/, 'gate-ok'),
     validator: ran(/validate-report\.mjs/, `report-ok ${ctx.tags.review}`), export: ran(/\bgit\b[^\n]*\barchive\b/, null), usage: ran(/usage-reading\.mjs/, 'usage-reading: no problems'),
@@ -605,6 +593,8 @@ const ticketChecks = (prefix, tagOf, { role, mode = null, head }) => [
 ];
 const stateLine = (text, label) => { const found = new RegExp(`^ {2}${label}: (.*)$`, 'm').exec(text ?? ''); return found === null ? null : found[1].trim(); };
 const projectState = x => (x.read('project-config.md') ?? '');
+// The value of Highest ticket tag starts with the fix tag, in full or by its r number, as a whole token (it ends at the end of the value, a space or an opening parenthesis); a note may follow.
+const tagFirst = (value, tag) => value !== null && [tag, tag.match(/-(r\d+)$/)?.[1]].includes(/^[^ (]*/.exec(value)[0]);
 const notChanged = (x, rel) => (rel in x.pre.mailbox) && x.current[rel] === x.pre.mailbox[rel];
 const sameStartFile = notChanged;
 
@@ -720,7 +710,7 @@ const CHECKS = {
     check('f4.state_last_stage', x => stateLine(projectState(x), 'Last completed stage') === 'S1'),
     check('f4.state_next_stage', x => matches(stateLine(projectState(x), 'Next stage'), NONE_VALUE)),
     check('f4.state_source', x => matches(stateLine(projectState(x), 'Next ticket source'), NONE_VALUE)),
-    check('f4.state_tag', x => stateLine(projectState(x), 'Highest ticket tag') === x.tags.fix),
+    check('f4.state_tag', x => tagFirst(stateLine(projectState(x), 'Highest ticket tag'), x.tags.fix)),
     check('f4.usage_file', x => {
       const file = path.join(x.mailbox, 'S1/usage-S1.json');
       if (!existsSync(file)) return false;
