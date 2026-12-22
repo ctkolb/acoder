@@ -1388,13 +1388,13 @@ test('R4 missing data: fewer than 24 records, or fewer than three valid runs of 
 });
 
 test('R4 an invalid run is reported with its reason, is never counted, and blocks D7: a text with fewer than 3 valid runs of a duty has no result for it', () => {
-  const result = readRecords(grid((duty, text, n) => (duty === 'F3' && text === 'new' && n === 2 ? { valid: false, reason: 'end_state:f3.ledger_fix_event', calls: 1 } : {})));
+  const result = readRecords(grid((duty, text, n) => (duty === 'F3' && text === 'new' && n === 2 ? { valid: false, reason: 'end_state:f3.ledger_review_events', calls: 1 } : {})));
   assert.equal(result.d7.status, 'BLOCKED');
   assert.ok(result.d7.blockers.includes('invalid_run:F3-new-2'));
   assert.equal(result.duties.F3.calls.verdict, 'NO_RESULT');
   assert.deepEqual(result.duties.F3.valid, { old: 3, new: 2 });
   assert.deepEqual(result.duties.F3.calls.new, [10, 10], 'the invalid run is not in the numbers');
-  assert.ok(result.invalid.some(r => r.run_id === 'F3-new-2' && r.reason === 'end_state:f3.ledger_fix_event'));
+  assert.ok(result.invalid.some(r => r.run_id === 'F3-new-2' && r.reason === 'end_state:f3.ledger_review_events'));
 });
 
 test('R4 a disagreement between the transcript and the result blocks D7 until the owner resolves it, run by run', () => {
