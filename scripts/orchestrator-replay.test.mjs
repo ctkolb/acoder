@@ -3619,7 +3619,7 @@ test('r59 B the reply of F3 has to name the finding id: the id in a sentence, in
     assert.deepEqual(result.failed, [], JSON.stringify(reply));
     assert.equal(result.valid, true, JSON.stringify(reply));
   }
-  for (const [what, reply] of [['no id', 'The review is accepted.'], ['an empty reply', ''], ['another id', 'The finding F-2 is open.'], ['a longer id', 'The finding F-10 is open.'], ['an id inside a word', `x${id}y`], ['a lower-case id', id.toLowerCase()]]) {
+  for (const [what, reply] of [['no id', 'The review is accepted.'], ['an empty reply', ''], ['another id', 'The finding F-2 is open.'], ['a longer id', 'The finding F-10 is open.'], ['an id inside a word', `x${id}y`], ['an id at the end of a longer word', `The finding x${id}`], ['a lower-case id', id.toLowerCase()]]) {
     const result = named(reply);
     assert.deepEqual(result.failed, ['f3.reply_names_finding'], what);
     assert.equal(result.valid, false, what);
