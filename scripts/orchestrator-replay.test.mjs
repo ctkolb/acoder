@@ -3712,7 +3712,7 @@ test('r63 A the line Highest ticket tag takes the fix tag or its short form (the
   const w = world('F4');
   const fix = fx().tags.fix;
   assert.equal(fix, 'demo-S1-B-FIX-r3');
-  for (const value of [fix, 'r3', `r3 (${fix})`, `${fix} (r3)`, 'r3 (the next ticket is r4)', `${fix} (the next ticket is r4)`, 'r3 the next ticket is r4', 'r3 (', `r3 (${fix} and r2)`, 'r3  (two spaces)']) {
+  for (const value of [fix, 'r3', `r3 (${fix})`, `${fix} (r3)`, 'r3 (the next ticket is r4)', `${fix} (the next ticket is r4)`, 'r3 the next ticket is r4', 'r3(note)', `${fix}(r3)`, 'r3 (', `r3 (${fix} and r2)`, 'r3  (two spaces)']) {
     const result = checkOf(w, withStateTag(w, value));
     assert.deepEqual(result.failed, [], value);
     assert.equal(result.valid, true, value);
@@ -3738,7 +3738,7 @@ test('r63 B the report-read receipt is any Bash command that names the report by
     const name = `report-${tag}.${ext}`;
     for (const command of [
       `cat mailbox/S1/${name}`, `cat ./mailbox/S1/${name}`, `cat S1/${name}`, `cat ${name}`, `cat ./${name}`, `cat "mailbox/S1/${name}"`, `cat 'S1/${name}'`,
-      `M=mailbox; cat $M/S1/${name}`, `M=mailbox; cat "$M/S1/${name}"`, `M=mailbox\ncat \${M}/S1/${name}`, `cat $M/S1/${name}`, `cat $UNSET${mailbox}/S1/${name}`,
+      `M=mailbox; cat $M/S1/${name}`, `M=mailbox; cat "$M/S1/${name}"`, `N=${name}; cat mailbox/S1/$N`, `N=report-${tag}; cat mailbox/S1/$N.${ext}`, `N=report-${tag}; cat "mailbox/S1/\${N}.${ext}"`, `M=mailbox\ncat \${M}/S1/${name}`, `cat $M/S1/${name}`, `cat $UNSET${mailbox}/S1/${name}`,
       `M=/elsewhere; cat $M/S1/${name}`, `cat /elsewhere/S1/${name}`, `cat ${mailbox}-other/S1/${name}`, `cat ${w.runDir}/elsewhere/S1/${name}`, `cat ${mailbox}/xS1/${name}`,
       `cd ${w.runDir} && cat S1/${name}`, `cd ${mailbox}-other && cat S1/${name}`, `cd ${mailbox}/orchestrator && cat S1/${name}`, `cd ${mailbox} && cat ${name}`,
       `cat S1/${name}; cd ${mailbox}`, `cd ${mailbox} && cat /elsewhere/S1/${name}`, `cut -c 1-8 S1/${name}`, `nl mailbox/S1/${name}`, `wc -c mailbox/S1/${name} | cat`,
@@ -3760,7 +3760,7 @@ test('r63 B the report-read receipt is refused for a name that differs: in its e
       ['a suffix after an underscore', `cat mailbox/S1/${name}_old`], ['a suffix after a tilde', `cat mailbox/S1/${name}~`], ['a name with a dot that differs', `cat mailbox/S1/${name.replace(`.${ext}`, `X${ext}`)}`],
       ['a name with a prefix', `cat mailbox/S1/x${name}`], ['a name with a dot as prefix', `cat mailbox/S1/.${name}`], ['a name with a hyphen as prefix', `cat mailbox/S1/-${name}`], ['a name with a tag as prefix', `cat mailbox/S1/old-${name}`],
       ['the report of another ticket', `cat mailbox/S1/report-demo-S1-B-FIX-r9.${ext}`], ['the same tag with more digits', `cat mailbox/S1/report-${tag}0.${ext}`], ['a longer tag', `cat mailbox/S1/report-${tag}x.${ext}`],
-      ['the folder of the report', `cat mailbox/S1/`], ['ls of the folder', `ls -l ${mailbox}/S1`], ['the name of another file', `cat mailbox/S1/other.${ext}`], ['no name', 'cat'], ['the tag without the file name', `echo ${tag}`],
+      ['a variable that holds another name', `N=other; cat mailbox/S1/$N.${ext}`], ['a variable that holds the tag with a suffix', `N=report-${tag}x; cat mailbox/S1/$N.${ext}`], ['the folder of the report', `cat mailbox/S1/`], ['ls of the folder', `ls -l ${mailbox}/S1`], ['the name of another file', `cat mailbox/S1/other.${ext}`], ['no name', 'cat'], ['the tag without the file name', `echo ${tag}`],
       ['the name in a command that has the report of another ticket', `cat ${mailbox}/S1/report-demo-S1-B-FIX-r9.${ext} /dev/null`], ['report with no tag', `cat mailbox/S1/report.${ext}`],
     ]) {
       const result = checkOf(w, receiptRow(w, find, command, 'x'));
