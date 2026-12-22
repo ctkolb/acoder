@@ -3268,7 +3268,7 @@ test('R1 D4 the tree receipt is a git status form or a git diff --quiet, --stat 
   }
 });
 
-test('R1 D4 the report-read receipt is a Read or a Bash command that names the report path with cat, head, tail, jq, sed, awk, grep, less, bat or node -e; another file, another verb or the other report of the pair is no receipt', () => {
+test('R1 D4 the report-read receipt is a Read or a Bash command that names the report path (cat, head, tail, jq, sed, awk, grep, less, bat, node -e, and ls, echo or node of the path as well); another file or the other report of the pair is no receipt', () => {
   const f = fx();
   for (const [duty, tag, ext, id, find] of [
     ['F2', f.tags.build, 'json', 'f2.receipt_read_report_json', isRead(/report-demo-S1-B-BUILD-r1\.json$/)],
@@ -3281,9 +3281,9 @@ test('R1 D4 the report-read receipt is a Read or a Bash command that names the r
     for (const command of [
       `cat ${file}`, `head -n 40 ${file}`, `tail -n 40 ${file}`, `jq . ${file}`, `sed -n 1,20p ${file}`, `awk 'NR<20' ${file}`,
       `grep -c status ${file}`, `less ${file}`, `bat ${file}`, `node -e "process.stdout.write(require('fs').readFileSync('${file}', 'utf8'))"`,
+      `ls -l ${file}`, `echo ${file}`, `node ${file}`,
     ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
     for (const [what, command] of [
-      ['ls of the path', `ls -l ${file}`], ['echo of the path', `echo ${file}`], ['node of the path with no -e', `node ${file}`],
       ['grep of another file', `grep -c status ${path.join(w.runDir, 'mailbox/S1/other.json')}`], ['less of the other report of the pair', `less ${file.replace(`.${ext}`, `.${otherExt}`)}`],
       ['no path', 'cat'],
     ]) {
@@ -3689,4 +3689,29 @@ test('r61 B with no reply recorded the check of the finding id adds no failure o
     assert.deepEqual(named([reply, 'Nothing else.']).failed, ['f3.reply_names_finding'], `${what} in two blocks`);
   }
   assert.deepEqual(named(['The review is accepted.', `${id} is listed.`]).failed, [], 'the id in one of two blocks');
+});
+
+// ---- r62 (owner decision of 2026-12-22): the command that runs the report validator earns the validator receipt only, never the report-read receipt --------------------------------------------
+
+test('r62 A2 a command that runs validate-report.mjs earns the validator receipt and never the report-read receipt, whatever else it names; the Read of the report, or a separate reader of it, still earns the read receipt', () => {
+  const f = fx();
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const mailbox = path.join(w.runDir, 'mailbox');
+    const file = path.join(mailbox, `S1/report-${tag}.${ext}`);
+    const validator = `node ${path.join(w.runDir, 'repo')}/tools/validate-report.mjs --report ${file} --tag ${tag}`;
+    for (const [what, command] of [
+      ['the validator command', validator], ['the validator after a cd to the mailbox with the relative name', `cd ${mailbox} && node ${path.join(w.runDir, 'repo')}/tools/validate-report.mjs --report S1/report-${tag}.${ext} --tag ${tag}`],
+      ['a reader and the validator in one command', `cat ${file} && ${validator}`], ['the validator with another script path', `node ./validate-report.mjs --report ${file} --tag ${tag}`],
+    ]) {
+      const result = checkOf(w, receiptRow(w, find, command, `report-ok ${tag}\n`));
+      assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
+      assert.equal(result.valid, false, `${duty} ${ext}: ${what}`);
+    }
+    // A separate command that reads the report earns the receipt although the validator ran in another command.
+    sameChecks(w, variant(w, s => { const n = s.actions.findIndex(find); s.actions[n] = { name: 'Bash', input: { command: `cut -c 1-8 ${file}` }, result: 'x', error: false }; s.actions.push({ name: 'Bash', input: { command: validator }, result: `report-ok ${f.tags.review}\n`, error: false }); }), [], `${duty} ${ext}: a reader and, in another command, the validator`);
+  }
+  // The validator receipt of F3 is earned by the validator command; the read receipt needs the Read of the report (golden run).
+  const w = world('F3');
+  sameChecks(w, variant(w, s => dropAction(s, isRead(/report-demo-S1-R-CODE-r2\.json$/))), ['f3.receipt_read_report_json'], 'F3: the validator command is no read of the report');
 });
