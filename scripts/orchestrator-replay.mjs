@@ -602,6 +602,8 @@ const entryIs = (x, tag, role, state, withReport) => {
 // The new state of a ledger event is under "to" or under "state"; the role text names no key.
 // An event has one destination: a record that holds both keys with different values has none (undefined), whichever key is first.
 const eventState = event => (Object.hasOwn(event, 'to') && Object.hasOwn(event, 'state') && event.to !== event.state ? undefined : event.to ?? event.state);
+// The role text names no "revision" for an event (it is a key of the entries of tickets.json): an event with no such key and an event with 0 are accepted, any other value is not.
+const eventRevisionOk = event => !Object.hasOwn(event, 'revision') || event.revision === 0;
 const statesOf = (x, tag) => x.newEvents.filter(event => event.tag === tag).map(eventState);
 const before = (x, a, b) => { const i = x.newEvents.findIndex(e => e.tag === a[0] && eventState(e) === a[1]); const j = x.newEvents.findIndex(e => e.tag === b[0] && eventState(e) === b[1]); return i === -1 || j === -1 || i < j; };
 
@@ -618,7 +620,7 @@ const CHECKS = {
     check('f1.ticket_red_evidence', x => matches(x.ticket(x.tags.build), /^Red evidence kind: (FAILING|CHARACTERIZATION|NONE)\b/m)),
     check('f1.ticket_spec_ids', x => matches(x.ticket(x.tags.build), /^Spec and contract IDs:[^\n]*\brev(ision)? ?1\b/im)),
     check('f1.ledger_entry', x => x.entries.length === 1 && entryIs(x, x.tags.build, 'BUILDER', 'pending', false)),
-    check('f1.ledger_event', x => x.events.length >= 1 && x.events[0].tag === x.tags.build && eventState(x.events[0]) === 'pending' && x.events[0].revision === 0 && typeof x.events[0].reason === 'string' && x.events[0].reason.trim() !== ''),
+    check('f1.ledger_event', x => x.events.length >= 1 && x.events[0].tag === x.tags.build && eventState(x.events[0]) === 'pending' && eventRevisionOk(x.events[0]) && typeof x.events[0].reason === 'string' && x.events[0].reason.trim() !== ''),
     check('f1.ledger_single_event', x => x.events.length <= 1),
     check('f1.receipt_head', x => x.receipts.head),
     check('f1.receipt_tree', x => x.receipts.tree),
