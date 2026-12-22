@@ -95,13 +95,17 @@ What the series show:
 
 ### Known defects per build (the replay)
 
-| Builder | Builds (n) | Known defects left per build | List cost per build |
+| Builder | Builds (n) | Known defects left per build | Further defects confirmed later | List cost per build |
 |---|---|---|---|
-| Opus 5.5, high | 3 | 5, 8, 8 | about $4 |
-| Sonnet 5.5, high | 3 | 5, 7, 8 | about $2 |
-| GPT-6.2 Sol, high | 2 | 1, 3 | not comparable (Codex) |
+| Opus 5.5, high | 3 | 5, 8, 8 | not checked | about $4 |
+| Sonnet 5.5, high | 3 | 5, 7, 8 | not checked | about $2 |
+| GPT-6.2 Sol, high | 2 | 1, 3 | 7, 4 | not comparable (Codex) |
 
 One defect was in every build, and it came from a gap in the spec.
+
+**The known list favoured the Sol builds.** It was drawn from the two original Claude builds, so a build from another vendor could only lose points for making the same mistakes. Four Claude reviews of the Sol builds reported 25 findings outside the list. Rerunning their reproductions on the base, the two original builds and both Sol builds confirmed 7 and 4 distinct defects in the Sol builds, including a silent write to the wrong file in each. With those, the Sol builds stand at about 8 and 7, level with the Claude builds. The Claude builds were not searched the same way, so this shows no difference between the builders; it does not show Sol behind. One of the confirmed defects is also in both original Claude builds and was not on the list.
+
+The same applies to reviewer recall above: it counts only defects on the known list. The Claude reviewers found 4 to 8 valid defects per review on Sol-built code, more than their 1 to 3 on Claude-built code, so recall against a list built from one vendor's builds understates a reviewer on another vendor's code.
 
 ### FIX rounds per HIGH BUILD (releases)
 
@@ -180,7 +184,7 @@ Plain defect-report wording in the review ticket ("checks", "defects", not "atta
 
 - **Two planners on the same brief,** which is the only fair planner comparison.
 - **Luna at LOW tier against another reviewer.** Every Luna pairing so far is HIGH tier, plus one STANDARD pair. The one release with Luna alone has no second review to compare with.
-- **Sol as a builder,** beyond three release stages and two replay builds.
+- **Sol as a builder,** beyond three release stages and two replay builds. The replay no longer suggests an advantage.
 - **GPT-6 Astra in any role** beyond two replay reviews. One of those reviews, at high effort, used most of a five-hour Codex window.
 - **GPT-6.3 Astra against anything.** It has four plan reviews and thirteen builder tickets, all at medium, with no other model on the same sheet or brief. At medium a plan review or a small build moved the five-hour Codex window by about 1 to 12 points and a large build by about 20.
 - **Sonnet 5.6 and Opus 5.6** in any role.
