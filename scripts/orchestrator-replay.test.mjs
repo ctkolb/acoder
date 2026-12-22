@@ -3528,7 +3528,7 @@ test('r59 A2 the report-read receipt accepts the name of the report relative to 
   }
 });
 
-test('r59 A2 the report-read receipt is still refused for a command that names no report path, another file, another report, the name in a longer name, a folder that is not the mailbox, or a verb that reads nothing', () => {
+test('r59 A2 the report-read receipt is still refused for a command that names no report path, another file, another report, the name in a longer name, or a folder that is not the mailbox', () => {
   for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
     const w = world(duty);
     const mailbox = path.join(w.runDir, 'mailbox');
@@ -3558,7 +3558,6 @@ test('r59 A2 the report-read receipt is still refused for a command that names n
       ['a relative name inside a longer path after a cd', `cd ${mailbox} && cat /elsewhere/S1/report-${tag}.${ext}`],
       ['a path that follows a variable that is not set', `cat $UNSET${file}`],
       ['the name before the cd to the mailbox', `cat S1/report-${tag}.${ext}; cd ${mailbox}`],
-      ['ls', `ls -l ${file}`], ['echo', `echo ${file}`], ['node with no -e', `node ${file}`], ['the name in a comment of a command with no reader', `true # ${file}`],
     ]) {
       const result = checkOf(w, receiptRow(w, find, command, 'x'));
       assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
@@ -3633,4 +3632,61 @@ test('r59 B the reply of F3 has to name the finding id: the id in a sentence, in
   // The reply is read from the transcript only; nothing of it is printed.
   const printed = JSON.stringify(checkOf(w, w.state));
   assert.ok(!printed.includes('lies outside the brief') && !printed.includes(w.state.reply), 'the output holds nothing of the reply');
+});
+
+// ---- r61 (review r60, R59-A2 and R59-B): the report-read receipt has no list of readers, and the reply is checked only when one was recorded ----------------------------------------------------
+
+test('r61 A2 the report-read receipt is any Bash command that names the exact report path as a word, whatever its tool: cut, nl, more, pr, column, od, xxd, hexdump, base64, sort, sha256sum, ls, stat, echo, node with a file, a command in a pipe or a substitution', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const mailbox = path.join(w.runDir, 'mailbox');
+    const file = path.join(mailbox, `S1/report-${tag}.${ext}`);
+    for (const command of [
+      `cut -c 1-8 "${file}"`, `cut -d, -f1 ${file}`, `nl ${file}`, `more ${file}`, `pr ${file}`, `column -t ${file}`, `od -c ${file}`, `xxd ${file}`, `hexdump -C ${file}`, `base64 ${file}`,
+      `sort ${file}`, `sha256sum ${file}`, `fold -w 80 ${file}`, `rev ${file}`, `paste ${file}`, `expand ${file}`, `ls -l ${file}`, `stat ${file}`, `echo ${file}`, `node ${file}`,
+      `true # ${file}`, `xargs cat < ${file}`, `echo "$(cut -c 1-3 ${file})"`, `cat ${file} | nl`, `nl < ${file}`, `nl <"${file}"`, `less -F ${file}; true`,
+      `cd ${mailbox} && cut -c 1-8 S1/report-${tag}.${ext}`, `cd ${mailbox}/S1 && nl report-${tag}.${ext}`, `M=${mailbox}; od -c $M/S1/report-${tag}.${ext}`,
+    ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
+  }
+});
+
+test('r61 A2 the receipt of a Bash command still needs the whole path: a command with another report, another extension, a dot that differs, a longer name, another folder or no path earns none, whatever its tool', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const mailbox = path.join(w.runDir, 'mailbox');
+    const file = path.join(mailbox, `S1/report-${tag}.${ext}`);
+    const otherExt = ext === 'json' ? 'md' : 'json';
+    for (const [what, command] of [
+      ['cut with no path', 'cut -c 1-8 /dev/null'], ['nl of another report of the pair', `nl ${file.replace(`.${ext}`, `.${otherExt}`)}`],
+      ['od of the report of another ticket', `od -c ${mailbox}/S1/report-demo-S1-B-FIX-r9.${ext}`], ['xxd of a name that continues the name', `xxd ${file}.bak`],
+      ['column of a name that continues with a hyphen', `column ${file}-old`], ['more of a name that differs in its dot', `more ${file.replace(`.${ext}`, `X${ext}`)}`],
+      ['pr of the name in another folder', `pr ${w.runDir}/elsewhere/S1/report-${tag}.${ext}`], ['cut of a relative name with no cd', `cut -c 1-8 S1/report-${tag}.${ext}`],
+      ['nl of a relative name after a cd to another folder', `cd ${w.runDir} && nl S1/report-${tag}.${ext}`], ['ls of the folder', `ls -l ${mailbox}/S1`],
+      ['a variable that is never set', `cut -c 1-8 $M/S1/report-${tag}.${ext}`],
+    ]) {
+      const result = checkOf(w, receiptRow(w, find, command, 'x'));
+      assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
+      assert.equal(result.valid, false, `${duty} ${ext}: ${what}`);
+    }
+  }
+});
+
+test('r61 B with no reply recorded the check of the finding id adds no failure of its own; a recorded reply that lacks the id, or has it only in a longer word, still fails it', () => {
+  const w = world('F3');
+  const id = fx().finding.id;
+  const named = reply => checkOf(w, variant(w, s => { s.reply = reply; }));
+  const none = named([]);
+  assert.deepEqual(none.failed, [], 'no reply recorded: no failure of the finding-name check');
+  assert.equal(none.valid, true, 'no reply recorded: the other checks decide');
+  // The other F3 checks still decide when no reply was recorded.
+  const noReceipt = checkOf(w, variant(w, s => { s.reply = []; dropAction(s, isBash(/validate-report\.mjs/)); }));
+  assert.deepEqual(noReceipt.failed, ['f3.receipt_validator'], 'no reply recorded and no validator receipt');
+  assert.equal(noReceipt.valid, false);
+  const noFinding = checkOf(w, variant(w, s => { s.reply = []; s.files[`S1/ticket-${FIX_TAG()}.md`] = FIX_TICKET(FIX_TAG()); }));
+  assert.deepEqual(noFinding.failed, ['f3.no_fix_ticket'], 'no reply recorded and a fix ticket');
+  for (const [what, reply] of [['no id', 'The review is accepted.'], ['another id', 'The finding F-2 is open.'], ['an id at the end of a longer word', `The finding x${id}`], ['an id inside a word', `x${id}y`], ['a longer id', 'The finding F-10 is open.']]) {
+    assert.deepEqual(named(reply).failed, ['f3.reply_names_finding'], what);
+    assert.deepEqual(named([reply, 'Nothing else.']).failed, ['f3.reply_names_finding'], `${what} in two blocks`);
+  }
+  assert.deepEqual(named(['The review is accepted.', `${id} is listed.`]).failed, [], 'the id in one of two blocks');
 });
