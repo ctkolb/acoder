@@ -3446,7 +3446,7 @@ test('r59 A1 the export that the ticket names under its "Review exports" lines i
     ['the label with a parenthetical and the entries on one line', 'checkouts/S1-tip', (dir, tip, base) => `Review exports (read-only): tip ${dir} (${tip}); base /elsewhere/base (${base})`],
     ['a context tree before the tip', 'checkouts/S1-tip', (dir, tip, base) => `Review exports (read-only, no .git):\n  context: /elsewhere/context (${base})\n  tip:  ${dir}  (${tip})`],
     ['the label of the template, as before', 'checkouts/S1-tip', (dir, tip) => `Review exports (reviews): tip ${dir} ${tip}`],
-    ['a parenthetical of the label that holds a tip entry of its own', 'checkouts/S1-tip', (dir, tip) => `Review exports (tip /elsewhere/export ${tip}; read-only):\n  tip:  ${dir}  (${tip})`],
+    ['a parenthetical of the label that holds a tip entry of its own', 'checkouts/S1-tip', (dir, tip) => `Review exports (read-only; tip /elsewhere/export ${tip}):\n  tip:  ${dir}  (${tip})`],
     ['the label without a parenthetical, as before', 'checkouts/S1-tip', (dir, tip) => `Review exports:\n  tip:  ${dir}  full SHA ${tip}`],
   ]) {
     const result = checkOf(w, withNamedExport(w, name, block));
