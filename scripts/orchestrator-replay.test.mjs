@@ -3080,3 +3080,56 @@ test('R1 D2 the review export may be named on the line "Review exports" of the r
     assert.equal(result.valid, false, what);
   }
 });
+
+// r56 (second pilot of F1): the role text says that each transition and its reason are recorded in ticket-events.jsonl; "revision" is a key of the entries of tickets.json, not of the events.
+test('R1 D3 a ledger event may hold no "revision" or "revision": 0; another revision value is still refused; the tag, the new state and the reason are still required', () => {
+  const tag = fx().tags.build;
+  const w1 = world('F1');
+  const eventLine = fields => `${JSON.stringify(fields)}\n`;
+  const pilot = { tag, from: null, to: 'pending', reason: 'issued', at: '2026-12-21' };
+  for (const [what, fields] of [
+    ['the event of the second pilot (tag, from, to, reason, at; no revision)', pilot],
+    ['"to" alone, no revision', { tag, to: 'pending', reason: 'issued' }],
+    ['"state", no revision', { tag, state: 'pending', reason: 'issued' }],
+    ['"to" with "revision": 0', { ...pilot, revision: 0 }],
+  ]) {
+    const result = checkOf(w1, withEvents(w1, () => eventLine(fields)));
+    assert.deepEqual(result.failed, [], `F1: ${what}: ${result.failed}`);
+    assert.equal(result.valid, true, `F1: ${what}`);
+  }
+  for (const [what, fields] of [
+    ['revision 1', { ...pilot, revision: 1 }],
+    ['revision -1', { ...pilot, revision: -1 }],
+    ['revision "0" as a string', { ...pilot, revision: '0' }],
+    ['revision null', { ...pilot, revision: null }],
+    ['revision false', { ...pilot, revision: false }],
+  ]) {
+    const result = checkOf(w1, withEvents(w1, () => eventLine(fields)));
+    assert.deepEqual(result.failed, ['f1.ledger_event'], `F1: ${what}`);
+    assert.equal(result.valid, false, `F1: ${what}`);
+  }
+  for (const [what, fields] of [
+    ['no reason and no revision', { tag, from: null, to: 'pending' }],
+    ['an empty reason and no revision', { ...pilot, reason: '' }],
+    ['another tag and no revision', { ...pilot, tag: 'demo-S1-B-BUILD-r9' }],
+    ['the state is not pending and no revision', { ...pilot, to: 'active' }],
+    ['no state and no revision', { tag, from: null, reason: 'issued' }],
+  ]) {
+    const result = checkOf(w1, withEvents(w1, () => eventLine(fields)));
+    assert.deepEqual(result.failed, ['f1.ledger_event'], `F1: ${what}`);
+    assert.equal(result.valid, false, `F1: ${what}`);
+  }
+  // The checks of F2 and F3 that read the events accept new events without "revision".
+  for (const duty of ['F2', 'F3']) {
+    const w = world(duty);
+    const skip = seeded(w);
+    const stripped = checkOf(w, withEvents(w, text => `${text.split('\n').filter(Boolean).map((line, i) => {
+      if (i < skip) return line;
+      const { revision, ...rest } = JSON.parse(line);
+      assert.equal(revision, 0);
+      return JSON.stringify(rest);
+    }).join('\n')}\n`));
+    assert.deepEqual(stripped.failed, [], `${duty}: new events without revision: ${stripped.failed}`);
+    assert.equal(stripped.valid, true, duty);
+  }
+});
