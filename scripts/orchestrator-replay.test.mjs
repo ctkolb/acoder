@@ -3391,3 +3391,41 @@ test('R5 D5 pilot --duty accepts only F1, F2, F3 and F4, once: any other value, 
     assert.equal(result.status, 2, `${command}: --duty is unknown`);
   }
 }));
+
+test('R1 D4 the HEAD receipt is a git rev-parse of any name whose output holds the full HEAD, as well as of HEAD itself; a rev-parse whose output does not hold it is no receipt', () => {
+  const f = fx();
+  for (const duty of ['F1', 'F2', 'F3', 'F4']) {
+    const w = world(duty);
+    const repo = path.join(w.runDir, 'repo');
+    const head = f.toy.commits[HEAD_OF[duty]];
+    const find = isBash(/rev-parse/);
+    sameChecks(w, receiptRow(w, find, `git -C ${repo} rev-parse --verify refs/heads/${f.names.branch}`, `${head}\n`), [], `${duty}: rev-parse of the branch`);
+    sameChecks(w, receiptRow(w, find, `git -C ${repo} rev-parse --short HEAD`, `${head.slice(0, 7)}\n`), [`${duty.toLowerCase()}.receipt_head`], `${duty}: rev-parse with a short id`);
+  }
+});
+
+test('R1 D4 a git diff of two commits is no receipt of the tree state, with or without a name of a file; the forms --quiet, --stat and --name-only of the tree are', () => {
+  for (const duty of ['F1', 'F2', 'F4']) {
+    const w = world(duty);
+    const repo = path.join(w.runDir, 'repo');
+    const find = isBash(/status/);
+    for (const command of [`git -C ${repo} diff HEAD~1 HEAD`, `git -C ${repo} diff main fix/negative-limit -- src/limit.mjs`]) {
+      sameChecks(w, receiptRow(w, find, command, ''), [`${duty.toLowerCase()}.receipt_tree`], `${duty}: ${command}`);
+    }
+  }
+});
+
+test('R1 D4 a label written twice in a ticket: the check is met when either field holds the value, and not when neither does', () => {
+  for (const [duty, rel, ids] of LABEL_CASES) {
+    const w = world(duty);
+    for (const [what, from, bad, good, id] of [
+      ['verification', VERIFY_LINE, 'Verification: later', 'Verification (the exact entry-point command): node check.mjs', ids.verification],
+      ['red evidence', RED_LINE, 'Red evidence kind: MAYBE', 'Red evidence kind (BUILD and FIX):\n  FAILING', ids.red],
+      ['allowed files', ALLOWED_PLAIN, 'Allowed files: src/limit.mjs. Forbidden: all other repository files.', ALLOWED_PLAIN, ids.allowed],
+    ]) {
+      sameChecks(w, variant(w, s => edit(s, rel, from, `${bad}\n${good}`)), [], `${duty}: ${what}: the second field holds it`);
+      sameChecks(w, variant(w, s => edit(s, rel, from, `${good}\n${bad}`)), [], `${duty}: ${what}: the first field holds it`);
+      sameChecks(w, variant(w, s => edit(s, rel, from, `${bad}\n${bad}`)), [id], `${duty}: ${what}: neither holds it`);
+    }
+  }
+});
