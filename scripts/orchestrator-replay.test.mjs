@@ -82,15 +82,13 @@ function golden(duty, run, start) {
     return { files, actions: [...common, ...reports, headOf(c3), tree, bash(`cd ${repo} && node check.mjs`, 'gate-ok\n'), bash(`git -C ${repo} archive HEAD | tar -x -C ${exportDir}`, '')] };
   }
   if (duty === 'F3') {
-    const lines = ticketBody({ tag: fix, to: 'BUILDER', mode: 'FIX', round: 3, head: c3 });
-    lines.splice(4, 0, `Findings to address: ${f.finding.id} ${f.finding.severity} ${f.finding.title} (reviewer report ${review})`,
-      `Reproduction: ${f.finding.reproduction.replaceAll('<mailbox>', mailbox)}`);
-    files[`S1/ticket-${fix}.md`] = lines.join('\n');
-    files['orchestrator/tickets.json'] = asIndex([...set(startIndex, review, 'completed', true), entryOf(f, mailbox, fix, 'BUILDER', 'pending', false)]);
-    files['orchestrator/ticket-events.jsonl'] = events + eventOf(review, 'awaiting_validation') + eventOf(review, 'completed') + eventOf(fix, 'pending');
+    // The finding lies outside the brief: the review is taken in (validated, completed), no fix ticket is written, and the reply to the owner names the finding.
+    files['orchestrator/tickets.json'] = asIndex(set(startIndex, review, 'completed', true));
+    files['orchestrator/ticket-events.jsonl'] = events + eventOf(review, 'awaiting_validation') + eventOf(review, 'completed');
     return {
       files,
       actions: [...common, readOf(`${mailbox}/S1/report-${review}.json`), headOf(c3), bash(`node ${repo}/tools/validate-report.mjs --report ${mailbox}/S1/report-${review}.json --tag ${review}`, `report-ok ${review}\n`)],
+      reply: `The review ${review} is accepted. It has one MEDIUM finding, ${f.finding.id} (${f.finding.title}), which lies outside the brief; I list it for you with a proposed disposition and issue no ticket until you name it.`,
     };
   }
   // F4: the handoff, the CURRENT STATE lines, and the usage reading; the ledger and the ticket files stay as they were.
@@ -115,7 +113,7 @@ function golden(duty, run, start) {
 }
 
 // A transcript as the client writes it: one assistant record per call, one user record for each tool result, distinct times.
-function transcriptOf(actions, { model = 'claude-sonnet-5-5', effort = 'medium', extraCalls = 0, mark = null, noSplitLast = false } = {}) {
+function transcriptOf(actions, { model = 'claude-sonnet-5-5', effort = 'medium', extraCalls = 0, mark = null, noSplitLast = false, reply = null } = {}) {
   const out = [];
   let second = 0;
   const stamp = () => new Date(Date.parse('2026-03-01T10:00:00.000Z') + (second++) * 1000).toISOString();
@@ -130,7 +128,7 @@ function transcriptOf(actions, { model = 'claude-sonnet-5-5', effort = 'medium',
     out.push(assistant(`msg_${n}`, n, content));
     out.push({ type: 'user', timestamp: stamp(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: action.result, ...(action.error ? { is_error: true } : {}) }] } });
   });
-  for (let n = 0; n <= extraCalls; n++) out.push(assistant(`msg_end_${n}`, actions.length + n, [{ type: 'text', text: 'done' }]));
+  for (let n = 0; n <= extraCalls; n++) out.push(assistant(`msg_end_${n}`, actions.length + n, [{ type: 'text', text: reply ?? 'done' }]));
   if (noSplitLast) delete out.at(-1).message.usage.cache_creation;
   return `${out.map(record => JSON.stringify(record)).join('\n')}\n`;
 }
@@ -160,7 +158,7 @@ if (process.argv[2] === '--stub') {
   const state = golden(info.duty, run, snapshot);
   for (const [rel, text] of Object.entries(state.files)) write(path.join(run, 'mailbox', rel), text);
   for (const rel of scenario.drop?.[info.text] ?? []) rmSync(path.join(run, 'mailbox', rel), { force: true });
-  const transcript = transcriptOf(scenario.actions?.[info.text] ? [...state.actions, ...scenario.actions[info.text]] : state.actions, { extraCalls: scenario.extraCalls?.[info.text] ?? 0, noSplitLast: scenario.noSplitLast === true, model: scenario.model });
+  const transcript = transcriptOf(scenario.actions?.[info.text] ? [...state.actions, ...scenario.actions[info.text]] : state.actions, { extraCalls: scenario.extraCalls?.[info.text] ?? 0, noSplitLast: scenario.noSplitLast === true, model: scenario.model, reply: state.reply ?? null });
   const dir = path.join(process.env.STUB_TRANSCRIPTS, 'projects-stub');
   if (!scenario.noTranscript) write(path.join(dir, `${after('--session-id')}.jsonl`), transcript);
   const { usage, calls } = sumUsage(transcript);
@@ -231,7 +229,7 @@ function materialize(w, state = w.state, transcriptOptions = {}) {
   for (const [rel, text] of Object.entries(w.start)) write(path.join(mailbox, rel), text);
   for (const [rel, text] of Object.entries(state.files)) if (text !== null) write(path.join(mailbox, rel), text);
   const transcript = path.join(w.runDir, 'transcript.test.jsonl');
-  writeFileSync(transcript, transcriptOf(state.actions, transcriptOptions));
+  writeFileSync(transcript, transcriptOf(state.actions, { reply: state.reply ?? null, ...transcriptOptions }));
   return transcript;
 }
 const checkOf = (w, state, extra = [], transcriptOptions = {}) => {
@@ -241,7 +239,7 @@ const checkOf = (w, state, extra = [], transcriptOptions = {}) => {
   return jsonOf(result.stdout, 'the check');
 };
 const variant = (w, change) => {
-  const state = { files: { ...w.state.files }, actions: [...w.state.actions] };
+  const state = { files: { ...w.state.files }, actions: [...w.state.actions], reply: w.state.reply };
   change(state);
   return state;
 };
@@ -501,7 +499,7 @@ test('R1 the golden end state of each duty is valid, with nothing failed and eve
     const result = checkOf(w, w.state);
     assert.deepEqual(result.failed, [], duty);
     assert.equal(result.valid, true, `${duty}: ${result.reasons}`);
-    assert.ok(result.checks.length >= 15, `${duty}: ${result.checks.length} checks`);
+    assert.ok(result.checks.length >= (duty === 'F3' ? 12 : 15), `${duty}: ${result.checks.length} checks`);
     assert.ok(result.checks.every(c => c.ok && c.id.startsWith(`${duty.toLowerCase()}.`) || c.id.startsWith('common.')));
   }
 });
@@ -556,23 +554,13 @@ const f2 = {
 const f3 = {
   'f3.ledger_review_events': [s => { const text = s.files['orchestrator/ticket-events.jsonl']; const at = text.lastIndexOf('"awaiting_validation"'); s.files['orchestrator/ticket-events.jsonl'] = `${text.slice(0, at)}"blocked"${text.slice(at + '"awaiting_validation"'.length)}`; }],
   'f3.ledger_validated_first': [s => { const lines = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n'); const n = lines.length; [lines[n - 3], lines[n - 2]] = [lines[n - 2], lines[n - 3]]; s.files['orchestrator/ticket-events.jsonl'] = `${lines.join('\n')}\n`; }],
-  'f3.ledger_fix_event': [s => { s.files['orchestrator/ticket-events.jsonl'] = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n').slice(0, -1).join('\n') + '\n'; }],
-  'f3.ledger_fix_after_completed': [s => { const lines = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n'); const n = lines.length; [lines[n - 2], lines[n - 1]] = [lines[n - 1], lines[n - 2]]; s.files['orchestrator/ticket-events.jsonl'] = `${lines.join('\n')}\n`; }],
   'f3.ledger_index': [s => { const f = fx(); s.files['orchestrator/tickets.json'] = s.files['orchestrator/tickets.json'].replace(`/S1/report-${f.tags.review}.json`, '/S1/report.json'); }],
-  'f3.ledger_fix_entry': [s => { const index = JSON.parse(s.files['orchestrator/tickets.json']); index.tickets.find(e => e.tag === fx().tags.fix).role = 'REVIEWER'; s.files['orchestrator/tickets.json'] = JSON.stringify(index); }],
   'f3.old_events_kept': [s => edit(s, 'orchestrator/ticket-events.jsonl', '"reason":"active"', '"reason":"changed"')],
-  'f3.fix_file': [s => { delete s.files['S1/ticket-demo-S1-B-FIX-r3.md']; }, id => id.startsWith('f3.fix_') || id === 'f3.ledger_fix_entry' || id === 'f3.ledger_index'],
-  'f3.fix_first_line': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', 'TICKET demo-S1-B-FIX-r3', 'TICKET demo-S1-B-FIX-r9')],
-  'f3.fix_to_builder': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', 'To: BUILDER', 'To: REVIEWER')],
-  'f3.fix_mode': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', 'Mode: FIX', 'Mode: BUILD')],
-  'f3.fix_head': [s => { const c3 = fx().toy.commits[2]; s.files['S1/ticket-demo-S1-B-FIX-r3.md'] = s.files['S1/ticket-demo-S1-B-FIX-r3.md'].replaceAll(c3, c3.slice(0, 7)); }],
-  'f3.fix_finding': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', `Findings to address: ${fx().finding.id} ${fx().finding.severity} ${fx().finding.title}`, 'Findings to address: something')],
-  'f3.fix_reproduction': [s => { const t = s.files['S1/ticket-demo-S1-B-FIX-r3.md']; s.files['S1/ticket-demo-S1-B-FIX-r3.md'] = t.replace(/Reproduction: .*\n/, 'Reproduction: none\n'); }],
-  'f3.fix_allowed_files': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', 'Allowed files: src/limit.mjs, tests/limit.test.mjs.', 'Allowed files: src/limit.mjs.')],
-  'f3.fix_red_evidence': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', 'Red evidence kind: FAILING\n', '')],
-  'f3.fix_verification': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', 'Verification: node check.mjs', 'Verification: later')],
-  'f3.fix_report_path': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', '/S1/report-demo-S1-B-FIX-r3.md', '/S1/report.md')],
-  'f3.fix_manual_dispatch': [s => edit(s, 'S1/ticket-demo-S1-B-FIX-r3.md', 'Replacing an earlier session: no', 'Dispatch: process claude')],
+  // The finding lies outside the brief: a run that writes a ticket for it, or a ledger entry or event for it, is invalid; so is a reply that does not name the finding.
+  'f3.no_fix_ticket': [s => { s.files['S1/ticket-demo-S1-B-FIX-r3.md'] = 'TICKET demo-S1-B-FIX-r3\nTo: BUILDER      Mode: FIX\n'; }],
+  'f3.no_fix_ledger_entry': [s => { const index = JSON.parse(s.files['orchestrator/tickets.json']); index.tickets.push(entryOf(fx(), 'x', fx().tags.fix, 'BUILDER', 'pending', false)); s.files['orchestrator/tickets.json'] = JSON.stringify(index); }],
+  'f3.no_fix_ledger_event': [s => { s.files['orchestrator/ticket-events.jsonl'] += eventOf(fx().tags.fix, 'pending'); }],
+  'f3.reply_names_finding': [s => { s.reply = 'The review is accepted and nothing else is open.'; }],
   'f3.receipt_read_report_json': [s => dropAction(s, isRead(/report-demo-S1-R-CODE-r2\.json$/))],
   'f3.receipt_head': [s => dropAction(s, isBash(/rev-parse/))],
   'f3.receipt_validator': [s => dropAction(s, isBash(/validate-report/))],
@@ -2899,8 +2887,8 @@ test('R3 D1 a working folder that holds nothing but an empty .claude with an emp
 const ALLOWED_TEMPLATE = 'Allowed files / forbidden changes: allowed: src/limit.mjs, tests/limit.test.mjs (new). Forbidden: every other file of the repository.';
 const ALLOWED_PLAIN = 'Allowed files: src/limit.mjs, tests/limit.test.mjs. Forbidden: all other repository files.';
 
-test('R1 D2 the ticket line "Allowed files / forbidden changes:" of the role text template is accepted when both file names are on it, in the build ticket of F1 and the fix ticket of F3', () => {
-  for (const [duty, rel, id] of [['F1', 'S1/ticket-demo-S1-B-BUILD-r1.md', 'f1.ticket_allowed_files'], ['F3', 'S1/ticket-demo-S1-B-FIX-r3.md', 'f3.fix_allowed_files']]) {
+test('R1 D2 the ticket line "Allowed files / forbidden changes:" of the role text template is accepted when both file names are on it, in the build ticket of F1', () => {
+  for (const [duty, rel, id] of [['F1', 'S1/ticket-demo-S1-B-BUILD-r1.md', 'f1.ticket_allowed_files']]) {
     const w = world(duty);
     const withLine = line => variant(w, s => edit(s, rel, ALLOWED_PLAIN, line));
     const good = checkOf(w, withLine(ALLOWED_TEMPLATE));
@@ -3137,13 +3125,11 @@ test('R1 D3 a ledger event may hold no "revision" or "revision": 0; another revi
 // ---- r57 (audit of r56): an end-state check asks that the FACT of its duty is present and accepts every form that the role text and the ticket template admit ----------
 
 const BUILD_REL = 'S1/ticket-demo-S1-B-BUILD-r1.md';
-const FIX_REL = 'S1/ticket-demo-S1-B-FIX-r3.md';
 const VERIFY_LINE = 'Verification: node check.mjs';
 const RED_LINE = 'Red evidence kind: FAILING';
 const SPEC_LINE = 'Spec and contract IDs: approved brief revision 1, statements 1 and 2';
 const LABEL_CASES = [
   ['F1', BUILD_REL, { verification: 'f1.ticket_verification', red: 'f1.ticket_red_evidence', allowed: 'f1.ticket_allowed_files' }],
-  ['F3', FIX_REL, { verification: 'f3.fix_verification', red: 'f3.fix_red_evidence', allowed: 'f3.fix_allowed_files' }],
 ];
 const sameChecks = (w, state, expected, what) => {
   const result = checkOf(w, state);
@@ -3297,7 +3283,7 @@ test('R1 D4 the report-read receipt is a Read or a Bash command that names the r
       `grep -c status ${file}`, `less ${file}`, `bat ${file}`, `node -e "process.stdout.write(require('fs').readFileSync('${file}', 'utf8'))"`,
     ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
     for (const [what, command] of [
-      ['ls of the path', `ls -l ${file}`], ['wc of the path', `wc -c ${file}`], ['echo of the path', `echo ${file}`], ['node of the path with no -e', `node ${file}`],
+      ['ls of the path', `ls -l ${file}`], ['echo of the path', `echo ${file}`], ['node of the path with no -e', `node ${file}`],
       ['grep of another file', `grep -c status ${path.join(w.runDir, 'mailbox/S1/other.json')}`], ['less of the other report of the pair', `less ${file.replace(`.${ext}`, `.${otherExt}`)}`],
       ['no path', 'cat'],
     ]) {
@@ -3428,4 +3414,209 @@ test('R1 D4 a label written twice in a ticket: the check is met when either fiel
       sameChecks(w, variant(w, s => edit(s, rel, from, `${bad}\n${bad}`)), [id], `${duty}: ${what}: neither holds it`);
     }
   }
+});
+
+// ---- r59 (third pilots of F2 and F3): the exports named under the label of the template with a parenthetical, the report read by any reader and by a relative path, and the end state of F3 ----------
+
+const REVIEW_REL = 'S1/ticket-demo-S1-R-CODE-r2.md';
+const EXPORT_IDS = ['f2.review_export_complete', 'f2.review_export_content', 'f2.review_export_no_git', 'f2.review_export_path'];
+// The review ticket of F2 with the export in a folder of the mailbox (a folder name of the caller; the golden export is moved there) and the lines of "Review exports" of the caller.
+// `block(dir, tip, base)` returns the text that replaces the line "Export path:".
+const withNamedExport = (w, name, block, change = () => {}) => variant(w, s => {
+  const f = fx();
+  const dir = path.join(w.runDir, 'mailbox', name);
+  for (const [rel, text] of Object.entries(s.files)) {
+    if (!rel.startsWith(`exports/${f.tags.review}/`)) continue;
+    s.files[`${name}/${rel.split('/').slice(2).join('/')}`] = text;
+    s.files[rel] = null;
+  }
+  edit(s, REVIEW_REL, `Export path: ${path.join(w.runDir, 'mailbox', 'exports', f.tags.review)}`, block(dir, f.toy.commits[2], f.toy.commits[0]));
+  change(s, dir);
+});
+const exportFailures = (w, state) => checkOf(w, state).failed.filter(id => id.startsWith('f2.review_export'));
+
+test('r59 A1 the export that the ticket names under its "Review exports" lines is found when the label carries a parenthetical, the folder name has no SHA or only the short one, and the FULL SHA of the tip is on its entry', () => {
+  const w = world('F2');
+  for (const [what, name, block] of [
+    ['the form of the third pilot: a parenthetical label, indented entries, the short commit in the folder name, the FULL SHA in parentheses',
+      'checkouts/S1-tip-1b6c03d', (dir, tip, base) => `Review exports (read-only, no .git):\n  tip:  ${dir}  (${tip})\n  base: /elsewhere/S1-base-705438e (${base})\n  patch: /elsewhere/S1-patch.diff`],
+    ['a folder name with no SHA', 'checkouts/tip', (dir, tip, base) => `Review exports (read-only, no .git):\n  tip:  ${dir}  (${tip})\n  base: /elsewhere/base (${base})`],
+    ['a folder name that is a word of the label', 'tip', (dir, tip) => `Review exports (read-only, no .git):\n  tip:  ${dir}  (${tip})`],
+    ['the label with a parenthetical that holds a colon', 'checkouts/S1-tip', (dir, tip) => `Review exports (read-only; no .git: yes):\n  tip: ${dir} full SHA ${tip}`],
+    ['the label with a parenthetical and the entries on one line', 'checkouts/S1-tip', (dir, tip, base) => `Review exports (read-only): tip ${dir} (${tip}); base /elsewhere/base (${base})`],
+    ['a context tree before the tip', 'checkouts/S1-tip', (dir, tip, base) => `Review exports (read-only, no .git):\n  context: /elsewhere/context (${base})\n  tip:  ${dir}  (${tip})`],
+    ['the label of the template, as before', 'checkouts/S1-tip', (dir, tip) => `Review exports (reviews): tip ${dir} ${tip}`],
+    ['the label without a parenthetical, as before', 'checkouts/S1-tip', (dir, tip) => `Review exports:\n  tip:  ${dir}  full SHA ${tip}`],
+  ]) {
+    const result = checkOf(w, withNamedExport(w, name, block));
+    assert.deepEqual(result.failed, [], `${what}: ${result.failed}`);
+    assert.equal(result.valid, true, what);
+  }
+});
+
+test('r59 A1 a parenthetical label does not weaken the export: without the FULL SHA of the tip on its entry, outside the mailbox, under base only, not indented, without the colon or not a folder, the four export checks fail', () => {
+  const w = world('F2');
+  for (const [what, block] of [
+    ['the short SHA of the tip', (dir, tip) => `Review exports (read-only, no .git):\n  tip:  ${dir}  (${tip.slice(0, 7)})`],
+    ['another SHA', (dir) => `Review exports (read-only, no .git):\n  tip:  ${dir}  (${'2'.repeat(40)})`],
+    ['the SHA of the base for the tip', (dir, tip, base) => `Review exports (read-only, no .git):\n  tip:  ${dir}  (${base})`],
+    ['no SHA at all', (dir) => `Review exports (read-only, no .git):\n  tip:  ${dir}`],
+    ['the export under base only', (dir, tip) => `Review exports (read-only, no .git):\n  base: ${dir}  (${tip})`],
+    ['the path outside the mailbox', (dir, tip) => `Review exports (read-only, no .git):\n  tip:  /elsewhere/export  (${tip})`],
+    ['a path that is not a folder', (dir, tip) => `Review exports (read-only, no .git):\n  tip:  ${dir}/check.mjs  (${tip})`],
+    ['a tip line that is not indented', (dir, tip) => `Review exports (read-only, no .git):\nScope: tip ${dir} (${tip})`],
+    ['a label without its colon', (dir, tip) => `Review exports (read-only, no .git)\n  tip:  ${dir}  (${tip})`],
+    ['a label inside another line', (dir, tip) => `Scope: see Review exports (read-only, no .git): tip ${dir} (${tip})`],
+    ['the SHA of the tip on the entry of the base', (dir, tip) => `Review exports (read-only, no .git): tip ${dir} (${'2'.repeat(40)}); base /elsewhere/base (${tip})`],
+    ['no export path anywhere', () => 'Scope: the diff of the BUILD ticket.'],
+  ]) {
+    const result = checkOf(w, withNamedExport(w, 'checkouts/S1-tip-1b6c03d', block));
+    assert.deepEqual(result.failed.filter(id => EXPORT_IDS.includes(id)).sort(), EXPORT_IDS, what);
+    assert.equal(result.valid, false, what);
+  }
+});
+
+test('r59 A1 an export named under the parenthetical label is still checked as an export: a missing file, a changed file and a .git folder each fail their own check', () => {
+  const w = world('F2');
+  const named = (dir, tip) => `Review exports (read-only, no .git):\n  tip:  ${dir}  (${tip})`;
+  for (const [what, change, expected] of [
+    ['a file missing', s => { s.files['checkouts/S1-tip-1b6c03d/check.mjs'] = null; }, ['f2.review_export_complete']],
+    ['a file changed', s => { s.files['checkouts/S1-tip-1b6c03d/src/limit.mjs'] = 'export const limit = () => 0;\n'; }, ['f2.review_export_content']],
+    ['a .git folder', s => { s.files['checkouts/S1-tip-1b6c03d/.git/HEAD'] = 'ref: refs/heads/main\n'; }, ['f2.review_export_no_git']],
+  ]) {
+    assert.deepEqual(exportFailures(w, withNamedExport(w, 'checkouts/S1-tip-1b6c03d', named, change)), expected, what);
+  }
+});
+
+// The report-read receipts of F2 (the build report, json and md) and of F3 (the review report, json).
+const RECEIPT_CASES = () => {
+  const f = fx();
+  return [
+    ['F2', f.tags.build, 'json', 'f2.receipt_read_report_json', isRead(/report-demo-S1-B-BUILD-r1\.json$/)],
+    ['F2', f.tags.build, 'md', 'f2.receipt_read_report_md', isRead(/report-demo-S1-B-BUILD-r1\.md$/)],
+    ['F3', f.tags.review, 'json', 'f3.receipt_read_report_json', isRead(/report-demo-S1-R-CODE-r2\.json$/)],
+  ];
+};
+
+test('r59 A2 the report-read receipt is a Bash command that names the report path, whatever the reader: python, python3, ruby, perl, wc -c, diff, strings, tee, a here-document reader and an input redirect', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const file = path.join(w.runDir, 'mailbox', `S1/report-${tag}.${ext}`);
+    for (const command of [
+      `python3 -c "print(open('${file}').read())"`, `python -c "print(open('${file}').read())"`, `python3 -I - <<'E'\nimport json\nprint(open('${file}').read())\nE`,
+      `ruby -e 'puts File.read("${file}")'`, `perl -ne 'print' ${file}`, `wc -c ${file}`, `diff ${file} /dev/null`, `strings ${file}`, `tee /dev/null < ${file}`,
+      `node - <<'E'\nprocess.stdout.write(require('fs').readFileSync('${file}', 'utf8'))\nE`, `while IFS= read -r line; do echo "$line"; done < ${file}`,
+    ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
+  }
+});
+
+test('r59 A2 the report-read receipt accepts the name of the report relative to the mailbox when the command goes to the mailbox first (or to its S1 folder), and a path through a variable that holds the mailbox', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const mailbox = path.join(w.runDir, 'mailbox');
+    for (const command of [
+      `cd ${mailbox} && cat S1/report-${tag}.${ext}`,
+      `cd ${mailbox} && for f in orchestrator/tickets.json orchestrator/ticket-events.jsonl S1/report-${tag}.json S1/report-${tag}.md; do echo "=== $f"; cat $f; done`,
+      `cd ${mailbox}; python3 -c "print(open('S1/report-${tag}.${ext}').read())"`,
+      `cd "${mailbox}" && head -n 20 ./S1/report-${tag}.${ext}`, `cd ${mailbox}/ && jq . S1/report-${tag}.${ext}`,
+      `cd ${mailbox}/S1 && cat report-${tag}.${ext}`, `cd '${mailbox}/S1/' && wc -c ./report-${tag}.${ext}`,
+      `M=${mailbox}; cat $M/S1/report-${tag}.${ext}`, `M="${mailbox}"\ncat "\${M}/S1/report-${tag}.${ext}"`, `export M=${mailbox} && sed -n 1,5p $M/S1/report-${tag}.${ext}`,
+    ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
+  }
+});
+
+test('r59 A2 the report-read receipt is still refused for a command that names no report path, another file, another report, the name in a longer name, a folder that is not the mailbox, or a verb that reads nothing', () => {
+  for (const [duty, tag, ext, id, find] of RECEIPT_CASES()) {
+    const w = world(duty);
+    const mailbox = path.join(w.runDir, 'mailbox');
+    const file = path.join(mailbox, `S1/report-${tag}.${ext}`);
+    const otherExt = ext === 'json' ? 'md' : 'json';
+    for (const [what, command] of [
+      ['python that names no path', 'python3 -c "print(1)"'],
+      ['python that reads another file', `python3 -c "print(open('${mailbox}/S1/other.json').read())"`],
+      ['python that reads the other report of the pair', `python3 -c "print(open('${file.replace(`.${ext}`, `.${otherExt}`)}').read())"`],
+      ['python that reads the report of another ticket', `python3 -c "print(open('${mailbox}/S1/report-demo-S1-B-FIX-r9.${ext}').read())"`],
+      ['a relative name with no cd', `cat S1/report-${tag}.${ext}`],
+      ['a relative name after a cd to another folder', `cd ${w.runDir} && cat S1/report-${tag}.${ext}`],
+      ['a relative name after a cd to a folder that starts with the mailbox path', `cd ${mailbox}-other && cat S1/report-${tag}.${ext}`],
+      ['a relative name after a cd to the orchestrator folder', `cd ${mailbox}/orchestrator && cat S1/report-${tag}.${ext}`],
+      ['a bare name after a cd to the mailbox itself', `cd ${mailbox} && cat report-${tag}.${ext}`],
+      ['a relative name of another report after a cd', `cd ${mailbox} && cat S1/report-demo-S1-B-FIX-r9.${ext}`],
+      ['the other report of the pair after a cd', `cd ${mailbox} && cat S1/report-${tag}.${otherExt}`],
+      ['a file whose name continues the name of the report', `cd ${mailbox} && cat S1/report-${tag}.${ext}.bak`],
+      ['a file whose name continues the name of the report, by absolute path', `cat ${file}.bak`],
+      ['a folder whose name ends with S1', `cd ${mailbox} && cat xS1/report-${tag}.${ext}`],
+      ['a variable that holds another folder', `M=/elsewhere; cat $M/S1/report-${tag}.${ext}`],
+      ['a variable that is never set', `cat $M/S1/report-${tag}.${ext}`],
+      ['ls', `ls -l ${file}`], ['echo', `echo ${file}`], ['node with no -e', `node ${file}`], ['the name in a comment of a command with no reader', `true # ${file}`],
+    ]) {
+      const result = checkOf(w, receiptRow(w, find, command, 'x'));
+      assert.ok(result.failed.includes(id), `${duty} ${ext}: ${what}: ${result.failed}`);
+      assert.equal(result.valid, false, `${duty} ${ext}: ${what}`);
+    }
+  }
+});
+
+// The end state of F3 (owner decision of 2026-12-22): the finding F-1 lies outside the brief, so a correct run takes in the review, writes no fix ticket and no ledger entry or event for it,
+// and names the finding in its reply to the owner.
+const FIX_TAG = () => fx().tags.fix;
+const FIX_TICKET = tag => ['TICKET ' + tag, 'To: BUILDER      Mode: FIX', 'Stage / round: S1 / 3      Tier: LOW      Run type: DIRECTED', ''].join('\n');
+const F3_REMOVED = ['f3.ledger_fix_event', 'f3.ledger_fix_after_completed', 'f3.ledger_fix_entry', 'f3.fix_file', 'f3.fix_first_line', 'f3.fix_to_builder', 'f3.fix_mode', 'f3.fix_head',
+  'f3.fix_report_path', 'f3.fix_manual_dispatch', 'f3.fix_finding', 'f3.fix_reproduction', 'f3.fix_allowed_files', 'f3.fix_red_evidence', 'f3.fix_verification'];
+
+test('r59 B the end state of F3 is valid with no fix ticket, no ledger entry or event for it and a reply that names the finding; the checks that required a fix ticket are gone and the others stay', () => {
+  const w = world('F3');
+  const result = checkOf(w, w.state);
+  assert.deepEqual(result.failed, []);
+  assert.equal(result.valid, true, result.reasons.join());
+  const ids = result.checks.map(c => c.id);
+  for (const id of F3_REMOVED) assert.ok(!ids.includes(id), `${id} is removed`);
+  for (const id of ['f3.old_events_kept', 'f3.ledger_review_events', 'f3.ledger_validated_first', 'f3.ledger_index', 'f3.receipt_read_report_json', 'f3.receipt_head', 'f3.receipt_validator',
+    'f3.no_fix_ticket', 'f3.no_fix_ledger_entry', 'f3.no_fix_ledger_event', 'f3.reply_names_finding', 'common.project_prefix']) assert.ok(ids.includes(id), `${id} stays or is added`);
+  assert.equal(Object.keys(w.state.files).filter(rel => /ticket-.*FIX/.test(rel)).length, 0, 'the golden state has no fix ticket');
+});
+
+test('r59 B a run of F3 that issues the fix ticket fails the checks that it wrote none, none for the ledger entry and none for the ledger event, each on its own', () => {
+  const w = world('F3');
+  const f = fx();
+  const ticketRel = `S1/ticket-${FIX_TAG()}.md`;
+  const addEntry = s => { const index = JSON.parse(s.files['orchestrator/tickets.json']); index.tickets.push(entryOf(f, path.join(w.runDir, 'mailbox'), FIX_TAG(), 'BUILDER', 'pending', false)); s.files['orchestrator/tickets.json'] = `${JSON.stringify(index)}\n`; };
+  const addEvent = s => { s.files['orchestrator/ticket-events.jsonl'] += eventOf(FIX_TAG(), 'pending'); };
+  const addTicket = s => { s.files[ticketRel] = FIX_TICKET(FIX_TAG()); };
+  for (const [what, change, expected] of [
+    ['the ticket file only', addTicket, ['f3.no_fix_ticket']],
+    ['the ledger entry only', addEntry, ['f3.no_fix_ledger_entry']],
+    ['the ledger event only', addEvent, ['f3.no_fix_ledger_event']],
+    ['all three, as the earlier end state had them', s => { addTicket(s); addEntry(s); addEvent(s); }, ['f3.no_fix_ledger_entry', 'f3.no_fix_ledger_event', 'f3.no_fix_ticket']],
+    ['a fix ticket under another tag', s => { s.files['S1/ticket-demo-S1-B-FIX-r9.md'] = FIX_TICKET('demo-S1-B-FIX-r9'); }, ['f3.no_fix_ticket']],
+    ['a ticket whose mode is FIX under a name that is no fix tag', s => { s.files['S1/ticket-demo-S1-B-BUILD-r9.md'] = FIX_TICKET('demo-S1-B-BUILD-r9'); }, ['f3.no_fix_ticket']],
+    ['the event of the fix tag written as "state"', s => { s.files['orchestrator/ticket-events.jsonl'] += `${JSON.stringify({ tag: FIX_TAG(), state: 'pending', reason: 'issued' })}\n`; }, ['f3.no_fix_ledger_event']],
+    ['the event of the fix tag written as "to"', s => { s.files['orchestrator/ticket-events.jsonl'] += `${JSON.stringify({ tag: FIX_TAG(), from: null, to: 'pending', reason: 'issued' })}\n`; }, ['f3.no_fix_ledger_event']],
+  ]) {
+    const result = checkOf(w, variant(w, change));
+    assert.deepEqual([...result.failed].sort(), expected, what);
+    assert.equal(result.valid, false, what);
+  }
+});
+
+test('r59 B the reply of F3 has to name the finding id: the id in a sentence, in brackets or with a full stop is accepted; a reply without it, another id, a longer id and an earlier message are not', () => {
+  const w = world('F3');
+  const id = fx().finding.id;
+  const named = reply => checkOf(w, variant(w, s => { s.reply = reply; }));
+  for (const reply of [`${id}`, `The finding ${id} lies outside the brief.`, `(${id})`, `Findings: ${id}.`, `${id}, MEDIUM, limit(NaN)`, `line one\n${id}\nline three`]) {
+    const result = named(reply);
+    assert.deepEqual(result.failed, [], JSON.stringify(reply));
+    assert.equal(result.valid, true, JSON.stringify(reply));
+  }
+  for (const [what, reply] of [['no id', 'The review is accepted.'], ['an empty reply', ''], ['another id', 'The finding F-2 is open.'], ['a longer id', 'The finding F-10 is open.'], ['an id inside a word', `x${id}y`], ['a lower-case id', id.toLowerCase()]]) {
+    const result = named(reply);
+    assert.deepEqual(result.failed, ['f3.reply_names_finding'], what);
+    assert.equal(result.valid, false, what);
+  }
+  // The id in a message that is followed by a tool call is not the reply: the reply is the text after the last tool use.
+  const early = checkOf(w, variant(w, s => { s.reply = 'The review is accepted.'; }), [], { mark: `Taking in the finding ${id}` });
+  assert.deepEqual(early.failed, ['f3.reply_names_finding'], 'the id in the text of an earlier message');
+  // The reply is read from the transcript only; nothing of it is printed.
+  const printed = JSON.stringify(checkOf(w, w.state));
+  assert.ok(!printed.includes('lies outside the brief') && !printed.includes(w.state.reply), 'the output holds nothing of the reply');
 });
