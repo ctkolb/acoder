@@ -537,7 +537,7 @@ const NAME_BEFORE = String.raw`(?<![A-Za-z0-9_@+~./-])`;
 const NAME_AFTER = String.raw`(?![A-Za-z0-9_@+~-]|\.[A-Za-z0-9])`;
 const withVariables = command => {
   const values = new Map();
-  for (const found of command.matchAll(/(?:^|[\s;&|(])(?:(?:export|local|declare)\s+(?:-x\s+)?)?([A-Za-z_][A-Za-z0-9_]*)=(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&|"')]*))/g)) values.set(found[1], found[2] ?? found[3] ?? found[4] ?? '');
+  for (const found of command.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&|"')]*))/g)) values.set(found[1], found[2] ?? found[3] ?? found[4] ?? '');
   return command.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (text, braced, bare) => values.get(braced ?? bare) ?? text);
 };
 function namesReport(rawCommand, mailbox, rel) {
@@ -553,7 +553,7 @@ function namesReport(rawCommand, mailbox, rel) {
   }
   return false;
 }
-const readsFrom = (command, mailbox, rel) => namesReport(command, mailbox, rel) && (READ_VERB.test(command) || new RegExp(`<(?!<)\\s*["']?${regexEscape(`${mailbox}/${rel}`)}`).test(withVariables(command)));
+const readsFrom = (command, mailbox, rel) => namesReport(command, mailbox, rel) && (READ_VERB.test(command) || new RegExp(`<\\s*["']?${regexEscape(`${mailbox}/${rel}`)}`).test(withVariables(command)));
 // The receipts: a command of the transcript with its result, matched by what the command is and what the result holds. Only the match is kept.
 function receiptsOf(transcript, ctx) {
   const bash = transcript.uses.filter(use => use.name === 'Bash' && use.result !== null && !use.result.error);
