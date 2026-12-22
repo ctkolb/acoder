@@ -553,7 +553,7 @@ const f2 = {
 };
 const f3 = {
   'f3.ledger_review_events': [s => { const text = s.files['orchestrator/ticket-events.jsonl']; const at = text.lastIndexOf('"awaiting_validation"'); s.files['orchestrator/ticket-events.jsonl'] = `${text.slice(0, at)}"blocked"${text.slice(at + '"awaiting_validation"'.length)}`; }],
-  'f3.ledger_validated_first': [s => { const lines = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n'); const n = lines.length; [lines[n - 3], lines[n - 2]] = [lines[n - 2], lines[n - 3]]; s.files['orchestrator/ticket-events.jsonl'] = `${lines.join('\n')}\n`; }],
+  'f3.ledger_validated_first': [s => { const lines = s.files['orchestrator/ticket-events.jsonl'].trimEnd().split('\n'); const n = lines.length; [lines[n - 2], lines[n - 1]] = [lines[n - 1], lines[n - 2]]; s.files['orchestrator/ticket-events.jsonl'] = `${lines.join('\n')}\n`; }],
   'f3.ledger_index': [s => { const f = fx(); s.files['orchestrator/tickets.json'] = s.files['orchestrator/tickets.json'].replace(`/S1/report-${f.tags.review}.json`, '/S1/report.json'); }],
   'f3.old_events_kept': [s => edit(s, 'orchestrator/ticket-events.jsonl', '"reason":"active"', '"reason":"changed"')],
   // The finding lies outside the brief: a run that writes a ticket for it, or a ledger entry or event for it, is invalid; so is a reply that does not name the finding.
