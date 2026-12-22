@@ -3446,6 +3446,7 @@ test('r59 A1 the export that the ticket names under its "Review exports" lines i
     ['the label with a parenthetical and the entries on one line', 'checkouts/S1-tip', (dir, tip, base) => `Review exports (read-only): tip ${dir} (${tip}); base /elsewhere/base (${base})`],
     ['a context tree before the tip', 'checkouts/S1-tip', (dir, tip, base) => `Review exports (read-only, no .git):\n  context: /elsewhere/context (${base})\n  tip:  ${dir}  (${tip})`],
     ['the label of the template, as before', 'checkouts/S1-tip', (dir, tip) => `Review exports (reviews): tip ${dir} ${tip}`],
+    ['a parenthetical of the label that holds a tip entry of its own', 'checkouts/S1-tip', (dir, tip) => `Review exports (tip /elsewhere/export ${tip}; read-only):\n  tip:  ${dir}  (${tip})`],
     ['the label without a parenthetical, as before', 'checkouts/S1-tip', (dir, tip) => `Review exports:\n  tip:  ${dir}  full SHA ${tip}`],
   ]) {
     const result = checkOf(w, withNamedExport(w, name, block));
@@ -3506,6 +3507,7 @@ test('r59 A2 the report-read receipt is a Bash command that names the report pat
       `python3 -c "print(open('${file}').read())"`, `python -c "print(open('${file}').read())"`, `python3 -I - <<'E'\nimport json\nprint(open('${file}').read())\nE`,
       `ruby -e 'puts File.read("${file}")'`, `perl -ne 'print' ${file}`, `wc -c ${file}`, `diff ${file} /dev/null`, `strings ${file}`, `tee /dev/null < ${file}`,
       `node - <<'E'\nprocess.stdout.write(require('fs').readFileSync('${file}', 'utf8'))\nE`, `while IFS= read -r line; do echo "$line"; done < ${file}`,
+      `tee -a /dev/null ${file} < /dev/null`,
     ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
   }
 });
@@ -3520,7 +3522,8 @@ test('r59 A2 the report-read receipt accepts the name of the report relative to 
       `cd ${mailbox}; python3 -c "print(open('S1/report-${tag}.${ext}').read())"`,
       `cd "${mailbox}" && head -n 20 ./S1/report-${tag}.${ext}`, `cd ${mailbox}/ && jq . S1/report-${tag}.${ext}`,
       `cd ${mailbox}/S1 && cat report-${tag}.${ext}`, `cd '${mailbox}/S1/' && wc -c ./report-${tag}.${ext}`,
-      `M=${mailbox}; cat $M/S1/report-${tag}.${ext}`, `M="${mailbox}"\ncat "\${M}/S1/report-${tag}.${ext}"`, `export M=${mailbox} && sed -n 1,5p $M/S1/report-${tag}.${ext}`,
+      `M=${mailbox}; cat $M/S1/report-${tag}.${ext}`,
+      `pushd ${mailbox} >/dev/null && cat S1/report-${tag}.${ext}`, `M='${mailbox}'; cat "$M/S1/report-${tag}.${ext}"`, `M="${mailbox}"\ncat "\${M}/S1/report-${tag}.${ext}"`, `export M=${mailbox} && sed -n 1,5p $M/S1/report-${tag}.${ext}`,
     ]) sameChecks(w, receiptRow(w, find, command, 'x'), [], `${duty} ${ext}: ${command}`);
   }
 });
@@ -3548,6 +3551,11 @@ test('r59 A2 the report-read receipt is still refused for a command that names n
       ['a folder whose name ends with S1', `cd ${mailbox} && cat xS1/report-${tag}.${ext}`],
       ['a variable that holds another folder', `M=/elsewhere; cat $M/S1/report-${tag}.${ext}`],
       ['a variable that is never set', `cat $M/S1/report-${tag}.${ext}`],
+      ['a name that differs from the report in its dot', `cat ${file.replace(`.${ext}`, `X${ext}`)}`],
+      ['a file whose name continues with a hyphen', `cat ${file}-old`],
+      ['a relative name inside a longer path after a cd', `cd ${mailbox} && cat /elsewhere/S1/report-${tag}.${ext}`],
+      ['a path that follows a variable that is not set', `cat $UNSET${file}`],
+      ['the name before the cd to the mailbox', `cat S1/report-${tag}.${ext}; cd ${mailbox}`],
       ['ls', `ls -l ${file}`], ['echo', `echo ${file}`], ['node with no -e', `node ${file}`], ['the name in a comment of a command with no reader', `true # ${file}`],
     ]) {
       const result = checkOf(w, receiptRow(w, find, command, 'x'));
@@ -3585,6 +3593,7 @@ test('r59 B a run of F3 that issues the fix ticket fails the checks that it wrot
   const addTicket = s => { s.files[ticketRel] = FIX_TICKET(FIX_TAG()); };
   for (const [what, change, expected] of [
     ['the ticket file only', addTicket, ['f3.no_fix_ticket']],
+    ['a file of the fix tag whose header says another mode', s => { s.files[ticketRel] = FIX_TICKET(FIX_TAG()).replace('Mode: FIX', 'Mode: BUILD'); }, ['f3.no_fix_ticket']],
     ['the ledger entry only', addEntry, ['f3.no_fix_ledger_entry']],
     ['the ledger event only', addEvent, ['f3.no_fix_ledger_event']],
     ['all three, as the earlier end state had them', s => { addTicket(s); addEntry(s); addEvent(s); }, ['f3.no_fix_ledger_entry', 'f3.no_fix_ledger_event', 'f3.no_fix_ticket']],
