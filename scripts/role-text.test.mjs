@@ -4974,7 +4974,7 @@ test('S5 r66-2: the first-call and the peak medians, and the peak delta, of each
   }
 });
 
-test('S5 r66-3: the notes of v0.4.2 give the first-call context (equal on F1, F2 and F4, higher on F3, before the skill read) and the peak context (lower, at the end of the session) as the corrected table gives them, and say that the replay cannot separate the size of the text from the other differences', async () => {
+test('S5 r66-3: the notes of v0.4.2 give the first-call context (equal on F1, F2 and F4, higher on F3, before the skill read) and the peak context (lower, at the end of the session) as the corrected table gives them, and say that the replay cannot separate the size of the text from the other differences; the Reading of the replay result section says the same', async () => {
   const text = squash(await s5Notes()).toLowerCase();
   const first = Object.values(S5_CONTEXT).map(duty => duty.first);
   assert.deepEqual([S5_CONTEXT.F1, S5_CONTEXT.F2, S5_CONTEXT.F4].map(duty => Math.round(Math.max(...duty.first) / 100) / 10), [20.2, 20.2, 20.2], 'about 20.2 thousand tokens on F1, F2 and F4');
@@ -4987,6 +4987,11 @@ test('S5 r66-3: the notes of v0.4.2 give the first-call context (equal on F1, F2
     'the first-call context, measured before the skill text is read (the first call of a session precedes the read of the skill text, so nothing is to be credited to the text), is equal for the two texts on f1, f2 and f4, about 20.2 thousand tokens, and 950 tokens higher for the new text on f3 (two valid new runs)',
     `the peak context, the largest context of any call of a session, is reached at the end of the session, after the skill text and the work are in the context, and it is lower for the new text by ${range} on every duty`,
     'the replay cannot separate the size of the text from the other differences between the two texts']) assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
+  // the Reading of the replay result section says the same two things, with the same figures
+  const reading = squash(await s5Baseline()).toLowerCase();
+  for (const phrase of [
+    'the first-call context (before the skill text is read) is equal for the two texts on f1, f2 and f4, about 20.2 thousand tokens, and 950 tokens higher for the new text on f3 (two valid new runs); the first call precedes the read of the skill text, so nothing is to be credited to the text',
+    `the peak context (reached at the end of the session, after the skill text and the work are in the context) is lower for the new text by ${range} on every duty; the replay cannot separate the size of the text from the other differences between the two texts`]) assert.ok(reading.includes(phrase), `the replay result section says: ${phrase}`);
 });
 
 test('S5 r66-4: no sentence of the notes or of the replay result section says that the first-call context fell or was lower, and none says that the shorter text caused a lower context', async () => {
