@@ -4952,8 +4952,7 @@ test('S5 r66-1: the replay result section names both figures, says that the firs
   const text = squash(section5).toLowerCase();
   for (const phrase of ['first-call context', 'peak context',
     'the first call of a session precedes the read of the skill text, so nothing is to be credited to the text',
-    'the peak context is the largest context of any call of the session',
-    'reached at the end of the session, after the skill text and the work are in the context']) assert.ok(text.includes(phrase), `the section says: ${phrase}`);
+    'the peak context is the largest context of any call of the session, and it is reached at the end of the session, after the skill text and the work are in the context']) assert.ok(text.includes(phrase), `the section says: ${phrase}`);
   const header = section5.split('\n').find(line => line.startsWith('| duty |'));
   assert.ok(header, 'the per-duty table has its header');
   const cells = header.split('|').map(cell => cell.trim());
