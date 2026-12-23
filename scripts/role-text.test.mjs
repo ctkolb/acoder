@@ -4830,7 +4830,7 @@ test('S5 V-4: README.md and project-block.md hold no sentence on the turn budget
 });
 
 const S5_RUN_ROW = /^\| (F[1-4]-(?:old|new)-[1-3]) \| (old|new) \| (yes|NO \([^)]*\)) \| (\d+) \| (\d+) \| (\d+) \|$/gm;
-const S5_DUTY_ROW = /^\| (F[1-4]) \| (\d)\/(\d) \| ([\d.]+)\/([\d.]+) \| (NOT_HIGHER|IMPROVED|INCONCLUSIVE|NO_RESULT) \| ([\d.]+) \| (NOT_HIGHER|IMPROVED|INCONCLUSIVE|NO_RESULT) \| ([\d.]+)\/([\d.]+) \|$/gm;
+const S5_DUTY_ROW = /^\| (F[1-4]) \| (\d)\/(\d) \| ([\d.]+)\/([\d.]+) \| (NOT_HIGHER|IMPROVED|INCONCLUSIVE|NO_RESULT) \| ([\d.]+) \| (NOT_HIGHER|IMPROVED|INCONCLUSIVE|NO_RESULT) \| ([\d.]+)\/([\d.]+) \| ([\d.]+)\/([\d.]+) \| (-[\d.]+) \|$/gm;
 const s5Median = values => {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = sorted.length >> 1;
@@ -4933,4 +4933,78 @@ test('S5 V-2 (r64): the known limit paragraph says that L-30 stands, and every l
   const named = [...new Set(squash(notes).match(/\bL-\d+\b/g))];
   assert.ok(named.length >= 7, 'the notes name L-30 to L-36');
   for (const id of named) if (id !== 'L-36') assert.ok(limits.includes(`\n## ${id}:`), `${id} is named in the notes and is no heading of accepted-limits.md`);
+});
+
+// ---- v0.4.2, S5, B1 fix (r66, finding F1 of the review r65): the first-call context and the peak context are two figures; each use of the word says which ----
+// The figures are those of the corrected table of the orchestrator (replay-table-rev2.md): copied, none computed from the runs. first = before the skill text is read; peak = the largest context of any call of the session.
+const S5_CONTEXT = {
+  F1: { first: [20206, 20206], peak: [77077, 73397], delta: -3680 },
+  F2: { first: [20201, 20203], peak: [80189, 75343], delta: -4846 },
+  F3: { first: [20206, 21156.5], peak: [79714, 75325.5], delta: -4388.5 },
+  F4: { first: [20206, 20204], peak: [84056, 80087], delta: -3969 },
+};
+const s5Thousands = number => String(number).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const s5Sentences = text => text.split(/\n|[.;]\s+/).map(part => squash(part).trim()).filter(Boolean);
+const s5Both = async () => [['the notes of v0.4.2', await s5Notes()], ['the replay result section', await s5Baseline()]];
+
+test('S5 r66-1: the replay result section names both figures, says that the first call precedes the read of the skill text, and says that the peak is reached at the end of the session', async () => {
+  const section5 = await s5Baseline();
+  const text = squash(section5).toLowerCase();
+  for (const phrase of ['first-call context', 'peak context',
+    'the first call of a session precedes the read of the skill text, so nothing is to be credited to the text',
+    'the peak context is the largest context of any call of the session',
+    'reached at the end of the session, after the skill text and the work are in the context']) assert.ok(text.includes(phrase), `the section says: ${phrase}`);
+  const header = section5.split('\n').find(line => line.startsWith('| duty |'));
+  assert.ok(header, 'the per-duty table has its header');
+  const cells = header.split('|').map(cell => cell.trim());
+  assert.ok(cells.some(cell => cell.startsWith('first-call context old/new') && cell.includes('before the skill read')), 'a column of the first-call context, before the skill read');
+  assert.ok(cells.some(cell => cell.startsWith('peak context old/new') && cell.includes('the largest context of a call of the session')), 'a column of the peak context');
+  assert.ok(cells.includes('peak delta'), 'a column of the peak delta');
+});
+
+test('S5 r66-2: the first-call and the peak medians, and the peak delta, of each duty in the replay result section equal the corrected table', async () => {
+  const duties = [...(await s5Baseline()).matchAll(S5_DUTY_ROW)];
+  assert.deepEqual(duties.map(row => row[1]), ['F1', 'F2', 'F3', 'F4'], 'one row for each duty, with both context columns');
+  for (const row of duties) {
+    const want = S5_CONTEXT[row[1]];
+    assert.deepEqual([Number(row[9]), Number(row[10])], want.first, `${row[1]}: the first-call context old/new`);
+    assert.deepEqual([Number(row[11]), Number(row[12])], want.peak, `${row[1]}: the peak context old/new`);
+    assert.equal(Number(row[13]), want.delta, `${row[1]}: the peak delta`);
+    assert.equal(want.peak[1] - want.peak[0], want.delta, `${row[1]}: the delta is the difference of the two peak medians`);
+  }
+});
+
+test('S5 r66-3: the notes of v0.4.2 give the first-call context (equal on F1, F2 and F4, higher on F3, before the skill read) and the peak context (lower, at the end of the session) as the corrected table gives them, and say that the replay cannot separate the size of the text from the other differences', async () => {
+  const text = squash(await s5Notes()).toLowerCase();
+  const first = Object.values(S5_CONTEXT).map(duty => duty.first);
+  assert.deepEqual([S5_CONTEXT.F1, S5_CONTEXT.F2, S5_CONTEXT.F4].map(duty => Math.round(Math.max(...duty.first) / 100) / 10), [20.2, 20.2, 20.2], 'about 20.2 thousand tokens on F1, F2 and F4');
+  assert.equal(Math.floor(S5_CONTEXT.F3.first[1] - S5_CONTEXT.F3.first[0]), 950, 'F3: 950 tokens higher for the new text');
+  assert.equal(first.length, 4);
+  const deltas = Object.values(S5_CONTEXT).map(duty => -duty.delta);
+  const range = `${s5Thousands(Math.floor(Math.min(...deltas)))} to ${s5Thousands(Math.floor(Math.max(...deltas)))} tokens`;
+  assert.equal(range, '3,680 to 4,846 tokens', 'the range of the peak delta from the table');
+  for (const phrase of [
+    'the first-call context, measured before the skill text is read (the first call of a session precedes the read of the skill text, so nothing is to be credited to the text), is equal for the two texts on f1, f2 and f4, about 20.2 thousand tokens, and 950 tokens higher for the new text on f3 (two valid new runs)',
+    `the peak context, the largest context of any call of a session, is reached at the end of the session, after the skill text and the work are in the context, and it is lower for the new text by ${range} on every duty`,
+    'the replay cannot separate the size of the text from the other differences between the two texts']) assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
+});
+
+test('S5 r66-4: no sentence of the notes or of the replay result section says that the first-call context fell or was lower, and none says that the shorter text caused a lower context', async () => {
+  for (const [where, part] of await s5Both()) {
+    for (const sentence of s5Sentences(part)) {
+      if (/first[- ]call|start context/i.test(sentence)) assert.doesNotMatch(sentence, /\b(?:fell|falls?|lower|lowered|drop|dropped|smaller|reduced|decreased?|improved)\b/i, `${where}: a first-call sentence says it is lower: ${sentence}`);
+      if (/\bcontext\b/i.test(sentence)) {
+        assert.doesNotMatch(sentence, /\b(?:shorter|smaller|new|reduced) (?:skill )?text\b[^.;]*\b(?:caused|causes|lowered|lowers|reduced|reduces|explains|brought)\b/i, `${where}: the text is said to cause the context: ${sentence}`);
+        assert.doesNotMatch(sentence, /\b(?:because of|due to|thanks to|caused by|owing to)\b[^.;]*\b(?:shorter|smaller|size of the)\b/i, `${where}: the context is credited to the size of the text: ${sentence}`);
+      }
+    }
+  }
+});
+
+test('S5 r66-5: every use of "context" in the notes and in the replay result section says which figure it is, the first-call context or the peak context (context growth and the context rows of the baseline are other things)', async () => {
+  for (const [where, part] of await s5Both()) {
+    const uses = s5Sentences(part).filter(sentence => /\bcontext\b/i.test(sentence.replace(/\bcontext (?:growth|rows?)\b/gi, '')));
+    for (const sentence of uses) assert.ok(/first-call context|peak context/i.test(sentence), `${where}: a context without its label: ${sentence}`);
+    assert.ok(uses.length >= 2, `${where} gives the context figure, first-call and peak`);
+  }
 });
