@@ -4917,3 +4917,20 @@ test('S5 V-7: docs/ci.md has one paragraph that names the runner, and it says th
   assert.ok(paragraphs[0].includes('The owner starts the real runs (the pilot of F1 and the 24 runs, both in S5)'), 'the owner started the pilot and the runs in S5');
   assert.ok(!paragraphs[0].includes('the pilot in S1'), 'the pilot was not in S1');
 });
+
+// v0.4.2, S5, B1 (r64), after the mutants of the pins: three rows survived because the text they remove also stands elsewhere in the notes. These pins read the part where the text must stand.
+test('S5 V-1 (r64): the caveats of L-35 stand in the turn budget part of the notes, where the line and its figures are described', async () => {
+  const part = squash(section(await s5Notes(), '\nThe turn budget (S4, D6)', '\nNot in this release'));
+  assert.notEqual(part, '', 'the notes have the part "The turn budget (S4, D6)"');
+  for (const caveat of ['the model\'s own and approximate', 'after an in-place compaction the line of a ticket can appear a second time', 'L-35']) assert.ok(part.includes(caveat), `the turn budget part says: ${caveat}`);
+});
+
+test('S5 V-2 (r64): the known limit paragraph says that L-30 stands, and every limit that the notes name is a heading of accepted-limits.md, except L-36, which the close of S5 records', async () => {
+  const notes = await s5Notes();
+  const known = squash(section(notes, '\nKnown limit:', '\nAccepted limits:'));
+  assert.ok(known.includes('`npm run check:container`') && known.includes('L-30 stands'), 'the known limit paragraph names the container gate and says that L-30 stands');
+  const limits = await read('docs/accepted-limits.md');
+  const named = [...new Set(squash(notes).match(/\bL-\d+\b/g))];
+  assert.ok(named.length >= 7, 'the notes name L-30 to L-36');
+  for (const id of named) if (id !== 'L-36') assert.ok(limits.includes(`\n## ${id}:`), `${id} is named in the notes and is no heading of accepted-limits.md`);
+});
