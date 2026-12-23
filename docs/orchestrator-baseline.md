@@ -249,14 +249,14 @@ Calls are the distinct assistant messages of the transcript. Tokens are input pl
 
 ### Per duty
 
-Turns (calls) and cost are reported separately, each with its median and its verdict. The verdict follows the comparison rule of `docs/ci.md`: a new median above the old one is INCONCLUSIVE, a new maximum below the old minimum is IMPROVED, otherwise NOT_HIGHER, and a cell with fewer than three valid runs has no result (NO_RESULT). The medians and the valid counts are those of the valid runs of the table above. The first-call context is measured before the skill text is read (the first call of a session precedes the read), so it shows the context that each session started with; it is not a claim that the shorter text caused the difference.
+Turns (calls) and cost are reported separately, each with its median and its verdict. The verdict follows the comparison rule of `docs/ci.md`: a new median above the old one is INCONCLUSIVE, a new maximum below the old minimum is IMPROVED, otherwise NOT_HIGHER, and a cell with fewer than three valid runs has no result (NO_RESULT). The medians and the valid counts are those of the valid runs of the table above. The first-call context is the context of the first call of a session, measured before the skill text is read: the first call of a session precedes the read of the skill text, so nothing is to be credited to the text. The peak context is the largest context of any call of the session, and it is reached at the end of the session, after the skill text and the work are in the context.
 
-| duty | valid old/new | calls median old/new | calls verdict | cost new in percent of old | cost verdict | first-call context old/new (tokens, before the skill read) |
-|---|---|---|---|---|---|---|
-| F1 | 3/3 | 7/7 | NOT_HIGHER | 96.8 | NOT_HIGHER | 77077/73397 |
-| F2 | 3/3 | 8/8 | NOT_HIGHER | 96.3 | IMPROVED | 80189/75343 |
-| F3 | 3/2 | 7/8.5 | NO_RESULT | 95.6 | NO_RESULT | 79714/75325.5 |
-| F4 | 3/3 | 12/10 | NOT_HIGHER | 104.1 | INCONCLUSIVE | 84056/80087 |
+| duty | valid old/new | calls median old/new | calls verdict | cost new in percent of old | cost verdict | first-call context old/new (tokens, before the skill read) | peak context old/new (tokens, the largest context of a call of the session) | peak delta |
+|---|---|---|---|---|---|---|---|---|
+| F1 | 3/3 | 7/7 | NOT_HIGHER | 96.8 | NOT_HIGHER | 20206/20206 | 77077/73397 | -3680 |
+| F2 | 3/3 | 8/8 | NOT_HIGHER | 96.3 | IMPROVED | 20201/20203 | 80189/75343 | -4846 |
+| F3 | 3/2 | 7/8.5 | NO_RESULT | 95.6 | NO_RESULT | 20206/21156.5 | 79714/75325.5 | -4388.5 |
+| F4 | 3/3 | 12/10 | NOT_HIGHER | 104.1 | INCONCLUSIVE | 20206/20204 | 84056/80087 | -3969 |
 
 ### Per ticket
 
@@ -268,6 +268,8 @@ Per ticket (denominator 2; F4 outside the mean): calls 11 old, 11.75 new (+6.8 p
 
 - Turns and cost are reported separately. Calls: the medians are equal on F1 and F2, lower on F4, and higher on F3 (8.5 against 7, on two valid new runs against three old ones, so without a verdict); per ticket they rose by 6.8 percent, driven by F3, where the two valid new runs made 7 and 10 calls and the three old runs 6, 7 and 8.
 - Cost: lower on F1, F2 (IMPROVED) and F3 (no verdict), higher on F4 (inconclusive); per ticket 96.2 percent of old.
+- The first-call context (before the skill text is read) is equal for the two texts on F1, F2 and F4, about 20.2 thousand tokens, and 950 tokens higher for the new text on F3 (two valid new runs); the first call precedes the read of the skill text, so nothing is to be credited to the text.
+- The peak context (reached at the end of the session, after the skill text and the work are in the context) is lower for the new text by 3,680 to 4,846 tokens on every duty; the replay cannot separate the size of the text from the other differences between the two texts.
 - Every increase is stated: calls per ticket +6.8 percent; the cost of F4 above old; the calls of F3 above old on two valid new runs against three old.
 - The replay did not demonstrate savings from the smaller text, and it cannot separate size from the other differences between the two texts (the texts differ in more than size: the rare-path parts moved to reference files, five duplicated rules removed and the turn budget paragraph added). The text is not cut to a word count.
 - Disclosure: five runs (F4-old-1, F4-new-1, F4-new-2, F4-new-3 and F3-old-3) were judged invalid by the end-state checks of the runner when they ran and valid by the corrected checks, re-evaluated read-only on the stored run folders; the original records are kept unchanged.
