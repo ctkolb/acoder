@@ -195,3 +195,85 @@ The re-measure of D7 replays four orchestrator duties on the v0.4.1 text and on 
 Replay fixture manifest (sha256 of MANIFEST.sha256): 28dd81fe79a2d388432350dea4b226fa562d82379688b6adf6c8620a8f222499
 
 Replay parameters: model claude-sonnet-5-5, effort medium, tool claude 2.1.345 (Claude Code), 3 runs per cell (4 duties, 2 texts, 3 runs: 24 sessions), order old, new, old, new, old, new for each duty.
+
+## Replay result
+
+The replay of D7 (v0.4.2, stage S5): four orchestrator duties run on the v0.4.1 text and on the v0.4.2 text, three runs of each duty on each text, 24 sessions in all, started by the owner and ended on 2026-12-22. The figures below are quoted from the orchestrator's table of the 24 run records; none is computed here. Cost is given as new in percent of old and never as an amount (the cost is the list-price equivalent of the tokens at the price file of the baseline, hash `fa98228a9346ba04535189b3a870702e87d019c86688509a8df8b2f6d4b6c570`); the exact figures stay in the owner's mailbox.
+
+D7 status: BLOCKED. D7 is not written as met. Blocker: invalid_run:F3-new-2. The cost of F4 is inconclusive (inconclusive F4 cost: the median is above the old one, 104.1 percent of old). The owner accepts the result as an accepted limit (recorded as L-36 in [accepted-limits.md](accepted-limits.md)); the acceptance does not make D7 met.
+
+- Missing cells: none.
+- Invalid cells: F3-new-2 (end_state:f3.ledger_review_events: the session left the review report at awaiting_validation and asked the owner; this is the behavior of the session, not a defect of the fixture).
+- Unpriced cells: none.
+- F3 has three valid old runs and two valid new runs, so no comparison of F3 is made (NO_RESULT for calls and for cost).
+
+### Identity of the 24 runs
+
+- Model, effort and tool: all 24 sessions ran claude-sonnet-5-5 only (no other model in any run), effort medium, tool 2.1.345 (Claude Code).
+- Old text (v0.4.1): commit `62c629d93ea239d25737d61a3d8d2132f09733bd`, skill tree `f448d70c7d967f7c05c15fa25e4fbdfe5fd0d771`; digest f448d70c (12 runs).
+- New text (v0.4.2): commit `5749729ac49ac67f1dfab8f786d5d8c4d70886ec`, skill tree `09dcea3884553294db32f13bba9ce39d69f94b1c`; digest 09dcea38 (12 runs). The skill tree at the tip of the release branch is the same tree.
+- Runner manifest (sha256 of MANIFEST.sha256) recorded in all 24 records: `043562d65a4a6eba52484d644f5212fe29703740754beb3a8b4871ba25bec897` (one manifest for all 24 runs).
+- The end-state checks of the runner were corrected after the runs; the tracked manifest of the corrected runner and fixture is the one in the line "Replay fixture manifest" above (`28dd81fe79a2d388432350dea4b226fa562d82379688b6adf6c8620a8f222499`), and the corrected checks were run read-only on the stored run folders.
+- The client's own turn count of a run is informational; the count of calls of the transcript stands (owner rule; one resolution covers the 23 valid runs where the two counts differ).
+
+### The 24 runs
+
+Calls are the distinct assistant messages of the transcript. Tokens are input plus output plus cache write, and cache read, summed over the run. The column valid is the result of the corrected checks.
+
+| run id | text | valid | calls | input+output+cache write tokens | cache read tokens |
+|---|---|---|---|---|---|
+| F1-old-1 | old | yes | 6 | 69801 | 277680 |
+| F1-new-1 | new | yes | 9 | 66782 | 386455 |
+| F1-old-2 | old | yes | 7 | 70007 | 352398 |
+| F1-new-2 | new | yes | 6 | 64592 | 262396 |
+| F1-old-3 | old | yes | 7 | 71225 | 353230 |
+| F1-new-3 | new | yes | 7 | 67593 | 289944 |
+| F2-old-1 | old | yes | 7 | 74686 | 359746 |
+| F2-new-1 | new | yes | 8 | 70061 | 408499 |
+| F2-old-2 | old | yes | 8 | 72962 | 432084 |
+| F2-new-2 | new | yes | 8 | 70048 | 410375 |
+| F2-old-3 | old | yes | 9 | 75218 | 512823 |
+| F2-new-3 | new | yes | 8 | 68627 | 407456 |
+| F3-old-1 | old | yes | 7 | 72773 | 363322 |
+| F3-new-1 | new | yes | 7 | 67320 | 341599 |
+| F3-old-2 | old | yes | 8 | 74095 | 442738 |
+| F3-new-2 | new | NO (end_state:f3.ledger_review_events) | 7 | 67062 | 339952 |
+| F3-old-3 | old | yes | 6 | 71550 | 283428 |
+| F3-new-3 | new | yes | 10 | 69111 | 466382 |
+| F4-old-1 | old | yes | 7 | 78993 | 365820 |
+| F4-new-1 | new | yes | 10 | 76966 | 582815 |
+| F4-old-2 | old | yes | 15 | 84485 | 896003 |
+| F4-new-2 | new | yes | 11 | 74334 | 646039 |
+| F4-old-3 | old | yes | 12 | 57227 | 495887 |
+| F4-new-3 | new | yes | 9 | 76186 | 500752 |
+
+### Per duty
+
+Turns (calls) and cost are reported separately, each with its median and its verdict. The verdict follows the comparison rule of `docs/ci.md`: a new median above the old one is INCONCLUSIVE, a new maximum below the old minimum is IMPROVED, otherwise NOT_HIGHER, and a cell with fewer than three valid runs has no result (NO_RESULT). The medians and the valid counts are those of the valid runs of the table above. The first-call context is measured before the skill text is read (the first call of a session precedes the read), so it shows the context that each session started with; it is not a claim that the shorter text caused the difference.
+
+| duty | valid old/new | calls median old/new | calls verdict | cost new in percent of old | cost verdict | first-call context old/new (tokens, before the skill read) |
+|---|---|---|---|---|---|---|
+| F1 | 3/3 | 7/7 | NOT_HIGHER | 96.8 | NOT_HIGHER | 77077/73397 |
+| F2 | 3/3 | 8/8 | NOT_HIGHER | 96.3 | IMPROVED | 80189/75343 |
+| F3 | 3/2 | 7/8.5 | NO_RESULT | 95.6 | NO_RESULT | 79714/75325.5 |
+| F4 | 3/3 | 12/10 | NOT_HIGHER | 104.1 | INCONCLUSIVE | 84056/80087 |
+
+### Per ticket
+
+T1 is a build (F1 and F2), T2 is a review (F3); the denominator is 2, and F4 (the stage close) is outside the mean.
+
+Per ticket (denominator 2; F4 outside the mean): calls 11 old, 11.75 new (+6.8 percent); cost new in percent of old 96.2.
+
+### Reading
+
+- Turns and cost are reported separately. Calls: the medians are equal on F1 and F2, lower on F4, and higher on F3 (8.5 against 7, on two valid new runs against three old ones, so without a verdict); per ticket they rose by 6.8 percent, driven by F3, where the two valid new runs made 7 and 10 calls and the three old runs 6, 7 and 8.
+- Cost: lower on F1, F2 (IMPROVED) and F3 (no verdict), higher on F4 (inconclusive); per ticket 96.2 percent of old.
+- Every increase is stated: calls per ticket +6.8 percent; the cost of F4 above old; the calls of F3 above old on two valid new runs against three old.
+- The replay did not demonstrate savings from the smaller text, and it cannot separate size from the other differences between the two texts (the texts differ in more than size: the rare-path parts moved to reference files, five duplicated rules removed and the turn budget paragraph added). The text is not cut to a word count.
+- Disclosure: five runs (F4-old-1, F4-new-1, F4-new-2, F4-new-3 and F3-old-3) were judged invalid by the end-state checks of the runner when they ran and valid by the corrected checks, re-evaluated read-only on the stored run folders; the original records are kept unchanged.
+
+### Not measured by this replay
+
+- NOT measured: context growth over a long session.
+- NOT measured: cache rewrites after idle waits.
+- Not checked: other duties and paths (PREPARE, SPEC, SURVEY, CONFIRM_FIX, a stage with a HIGH tier, process dispatch, container dispatch, the provider filter, notifications); the turn budget line in real use; another model, effort or tool version; a small change (three runs per cell); the real orchestrator sessions of v0.4.2; a bill.
