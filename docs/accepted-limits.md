@@ -137,3 +137,27 @@ The BUILD of stage B started before a contract review had accepted the plan shee
 ## L-30: the container gate did not give 129 of 129 on the release host (v0.4.0, D-85)
 
 The container gate (`npm run check:container`) did not give 129 of 129 on the release host: 126 to 128 of 129 at its default concurrency, on the v0.3.1 tag as well. The launcher files are the same as in v0.3.1, and each failing test passes when run alone. The owner accepted this for the closure of v0.4.0 on 2026-12-13. It is a candidate for the container items of v0.5.0.
+
+## L-31: the token estimate of the skill text is null on the real data (v0.4.2, D-91)
+
+No load of the skill text is eligible under the approved rule, so the token estimate is null on the real data. D1's skill size is given as bytes and words exactly. Reviewed for v0.4.2 (D-91).
+
+## L-32: the v0.3.1 context row of the baseline holds an early orchestrator session in its "pre" bucket (v0.4.2, D-91)
+
+The v0.3.1 context row of the baseline holds an early orchestrator session of 151 calls in its "pre" bucket, because the window of v0.3.1 starts at its first call. v0.3.1 is a context row, not the baseline.
+
+## L-33: the last two fixes of the replay reader were not confirmed by a second review (v0.4.2, D-91)
+
+The last two fixes of the replay reader (reading numbers from their source text, and the reserved placeholder for unknown models) were checked by the orchestrator's own gates and the reviewer's saved tests, and not by a second review (owner decision of 2026-12-19). The reader is used only in S5, where the orchestrator recomputes D7 from the raw per-run records as well.
+
+## L-34: the first code review of S2 was incomplete (v0.4.2, D-92)
+
+The first code review of S2 was incomplete: its own mutation rows were INVALID by the neutral-control trap of the runner, the tip suite was interrupted, the base suite was not run, and the red commits and an independent byte reconstruction were not checked. The owner accepted it as the first review (2026-12-20); the orchestrator reran the gate, the builder's mutation file and the tracked rows at the closing commit, and the second review (complete) covered the final behavior, but no second reviewer repeated the first review's unchecked items.
+
+## L-35: the turn budget count is approximate and a line can repeat after compaction (v0.4.2, D-94)
+
+The count of the turn budget is the model's own and approximate; after an in-place compaction a ticket's line can appear a second time; the line is information only and moves no gate. Reviewed for v0.4.2 (D-94).
+
+## L-36: the replay of S5 blocks D7, and its runner has known leniencies and unreviewed last fixes (v0.4.2, D-95)
+
+(1) D7 is BLOCKED and not met (one invalid cell, F3-new-2, and the cost of F4 inconclusive) and is accepted as it stands, with its figures as information; no second sequence; the five runs re-evaluated by the corrected checks are disclosed in the docs. (2) Leniencies of the end-state checks of the replay runner, not reported again (owner decisions of 2026-12-21 and 2026-12-22): a ledger event of F2 and F3 with a revision of 1, null or the string "0" is accepted; a nested parenthetical of a ticket label is refused though the template has none, and an allowed-files label with a parenthetical counts as stating the forbidden scope; a tree receipt accepts a diff between two commits, a report read accepts a .bak sibling, and a failed read counts; "Open findings: F-1 (accepted limits not yet recorded: none)" passes; a pilot record mixed into a records file would fill a cell, and a second --duty without a value exits 2 and not 6; the chronology predicates through before accept conflicting to and state events while the membership checks refuse them; the tip SHA match of the export checks is loose. (3) The last fixes of the runner (r61, r62, r63) and the last docs fix (r68) had no independent review, by the owner's decision: they were confirmed by the gate, the whole mutants files rerun by the orchestrator and the real runs. (4) The fixture's note on the tickets still says that F3 writes the FIX ticket, though the F3 end-state now asks for no FIX ticket (the finding is outside the brief); the note is not edited because it is part of the manifest.

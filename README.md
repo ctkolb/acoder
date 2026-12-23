@@ -196,7 +196,7 @@ At the end the orchestrator writes a wrap-up in plain language: for ROADMAP runs
 ## Troubleshooting
 
 - *Tag mismatch or "stop and report":* the pointer, the card and the ticket header must agree. Ask the orchestrator to reissue the ticket (a new `rN`).
-- *Orchestrator cannot load the directed module:* check that the complete `acoder-orchestrator` folder, including `references/directed.md`, is installed.
+- *Orchestrator cannot load the directed module:* check that the complete `acoder-orchestrator` folder, including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md` and `references/release-close.md`, is installed.
 - *Handoff belongs to a different run:* the orchestrator says so and does not resume it. Name a run-specific handoff file.
 
 ## License

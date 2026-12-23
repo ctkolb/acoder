@@ -1,0 +1,1663 @@
+[
+  {
+    "name": "m1-dedupe-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "session.calls.set(message.id, call);",
+    "replacement": "session.calls.set(`${message.id}:${line}`, call);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Records of one message id are kept apart, so each record is a call and its usage is counted again. Killed by the test \"M-1: records that share a message id are one call and their usage counts once\"."
+  },
+  {
+    "name": "m2-synthetic-filter-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (message.model === SYNTHETIC) continue;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A record written by the client is counted as a call. Killed by the test \"M-2: a synthetic record is not a call and its model is not listed\"."
+  },
+  {
+    "name": "m1-sidechain-filter-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (record.isSidechain === true) { session.sidechain++; continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A sidechain record is counted as a call of the session. Killed by the test \"M-1: sidechain records are not calls of the session and are counted\"."
+  },
+  {
+    "name": "m1-usage-conflict-not-counted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "} else if (!sameUsage(call.usage, usage)) session.conflicts++;",
+    "replacement": "} else if (false) session.conflicts++;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A disagreement between records of one id is no longer reported. Killed by the test \"M-1: records of one message id that disagree on usage use the first and are counted\"."
+  },
+  {
+    "name": "m3-boundary-start-exclusive",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "tickets[i].at <= at; i++) found = i;",
+    "replacement": "tickets[i].at < at; i++) found = i;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call at exactly a boundary falls into the ticket before it (or the pre bucket for the first boundary). Killed by the test \"M-3: a call at exactly the next boundary belongs to the next ticket, one millisecond earlier to the ticket before; the first boundary starts its ticket\"."
+  },
+  {
+    "name": "c1-window-start-exclusive",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "call.at >= options.startMs && call.at < options.endMs);",
+    "replacement": "call.at > options.startMs && call.at < options.endMs);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call at exactly --start is left out. Killed by the test \"C1: the calls of a session outside [start, end) are excluded and counted as gaps, one at the end included\"."
+  },
+  {
+    "name": "c1-window-end-inclusive",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "call.at >= options.startMs && call.at < options.endMs);",
+    "replacement": "call.at >= options.startMs && call.at <= options.endMs);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call at exactly --end is kept (the end is exclusive). Killed by the test \"C1: the calls of a session outside [start, end) are excluded and counted as gaps, one at the end included\"."
+  },
+  {
+    "name": "c1-window-filter-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "session.included = all.filter(call => call.at >= options.startMs && call.at < options.endMs);",
+    "replacement": "session.included = all;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Calls outside the window are not filtered before bucketing. Killed by the test \"C1: the calls of a session outside [start, end) are excluded and counted as gaps, one at the end included\"."
+  },
+  {
+    "name": "c1-gap-before-inclusive",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "before_start: all.filter(call => call.at < options.startMs).length",
+    "replacement": "before_start: all.filter(call => call.at <= options.startMs).length",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The count of calls before --start includes a call at exactly --start. Killed by the test \"C1: the calls of a session outside [start, end) are excluded and counted as gaps, one at the end included\"."
+  },
+  {
+    "name": "c1-gap-after-exclusive",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "at_or_after_end: all.filter(call => call.at >= options.endMs).length",
+    "replacement": "at_or_after_end: all.filter(call => call.at > options.endMs).length",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The count of calls at or after --end leaves out a call at exactly --end. Killed by the test \"C1: the calls of a session outside [start, end) are excluded and counted as gaps, one at the end included\"."
+  },
+  {
+    "name": "m4-ledger-first-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (ticket.issued !== null) { ticket.at = ticket.issued;",
+    "replacement": "if (ticket.issued !== null && findTicketFile(options, ticket.tag, copies) === null) { ticket.at = ticket.issued;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A timed ledger event is used only when the ticket has no file: a ticket file takes precedence over the ledger. Killed by the test \"M-4: with a timed ledger event the ledger wins over both file times\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code. In fix r13 the copies are found first, so the call passes them: the same mutation, the same test.)"
+  },
+  {
+    "name": "m4-date-only-taken-as-time",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (typeof value === 'string' && ISO_TIME.test(value) && !Number.isNaN(Date.parse(value)))",
+    "replacement": "if (typeof value === 'string' && !Number.isNaN(Date.parse(value)))",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A date-only stamp is read as midnight and used as a time. Killed by the test \"M-4: a timed ledger event is the boundary; a date-only stamp is not a time and the ticket file birth time takes over\"."
+  },
+  {
+    "name": "m4-birth-time-skipped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0 ?",
+    "replacement": "false ?",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The birth time is never used: the modification time is the only file source. Killed by the test \"M-4: a timed ledger event is the boundary; a date-only stamp is not a time and the ticket file birth time takes over\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "m4-modification-time-first",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs) && info.birthtimeMs > 0 ?",
+    "replacement": "options.ignoreBirthTime || !Number.isFinite(info.birthtimeMs) || info.birthtimeMs <= 0 ?",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The two file fallbacks are swapped: birth time only when it is to be ignored. Killed by the test \"M-4: without a birth time (or told to ignore it) the modification time is the boundary and the source says so\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "m4-ignore-birth-time-flag-ignored",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "!options.ignoreBirthTime && Number.isFinite(info.birthtimeMs)",
+    "replacement": "Number.isFinite(info.birthtimeMs)",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "--ignore-birth-time has no effect. Killed by the test \"M-4: without a birth time (or told to ignore it) the modification time is the boundary and the source says so\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "m4-no-boundary-source-not-refused",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (file === null) refuse(STATUS.ledger, `${ticket.tag} has no timed ledger event and no ticket file: no boundary source`);",
+    "replacement": "if (file === null) { ticket.at = 0; ticket.source = 'mtime'; continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket with no boundary source gets boundary 0 instead of the refusal. Killed by the test \"M-4: a ticket with no timed event and no ticket file has no boundary source: exit 4 naming the tag\"."
+  },
+  {
+    "name": "m4-duplicate-issue-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (tickets.has(event.tag)) refuse(STATUS.ledger, `${event.tag} is issued twice in the ledger`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A tag issued twice is not refused. Killed by the test \"M-4: a tag issued twice, an event of a tag that was never issued, and a tag with its ticket file in two folders are exit 4\"."
+  },
+  {
+    "name": "m4-event-before-issue-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (ticket === undefined) refuse(STATUS.ledger, `${name}: line ${line} is an event of ${event.tag}, which was not issued before`);",
+    "replacement": "if (ticket === undefined) continue;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An event of a tag that was never issued is skipped. Killed by the test \"M-4: a tag issued twice, an event of a tag that was never issued, and a tag with its ticket file in two folders are exit 4\"."
+  },
+  {
+    "name": "m4-ticket-file-in-two-folders-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (staged.length > 1) refuse(STATUS.ledger, `${several} (more than one stage folder)`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two ticket files of one tag are not refused; the first one is used. Killed by the test \"M-4: a tag issued twice, an event of a tag that was never issued, and a tag with its ticket file in two folders are exit 4\". Re-anchored in ticket FIX-r6: identical copies in two stage folders (the copies of that test) are the refusal that is left for them; copies that differ are refused by the row f1-differing-copies-accepted."
+  },
+  {
+    "name": "m4-tickets-json-disagreement-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (!tickets.has(tag) || !names.includes(tag)) refuse(STATUS.ledger, `the ledger and tickets.json disagree about ${tag}`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A tag that only one of the ledger and tickets.json holds is not refused. Killed by the test \"M-4: ledger and tickets.json that name different tags are exit 4\"."
+  },
+  {
+    "name": "c1-tie-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (tickets[i].at <= tickets[i - 1].at) refuse",
+    "replacement": "if (tickets[i].at < tickets[i - 1].at) refuse",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two tickets with the same boundary are accepted. Killed by the test \"C1: boundaries that tie or run backwards are exit 4 naming both tags, never an adjustment\"."
+  },
+  {
+    "name": "c1-reversal-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (tickets[i].at <= tickets[i - 1].at) refuse",
+    "replacement": "if (tickets[i].at === tickets[i - 1].at) refuse",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A boundary that runs backwards is accepted. Killed by the test \"C1: boundaries that tie or run backwards are exit 4 naming both tags, never an adjustment\"."
+  },
+  {
+    "name": "c1-boundary-at-end-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (ticket.at >= options.endMs) refuse",
+    "replacement": "if (ticket.at > options.endMs) refuse",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket boundary at exactly --end is accepted. Killed by the test \"C1: a ticket boundary at or after --end is exit 4\"."
+  },
+  {
+    "name": "m5-input-sum-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket.usage.input_tokens += usage.input;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "input_tokens is not summed. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-output-sum-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket.usage.output_tokens += usage.output;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "output_tokens is not summed. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-cache-write-sum-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket.usage.cache_creation_input_tokens += usage.write;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "cache_creation_input_tokens is not summed. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-cache-read-sum-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket.usage.cache_read_input_tokens += usage.read;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "cache_read_input_tokens is not summed. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-cache-write-1h-sum-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket.usage.cache_write_1h_tokens += usage.split.hour;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The 1h cache-write bucket is not summed. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-cache-write-5m-sum-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket.usage.cache_write_5m_tokens += usage.split.five;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The 5m cache-write bucket is not summed. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-context-input-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "call.usage.input + call.usage.write + call.usage.read;",
+    "replacement": "call.usage.write + call.usage.read;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The context leaves out input_tokens. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-context-cache-write-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "call.usage.input + call.usage.write + call.usage.read;",
+    "replacement": "call.usage.input + call.usage.read;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The context leaves out the cache write. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-context-cache-read-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "call.usage.input + call.usage.write + call.usage.read;",
+    "replacement": "call.usage.input + call.usage.write;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The context leaves out the cache read. Killed by the test \"M-5: the four usage sums, the cache-write split and the context formula use their own fields\"."
+  },
+  {
+    "name": "m5-owner-prompt-origin-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (event.origin === 'human') owners.push({ event: 'owner_prompt'",
+    "replacement": "if (event.origin === 'task-notification') owners.push({ event: 'owner_prompt'",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Notifications are counted as owner prompts and prompts are not counted. Killed by the test \"M-5: owner prompts and task notifications are counted apart and are not calls\"."
+  },
+  {
+    "name": "m5-notification-not-counted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "else if (event.origin === 'task-notification') owners.push",
+    "replacement": "else if (false) owners.push",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Task notifications are not counted. Killed by the test \"M-5: owner prompts and task notifications are counted apart and are not calls\"."
+  },
+  {
+    "name": "m6-orchestrator-condition-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (session.conditions.orchestrator_records === 0) failed.push('orchestrator_records');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session with no orchestrator record is chosen. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-ticket-agent-condition-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (session.conditions.ticket_agent_names > 0) failed.push('ticket_agent_names');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session with a ticket agent name (a dispatched builder) is chosen. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-mailbox-condition-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (session.conditions.mailbox_mentions === 0) failed.push('mailbox_mentions');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session that never names the release folder is chosen. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-window-condition-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (!session.conditions.overlaps_window) failed.push('overlaps_window');",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session outside the window is chosen. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-window-first-bound-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "session.first < options.endMs && session.last >= options.startMs",
+    "replacement": "session.last >= options.startMs",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session that starts at or after --end overlaps the window. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-window-last-bound-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "session.first < options.endMs && session.last >= options.startMs",
+    "replacement": "session.first < options.endMs",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session that ends before --start overlaps the window. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-mailbox-name-boundary-after-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "(?![\\\\w.-])`)",
+    "replacement": "`)",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The release name matches when a longer name continues it (acoder-v9.9.9 in acoder-v9.9.99). Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-mailbox-name-boundary-before-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "(?<![\\\\w.-])${escapeRegExp",
+    "replacement": "${escapeRegExp",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The release name matches inside a longer name that ends with it. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\"."
+  },
+  {
+    "name": "m6-conditions-not-counted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "orchestrator_records: session.orchestratorRecords, ticket_agent_names: session.ticketAgentNames, mailbox_mentions: session.mailboxMentions,",
+    "replacement": "orchestrator_records: 1, ticket_agent_names: 0, mailbox_mentions: 1,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The condition counts are constants. Killed by the test \"M-6: a chosen session states how many records satisfied each condition\"."
+  },
+  {
+    "name": "m7-last-ticket-in-median",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (row.last) continue;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The last ticket (the wrap-up) is part of the per-kind median. Killed by the test \"M-7: the pre bucket, the last ticket ending at --end, and the median without the last ticket\"."
+  },
+  {
+    "name": "m7-last-flag-false",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "last: index === lastIndex,",
+    "replacement": "last: false,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No ticket is marked as the last one. Killed by the test \"M-7: the pre bucket, the last ticket ending at --end, and the median without the last ticket\"."
+  },
+  {
+    "name": "m7-unclassified-folded-into-kind",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const key = row.kind ?? 'unclassified';",
+    "replacement": "const key = row.kind ?? 'B-BUILD';",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A tag that follows no pattern is counted in a real kind. Killed by the test \"M-7: kind and stage come from the tag; a tag that does not follow the pattern has neither and its own median group\"."
+  },
+  {
+    "name": "m8-stage-reopened",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (row.stage !== null && !stages.some(stage => stage.stage === row.stage))",
+    "replacement": "if (row.stage !== null && stages.at(-1)?.stage !== row.stage)",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A later ticket of an earlier stage opens that stage again, which moves the closes. Killed by the test \"M-8: a stage closes at the first ticket of the next new stage; a later ticket of an earlier stage does not reopen it\"."
+  },
+  {
+    "name": "m8-stage-close-at-or-before",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (entry.call.at < boundary) context = contextOf(entry.call);",
+    "replacement": "if (entry.call.at <= boundary) context = contextOf(entry.call);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call at exactly the next boundary is the last call of the stage that closes. Killed by the test \"M-8: a stage closes at the first ticket of the next new stage; a later ticket of an earlier stage does not reopen it\"."
+  },
+  {
+    "name": "m8-completed-strictly-after",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "ticket.completed !== null && entry.call.at >= ticket.completed",
+    "replacement": "ticket.completed !== null && entry.call.at > ticket.completed",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call at exactly the completed time is not counted. Killed by the test \"M-8: calls_after_completed counts the calls of the ticket from its timed completed event, and is null without one\"."
+  },
+  {
+    "name": "m8-completed-null-as-zero",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "calls_after_completed: ticket.completed === null ? null : rows[index].afterCompleted,",
+    "replacement": "calls_after_completed: rows[index].afterCompleted,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket without a timed completed event reports 0 instead of null. Killed by the test \"M-8: calls_after_completed counts the calls of the ticket from its timed completed event, and is null without one\"."
+  },
+  {
+    "name": "c1-session-start-not-counted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (call.startsSession) bucket.session_starts++;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "session_starts is never counted. Killed by the test \"C1: two sessions merge by time into one ticket interval, and session_starts counts only sessions that began there\"."
+  },
+  {
+    "name": "c1-session-start-every-call",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "earliest.startsSession = true;",
+    "replacement": "for (const call of session.calls.values()) call.startsSession = true;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Every call counts as the start of a session. Killed by the test \"C1: two sessions merge by time into one ticket interval, and session_starts counts only sessions that began there\"."
+  },
+  {
+    "name": "m9-identifier-whitelist-bypassed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const safeId = value => (typeof value === 'string' && IDENTIFIER.test(value) ? value : UNRECOGNIZED);",
+    "replacement": "const safeId = value => String(value);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An identifier from the records is printed as it is. Killed by the test \"M-9: an identifier that is not on the closed pattern (a model, an effort, a session name) is printed as unrecognized, never as it is\"."
+  },
+  {
+    "name": "m9-path-reduction-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const baseName = value => path.basename(path.resolve(value));",
+    "replacement": "const baseName = value => path.resolve(value);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An input path is printed in full. Killed by the test \"M-9: paths are printed as their last component, never absolute\"."
+  },
+  {
+    "name": "m9-price-file-path-reduction-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "file: path.basename(file), sha256:",
+    "replacement": "file, sha256:",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The price file is named by the path given on the command line. Killed by the test \"C3: the totals row carries the gross cost, the prices block the sha256 of the price file, and the file is named by its last component\"."
+  },
+  {
+    "name": "m9-bad-line-echoed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "`${name}: line ${index + 1} is not JSON`",
+    "replacement": "`${name}: line ${index + 1} is not JSON: ${lines[index]}`",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The line that does not parse is printed with the error. Killed by the test \"M-9: no input text or path reaches stderr or stdout at any error exit\"."
+  },
+  {
+    "name": "m9-skill-path-printed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "skill: skill === null ? null : `${skill[1]}/${skill[2]}`,",
+    "replacement": "skill: skill === null ? null : block.input.file_path,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The path a Read tool input names is stored and printed instead of the closed skill file name. Killed by the test \"M-9: no text, thinking, tool input, tool result, prompt, ledger reason or path of the inputs reaches any output of any sub-command\"."
+  },
+  {
+    "name": "m9-tool-result-content-kept",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "chars: charactersOf(block.content) }));",
+    "replacement": "chars: block.content }));",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The content of a tool result is kept instead of its length. Killed by the test \"M-9: no text, thinking, tool input, tool result, prompt, ledger reason or path of the inputs reaches any output of any sub-command\"."
+  },
+  {
+    "name": "m10-usage-exit-code-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "{ usage: 2, ",
+    "replacement": "{ usage: 6, ",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The usage exit code is 6. Killed by the test \"usage: a missing command, an unknown command and an unknown flag are exit 2 with one fixed line\"."
+  },
+  {
+    "name": "m10-input-exit-code-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "input: 3, ",
+    "replacement": "input: 6, ",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The unreadable-input exit code is 6. Killed by the test \"M-10: exit 3 names the file by its last component and the line number, and a missing input is exit 3\"."
+  },
+  {
+    "name": "m10-ledger-exit-code-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "ledger: 4, ",
+    "replacement": "ledger: 6, ",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The ledger exit code is 6. Killed by the test \"C1: boundaries that tie or run backwards are exit 4 naming both tags, never an adjustment\"."
+  },
+  {
+    "name": "m10-prices-exit-code-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "prices: 5 }",
+    "replacement": "prices: 6 }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The missing-price exit code is 6. Killed by the test \"C3: --require-prices with a model missing from the table is exit 5, names the model and writes nothing\"."
+  },
+  {
+    "name": "m10-out-inside-input-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "refuse(STATUS.usage, 'the --out file must not lie inside an input folder');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An --out inside the transcripts, the mailbox or the repository is written. Killed by the test \"M-10: a refused --out inside the transcripts or the mailbox creates no file there; a calls run without refusal replaces the target only once it has succeeded\"."
+  },
+  {
+    "name": "m10-out-is-price-file-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "refuse(STATUS.usage, 'the --out file must not be the price file');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The price file can be overwritten by --out. Killed by the test \"usage: --out must not be the price file, and its folder must exist\"."
+  },
+  {
+    "name": "m10-out-folder-missing-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "refuse(STATUS.usage, 'the folder of --out does not exist');",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An --out in a missing folder passes the check and fails later. Killed by the test \"usage: --out must not be the price file, and its folder must exist\"."
+  },
+  {
+    "name": "m10-out-written-before-success",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "  const writeOut = text => writeFileSync(options.out, text);",
+    "replacement": "  if (options.out !== undefined) writeFileSync(options.out, 'partial\\n');\n  const writeOut = text => writeFileSync(options.out, text);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The target is written before the work is done, so a refusal leaves it changed. Killed by the test \"M-10: every refusal leaves the inputs and an existing --out target byte-identical\"."
+  },
+  {
+    "name": "m10-unusable-usage-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (![input, output, write, read].every(whole)) bad();",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A usage field that is missing is read as undefined. Killed by the test \"M-10: a transcript whose assistant record has no usable usage or time is exit 3\"."
+  },
+  {
+    "name": "m10-timestamp-not-checked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (Number.isNaN(milliseconds)) refuse(STATUS.input, `${name}: line ${line} has no usable timestamp`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A record with no usable time is read as NaN. Killed by the test \"M-10: a transcript whose assistant record has no usable usage or time is exit 3\"."
+  },
+  {
+    "name": "m10-non-object-line-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (value === null || typeof value !== 'object' || Array.isArray(value)) refuse(STATUS.input, `${name}: line ${index + 1} is not a JSON object`);",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A JSON line that is not an object is accepted. Killed by the test \"M-10: exit 3 names the file by its last component and the line number, and a missing input is exit 3\"."
+  },
+  {
+    "name": "m11-rewrite-at-fifty-percent",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const rewrite = usage.write * 2 > context;",
+    "replacement": "const rewrite = usage.write * 2 >= context;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A cache write of exactly 50 percent of the context is a rewrite. Killed by the test \"M-11: a rewrite is a call whose cache write is above 50 percent of its context: exactly 50 is not, one token above is, one below is not\"."
+  },
+  {
+    "name": "m11-rewrite-threshold-too-low",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const rewrite = usage.write * 2 > context;",
+    "replacement": "const rewrite = usage.write * 3 > context;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The threshold is a third of the context. Killed by the test \"M-11: a rewrite is a call whose cache write is above 50 percent of its context: exactly 50 is not, one token above is, one below is not\"."
+  },
+  {
+    "name": "m11-rewrite-threshold-too-high",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const rewrite = usage.write * 2 > context;",
+    "replacement": "const rewrite = usage.write > context;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The threshold is the whole context. Killed by the test \"M-11: a rewrite is a call whose cache write is above 50 percent of its context: exactly 50 is not, one token above is, one below is not\"."
+  },
+  {
+    "name": "m11-rewrite-tokens-not-summed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket.rewrite_calls++; bucket.rewrite_tokens += usage.write;",
+    "replacement": "bucket.rewrite_calls++;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "rewrite_tokens is not summed. Killed by the test \"M-11: the 1h and 5m split of a rewrite is carried to the sums\"."
+  },
+  {
+    "name": "m12-estimate-constant",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "tokens_est: ratio === null ? null : Math.round(bytes / ratio.median),",
+    "replacement": "tokens_est: ratio === null ? 0 : Math.round(bytes / ratio.median),",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Without a ratio the estimate is 0. Killed by the test \"M-12: with no transcript the token estimate is null, not a guess\"."
+  },
+  {
+    "name": "m12-range-constant",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "tokens_est_range: ratio === null ? null : [",
+    "replacement": "tokens_est_range: ratio === null ? [0, 0] : [",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Without a ratio the range is [0, 0]. Killed by the test \"M-12: with no transcript the token estimate is null, not a guess\"."
+  },
+  {
+    "name": "m12-ratio-constant",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "ratio = ratios.length === 0 ? null : {",
+    "replacement": "ratio = ratios.length === 0 ? { median: 2.7, min: 2.7, max: 2.7 } : {",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Without an eligible load the ratio is a fixed guess. Killed by the test \"M-12: transcripts without an eligible load give a null estimate and the count of eligible loads is zero\"."
+  },
+  {
+    "name": "c2-ratio-median-is-max",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "median: round(median(ratios), 6),",
+    "replacement": "median: round(Math.max(...ratios), 6),",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The aggregate is the maximum, not the median. Killed by the test \"C2: the estimate is bytes divided by the median ratio of the eligible loads, with the minimum and maximum printed\"."
+  },
+  {
+    "name": "c2-ratio-min-is-max",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "min: round(Math.min(...ratios), 6),",
+    "replacement": "min: round(Math.max(...ratios), 6),",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The printed minimum is the maximum. Killed by the test \"C2: the estimate is bytes divided by the median ratio of the eligible loads, with the minimum and maximum printed\"."
+  },
+  {
+    "name": "c2-ratio-max-is-min",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "max: round(Math.max(...ratios), 6) }",
+    "replacement": "max: round(Math.min(...ratios), 6) }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The printed maximum is the minimum. Killed by the test \"C2: the estimate is bytes divided by the median ratio of the eligible loads, with the minimum and maximum printed\"."
+  },
+  {
+    "name": "c2-ratio-inverted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "ratios.push(call.load.result_chars / call.load.result_tokens);",
+    "replacement": "ratios.push(call.load.result_tokens / call.load.result_chars);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The ratio is tokens per character. Killed by the test \"C2: the estimate is bytes divided by the median ratio of the eligible loads, with the minimum and maximum printed\"."
+  },
+  {
+    "name": "c2-estimate-multiplied",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "tokens_est: ratio === null ? null : Math.round(bytes / ratio.median),",
+    "replacement": "tokens_est: ratio === null ? null : Math.round(bytes * ratio.median),",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The estimate multiplies the bytes by the ratio. Killed by the test \"C2: the estimate is bytes divided by the median ratio of the eligible loads, with the minimum and maximum printed\"."
+  },
+  {
+    "name": "c2-range-swapped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "tokens_est_range: ratio === null ? null : [Math.round(bytes / ratio.max), Math.round(bytes / ratio.min)],",
+    "replacement": "tokens_est_range: ratio === null ? null : [Math.round(bytes / ratio.min), Math.round(bytes / ratio.max)],",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The ends of the range are swapped. Killed by the test \"C2: the estimate is bytes divided by the median ratio of the eligible loads, with the minimum and maximum printed\"."
+  },
+  {
+    "name": "c2-label-observed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "label: 'snapshot estimate'",
+    "replacement": "label: 'observed cost'",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The tag snapshot is labelled as an observed cost. Killed by the test \"C2: skill-size reads the tags from the repository, bytes and words of the tag, labelled a snapshot estimate\"."
+  },
+  {
+    "name": "c2-word-count-off",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "(buffer.toString('utf8').match(/\\S+/g) ?? []).length",
+    "replacement": "(buffer.toString('utf8').match(/\\S+/g) ?? []).length + 1",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The word count is one too high. Killed by the test \"C2: skill-size reads the tags from the repository, bytes and words of the tag, labelled a snapshot estimate\"."
+  },
+  {
+    "name": "c2-calibration-uses-all-calls",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "for (const call of session.included) {\n        if (call.load === null) continue;",
+    "replacement": "for (const call of session.calls.values()) {\n        if (call.load === null) continue;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Loads outside the window calibrate the ratio. Killed by the test \"C2: only the included calls calibrate: a load outside [start, end) is not counted\"."
+  },
+  {
+    "name": "c2-concurrent-load-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (skillUses.length !== call.uses.length) { rejected('concurrent'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call with several tool uses is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-partial-load-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (skillUses.some(use => use.partial)) { rejected('partial'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A Read with an offset or limit is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-unanswered-load-reason-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (answers.length === 0) { rejected('no_result'); continue; }",
+    "replacement": "if (answers.length === 0) { rejected('mixed'); continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unanswered load is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-early-interleave-reason-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (answers.some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
+    "replacement": "if (answers.some(answer => answer.results.length === 0)) { rejected('mixed'); continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A prompt between the call and its result is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-extra-block-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "answers.some(answer => answer.other > 0) || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A result record with another block is an eligible answer. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-other-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": " || !results.every(result => wanted.has(result.id))",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A result that answers another tool use is taken as the answer. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-error-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (results.some(result => result.error)) { rejected('error_result'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An error result is an eligible load. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". (Re-anchored in ticket FIX-r6: the line it mutated was rewritten by the fix; the mutation is the same one on the new code.)"
+  },
+  {
+    "name": "c2-no-next-call-reason-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (next === undefined) { rejected('no_next_call'); continue; }",
+    "replacement": "if (next === undefined) { rejected('interleaved'); continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A load with no next call is counted as interleaved. Killed by the test \"C2: a load whose reading call is the last of its session has no next call and is rejected\"."
+  },
+  {
+    "name": "c2-second-record-reason-changed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (answers.some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
+    "replacement": "if (answers.slice(0, 1).some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A record between the result and the next call is counted as mixed. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\". Re-anchored in ticket FIX-r6: the check of the one record after the result is now a check of every record between the results and the next call; the mutation looks at the first only, so a prompt after the result is counted as mixed (its other block)."
+  },
+  {
+    "name": "c2-zero-growth-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (tokens <= 0) { rejected('no_growth'); continue; }",
+    "replacement": "if (tokens < 0) { rejected('no_growth'); continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A load with no growth of the context is eligible. Killed by the test \"C2: a partial, concurrent, mixed, interleaved, unanswered, errored or growth-less load is rejected and counted, not measured\"."
+  },
+  {
+    "name": "c2-output-not-subtracted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const tokens = contextOf(next.call) - contextOf(call) - call.usage.output;",
+    "replacement": "const tokens = contextOf(next.call) - contextOf(call);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The output tokens of the reading call are counted as result tokens. Killed by the test \"C2: the estimate is bytes divided by the median ratio of the eligible loads, with the minimum and maximum printed\"."
+  },
+  {
+    "name": "c2-measured-tokens-with-rejects",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "measured_tokens: bucket.loads.rejected > 0 ? null : bucket.loads.measured",
+    "replacement": "measured_tokens: bucket.loads.measured",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket with a rejected load reports a partial sum as measured. Killed by the test \"C2: loads are reported on the ticket that incurred them, the unmeasurable ones as null\"."
+  },
+  {
+    "name": "c3-sha256-of-nothing",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": ".update(bytes).digest('hex')",
+    "replacement": ".update('').digest('hex')",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The hash is not the hash of the price file. Killed by the test \"C3: the totals row carries the gross cost, the prices block the sha256 of the price file, and the file is named by its last component\"."
+  },
+  {
+    "name": "c3-unknown-model-charged-zero",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (prices === null || !Object.hasOwn(prices.models, call.model) || call.usage.split === null) return null;\n  const price = prices.models[call.model];",
+    "replacement": "if (prices === null || call.usage.split === null) return null;\n  const price = prices.models[call.model] ?? { input: 0, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 };",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A model with no price is charged zero. Killed by the test \"C3: a model missing from the table gives null dollars, not zero; the ticket and the totals are null, the tokens are still counted\"."
+  },
+  {
+    "name": "c3-require-prices-ignored",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "options.requirePrices && unpriced.size > 0",
+    "replacement": "false",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "--require-prices never refuses. Killed by the test \"C3: --require-prices with a model missing from the table is exit 5, names the model and writes nothing\"."
+  },
+  {
+    "name": "c3-unpriced-models-not-listed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "unpriced.add(entry.call.model);",
+    "replacement": "void 0;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The models with no price are not listed. Killed by the test \"C3: a model missing from the table gives null dollars, not zero; the ticket and the totals are null, the tokens are still counted\"."
+  },
+  {
+    "name": "c3-input-charge-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "input: usage.input * price.input / 1e6,",
+    "replacement": "input: 0,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The input charge is dropped. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-output-charge-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "output: usage.output * price.output / 1e6,",
+    "replacement": "output: 0,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The output charge is dropped. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-cache-read-charge-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "cache_read: usage.read * price.cache_read / 1e6 };",
+    "replacement": "cache_read: 0 };",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache-read charge is dropped. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-cache-write-1h-charge-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "(usage.split.five * price.cache_write_5m + usage.split.hour * price.cache_write_1h) / 1e6;",
+    "replacement": "(usage.split.five * price.cache_write_5m) / 1e6;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The 1h cache-write charge is dropped. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-cache-write-5m-charge-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "(usage.split.five * price.cache_write_5m + usage.split.hour * price.cache_write_1h) / 1e6;",
+    "replacement": "(usage.split.hour * price.cache_write_1h) / 1e6;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The 5m cache-write charge is dropped. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-cache-write-total-charged-again",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "cache_write: write, cache_read:",
+    "replacement": "cache_write: write + usage.write * price.cache_write_1h / 1e6, cache_read:",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The total cache write is charged on top of its two buckets. Killed by the test \"C3: a cache-write total that differs from the sum of the 1h and 5m buckets is reported, the buckets are charged and nothing is averaged\"."
+  },
+  {
+    "name": "c3-cache-write-doubled-in-gross",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const gross = cost.input + cost.output + cost.cache_write + cost.cache_read;",
+    "replacement": "const gross = cost.input + cost.output + cost.cache_write * 2 + cost.cache_read;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache-write charge is counted twice in the gross cost. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-input-doubled-in-gross",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const gross = cost.input + cost.output + cost.cache_write + cost.cache_read;",
+    "replacement": "const gross = cost.input * 2 + cost.output + cost.cache_write + cost.cache_read;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The input charge is counted twice in the gross cost. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-rewrite-charge-not-tracked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (rewrite) bucket.cost.rewrite_write += dollars.cache_write;",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cache-write charge of the rewrite calls is not tracked, so the cost without rewrites equals the gross cost. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-rewrite-charge-all-calls",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (rewrite) bucket.cost.rewrite_write += dollars.cache_write;",
+    "replacement": "bucket.cost.rewrite_write += dollars.cache_write;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cost without rewrites leaves out every cache write, not only that of the rewrite calls. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-without-rewrites-also-drops-output",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "without_rewrite_cache_writes: round(gross - cost.rewrite_write, 9),",
+    "replacement": "without_rewrite_cache_writes: round(gross - cost.rewrite_write - cost.output, 9),",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cost without rewrites also leaves out the output charge. Killed by the test \"C3: a mixed-rate ticket is priced by hand-calculated amounts: each category once, gross as the sum of the four\"."
+  },
+  {
+    "name": "c3-mismatch-not-reported",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (usage.split.hour + usage.split.five !== usage.write) {",
+    "replacement": "if (false) {",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A cache-write total that differs from its buckets is not reported. Killed by the test \"C3: a cache-write total that differs from the sum of the 1h and 5m buckets is reported, the buckets are charged and nothing is averaged\"."
+  },
+  {
+    "name": "c3-split-missing-not-counted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (usage.split === null) bucket.splitMissing++;",
+    "replacement": "if (usage.split === null) void 0;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call without a split is not counted. Killed by the test \"C3: a call without the 1h and 5m split cannot be priced: null dollars and a count\"."
+  },
+  {
+    "name": "c3-price-unit-not-checked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "table?.unit !== PRICE_UNIT || ",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A price file with another unit is accepted. Killed by the test \"C3: the price file must say its unit; a wrong unit or a missing table is exit 3\"."
+  },
+  {
+    "name": "c3-price-entry-not-checked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "!PRICE_KEYS.every(key => typeof entry[key] === 'number' && Number.isFinite(entry[key]) && entry[key] >= 0)",
+    "replacement": "false",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A price entry with a missing key is accepted. Killed by the test \"C3: the price file must say its unit; a wrong unit or a missing table is exit 3\"."
+  },
+  {
+    "name": "c3-median-gross-ignores-unpriced",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "prices === null || list.some(item => item.gross === null) ? null :",
+    "replacement": "prices === null ? null :",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The median of the gross cost is taken over the priced tickets only. Killed by the test \"C3: the median of the gross cost is taken over the tickets of a kind without the last one, and is null when one of them is unpriced\"."
+  },
+  {
+    "name": "c5-ticket-not-recorded",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "bucket: ticket === undefined ? 'pre' : 'ticket', ticket: ticket?.tag ?? null, boundary_source:",
+    "replacement": "bucket: ticket === undefined ? 'pre' : 'ticket', ticket: null, boundary_source:",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call record does not name its ticket. Killed by the test \"C5: the ticket sums of tickets are recomputed from the calls output\"."
+  },
+  {
+    "name": "c5-boundary-source-not-recorded",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "boundary_source: ticket?.source ?? null, load: call.load,",
+    "replacement": "boundary_source: null, load: call.load,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call record does not name the source of its boundary. Killed by the test \"C5: calls writes sanitized per-call records with the ticket and the boundary source, and nothing else\"."
+  },
+  {
+    "name": "c5-load-not-recorded",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "boundary_source: ticket?.source ?? null, load: call.load,",
+    "replacement": "boundary_source: ticket?.source ?? null, load: null,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call record does not carry its skill load. Killed by the test \"C5: the skill-size calibration is recomputed from the load fields of the calls output\"."
+  },
+  {
+    "name": "c5-split-not-recorded",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "cache_write_1h_tokens: call.usage.split?.hour ?? 0, cache_write_5m_tokens: call.usage.split?.five ?? 0,",
+    "replacement": "cache_write_1h_tokens: 0, cache_write_5m_tokens: 0,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call record does not carry the 1h and 5m split. Killed by the test \"C5: calls writes sanitized per-call records with the ticket and the boundary source, and nothing else\"."
+  },
+  {
+    "name": "c5-events-not-recorded",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "records.push({ at: owner.at, order: 1,",
+    "replacement": "if (false) records.push({ at: owner.at, order: 1,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Owner prompts and notifications are not written to the calls output. Killed by the test \"C5: prompts and notifications are records of their own kind with the ticket they fall in\"."
+  },
+  {
+    "name": "f1-identical-copies-refused",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (found.some(copy => !first.equals(bytes(copy.file)))) refuse(",
+    "replacement": "if (true) refuse(",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Copies with identical bytes are refused again, as before the fix. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\" (and by the other identical-copy tests of F-1)."
+  },
+  {
+    "name": "f1-differing-copies-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (found.some(copy => !first.equals(bytes(copy.file)))) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Copies that differ by a byte are accepted as one ticket. Killed by the test \"F-1: copies that differ in a byte are exit 4 naming the tag, and the inputs are left as they were\"."
+  },
+  {
+    "name": "f1-stage-folder-preference-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const pool = staged.length === 1 ? staged : found;",
+    "replacement": "const pool = found;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The copy in the stage folder is no longer preferred, so the earlier review copy sets the boundary. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\" (the review copy is the older one)."
+  },
+  {
+    "name": "f1-earliest-copy-becomes-latest",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "copy.time.at < best.time.at ? copy : best",
+    "replacement": "copy.time.at > best.time.at ? copy : best",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The latest copy is kept instead of the earliest. Killed by the test \"F-1: identical copies and no stage folder: the earliest copy sets the boundary, and the source says so\"."
+  },
+  {
+    "name": "f1-boundary-source-choice-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "ticket.source = file.copy === null ? file.source : `${file.source}:${file.copy}`;",
+    "replacement": "ticket.source = file.source;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The boundary source no longer records that one of several copies was chosen. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\"."
+  },
+  {
+    "name": "f1-stage-label-always-earliest",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "copy: staged.length === 1 ? 'stage-copy' : 'earliest-copy'",
+    "replacement": "copy: 'earliest-copy'",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source names the earliest copy even when the stage folder copy was used. Killed by the test \"F-1: identical copies of a ticket file (the stage folder and a review folder) are one ticket; the stage folder copy sets the boundary, and the source says so\"."
+  },
+  {
+    "name": "f1-unreadable-copy-status",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "refuse(STATUS.input, 'a ticket file cannot be read')",
+    "replacement": "refuse(STATUS.ledger, 'a ticket file cannot be read')",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket file that cannot be read is exit 4 instead of exit 3. Killed by the test \"F-1: a copy that cannot be read (here a folder of that name) is exit 3 with a fixed line, not an internal error and not a guess\"."
+  },
+  {
+    "name": "f2-foreign-tool-use-allowed-in-group",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (skillUses.length !== call.uses.length) { rejected('concurrent'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A group that holds a tool use that is not a full skill read is no longer rejected as concurrent (it is rejected later, under another reason). Killed by the test \"F-2: a parallel group with a read that is not a skill file is rejected (concurrent), and so is a group that holds a partial read (partial)\" and by the concurrent row of the C2 rejection test."
+  },
+  {
+    "name": "f2-partial-only-first-read-checked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (skillUses.some(use => use.partial)) { rejected('partial'); continue; }",
+    "replacement": "if (skillUses[0].partial) { rejected('partial'); continue; }",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the first read of a group is checked for an offset or a limit. Killed by the test \"F-2: a parallel group with a read that is not a skill file is rejected (concurrent), and so is a group that holds a partial read (partial)\" (the partial read is the second of a group)."
+  },
+  {
+    "name": "f2-only-first-result-of-group",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "session.events[at]?.kind === 'user'; at++) answers.push",
+    "replacement": "session.events[at]?.kind === 'user' && at === index + 1; at++) answers.push",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the first user record after the call is read as an answer, so a group whose results come in several records is never complete. Killed by the test \"F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message's\"."
+  },
+  {
+    "name": "f2-characters-of-first-result-only",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "result_chars: results.reduce((sum, result) => sum + result.chars, 0)",
+    "replacement": "result_chars: results[0].chars",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The characters of a group are those of its first result, not the sum. Killed by the test \"F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message's\" (2500 characters, not 1000)."
+  },
+  {
+    "name": "f2-next-call-index-ignores-group",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const next = session.events[index + 1 + answers.length];",
+    "replacement": "const next = session.events[index + 2];",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The call after the group is looked for right after the first answer, so the context step is taken from a user record. Killed by the test \"F-2: parallel full reads of skill files that answer one message are ONE eligible load: characters are summed, the token step is the message's\" (the tool fails on it, so the calibration is not printed)."
+  },
+  {
+    "name": "f2-prompt-between-results-allowed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (answers.some(answer => answer.results.length === 0)) { rejected('interleaved'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A user record without a result inside the group is no longer rejected as interleaved (it is rejected later as mixed). Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\" (it counts the reason) and by the interleaved rows of the C2 rejection test."
+  },
+  {
+    "name": "f2-missing-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "|| results.length !== skillUses.length || !results.every",
+    "replacement": "|| !results.every",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A group with fewer results than reads, each of a known id, is accepted. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\"."
+  },
+  {
+    "name": "f2-foreign-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "|| !results.every(result => wanted.has(result.id))",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Results that answer other tool uses are accepted if their number fits. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\"."
+  },
+  {
+    "name": "f2-duplicate-result-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "|| new Set(results.map(result => result.id)).size !== results.length",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two results that answer the same read, with the other read unanswered, are accepted. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\"."
+  },
+  {
+    "name": "f2-errored-result-in-group-accepted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (results.some(result => result.error)) { rejected('error_result'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An errored result inside a group is measured. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\" and by the errored row of the C2 rejection test."
+  },
+  {
+    "name": "f2-group-without-next-call-measured",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (next === undefined) { rejected('no_next_call'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A group with no call after it is not rejected, and the tool fails on it. Killed by the test \"F-2: a parallel group is rejected when a prompt falls between its results, when a result is missing, errored or of another call, or when no call follows\" and by \"C2: a load whose reading call is the last of its session has no next call and is rejected\"."
+  },
+  {
+    "name": "f3-excluded-counted-under-every-reason",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "else excluded++;",
+    "replacement": "else excluded += failed.length;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An excluded session is counted once for each condition it fails, so a session that fails several is several excluded sessions. Killed by the test \"F-3: an excluded session that fails several conditions is counted once, under the first of the four in a fixed order\" (a session that fails four and one that fails two are total 2, not 6)."
+  },
+  {
+    "name": "f3-excluded-total-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "excluded: { total: excluded },",
+    "replacement": "excluded: { total: 0 },",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The number of excluded sessions is not printed. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\" (total 7), by \"M-6 (r13): each of the four conditions alone excludes a session\" and by the F-3 tests."
+  },
+  {
+    "name": "f3-excluded-detail-printed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "excluded: { total: excluded },",
+    "replacement": "excluded: { total: excluded, examined: files.length },",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Anything beside the number of excluded sessions is printed in the excluded block (the place where a per-condition count was). Killed by the tests that compare the block to { total: N }: \"M-6: the four conditions choose a session; each alone excludes one\" and \"M-6 (r13): each of the four conditions alone excludes a session\"."
+  },
+  {
+    "name": "f3-excluded-counted-twice-when-orchestrator-record-missing",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (failed.length === 0) chosen.push(session); else excluded++;",
+    "replacement": "if (failed.length === 0) chosen.push(session); else excluded += session.conditions.orchestrator_records === 0 ? 2 : 1;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A session that has no orchestrator record counts for two, so the number of excluded sessions follows a condition that growth of a transcript can change. Killed by the test \"F-3 (r13): an excluded transcript that grows, even by an orchestrator-attributed record outside the window, leaves the sessions output byte for byte as it was\" (the record added makes the count one, and the bytes change) and by the total of the M-6 test."
+  },
+  {
+    "name": "f3-excluded-not-counted-when-chosen-test-removed",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "if (failed.length === 0) chosen.push(session); else excluded++;",
+    "replacement": "if (failed.length === 0) chosen.push(session); else excluded += 0;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No excluded session is counted. Killed by the test \"M-6: the four conditions choose a session; each alone excludes one\" (total 7) and by \"M-6 (r13): each of the four conditions alone excludes a session\" (total 1 each)."
+  },
+  {
+    "name": "f1-timed-path-copies-unchecked",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "const copies = ticketCopies(options, ticket.tag);",
+    "replacement": "const copies = ticket.issued !== null ? [] : ticketCopies(options, ticket.tag);",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The copies of a ticket with a timed ledger event are not looked for, so differing copies pass. Killed by the test \"F-1 (r13): a ticket with a timed ledger event still refuses copies that differ in a byte, on the commands that use the boundaries, and leaves the inputs as they were\" and by the test \"F-1 (r13): on the timed path a ticket of which only one copy differs from the others is exit 4 naming that tag only, and a copy that cannot be read is exit 3\"."
+  },
+  {
+    "name": "f1-timed-boundary-from-copy",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "    if (ticket.issued !== null) { ticket.at = ticket.issued;",
+    "replacement": "    if (ticket.issued !== null && copies.length === 0) { ticket.at = ticket.issued;",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket with a timed ledger event and a ticket file takes its boundary from the file. Killed by the test \"F-1 (r13): on the timed path copies with identical bytes stay one ticket whose boundary is the ledger event, whatever the folders and the file times\" (the source is not ledger and the figures change)."
+  },
+  {
+    "name": "f1-timed-path-refuses-two-stage-copies",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "    if (ticket.issued !== null) { ticket.at = ticket.issued; ticket.source = 'ledger'; continue; }\n",
+    "replacement": "    if (ticket.issued !== null) { findTicketFile(options, ticket.tag, copies); ticket.at = ticket.issued; ticket.source = 'ledger'; continue; }\n",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The choice among identical copies (and its refusal of two stage-folder copies) is made for a ticket that has a timed ledger event too, where it decides nothing. Killed by the test \"F-1 (r13): on the timed path copies with identical bytes stay one ticket whose boundary is the ledger event, whatever the folders and the file times\" (T2 has a copy in S1 and in S2)."
+  },
+  {
+    "name": "f2-split-presence-field-dropped",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "        cache_write_split_present: call.usage.split !== null,\n",
+    "replacement": "",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The calls record has no field that says whether the split was present. Killed by the test \"F-2 (r13): the calls records keep a missing cache-write split apart from an explicit zero split, and the dollars recomputed from them are those of `tickets` for both\" and by \"C5: calls writes sanitized per-call records with the ticket and the boundary source, and nothing else\"."
+  },
+  {
+    "name": "f2-split-presence-inverted",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "cache_write_split_present: call.usage.split !== null,",
+    "replacement": "cache_write_split_present: call.usage.split === null,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The field says the opposite of what the call has. Killed by the test \"F-2 (r13): the calls records keep a missing cache-write split apart from an explicit zero split, and the dollars recomputed from them are those of `tickets` for both\" and by \"C5: calls writes sanitized per-call records with the ticket and the boundary source, and nothing else\"."
+  },
+  {
+    "name": "f2-split-presence-always-true",
+    "file": "scripts/orchestrator-cost.mjs",
+    "anchor": "cache_write_split_present: call.usage.split !== null,",
+    "replacement": "cache_write_split_present: true,",
+    "modules": [
+      "scripts/orchestrator-cost.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A call with no split is recorded as having one, so the records of a missing and of an explicit zero split are the same again. Killed by the test \"F-2 (r13): the calls records keep a missing cache-write split apart from an explicit zero split, and the dollars recomputed from them are those of `tickets` for both\"."
+  }
+]

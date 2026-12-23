@@ -315,8 +315,7 @@ the line gives it in the receiving client's form: for Claude Code,
 `claude -n "<name>"` to start a new session or `/rename <name>` in a running one;
 for a client without a documented form, the line says to name the session
 `<name>` by hand. A link to the ticket file, or the tag in prose, is not a dispatch
-instruction. (Container dispatch: CONTAINER DISPATCH step 4.) The receiving role checks that the tag in the
-pointer or card equals the tag inside the file and stops on a mismatch. When the
+instruction. (Container dispatch: CONTAINER DISPATCH step 4.) When the
 owner says a report is ready, read the exact revision recorded as awaiting
 validation in the state ledger, both .json and .md. For a manual ticket a report is
 finished only when the last non-empty line of its .md is exactly
@@ -361,8 +360,7 @@ transition and reason in an append-only <mailbox>/orchestrator/ticket-events.jso
 Record supersession before issuing the replacement for dispatch; tell the owner
 to stop an active replaced session. Never infer authorization from the index.
 If index and artifacts disagree or the index is missing, reconcile from tickets,
-reports and acknowledged owner actions before dispatch. A role reports the gap
-and waits; it does not reconstruct state or select the newest-looking file.
+reports and acknowledged owner actions before dispatch.
 
 CONTAINER DISPATCH (opt-in; REVIEWER tickets only)
 Manual dispatch is the default and nothing above changes for it. Use this path
@@ -402,120 +400,18 @@ starts no container or session. You run no other launcher command.
    names for a manual reviewer dispatch. The line maps a tier to one reviewer: it
    cannot say a different choice per mode or a paired second review, so for those
    ask the owner.
-2. Write the ticket as usual, with a "Dispatch: container" line in its header
-   block and a "Container limits:" header line equal to the decision ("launcher
-   defaults" when the budget flags are omitted). That line is the ticket's whole isolation text; the
-   reviewer role holds the rest. For a container-dispatched reviewer ticket every
-   export manifest is produced by `acoder export manifest --export <dir>
-   --source-commit <sha> --out <file>` and never written by hand, whichever tool
-   made the export. Write it to `<stage>/manifest-<tag>-<role>.json`, inside this
-   mailbox and outside every export (the command refuses an `--out` that exists).
-   Record the hash the command prints and the hash of the ticket file.
-3. Before you record a manifest hash, validate the manifest with the same
-   command: run it again over the same export and source commit to a new `--out`
-   name; equal hashes validate the manifest, and if they differ, use the new
-   file and its hash. Then write <mailbox>/<stage>/launch-<tag>.md from this one
-   template, in this order, adding nothing else:
-   a. `LAUNCH <tag>`, the ticket path and its hash.
-   b. The decision, one line each for limits ("from Container limits:",
-      "launcher defaults", or the numbers), scratch bytes, image (by digest),
-      model and effort, endpoint and provider; each is the value or "same as
-      <tag>". Then the name of the environment variable that holds the API key;
-      never write, read or ask for a key.
-   c. This run's own mailbox (never a directory that holds other mailboxes) and,
-      for each export, its role, directory, manifest path and manifest hash.
-   d. The exclusions, one line per class with its count: "builder material"
-      (every builder ticket, report, sheet and scratch folder of other tags, and every dispatch record and dispatch
-      log of a builder tag);
-      "earlier reviewer attempts" (every run record, run log, launch file, dispatch record, dispatch log, review
-      folder and scratch folder of other or superseded reviewer tags); then each other
-      excluded path alone on a line with its reason. A path in no class and with
-      no reason is not excluded.
-   e. The launch command in a fenced code block: one flag per line, each line
-      but the last ending in `\`, one `--exclude` per excluded path (the launcher
-      has no class or pattern form), so a copy cannot cut a path mid-way. The
-      number of `--exclude` flags equals the sum of the counts in d.
-   f. The exact `acoder review cleanup --mailbox <dir> --ticket <file>` command
-      in a fenced code block, with this run’s absolute mailbox and ticket paths.
-   An `--exclude` is a path relative to the mailbox, with no empty, `.` or `..`
-   part, that exists. It may not name the ticket, the ledger
-   (`orchestrator/tickets.json`), a manifest, an export, or anything that contains
-   one of them or lies inside an export; the launcher refuses the run. So the
-   ticket's own stage folder, the `orchestrator` folder and any folder that holds
-   a manifest or an export cannot be excluded whole: list the other files in them
-   one by one.
-4. Give the owner that command in a fenced code block, with the launch-file path,
-   as the one next action (no "say ready" line: a container run starts from the
-   command, not from a session card), and ask the owner to run it first with
-   `--dry-run` added and to paste the output. You never run it. Read that output
-   only for the plan's `limits`, `model` and `excluded`, and check those against
-   the launch file; do not re-read other fields. A dry run that passes prints the
-   plan as one JSON document and no `ACODER LAUNCH` line. A refused one gives its
-   reason on standard error and ends with the line `ACODER LAUNCH <tag> refused -`
-   (`-` in place of the tag for a flag error): tell the owner the reason. If they match, tell the owner to run the command without `--dry-run`
-   and, unless the owner has told you to watch for the run, to say
-   "LAUNCH <tag> ended" with the launcher's last line when it returns. Leave
-   the ticket pending: the launcher itself requires a pending entry. A REWORK
-   cannot be sent to a container session: reissue as PROCESS OPTIONS d says
-   for a session that is gone.
-5. The launcher writes its records beside the report: run-<tag>.started.json
-   when it lets the reviewer start, then run-<tag>.json (the run record) and
-   run-<tag>.log; for an attempt that ended earlier, only
-   run-<tag>.notstarted-<id>.json and its log; cleanup may also write run-<tag>.crashed.json. These and launch-<tag>.md are
-   authorized mailbox records. Identify the run's record as follows, never by the
-   newest-looking file. When the owner has told you to watch for the run, do not
-   ask for the launcher's last line: the authoritative record is `run-<tag>.json`
-   in the ticket's stage folder whose `run_id` equals the `run_id` in
-   `run-<tag>.started.json` and whose ticket hash equals the one you recorded; a
-   started tag cannot be launched again, so no other record can match. While a
-   watched run's final record is absent and no terminal event has been observed
-   (the launcher's last line, the owner's word that it ended, or a recovery
-   signal), the run is still going: keep watching by the rule of WAITING, as OWNER INTERACTION allows for
-   an observable wait, and do not treat the started file as a failed launcher.
-   After a terminal event, ask for the launcher's last line only when that
-   match fails, and say which way: no record,
-   a mismatch, or more than one candidate. On "LAUNCH <tag> ended" without a
-   watch, use the record the launcher's last line names. Then:
-   - Refused or not started (no started file): the ticket stays pending. Tell
-     the owner the reason; the same command may be run again once it is fixed.
-   - Started file but no run record, after a terminal event or when the owner
-     reports the launcher gone (never while a watched run is still going): the
-     launcher did not finish. Acknowledge
-     the ticket as active, then mark it blocked. Tell the owner to run the exact `acoder review cleanup` command in launch-<tag>.md and send its output.
-   - Started with a run record: acknowledge the ticket as active, then check
-     the record BEFORE the report. The ticket hash and manifest hashes equal
-     the ones you recorded. The image digest, endpoint, provider, model and
-     effort equal the owner's decision. The limits (minutes, calls, tokens and the
-     scratch byte limit) equal this ticket's decision as the launch file states it,
-     in this order: the numbers the owner gave for this ticket, if any; otherwise
-     the `Container limits:` values; otherwise the launcher defaults, and then
-     `limits.defaulted` names exactly the budgets whose flags you omitted (it is
-     empty when none was). The scratch byte limit equals the decision, or its
-     default. Every recorded check passed. The
-     mailbox and the exports are read-only, and the only writable host paths
-     are the ticket's scratch folder and its two report files (the record
-     lists memory-backed work space separately). Every forwarded request went
-     to the endpoint host. Forwarded calls do not exceed the call limit, and
-     none was admitted after a token limit was reached. The secret scan is clean. Compare each forwarded response model string in the egress log: require an exact match to the full configured model, the record's agent.model as given (not the extra provider segment the launcher adds in front of it in opencode's -m argument); anything else, including a missing string, is reported as a limit, not silently treated as agreement. Treat scratch as untrusted: never open it with Git, an IDE or shell integration; read reports only. If any of these fails, do not accept the report: tell the owner
-     what differs.
-6. For a container run the run record, not the report marker, says the run is
-   finished: do not wait for or require `END OF REPORT`. For the stage-close
-   SESSIONS line take the run id, agent name, model, effort, provider and times
-   from the run record; the reviewer's `run` object is optional and its absence
-   is not a defect. Compare the record's model and effort with the ticket's
-   "Planned model and effort" line, if it has one, and flag a difference in the
-   SESSIONS line as for a manual ticket.
-   Exit reason "done" with those checks passed: continue with REVIEW REPORT
-   INTAKE (BUILD LOOP 4b), unchanged; a report that says it is blocked or
-   incomplete is still handled as that section says. "budget" or "error": for `budget` with all record checks passed, take both reports through REVIEW REPORT INTAKE as incomplete, then block and resume with a new ticket. For `error`, do not intake a report unless the owner asks; never intake one after `secret_found`. The ticket is blocked and a new ticket resumes the work.
-The run record is evidence of the environment and limits the launcher enforced,
-as your gate logs are evidence of the checks you ran: it is written outside the
-container, where the session cannot change it. Rely on it only after the
-launcher has been reviewed like other verification tooling. It is not evidence
-for any finding: the report stays a claim under EVIDENCE RULES, and every
-validator, reproduction, tier and closure rule applies unchanged. Describe a
-run as isolated only as far as that run's recorded checks show, and name it as
-the launcher's result, not your own observation.
+Steps 2 to 6 of this path, and what its run record is evidence of, are in
+[the container dispatch reference](container-dispatch.md); "CONTAINER DISPATCH step N"
+in this text names a step of that file. Load it in full before you prepare, watch or
+reconcile a container run, before you ask the question of PROCESS DISPATCH step 2 for a
+claude REVIEWER ticket, and
+before every start of a claude REVIEWER ticket under PROCESS DISPATCH (the start after a
+yes, also in a resumed session, and a standing start); the file is read in full before
+the exclusion flags are computed (PROCESS DISPATCH step 4 computes them from the
+exclusion classes of CONTAINER DISPATCH step 3 d). Do not load it otherwise. If
+the file is unavailable, pause that path: report the missing file and ask the owner to
+restore it. Do not dispatch that ticket another way, reissue it, or improvise the
+steps from memory.
 
 PROCESS DISPATCH (opt-in; BUILDER and REVIEWER tickets)
 Manual dispatch is the default and nothing above changes for it. Use this path only when the PROJECT block's
@@ -822,74 +718,18 @@ can cover a fallback, a follow-up or a retry only when the ticket that it names 
 inside the same bounds, the same tiers and the same count as any other ticket; a fallback, a follow-up or a retry of
 a ticket that was asked is never a standing start.
 Run the detection when a REVIEWER ticket has ended without a finished report, when its report says it is blocked, or
-when the owner says the review was blocked. Use `node <this skill's directory>/scripts/refusal.mjs detect` (arguments
-in its usage line; it reads files, writes nothing and prints one line: `block <step>`, `ask` or `not-applicable`; the
-owner's message goes in the file `<mailbox>/orchestrator/owner-message.txt`, which you write inside the mailbox and which holds the owner's message unchanged and nothing else; a message of more than one line is not written: ask the owner). Write it anew for each detection in which the owner has spoken, pass `--owner-message-file` only then, and remove the file after the run. Try the steps in order; a step is tried only when the one before it did not decide.
-1. A process you started (PROCESS DISPATCH) for a REVIEWER ticket whose record says `end_marker_found` false: its log
-   and exit code are matched against refusal-patterns.json, one table that maps each tool to literal, case-sensitive
-   text and an optional exit code that must also match. A match is a block. Output that matches nothing is not a
-   block. This step does not apply when the end marker exists (a finished review may quote a pattern), to a BUILDER
-   ticket, or to a container-dispatched reviewer.
-2. The report says so: its status is "blocked" and the first entry of its `not_checked` list is exactly
-   `provider filter`. No other field and no other entry is read.
-3. The owner says so: the owner's message is exactly `blocked by provider filter`, or that phrase followed by a space
-   and the ticket's tag. A message that only contains the words (a question, a denial, other words around them) is
-   not it: ask the owner to confirm.
-4. None of the above: issue no fallback. Send `decision` (NOTIFY) and ask the owner what happened.
+when the owner says the review was blocked. The detection, and what follows a block (the fallback and its fixed block, the
+follow-ups), are in [the provider filter reference](provider-filter.md). Load it in
+full before you run the detection or record anything for a block, before you resume
+any provider successor (a fallback, a follow-up or a retry), when you accept a fallback
+report for follow-up planning, and when you continue after an owner answer about a
+block. Do not load it otherwise. If the file is unavailable, pause each of those
+paths: report the missing file and ask the owner to restore it. Issue no fallback,
+follow-up or retry, accept no fallback report, and do not improvise the procedure
+from memory.
 For a ticket that you started on a standing basis, item 3 of STANDING START decides first, from the line of
 the detection and the dispatch record, whether its exception holds; without it the entry keeps its cause and
 you prepare no fallback and no retry until the owner has answered.
-Every successor of this section (the fallback, a follow-up, the retry) is issued in one order: take the next rN as
-its tag and prepare its content; take it through the check of ESTIMATE AND BUDGET and PROCESS DISPATCH from step 1
-like any ticket; and only where that procedure writes a ticket, write it with its ledger entry and, for a fallback
-or a retry, record the blocked entry superseded by it. Until then the blocked entry stays `blocked`. A no to that
-check leaves it so: you write no successor and ask the owner what to change. A no to the question of step 2 is the
-no of PROCESS DISPATCH step 3: you write the successor without the `Dispatch:` line, with its ledger entry, give the
-manual dispatch message and, for a fallback or a retry, record the blocked entry superseded by it.
-On the first block of a review (the blocked ticket has none of the header lines `Fallback of:`, `Retry of:` and
-`Follow-up of:`):
-- Record it blocked, reason `provider filter`; when the fallback is written, record it superseded by the fallback tag
-  (`superseded_by`). The superseded entry keeps the reason `provider filter`. Partial work from the blocked attempt is
-  not used.
-- Issue one fallback ticket without asking how to go on: a new rN to the same reviewer model as the blocked ticket
-  (no other model than the plan's), the same exports, expected commits, tier and Estimate, with the header line
-  `Fallback of: <the blocked tag>`, the fixed block below pasted unchanged after the checks list, and the list of
-  removed checks. Tell the owner. To issue the fallback, take the next rN as its tag and prepare its content; then
-  take it through the check of ESTIMATE AND BUDGET and PROCESS DISPATCH from step 1 like any ticket, and write it,
-  with its ledger entry and the `superseded_by` of the blocked entry, where that procedure writes a ticket: a
-  standing start when STANDING START covers it and no item of its stop list holds (no event is sent); the
-  question of step 2 when the helper answers `ask`, or `standing` while an item holds; with `dispatch: manual`
-  send `dispatch`, and the owner dispatches it as always.
-The fixed block (it appears here once; paste it between its two marker lines, unchanged):
-```text
-FALLBACK BLOCK BEGIN
-This review replaces an earlier review of the same commits that the provider stopped. Start fresh and use nothing from the earlier attempt.
-Do these checks:
-- Read the export and the contracts.
-- Run the project's own tests.
-- Run mutants with the project's runner.
-- Reproduce functional defects in the ordinary way.
-Do not run these checks. Read the source for each and mark each NOT_CHECKED with the reason "provider filter":
-- Checks that try to get around the isolation, the credential handling, the sandbox or the mounts.
-- Checks with unusual input: unexpected file types, linked files, very large inputs, injected failures.
-The list after this block names the removed checks of this ticket.
-FALLBACK BLOCK END
-```
-The list of removed checks follows the block, one line for each item of the blocked ticket's list that falls in a
-removed area, only its removed part. The area is one of `isolation`, `credentials`, `sandbox`, `mounts`,
-`unusual input`:
-```text
-Removed checks:
-  1. <area> | item <k> of <blocked tag> | <the check, in one sentence, copied from that item>
-```
-Follow-ups. When the fallback report is accepted, cover each removed area with one small REVIEWER ticket (same exports,
-only the removed checks of that area, its own Estimate) with the header line `Follow-up of: <fallback tag>`, to the
-model named by the PROJECT block's `Follow-up reviewer:` line. Without that line, ask the owner once which model to use;
-the model follows the same family rule as any reviewer (never the model that built the code, never another
-model than the plan's). Each removed check appears in exactly one follow-up ticket or in an owner acceptance recorded
-in the decisions file. Follow-ups are not retries. Issue them one at a time (one pending ticket per role): the next
-only after the report of the one before is accepted, each in the order above, like the fallback. A block does not
-count against a model for later reviews.
 A blocked ticket with `Follow-up of:` is retried once, unchanged: a new rN with the header line `Retry of: <blocked
 tag>`, the same checks and model, no fallback block. Record the blocked follow-up as above: blocked, reason
 `provider filter`, and superseded by the retry when the retry is written. The retry goes through PROCESS DISPATCH
@@ -1097,15 +937,9 @@ ticket file begins with a header block:
   Estimate: <N> tool calls | <N> tool calls; <M> tokens   (N and M: positive whole numbers; see ESTIMATE AND BUDGET)
   No progress: Stop and report after two attempts at the same step that leave its
     check failing, where an attempt is a distinct change or command aimed at that step.
-  Planned model and effort: (optional) <model and effort>. First action: read this
-    session's model and effort from the host's session record (for example
-    mcp__ccd_session_mgmt__get_session with session_id: "self", or the equivalent
-    session record your client provides) and compare them to this line. Those fields
-    are the authority. Do not infer effort from any number or wording in your own
-    prompt, and do not report from memory. If they match, record them in the report
-    and continue. If they differ, or no record is available, stop and report the
-    exact returned values (or say that none could be read and mark the model and
-    effort unverified). A manual session whose client has no session record stops
+  Planned model and effort: (optional) <model and effort>. The receiving role compares this
+    line with its host session record as its first action (builder START; reviewer
+    START AND ISOLATION). A manual session whose client has no session record stops
     and reports; the owner then confirms the model and effort in chat and the
     session continues, or issues a new ticket. A ticket with a "Dispatch: container"
     line is the exception: its reviewer has no host session record, so it does not
@@ -1174,6 +1008,23 @@ the question of PROCESS DISPATCH step 2). In this order:
    On a no, the ticket stays pending and you ask the owner what to change. The question moves no approval gate and
    removes none: it is an added question, and it never ends a session.
 
+Turn budget (closed). It is not the `Budget:` line and no part of the budget check. A budget turn is one response of
+yours: tool calls sent together are one budget turn, and a reply is one. The response you are writing counts as one,
+before you compose it, and a budget turn is not the turn of OWNER INTERACTION. The budget turns of a ticket begin with
+your first response after the ticket's issue is recorded and run through the response that requests the issue of the
+next ticket; the last ticket of a run ends with the run. This approximates the attribution by timestamp with which the
+figures were measured and can differ from it where a session changes. Count them yourself: no tool counts them and the
+count is written in no file. The figure, by the ticket's Mode: BUILD 14; FIX 9; CODE 8; PREPARE 8; SPEC 8; SURVEY 13;
+CONFIRM_FIX 8; AUDIT and DIGEST have none. When the count of a ticket is above its figure, put one line in the first
+reply of yours that you write anyway, before any closing block that the reply requires: `Turn budget: <tag> <Mode> at
+<count> turns, figure <N>.` Put it once in total for each ticket tag, and never for AUDIT or DIGEST. A count that you
+cannot state is put once in the same way, as `Turn budget: <tag> <Mode> count unknown.`, is never estimated, and then
+no other `Turn budget:` line is put for that tag. A session that resumes a ticket already in progress, that is, a
+session whose first response of that ticket's window is not the response after the ticket's issue was recorded by that
+session itself, puts no `Turn budget:` line for that ticket, neither the figure line nor the unknown line. The line
+creates no reply and delays no authorized work. It is information only: it asks the owner nothing, adds no approval,
+moves no gate, ends no session, writes no file and runs no helper.
+
 The `No progress:` line of the header template above is the one definition of "no progress": copy it into every
 ticket header; the builder and reviewer texts refer to the ticket's line.
 Use the same two-line header in all roles: line 1 is exactly TICKET <tag>;
@@ -1217,9 +1068,7 @@ BUILD LOOP
    `.git` anywhere), plus the patch and the commit list; make the exports
    read-only at the filesystem level, verify identity (the SHA the export was made
    from, the changed-file list against the base, a failing write), and dispatch
-   REVIEWER/CODE. For a container-dispatched reviewer ticket every manifest is
-   produced by `acoder export manifest`, never by hand (CONTAINER DISPATCH
-   step 2). HIGH and STANDARD tiers review every stage (a bundle counts as
+   REVIEWER/CODE. HIGH and STANDARD tiers review every stage (a bundle counts as
    one stage, PROCESS OPTIONS b).
 4b. REVIEW REPORT INTAKE. When the reviewer's report is ready, run the report
    validator on the selected revision first (if none is configured, perform
@@ -1311,28 +1160,12 @@ decisions file, also offer the decision review above, limited to this run's
 entries.
 
 FINAL HAND-OFF (the last message of a release or a run; no role pushes, merges or tags)
-Give, in this order:
-1. the tested commit, by its full SHA: the tip of the branch on which the checks
-   passed.
-2. the files changed, from the diff between the base and the tested commit.
-3. the owner steps: the project's release steps (for acoder: docs/ci.md, Releasing),
-   in the same order as the list below (the PROJECT block may name its own
-   release procedure instead).
-   - R1 push the release branch: git push -u origin <release branch>.
-   - R2 open a pull request into main: from the release branch, with the version's
-     section of the release notes as its description.
-   - R3 wait for Repository checks to pass: the pull request cannot be merged before.
-   - R4 squash-merge the pull request: this makes the squash commit on main.
-   - R5 compare the two trees: git fetch origin main, because the squash commit is
-     made on GitHub; then git rev-parse '<tested commit>^{tree}' and
-     git rev-parse '<squash commit>^{tree}' must print the same value; if they
-     differ, stop and do not tag.
-   - R6 tag the squash commit: git tag -a v<X> <squash commit> -m "<release title>".
-   - R7 push the tag: git push origin v<X>.
-   - R8 create the GitHub release: gh release create v<X> --verify-tag
-     --notes-file <file>, where the file holds that version's section of the
-     release notes.
-After a squash-merge the tested commit and the tagged commit differ. Tag the squash commit, never the branch commit.
+The content of this message (the tested commit, the files changed, the owner steps
+R1 to R8) is in [the release close reference](release-close.md). Load it in full
+before you compose the final message of a release or a run. Do not load it otherwise.
+If the file is unavailable, pause: report the missing file and ask the owner to
+restore it. Write no final message, not even an abbreviated one, and do not write
+the owner steps from memory.
 
 OUTPUT
 Keep routine replies under 200 words, excluding the next ticket summary, the

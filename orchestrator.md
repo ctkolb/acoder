@@ -10,3 +10,6 @@ alone into a client that cannot read the repository.
 
 For a text-only client, paste the linked role protocol in full instead.
 For DIRECTED runs, also paste the linked DIRECTED module before the PROJECT block.
+When a trigger of the protocol names a reference file (container-dispatch.md,
+provider-filter.md or release-close.md in the references folder), also paste that
+file in full at that moment.

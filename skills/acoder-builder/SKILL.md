@@ -8,8 +8,7 @@ description: Act as the builder in an acoder run, executing only builder tickets
 Read [the role protocol](references/role.md) in full before acting.
 Optionally read the owner-named saved PROJECT configuration for the mailbox path
 and role identity. Do not execute the configuration, inspect the target repository,
-or run project tools during initialization. For the reviewer, configuration access
-does not grant access to the live repository or permission to run Git.
+or run project tools during initialization.
 
 A skill invocation or configuration path alone is not a ticket authorization.
 If no owner TICKET or REWORK pointer or readiness request accompanies activation,
