@@ -4751,3 +4751,169 @@ test('S4 T-6: the sentence for a session that resumes a ticket already in progre
   assert.equal(sentences.indexOf(RESUME_SENTENCE), sentences.indexOf(UNKNOWN_SENTENCE) + 1, 'it follows the unknown-count sentence');
   assert.equal(occurrences(squash(paragraph), 'neither the figure line nor the unknown line'), 1, 'both lines are named, once');
 });
+
+// ---- v0.4.2, S5, B1 (r64, D8): the docs of the release and of the replay result, pinned by form (V-1 to V-7) ----
+// A pin of the figures of the replay reads the table in the document and computes from its rows; the document states no figure that the rows do not give.
+const S5_HEADING_NOTES = '\n## v0.4.2\n';
+const S5_HEADING_BASELINE = '\n## Replay result\n';
+const s5Notes = async () => {
+  const notes = await read('docs/release-notes.md');
+  const at = notes.indexOf(S5_HEADING_NOTES);
+  assert.notEqual(at, -1, 'docs/release-notes.md has no section "## v0.4.2"');
+  assert.equal(notes.indexOf('\n## '), at, '"## v0.4.2" is the first section, above "## v0.4.1"');
+  assert.ok(at < notes.indexOf('\n## v0.4.1\n'), 'v0.4.2 stands above v0.4.1');
+  return section(notes, S5_HEADING_NOTES, '\n## v0.4.1\n');
+};
+const s5Baseline = async () => {
+  const baseline = await read('docs/orchestrator-baseline.md');
+  const at = baseline.indexOf(S5_HEADING_BASELINE);
+  assert.notEqual(at, -1, 'docs/orchestrator-baseline.md has no section "## Replay result"');
+  assert.equal(baseline.indexOf('\n## ', at + 1), -1, '"## Replay result" is the last section');
+  assert.equal(baseline.indexOf(S5_HEADING_BASELINE, at + 1), -1, 'the heading is there once');
+  return baseline.slice(at);
+};
+const S5_FIGURE_ROW = /^\| ([A-Z_]+) \| (\d+) \|$/gm;
+const S5_MODE_WORDS = /\b(?:BUILD|FIX|CODE|PREPARE|SPEC|SURVEY|CONFIRM_FIX|AUDIT|DIGEST)\b[:\s|=]*\d/;
+
+test('S5 V-1: the notes of v0.4.2 hold the seven figures of the turn budget as the role text gives them, one list only, the report line and the unknown line as literals, the conditions of the line, and both caveats of L-35', async () => {
+  const notes = await s5Notes();
+  const text = squash(notes);
+  const paragraph = await turnBudgetParagraph();
+  const role = squash(paragraph);
+  const rows = [...notes.matchAll(S5_FIGURE_ROW)].map(row => [row[1], row[2]]);
+  assert.deepEqual(rows, figuresOf(paragraph), 'the table of figures is the list of the role text, in its order');
+  assert.doesNotMatch(notes.replace(S5_FIGURE_ROW, ''), S5_MODE_WORDS, 'a Mode is followed by a figure only inside the one table');
+  assert.ok(text.includes('AUDIT and DIGEST have none'), 'AUDIT and DIGEST have no figure');
+  for (const line of ['`Turn budget: <tag> <Mode> at <count> turns, figure <N>.`', '`Turn budget: <tag> <Mode> count unknown.`']) {
+    assert.equal(occurrences(text, line), 1, `the notes give once: ${line}`);
+    assert.ok(role.includes(line), `the role text gives: ${line}`);
+  }
+  assert.ok(text.includes('ESTIMATE AND BUDGET'), 'the notes name the section of the role text');
+  // the conditions that decide when the user sees a line: each phrase is in the notes and in the paragraph of the role text
+  for (const phrase of ['above its figure', 'once in total for each ticket tag', 'count unknown', 'never estimated', 'resumes a ticket already in progress', 'neither the figure line nor the unknown line', 'asks the owner nothing']) {
+    assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
+    assert.ok(role.includes(phrase), `the role text says: ${phrase}`);
+  }
+  assert.ok(text.includes('first reply that it writes anyway') && role.includes('first reply of yours that you write anyway'), 'the line goes in a reply that is written anyway');
+  for (const caveat of ['approximate', 'compaction', 'L-35', 'the model\'s own']) assert.ok(text.includes(caveat), `the notes keep the caveat of L-35: ${caveat}`);
+});
+
+test('S5 V-2: the notes of v0.4.2 say that the container gate was not run and name L-30 to L-35, each a heading of accepted-limits.md', async () => {
+  const text = squash(await s5Notes());
+  assert.ok(text.split(/(?<=\.)\s+/).some(sentence => sentence.includes('`npm run check:container`') && sentence.includes('was not run')), 'a sentence names `npm run check:container` and says it was not run');
+  assert.ok(text.includes('L-30 stands'), 'L-30 stands');
+  const limits = await read('docs/accepted-limits.md');
+  for (const id of ['L-30', 'L-31', 'L-32', 'L-33', 'L-34', 'L-35']) {
+    assert.match(text, new RegExp(`\\b${id}\\b`), `the notes name ${id}`);
+    assert.ok(limits.includes(`\n## ${id}:`), `accepted-limits.md has the heading of ${id}`);
+  }
+});
+
+test('S5 V-3: the notes of v0.4.2 name the three reference files, each in the skill folder, and give the size of the always-loaded text as SKILL.md plus role.md measure now and as the baseline holds it for v0.4.1', async () => {
+  const text = squash(await s5Notes());
+  for (const [name, file] of Object.entries(REFS)) {
+    const base = file.split('/').pop();
+    assert.ok(text.includes(`\`references/${base}\``), `the notes name references/${base} (${name})`);
+    assert.notEqual(await readIfThere(file), '', `${file} exists`);
+  }
+  const parts = [await read('skills/acoder-orchestrator/SKILL.md'), await read(ROLE_TEXT.ORCHESTRATOR)];
+  const bytes = parts.reduce((sum, part) => sum + Buffer.byteLength(part), 0);
+  const words = parts.reduce((sum, part) => sum + part.split(/\s+/).filter(Boolean).length, 0);
+  assert.ok(text.includes(`${bytes.toLocaleString('en-US')} bytes and ${words.toLocaleString('en-US')} words`), `the notes give ${bytes} bytes and ${words} words for the always-loaded text`);
+  assert.ok((await read('docs/orchestrator-baseline.md')).includes('| v0.4.1 | Orchestrator, always loaded | 123,066 | 19,948 |'), 'the baseline holds the v0.4.1 size');
+  assert.ok(text.includes('123,066 bytes and 19,948 words'), 'the notes give the v0.4.1 size');
+  assert.ok(text.includes('says nothing about turns'), 'the notes say that the size says nothing about turns');
+});
+
+test('S5 V-4: README.md and project-block.md hold no sentence on the turn budget', async () => {
+  for (const file of ['README.md', 'project-block.md']) assert.doesNotMatch(await read(file), /turn[\s-]+budget/i, `${file} says nothing on the turn budget (owner decision of 2026-12-21)`);
+});
+
+const S5_RUN_ROW = /^\| (F[1-4]-(?:old|new)-[1-3]) \| (old|new) \| (yes|NO \([^)]*\)) \| (\d+) \| (\d+) \| (\d+) \|$/gm;
+const S5_DUTY_ROW = /^\| (F[1-4]) \| (\d)\/(\d) \| ([\d.]+)\/([\d.]+) \| (NOT_HIGHER|IMPROVED|INCONCLUSIVE|NO_RESULT) \| ([\d.]+) \| (NOT_HIGHER|IMPROVED|INCONCLUSIVE|NO_RESULT) \| ([\d.]+)\/([\d.]+) \|$/gm;
+const s5Median = values => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+const S5_OLD_COMMIT = '62c629d93ea239d25737d61a3d8d2132f09733bd';
+const S5_OLD_DIGEST = 'f448d70c7d967f7c05c15fa25e4fbdfe5fd0d771';
+const S5_NEW_COMMIT = '5749729ac49ac67f1dfab8f786d5d8c4d70886ec';
+const S5_NEW_DIGEST = '09dcea3884553294db32f13bba9ce39d69f94b1c';
+const S5_RUN_MANIFEST = '043562d65a4a6eba52484d644f5212fe29703740754beb3a8b4871ba25bec897';
+
+test('S5 V-5: the replay result section: identity, 24 distinct runs, the status BLOCKED with the invalid and the missing cells, the disclosure, both NOT measured items, and figures that equal what its own rows give', async () => {
+  const section5 = await s5Baseline();
+  const text = squash(section5);
+  const { createHash } = await import('node:crypto');
+  const trackedManifest = createHash('sha256').update(await readFile(fileURLToPath(new URL('../scripts/fixtures/orchestrator-replay/MANIFEST.sha256', import.meta.url)))).digest('hex');
+  // identity
+  for (const part of [trackedManifest, S5_RUN_MANIFEST, S5_OLD_COMMIT, S5_OLD_DIGEST, S5_NEW_COMMIT, S5_NEW_DIGEST, 'f448d70c (12 runs)', '09dcea38 (12 runs)', 'claude-sonnet-5-5', 'effort medium', '2.1.345', '2026-12-22']) assert.ok(text.includes(part), `the section holds: ${part}`);
+  assert.ok(text.includes('all 24 sessions ran claude-sonnet-5-5 only'), 'one model in all 24 runs');
+  // the 24 runs, each once, in the grid
+  const runs = [...section5.matchAll(S5_RUN_ROW)].map(row => ({ id: row[1], text: row[2], valid: row[3], calls: Number(row[4]), tokens: Number(row[5]), read: Number(row[6]) }));
+  const grid = ['F1', 'F2', 'F3', 'F4'].flatMap(duty => [1, 2, 3].flatMap(n => [`${duty}-old-${n}`, `${duty}-new-${n}`]));
+  assert.deepEqual(runs.map(run => run.id).sort(), [...grid].sort(), '24 rows, one for each run id of the grid, none twice');
+  for (const run of runs) assert.equal(run.id.split('-')[1], run.text, `${run.id}: the text column is the text of its id`);
+  assert.deepEqual(runs.filter(run => run.valid !== 'yes').map(run => run.id), ['F3-new-2'], 'one invalid row, F3-new-2');
+  assert.match(runs.find(run => run.id === 'F3-new-2').valid, /^NO \(end_state:f3\.ledger_review_events\)$/);
+  // the status, never MET
+  assert.deepEqual([...text.matchAll(/D7 status: ([A-Z]+)/g)].map(match => match[1]), ['BLOCKED'], 'the status word is BLOCKED, once');
+  assert.doesNotMatch(text, /\bD7 (?:status: |is |was )MET\b/, 'D7 is never written as MET');
+  assert.ok(text.includes('inconclusive F4 cost'), 'F4 cost is inconclusive');
+  for (const label of ['Missing cells: none.', 'Invalid cells: F3-new-2', 'Unpriced cells: none.']) assert.ok(text.includes(label), `the cells are stated: ${label}`);
+  assert.ok(text.includes('invalid_run:F3-new-2'), 'the blocker code');
+  assert.ok(text.includes('accepted limit') && /\bL-36\b/.test(text), 'the owner accepts the result as an accepted limit, recorded as L-36');
+  // the disclosure of the corrected validity
+  assert.ok(text.includes('five runs (F4-old-1, F4-new-1, F4-new-2, F4-new-3 and F3-old-3) were judged invalid by the end-state checks of the runner when they ran and valid by the corrected checks, re-evaluated read-only on the stored run folders; the original records are kept unchanged'), 'the disclosure sentence');
+  // what the replay did not measure, and what it does not show
+  for (const item of ['NOT measured: context growth over a long session', 'NOT measured: cache rewrites after idle waits']) assert.ok(text.includes(item), `the section says: ${item}`);
+  for (const phrase of ['did not demonstrate savings from the smaller text', 'cannot separate size from the other differences between the two texts', 'The text is not cut to a word count', 'measured before the skill text is read', 'turns and cost are reported separately']) {
+    assert.ok(text.toLowerCase().includes(phrase.toLowerCase()), `the section says: ${phrase}`);
+  }
+  assert.doesNotMatch(text, /\bproject(?:ed|ion)\b/i, 'no projection (owner decision, Q6)');
+  // the figures: the per-duty table equals what the rows give, and the per-ticket line equals what the per-duty table gives
+  const duties = [...section5.matchAll(S5_DUTY_ROW)];
+  assert.deepEqual(duties.map(row => row[1]), ['F1', 'F2', 'F3', 'F4'], 'one row for each duty');
+  const medians = {};
+  for (const row of duties) {
+    const duty = row[1];
+    const cell = which => runs.filter(run => run.id.startsWith(`${duty}-${which}-`) && run.valid === 'yes');
+    const [old, current] = [cell('old'), cell('new')];
+    assert.deepEqual([Number(row[2]), Number(row[3])], [old.length, current.length], `${duty}: the valid counts`);
+    const [oldMedian, newMedian] = [s5Median(old.map(run => run.calls)), s5Median(current.map(run => run.calls))];
+    assert.deepEqual([Number(row[4]), Number(row[5])], [oldMedian, newMedian], `${duty}: the medians of calls`);
+    medians[duty] = [oldMedian, newMedian];
+    if (old.length === 3 && current.length === 3) {
+      const verdict = newMedian > oldMedian ? 'INCONCLUSIVE' : Math.max(...current.map(run => run.calls)) < Math.min(...old.map(run => run.calls)) ? 'IMPROVED' : 'NOT_HIGHER';
+      assert.equal(row[6], verdict, `${duty}: the verdict of the calls follows the rule`);
+      assert.equal(row[8] === 'INCONCLUSIVE', Number(row[7]) > 100, `${duty}: the cost is inconclusive exactly when the new median is above the old one`);
+    } else {
+      assert.deepEqual([row[6], row[8]], ['NO_RESULT', 'NO_RESULT'], `${duty}: fewer than three valid runs in a cell give no verdict`);
+    }
+  }
+  const ticket = /Per ticket \(denominator 2; F4 outside the mean\): calls ([\d.]+) old, ([\d.]+) new \(\+([\d.]+) percent\); cost new in percent of old ([\d.]+)\./.exec(text);
+  assert.ok(ticket, 'the per-ticket line has its form');
+  const perTicket = index => (medians.F1[index] + medians.F2[index] + medians.F3[index]) / 2;
+  assert.deepEqual([Number(ticket[1]), Number(ticket[2])], [perTicket(0), perTicket(1)], 'calls per ticket from the medians of F1, F2 and F3');
+  assert.equal(ticket[3], ((perTicket(1) / perTicket(0) - 1) * 100).toFixed(1), 'the increase of calls per ticket, stated');
+  assert.ok(Number(ticket[4]) < 100, 'cost per ticket, new in percent of old');
+});
+
+test('S5 V-6: the section of v0.4.2 and the replay result section hold no home-folder path, no dollar sign before a digit and no figure beside USD or dollar', async () => {
+  const added = [await s5Notes(), await s5Baseline()];
+  const notes = await read('docs/release-notes.md');
+  for (const part of [...added, notes.slice(0, 4000)]) {
+    assert.doesNotMatch(part, /\/(?:Users|home)\/[^\s/<>"'`]+\/|[A-Za-z]:\\Users\\[^\s\\<>"'`]+\\|\/private\/var\/folders\//, 'a home-folder path');
+    assert.doesNotMatch(part, /\$\s?\d/, 'a dollar sign before a digit');
+    assert.doesNotMatch(part, /\d[\d,.]*\s*(?:USD|dollars?)\b|\b(?:USD|dollars?)\b[\s:=]*\d/i, 'a figure beside USD or dollar');
+  }
+});
+
+test('S5 V-7: docs/ci.md has one paragraph that names the runner, and it says that the pilot of F1 and the 24 runs were both started in S5', async () => {
+  const ci = await read('docs/ci.md');
+  const paragraphs = ci.split('\n\n').filter(paragraph => paragraph.includes('scripts/orchestrator-replay.mjs'));
+  assert.equal(paragraphs.length, 1, 'one paragraph names the runner');
+  assert.ok(paragraphs[0].includes('The owner starts the real runs (the pilot of F1 and the 24 runs, both in S5)'), 'the owner started the pilot and the runs in S5');
+  assert.ok(!paragraphs[0].includes('the pilot in S1'), 'the pilot was not in S1');
+});
