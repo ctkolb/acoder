@@ -4897,14 +4897,17 @@ test('S5 V-5: the replay result section: identity, 24 distinct runs, the status 
   const perTicket = index => (medians.F1[index] + medians.F2[index] + medians.F3[index]) / 2;
   assert.deepEqual([Number(ticket[1]), Number(ticket[2])], [perTicket(0), perTicket(1)], 'calls per ticket from the medians of F1, F2 and F3');
   assert.equal(ticket[3], ((perTicket(1) / perTicket(0) - 1) * 100).toFixed(1), 'the increase of calls per ticket, stated');
-  assert.ok(Number(ticket[4]) < 100, 'cost per ticket, new in percent of old');
+  assert.equal(ticket[4], '96.2', 'cost per ticket, new in percent of old, as the corrected table of the replay gives it (r68, F-2: the pin was only below 100)');
 });
 
+// r68, F-3: a home-folder path is refused with or without a trailing slash (a user name followed by an end of text, a space, a quote, a parenthesis, a comma, a full stop or a slash). The pattern is built from parts, so this file holds no such path.
+const S5_HOME_NAME = '[A-Za-z0-9_][A-Za-z0-9._-]*';
+const S5_HOME_PATH = new RegExp([`/(?:${['Users', 'home'].join('|')})/${S5_HOME_NAME}`, `[A-Za-z]:\\\\${'Users'}\\\\${S5_HOME_NAME}`, ['', 'private', 'var', 'folders', ''].join('/')].join('|'));
 test('S5 V-6: the section of v0.4.2 and the replay result section hold no home-folder path, no dollar sign before a digit and no figure beside USD or dollar', async () => {
   const added = [await s5Notes(), await s5Baseline()];
   const notes = await read('docs/release-notes.md');
   for (const part of [...added, notes.slice(0, 4000)]) {
-    assert.doesNotMatch(part, /\/(?:Users|home)\/[^\s/<>"'`]+\/|[A-Za-z]:\\Users\\[^\s\\<>"'`]+\\|\/private\/var\/folders\//, 'a home-folder path');
+    assert.doesNotMatch(part, S5_HOME_PATH, 'a home-folder path');
     assert.doesNotMatch(part, /\$\s?\d/, 'a dollar sign before a digit');
     assert.doesNotMatch(part, /\d[\d,.]*\s*(?:USD|dollars?)\b|\b(?:USD|dollars?)\b[\s:=]*\d/i, 'a figure beside USD or dollar');
   }
@@ -5011,4 +5014,77 @@ test('S5 r66-5: every use of "context" in the notes and in the replay result sec
     for (const sentence of uses) assert.ok(/first-call context|peak context/i.test(sentence), `${where}: a context without its label: ${sentence}`);
     assert.ok(uses.length >= 2, `${where} gives the context figure, first-call and peak`);
   }
+});
+
+// ---- v0.4.2, S5, B1 fix (r68, findings F-1 to F-3 of the review r67) ----
+// F-1: the lead of the notes says only what was measured and keeps the limits. F-2: every figure of the replay result section equals the corrected table (replay-table-rev2.md of the orchestrator; copied, none computed). F-3: a home-folder path is refused with or without a trailing slash.
+const s5Lead = async () => {
+  const notes = await s5Notes();
+  const end = notes.indexOf('\n- S1 ');
+  assert.notEqual(end, -1, 'the notes of v0.4.2 have the list of the stages after the lead');
+  return squash(notes.slice(0, end));
+};
+
+test('S5 r68-1 (F-1): the lead of the notes of v0.4.2 says what the replay measured and keeps its limits: long-session context growth not measured, size of the text not separable, D7 blocked, and no sentence says that the smaller text caused a result', async () => {
+  const lead = await s5Lead();
+  const low = lead.toLowerCase();
+  for (const phrase of ['the turns and the cost of the orchestrator per duty and per ticket', 'the first-call context and the peak context', 'a replay of four duties', 'the baseline of three releases',
+    'long-session context growth was not measured',
+    'the replay cannot separate the size of the text from the other differences between the two texts',
+    'the status of d7 is blocked, not met', 'replay result']) assert.ok(low.includes(phrase), `the lead says: ${phrase}`);
+  for (const claim of ['context growth of the orchestrator per ticket', 'are measured', 'what that did', 'what the smaller text', 'reports what']) assert.ok(!low.includes(claim), `the lead does not say: ${claim}`);
+  assert.doesNotMatch(low.replace(/not met/g, ''), /\bmet\b/, 'the lead never says that D7 is met');
+  for (const sentence of s5Sentences(lead)) {
+    assert.doesNotMatch(sentence, /\b(?:because|caused|causes?|due to|thanks to|owing to|result of|led to|leads to|lowered|lowers|reduced|reduces|explains|brought)\b/i, `a sentence of the lead says that something caused a result: ${sentence}`);
+    if (/\b(?:smaller|shorter) text\b/i.test(sentence)) assert.match(sentence, /\bnot\b|\bnothing\b/i, `a sentence of the lead names the smaller text without a limit: ${sentence}`);
+  }
+});
+
+test('S5 r68-2 (F-1): no sentence of the notes says that context growth was measured, and no sentence says what the smaller text changed', async () => {
+  const sentences = s5Sentences(await s5Notes());
+  const growth = sentences.filter(sentence => /context growth/i.test(sentence));
+  assert.ok(growth.length >= 2, 'the notes name context growth in the lead and in the list of what is not measured');
+  for (const sentence of growth) assert.match(sentence, /not measured/i, `context growth is named only as not measured: ${sentence}`);
+  for (const sentence of sentences) assert.doesNotMatch(sentence, /what (?:that|the smaller text|the shorter text|the new text) (?:did|changed|does)/i, `a sentence says what the text changed: ${sentence}`);
+});
+
+const S5_TABLE = {
+  F1: { valid: ['3', '3'], calls: ['7', '7'], callsVerdict: 'NOT_HIGHER', cost: '96.8', costVerdict: 'NOT_HIGHER', first: ['20206', '20206'], peak: ['77077', '73397'], delta: '-3680' },
+  F2: { valid: ['3', '3'], calls: ['8', '8'], callsVerdict: 'NOT_HIGHER', cost: '96.3', costVerdict: 'IMPROVED', first: ['20201', '20203'], peak: ['80189', '75343'], delta: '-4846' },
+  F3: { valid: ['3', '2'], calls: ['7', '8.5'], callsVerdict: 'NO_RESULT', cost: '95.6', costVerdict: 'NO_RESULT', first: ['20206', '21156.5'], peak: ['79714', '75325.5'], delta: '-4388.5' },
+  F4: { valid: ['3', '3'], calls: ['12', '10'], callsVerdict: 'NOT_HIGHER', cost: '104.1', costVerdict: 'INCONCLUSIVE', first: ['20206', '20204'], peak: ['84056', '80087'], delta: '-3969' },
+};
+const S5_TICKET = { callsOld: '11', callsNew: '11.75', increase: '6.8', cost: '96.2' };
+
+test('S5 r68-3 (F-2): each per-duty figure and the per-ticket line of the replay result section equal the corrected table, figure by figure (valid counts, calls medians and verdict, cost in percent and verdict, first-call and peak medians, peak delta)', async () => {
+  const section5 = await s5Baseline();
+  const rows = [...section5.matchAll(S5_DUTY_ROW)];
+  assert.deepEqual(rows.map(row => row[1]), ['F1', 'F2', 'F3', 'F4'], 'one row for each duty');
+  for (const row of rows) {
+    const want = S5_TABLE[row[1]];
+    const got = { valid: [row[2], row[3]], calls: [row[4], row[5]], callsVerdict: row[6], cost: row[7], costVerdict: row[8], first: [row[9], row[10]], peak: [row[11], row[12]], delta: row[13] };
+    for (const key of Object.keys(want)) assert.deepEqual(got[key], want[key], `${row[1]}: ${key}`);
+  }
+  const lines = section5.match(/^Per ticket \(denominator 2; F4 outside the mean\):.*$/gm) ?? [];
+  assert.equal(lines.length, 1, 'one per-ticket line');
+  assert.equal(lines[0], `Per ticket (denominator 2; F4 outside the mean): calls ${S5_TICKET.callsOld} old, ${S5_TICKET.callsNew} new (+${S5_TICKET.increase} percent); cost new in percent of old ${S5_TICKET.cost}.`, 'the per-ticket line');
+  const notes = squash(await s5Notes());
+  for (const part of [`Turns per ticket rose from ${S5_TICKET.callsOld} to ${S5_TICKET.callsNew} calls (+${S5_TICKET.increase} percent)`, `the cost per ticket is ${S5_TICKET.cost} percent of old`, `${S5_TABLE.F4.cost} percent of old, outside the per-ticket mean`]) assert.ok(notes.includes(part), `the notes say: ${part}`);
+});
+
+test('S5 r68-4 (F-3): the pattern of V-6 refuses the path of a home folder itself, with or without anything after the user name, in both new sections and in the first part of the notes, as well as the paths to its contents; this file holds no such path', async () => {
+  const notes = await read('docs/release-notes.md');
+  const parts = [['the section of v0.4.2', await s5Notes()], ['the replay result section', await s5Baseline()], ['the first part of the notes', notes.slice(0, 4000)]];
+  const ends = ['', ' and more', '"', "'", ')', ',', '.', '/', '/Documents'];
+  const posix = root => ['', root, 'someone'].join('/');
+  const windows = ['C:', 'Users', 'someone'].join('\\');
+  for (const [where, part] of parts) {
+    assert.doesNotMatch(part, S5_HOME_PATH, `${where} holds no home-folder path`);
+    for (const path of [posix('Users'), posix('home'), windows]) {
+      for (const end of ends) assert.match(`${part}\nsee ${path}${end}`, S5_HOME_PATH, `${where}: a path ${path.length} characters long followed by ${JSON.stringify(end)} is refused`);
+      assert.match(`${path}`, S5_HOME_PATH, 'the path alone, at the end of the text');
+    }
+  }
+  assert.doesNotMatch(['', 'Users', '<name>', 'x'].join('/'), S5_HOME_PATH, 'a placeholder for the user name stays allowed');
+  assert.doesNotMatch(await read('scripts/role-text.test.mjs'), S5_HOME_PATH, 'this file holds no home-folder path');
 });
