@@ -247,7 +247,7 @@ test('temp-cleanup: release does not remove a folder that was never listed, and 
   let fail = true;
   const list = tempList(dir => { if (fail) throw new Error('no removal'); fs.rmdirSync(dir); });
   const other = make('other');
-  list.release(other);
+  assert.doesNotThrow(() => list.release(other), 'a folder that was never listed is not handed to the removal');
   assert.equal(fs.existsSync(other), true);
   const dir = list.add(make('a'));
   assert.throws(() => list.release(dir), /no removal/);
