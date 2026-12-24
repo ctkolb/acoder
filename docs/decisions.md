@@ -1402,7 +1402,7 @@ Amends or supersedes: none. It applies D-100.
 
 Record of the reading of the helpers in the plan of stage S1 (D-100, D5): S1 needs no helper change.
 
-1. The dispatch helper reads no finding, severity, verdict or disposition. Of a ticket it reads the tag, the stage and tier line, the dispatch, planned and provider lines; of the PROJECT block the dispatch settings and the repository and mailbox fields; and it reads the ledger for the standing-start counts and the blocked-stage check.
+1. The dispatch helper reads no finding, severity, verdict or disposition. Of a ticket it reads the tag, the stage and tier line, the dispatch, planned and provider lines; of the PROJECT block the dispatch settings and the repository and mailbox fields; the standing-start counts come from the dispatch records of the stage folders; the ledger is read for the ticket's entry and the blocked-stage check (`dispatch.mjs`).
 2. The report validator and the report checker of a container run hold no severity rule beyond the one for an AUDIT READY verdict. The notify helper counts entries without grading them. The other helpers classify provider blocks and check usage records.
 3. Enforced by the helper: the bounds of a standing start and the refusal for a blocked stage.
 4. Text only: all of the DISPOSITION section, the `Low findings:` line included, the CLOSURE conditions, and items 1, 2 and 4 of the standing-start stop list.
@@ -1410,3 +1410,19 @@ Record of the reading of the helpers in the plan of stage S1 (D-100, D5): S1 nee
 The gap for the new rules is L-38.
 
 Amends or supersedes: none.
+
+## D-104 (2026-12-24): the owner's decisions on the first code reviews of stage S1 (#69)
+
+Decision (owner, 2026-12-24, "yes to all"), on the findings of `S1-R-CODE-r90` (Sol) and `S1-R-CODE-r91` (Opus):
+
+1. The two open-state defects are fixed with the wording shown to the owner, and that finding is treated as HIGH (Sol F-01 HIGH, Opus F1 MEDIUM).
+2. Added to DISPOSITION: "An instruction to ask and one to fix disagree too: ask."
+3. Added to DISPOSITION: "Beside the cases of PROCESS OPTIONS c, a fix for a finding without a reproduction script needs REVIEWER/CONFIRM_FIX." Also added: "Have deferred and advisory items put in the project records by builder ticket too (report-only run: the mailbox)."
+4. The checks that Sol's review did not make (its own mutants, the full check) are covered inside the confirmation review; there is no new review now.
+
+Listed to the owner with the same round:
+
+- Opus F6 (the load trigger of the wrap-up reference on the DIGEST path) is deferred under the LOW rule.
+- Opus F8 needs no change: points 10 and 16 of the plan sheet were approved.
+
+Amends or supersedes: item 2 adds to point 17 of D-102. Nothing is superseded.
