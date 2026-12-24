@@ -20,6 +20,12 @@ function forward(signal) {
   try { process.kill(-child.pid, signal); } catch { /* the group has ended */ }
 }
 
+const endedBy = signal => ({ status: 128 + os.constants.signals[signal], signal });
+
+// `forward` runs on a later turn of the event loop, never during a synchronous call. Two turns let a signal that came during the
+// calls before them reach it.
+const arrivals = () => new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+
 // Says why the folder is kept and what is in it. A folder that cannot be read is never taken to be empty.
 function keep(folder, reason, names) {
   say(`${reason}; the folder is kept: ${folder}`);
@@ -58,7 +64,7 @@ async function run() {
   const signal = first ?? ended?.signal;
   if (signal) {
     keep(folder, `the run was ended by ${signal}`);
-    return { status: 128 + os.constants.signals[signal], signal };
+    return endedBy(signal);
   }
   if (failure) {
     keep(folder, `could not run npm test: ${failure.message}`);
@@ -73,6 +79,12 @@ async function run() {
     keep(folder, `could not count the entries: ${error.message}`);
     return { status: 2 };
   }
+  // A signal that came during the count: the folder is not removed.
+  await arrivals();
+  if (first) {
+    keep(folder, `the run was ended by ${first}`, names);
+    return endedBy(first);
+  }
   if (names.length > 0) {
     keep(folder, 'the tests left entries behind', names);
     return { status: 1 };
@@ -84,7 +96,14 @@ async function run() {
   return { status: 0 };
 }
 
-const { status, signal } = await run();
+let result = await run();
+// A signal that came during the last calls of `run`, the removal among them, still decides how this process ends.
+await arrivals();
+if (first && !result.signal) {
+  say(`the run was ended by ${first}`);
+  result = endedBy(first);
+}
+const { status, signal } = result;
 process.exitCode = status;
 if (signal) {
   // Once what was said has been written, the listeners go and the signal is raised again, so the caller sees the signal.

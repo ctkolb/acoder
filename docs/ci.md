@@ -99,6 +99,8 @@ the tests, so a test that puts a Unix socket below it has that much less room.
 
 For a folder that it keeps, the check writes its path and the name of every entry to
 standard error. No entry is ever removed: look at the folder and remove it by hand. A
+signal that arrives while the empty folder of a passing run is being removed still ends
+the check by that signal, but the folder is then already gone. A
 signal is passed to the process group of the tests, and the check waits for `npm` to
 end. `npm` ends at once on SIGHUP, so the list can then be taken while tests are
 still ending.
