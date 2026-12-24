@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fixtureBase, forceRemove } from './fixtures.mjs';
+import { makeTemp } from './test-temp.mjs';
 
 const PROGRAM = `#!${process.execPath}
 const fs = require('node:fs');
@@ -24,7 +25,10 @@ else process.stdout.write('ok\\n');
 
 // names: the executables to create (docker, podman). Returns {dir, bin(name), env(extra), calls(), setImage(answer), cleanup()}.
 export function makeFakeRuntime(names = ['docker']) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'afr-')));
+  return makeTemp('afr-', { base: fixtureBase(), remove: forceRemove, setup: made => runtimeIn(fs.realpathSync(made), names) });
+}
+
+function runtimeIn(dir, names) {
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
   for (const name of names) {

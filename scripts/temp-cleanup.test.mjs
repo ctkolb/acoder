@@ -129,7 +129,7 @@ const FAULTS = [
   ['makeFixture, a write of its set-up', 'launcher/test/payload.test.mjs', '^S4-AC3: the agent payload', { calls: [fsCall('writeFileSync')], match: '/skill/SKILL.md' }],
   ['payload.test, a release that fails', 'launcher/test/payload.test.mjs', '^S4-AC3: the agent payload', { calls: [fsCall('rmSync')], match: '/acoder-staging-', once: true }],
   ['payload.test, the write of the sidecar double', 'launcher/test/payload.test.mjs', '^S4-AC3: a sidecar double', { calls: [fsCall('writeFileSync')], match: '/double.mjs' }],
-  ['makeFakeRuntime, a step of its set-up', 'launcher/test/runtime.test.mjs', '^runtime: a daemon that does not answer', { calls: [fsCall('chmodSync')], match: '/afr-' }],
+  ['makeFakeRuntime, a step of its set-up', 'launcher/test/runtime.test.mjs', '^runtime: a daemon that does not answer', { calls: [fsCall('chmodSync')], match: '/afr-', once: true }],
   ['the sidecar harness, the real path of its folder', 'launcher/test/proxy-phase.test.mjs', '^spec14-phase: the probe header', { calls: [fsCall('realpathSync')], match: '/acs-' }],
   ['sidecar-start.test, the real path of its folder', 'launcher/test/sidecar-start.test.mjs', '^sidecar-start: ready', { calls: [fsCall('realpathSync')], match: '/acm-' }],
   ['probe.test, the real path of the P1 folder', 'launcher/test/probe.test.mjs', '^p1-sources: the sources are read', { calls: [fsCall('realpathSync')], match: '/ap1-' }],

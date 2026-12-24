@@ -11,6 +11,7 @@ import { planFor, stagePayloads } from '../lib/run.mjs';
 import { expectedForms } from './helpers/key-forms.mjs';
 import { LAUNCHER, makeFixture, must, release, sha } from './helpers/fixtures.mjs';
 import * as stub from './helpers/stub-adapter.mjs';
+import { withCleanup } from './helpers/test-temp.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file.
 const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, fn);
@@ -38,7 +39,8 @@ function files(root) {
 async function withStaged({ extraCa = false, sidecarProgram = null, exports } = {}, fn) {
   const fx = makeFixture({ exports });
   let prepared = null;
-  try {
+  // The fixture is removed also when the release fails.
+  return withCleanup(async () => {
     const add = extraCa ? [['--extra-ca-cert', path.join(fx.base, 'ca.pem')]] : [];
     if (extraCa) fs.writeFileSync(path.join(fx.base, 'ca.pem'), '-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----\n');
     const options = must(() => parseReviewRun(fx.argv({ drop: ['--dry-run'], set: { '--image': IMAGE.ref }, add: [['--agent', 'stub'], ...add] }).slice(2)));
@@ -46,11 +48,8 @@ async function withStaged({ extraCa = false, sidecarProgram = null, exports } = 
     prepared = must(() => prepare(options, fx.env, {}));
     const plan = must(() => planFor({ options, settings, prepared, adapters: registry, providers, image: IMAGE, runtimeName: 'docker', runId: '20261115T101500Z-a1b2c3', eventPrefix: 'e'.repeat(32), nonce: 'f'.repeat(32), uid: 501, gid: 20 }));
     must(() => stagePayloads({ plan, prepared, options, sidecarProgram }));
-    return await fn({ fx, plan, prepared, options });
-  } finally {
-    release(prepared);
-    fx.cleanup();
-  }
+    return fn({ fx, plan, prepared, options });
+  }, [() => release(prepared), () => fx.cleanup()]);
 }
 
 const source = relative => fs.readFileSync(path.join(LAUNCHER, relative));
@@ -82,9 +81,9 @@ t('S4-AC3: the egress payload holds exactly the sidecar, its accounting, the pro
 
 t('S4-AC3: a sidecar double (deps.sidecarProgram) replaces proxy.mjs in the egress payload and nothing else changes', async () => {
   const fx = makeFixture();
-  const double = path.join(fx.base, 'double.mjs');
-  fs.writeFileSync(double, '// a sidecar double\n');
   try {
+    const double = path.join(fx.base, 'double.mjs');
+    fs.writeFileSync(double, '// a sidecar double\n');
     await withStaged({ sidecarProgram: double }, async ({ prepared }) => {
       const egress = files(path.join(prepared.staging.dir, 'egress-payload'));
       assert.deepEqual(Object.keys(egress), ['container/accounting.mjs', 'container/proxy.mjs', 'egress.json', 'providers/openai.mjs']);

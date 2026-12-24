@@ -12,6 +12,7 @@ import { createRecorder } from './connection-recorder.mjs';
 import { fixtureBase, forceRemove, must, mustAsync } from './fixtures.mjs';
 import { syntheticKey } from './key-forms.mjs';
 import { ENDPOINT_HOST, makeCertificates, startStub } from './stub-endpoint.mjs';
+import { makeTemp } from './test-temp.mjs';
 
 export const RUN_ID = 'a'.repeat(32);
 export const ALLOWLIST = [ENDPOINT_HOST];
@@ -21,7 +22,7 @@ export const ALLOWLIST = [ENDPOINT_HOST];
 // (it never ends the test process); `control(line)` feeds one control line.
 export async function withSidecar(options, fn) {
   // A short directory name: the path of a Unix socket is limited to about 100 bytes.
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'acs-')));
+  const base = makeTemp('acs-', { base: fixtureBase() });
   const cleanups = [['the temporary directory is removed', () => forceRemove(base)]];
   const left = budgetLeft();
   let failed = false;

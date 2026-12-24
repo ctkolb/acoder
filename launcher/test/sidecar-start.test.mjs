@@ -10,6 +10,7 @@ import { expectedForms, syntheticKey } from './helpers/key-forms.mjs';
 import { budgetLeft, runCleanups, waitFor, within } from './helpers/sidecar-harness.mjs';
 import { request, streaming } from './helpers/socket-client.mjs';
 import { ENDPOINT_HOST, jsonAnswer, makeCertificates, OPENSSL_MISSING, ssePad, sseText, startStub } from './helpers/stub-endpoint.mjs';
+import { makeTemp } from './helpers/test-temp.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file (the mutation runner counts tests per module);
 // a test that needs the stub certificate is skipped with the reason when `openssl` is absent.
@@ -29,7 +30,7 @@ const baseConfig = () => ({
 // before(base, socketPath). Every wait has a limit of its own that fails on an assertion (G11, see `within`): the start-up steps
 // and the test body share one budget, and each cleanup has its own limit; the child is killed in the cleanup whatever happened.
 async function withMain(options, fn) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'acm-')));
+  const base = makeTemp('acm-', { base: fixtureBase() });
   let stub = null;
   let child = null;
   let exited = null;
