@@ -19,9 +19,10 @@ const prepared = (fx, extra, deps) => attempt(() => prepare(options(fx, extra), 
 const stagingEntries = fx => fs.readdirSync(fx.staging);
 
 async function makeSocket(file) {
+  // The folder is made after the server, so that nothing can fail between the folder and its cleanup.
+  const server = net.createServer();
   const short = fs.mkdtempSync('/tmp/ac-s-');
   const sock = path.join(short, 's');
-  const server = net.createServer();
   await withCleanup(async () => {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(sock, resolve); });
     fs.renameSync(sock, file);

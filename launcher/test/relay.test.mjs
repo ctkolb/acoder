@@ -13,8 +13,6 @@ const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, fn);
 
 // A3.1.4: the relay listens on 127.0.0.1:8080 and copies the bytes of each connection to the request socket and back; it parses nothing.
 async function withEcho(fn) {
-  const base = makeTemp('arl-', { base: fixtureBase() });
-  const socketPath = path.join(base, 's');
   const received = [];
   const server = net.createServer(connection => {
     const chunks = [];
@@ -22,6 +20,9 @@ async function withEcho(fn) {
     connection.on('data', chunk => { chunks.push(chunk); connection.write(chunk); });
     connection.on('end', () => connection.end());
   });
+  // The folder is made after the server, so that nothing can fail between the folder and its cleanup.
+  const base = makeTemp('arl-', { base: fixtureBase() });
+  const socketPath = path.join(base, 's');
   let relay = null;
   return withCleanup(async () => {
     // A listen that fails, by an error event or a synchronous throw, rejects here: the cleanup below then runs.
