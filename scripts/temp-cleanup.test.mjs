@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fixtureBase, forceRemove } from '../launcher/test/helpers/fixtures.mjs';
+import { makeTemp, tempList, withCleanup } from '../launcher/test/helpers/test-temp.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -160,3 +161,110 @@ for (const [label, file, name, prefix] of [
     assert.deepEqual(run.left, [path.basename(run.reached[0])]);
   });
 }
+
+// ---- The helper (launcher/test/helpers/test-temp.mjs) ----
+
+// A folder of this file for one helper test, with a file outside of what the helper is given to remove.
+function arena(t) {
+  const root = makeTemp('tch-');
+  t.after(() => forceRemove(root));
+  const sentinel = path.join(root, 'sentinel');
+  fs.writeFileSync(sentinel, 'sentinel bytes\n');
+  return { root, sentinel, make: name => { const dir = path.join(root, name); fs.mkdirSync(dir); return dir; } };
+}
+
+test('temp-cleanup: makeTemp gives the real path of a new folder under its base, and removes the folder when the set-up throws', t => {
+  const { root, sentinel } = arena(t);
+  const dir = makeTemp('own-', { base: root });
+  assert.equal(dir, fs.realpathSync(dir));
+  assert.deepEqual([path.dirname(dir), path.basename(dir).startsWith('own-')], [root, true]);
+  assert.equal(makeTemp('own-', { base: root, setup: made => `${made} is set up` }).endsWith(' is set up'), true);
+  const before = fs.readdirSync(root).sort();
+  const failure = new Error('the set-up failed');
+  let seen = null;
+  assert.throws(() => makeTemp('gone-', { base: root, setup: made => { seen = made; fs.writeFileSync(path.join(made, 'part'), 'x'); throw failure; } }), error => error === failure);
+  assert.equal(fs.existsSync(seen), false);
+  assert.deepEqual(fs.readdirSync(root).sort(), before);
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'sentinel bytes\n');
+});
+
+test('temp-cleanup: a removal that also fails does not replace the error of the set-up', t => {
+  const { root } = arena(t);
+  const failure = new Error('the set-up failed');
+  const second = new Error('the removal failed');
+  assert.throws(() => makeTemp('kept-', { base: root, setup: () => { throw failure; }, remove: () => { throw second; } }), error => error === failure);
+  assert.deepEqual(failure.cleanupErrors, [second]);
+});
+
+test('temp-cleanup: removeAll removes each listed folder, and a link in one of them but not what it points to', t => {
+  const { sentinel, make } = arena(t);
+  const list = tempList();
+  const dirs = [list.add(make('a')), list.add(make('b'))];
+  const sibling = make('sibling');
+  fs.symlinkSync(sentinel, path.join(dirs[0], 'link'));
+  fs.symlinkSync(sibling, path.join(dirs[1], 'link'));
+  list.removeAll();
+  assert.deepEqual(dirs.map(dir => fs.existsSync(dir)), [false, false]);
+  assert.equal(fs.existsSync(sibling), true);
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'sentinel bytes\n');
+});
+
+test('temp-cleanup: removeAll tries every folder after a failure, reports the failures, and keeps what it could not remove', t => {
+  const { make } = arena(t);
+  const failing = new Set();
+  const tried = [];
+  const list = tempList(dir => { tried.push(path.basename(dir)); if (failing.has(dir)) throw new Error(`no removal of ${path.basename(dir)}`); fs.rmdirSync(dir); });
+  const [a, b, c] = ['a', 'b', 'c'].map(name => list.add(make(name)));
+  failing.add(a);
+  assert.throws(() => list.removeAll(), /^Error: no removal of a$/);
+  assert.deepEqual(tried, ['a', 'b', 'c']);
+  assert.deepEqual([a, b, c].map(dir => fs.existsSync(dir)), [true, false, false]);
+  const d = list.add(make('d'));
+  failing.add(d);
+  assert.throws(() => list.removeAll(), error => error instanceof AggregateError && error.errors.length === 2 && /no removal of a; no removal of d/.test(error.message));
+  failing.clear();
+  tried.length = 0;
+  list.removeAll();
+  assert.deepEqual(tried, ['a', 'd']);
+});
+
+test('temp-cleanup: release removes a listed folder at once and forgets it: a later folder at the same path stays', t => {
+  const { make } = arena(t);
+  const list = tempList();
+  const dir = list.add(make('a'));
+  list.release(dir);
+  assert.equal(fs.existsSync(dir), false);
+  make('a');
+  fs.writeFileSync(path.join(dir, 'replacement'), 'replacement bytes\n');
+  list.release(dir);
+  list.removeAll();
+  assert.equal(fs.readFileSync(path.join(dir, 'replacement'), 'utf8'), 'replacement bytes\n');
+});
+
+test('temp-cleanup: release does not remove a folder that was never listed, and a release that fails stays listed', t => {
+  const { make } = arena(t);
+  let fail = true;
+  const list = tempList(dir => { if (fail) throw new Error('no removal'); fs.rmdirSync(dir); });
+  const other = make('other');
+  list.release(other);
+  assert.equal(fs.existsSync(other), true);
+  const dir = list.add(make('a'));
+  assert.throws(() => list.release(dir), /no removal/);
+  fail = false;
+  list.removeAll();
+  assert.deepEqual([fs.existsSync(dir), fs.existsSync(other)], [false, true]);
+});
+
+test('temp-cleanup: withCleanup runs every step after the body, also when the body or a step fails', async () => {
+  const ran = [];
+  const step = (name, error = null) => () => { ran.push(name); if (error !== null) throw error; };
+  assert.equal(await withCleanup(async () => 'result', [step('a'), step('b')]), 'result');
+  const body = new Error('the body failed');
+  const first = new Error('the first step failed');
+  const second = new Error('the second step failed');
+  await assert.rejects(withCleanup(() => { throw body; }, [step('c', first), step('d')]), error => error === body);
+  assert.deepEqual(body.cleanupErrors, [first]);
+  await assert.rejects(withCleanup(() => 1, [step('e', first), step('f')]), error => error === first);
+  await assert.rejects(withCleanup(() => 1, [step('g', first), () => Promise.reject(second), step('h')]), error => error instanceof AggregateError && error.errors[0] === first && error.errors[1] === second);
+  assert.deepEqual(ran, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+});

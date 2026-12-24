@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { makeTemp, tempList } from '../launcher/test/helpers/test-temp.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -170,7 +171,10 @@ if (process.argv[2] === '--stub') {
 
 // ---- Helpers of the tests -----------------------------------------------------------------------------------------------------------------------
 
-const temp = () => realpathSync(mkdtempSync(path.join(os.tmpdir(), 'replay-test-')));
+// Every folder of temp() is listed, and the folders still listed are removed once, after the last test of this file (issue #79).
+const temps = tempList();
+test.after(() => temps.removeAll());
+const temp = () => temps.add(makeTemp('replay-test-'));
 const cli = (args, { env = {}, script = SCRIPT } = {}) => {
   const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', ...env } });
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
@@ -3323,7 +3327,7 @@ test('R1 D4 the lines Next stage and Next ticket source of the CURRENT STATE blo
 // The pilot command takes --duty F1|F2|F3|F4 (default F1): one session of that duty on the old text, from the seeded start state of the duty.
 const withTemp = body => {
   const dir = temp();
-  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); assert.ok(!existsSync(dir), 'the temporary folder is removed'); }
+  try { return body(dir); } finally { temps.release(dir); assert.ok(!existsSync(dir), 'the temporary folder is removed'); }
 };
 const pilotArgs = (dir, stub, extra = []) => {
   const repo = skillRepo();
