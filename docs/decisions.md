@@ -1222,3 +1222,53 @@ Pins: no new test; T-38 (scripts/role-text.test.mjs) has the assertion that hold
 Class P items not entered: the context row for v0.4.2's own orchestrator sessions from the cost tool (P-1 of the sheet); more replay duties or runs per cell, a pilot of the other texts, a resume of a stopped sequence (P-2, P-3); the runner saving the tool's result of each run (P-4); a gate test of the skill-tree digest of the replayed text (P-5); the removal of the leaks above; a stricter end-state check for the leniencies of L-36.
 
 Amends or supersedes: extends D-94.
+
+## D-96 (2026-12-23): the objective brief of v0.4.3 (revision 1, confirmed by the owner) and the owner's decisions on its plan
+
+Decision: the brief below is the objective of v0.4.3 (issue #79).
+
+**Objective and deliverable:**
+
+Stop the tests and tools of this repository from leaving temporary folders behind, at the source (issue #79).
+Deliverable: code changes, the audit table, the v0.4.3 release notes.
+
+**Definition of done:**
+
+- D1: a table of every creator of a temporary folder or file (file, line, prefix, who removes it). Evidence: the table, checked by review.
+- D2: every leak is fixed, or listed with the owner's disposition. Evidence: the table and the review.
+- D3: one complete `npm run check` leaves nothing behind. Evidence: the orchestrator's measurement (below).
+- D4: the mutation runner leaves no copies after a full run, or after a run interrupted by SIGINT or SIGTERM. SIGKILL cannot be handled and is recorded as a limit. Evidence: tests and the orchestrator's own run.
+- D5: the gate check fails on a deliberately planted leftover. Evidence: a test.
+- D6: no test is deleted or weakened; cleanup removes only what its own code made. Evidence: review.
+- D7: no wording about an owner approval gate or the write boundary changes. Evidence: review.
+- D8: `npm run check` passes at the final commit; docs/ci.md and the release notes match the code. Evidence: the gate and review.
+
+**Scope:**
+
+In: scripts/*.test.mjs and the other test files of scripts/; the non-container tests of launcher/test/ (temp cleanup only); scripts/mutants.mjs (cleanup only); the gate check; docs/ci.md; release notes; decisions and accepted-limits files.
+Out: launcher production code, sidecar, isolation checks, container features and tests (a leak there is listed as class P), dispatch helper flags and settings, notify helper, skill texts, dependency upgrades, the mailbox helper of #76, unrelated cleanup, the autonomy audit, the review policy, research items, and every container item.
+
+**Gate check design:**
+
+A wrapper runs `npm test` with a new private TMPDIR and fails when anything is left in it. On success it removes the empty folder. On failure it keeps the folder and prints its path and the leftover names. A test that writes to a fixed /tmp path escapes it, so the audit must cover those.
+
+**Measurement:**
+
+One complete `npm run check` in a committed export, TMPDIR set to a new empty folder, entries counted, at the base b2495147a5516994dba6a721ac86ed793759cc34 and at the final commit. Success: zero entries left; no noise allowance.
+
+**Tier, priorities, autonomy, limits:**
+
+Tier STANDARD. Failure priorities, ranked: (1) a change that weakens a test or deletes something it did not create (only folders a test made itself, by its own list, may be removed; no wildcard over the shared temporary area); (2) wording or code that moves an owner approval gate or the write boundary; (3) a measurement that is not a measurement (a count in a folder other processes write to, or a builder's own claim); (4) documentation that drifts from the code. At most three fix rounds per stage.
+
+**Stages:**
+
+This plan, then three builds reviewed together: (1) test cleanup, (2) mutation runner cleanup, (3) gate check, docs/ci.md, records and release notes.
+
+**Assumptions:**
+
+- An entry that a tool outside this repository (npm, Node) leaves in the private TMPDIR counts as a leftover; an exception needs the owner.
+- The brief is recorded in docs/decisions.md by the first BUILD ticket.
+
+**Owner decisions on the plan:**
+
+The builds may advance three pins (the check command, the order of the release-notes sections, the last limit id) and record one new limit, L-37 (a killed runner, a killed test worker, detached processes). The mutation runner may give each test run its own temporary folder inside its session. The launcher test helpers that container tests also use may be edited; the container gate is not run in this release and the release notes say so. Failure residue of production or standalone tools is deferred. The gate check keeps its folder on any failure, also when the folder is empty. There is no special case for container tests: the official check and the measurement run with ACODER_TEST_IMAGE unset. The measurement also records path length and processes left running.
