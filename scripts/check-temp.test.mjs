@@ -64,7 +64,7 @@ const end = Date.now() + 30000;
 setInterval(() => {
   if (got.length > 0 && fs.existsSync(at('release'))) {
     fs.writeFileSync(path.join(os.tmpdir(), 'made-late'), 'x');
-    process.exit(0);
+    process.exit(Number(process.env.WAIT_STATUS ?? 0));
   }
   if (Date.now() > end) process.exit(9);
 }, 20);
@@ -338,11 +338,11 @@ async function until(condition, what) {
 
 // Starts the step over `wait.mjs` and resolves when that program waits for a signal. Its output goes to files: a test program that
 // outlives the step must not hold a pipe open. The case ends what it started, whatever its result.
-async function waiting(t) {
+async function waiting(t, extra = {}) {
   const fx = project(t, { test: 'exec node wait.mjs' });
   const at = name => path.join(fx.notes, name);
   const [out, err] = ['out', 'err'].map(name => fs.openSync(at(name), 'w'));
-  const step = spawn(...command(null), { cwd: fx.pkg, env: fx.env, stdio: ['ignore', out, err] });
+  const step = spawn(...command(null), { cwd: fx.pkg, env: { ...fx.env, ...extra }, stdio: ['ignore', out, err] });
   fs.closeSync(out);
   fs.closeSync(err);
   let ended = null;
@@ -388,6 +388,22 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     }
   });
 }
+
+test('check-temp: a signal is the reason the step gives, also when the tests then fail', async t => {
+  const run = await waiting(t, { WAIT_STATUS: '7' });
+  try {
+    run.step.kill('SIGTERM');
+    await until(() => run.got().includes('SIGTERM'), 'the tests got SIGTERM');
+    run.release();
+    const result = await run.finish();
+    assert.deepEqual([result.status, result.signal], [null, 'SIGTERM'], result.stderr);
+    const folder = keptFolder(run.fx);
+    assert.ok(result.stderr.includes(`the run was ended by SIGTERM; the folder is kept: ${folder}\n`), result.stderr);
+    assert.ok(!result.stderr.includes('npm test failed'), result.stderr);
+  } finally {
+    await run.stop();
+  }
+});
 
 // npm ends at once on SIGHUP, so only the signal and the end are asserted, not what the tests did afterwards.
 test('check-temp: SIGHUP reaches the tests, keeps the folder and ends the step by the signal', async t => {
