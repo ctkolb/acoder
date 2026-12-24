@@ -169,3 +169,7 @@ The count of the turn budget is the model's own and approximate; after an in-pla
 ## L-37: a killed or interrupted run can leave temporary folders (v0.4.3, D-96)
 
 (1) A mutation runner that is killed with SIGKILL leaves its session folder. (2) A test run that is killed or interrupted leaves the folders of the tests that were running, because Node runs no teardown hook then. (3) A process that detaches from the process groups of the runner or of the gate check may keep writing. (4) A gate check that is killed with SIGKILL leaves its folder and may leave the test run alive. (5) A signal that arrives while the gate check removes its empty folder ends the check by that signal, but the folder is already gone; a signal that arrives in the last moment before the gate check exits is not acted on (read from the code, not tested). Nothing looks for the folders of an earlier run; remove them by hand.
+
+## L-38: the route of a finding and the `Low findings:` line are enforced by text only (v0.4.4, D-103)
+
+No helper reads a finding's severity, its disposition or the `Low findings:` line. The DISPOSITION rules, the reading of that line and the CLOSURE conditions hold only as far as the orchestrator follows its role text: nothing refuses a start, a FIX ticket or a stage close that breaks them. The tests pin the words and walk the cases against them; they do not run a model, and no trial of the new policy on a model was made. The record in the handoff, with the rule and the owner's authorizing words, is what an owner can check.

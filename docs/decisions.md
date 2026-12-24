@@ -1296,3 +1296,117 @@ Record, not a new decision: v0.4.3 was merged and tagged on 2026-12-24 without a
 5. The release notes of v0.4.3 give no count, by their pin; a Review paragraph was added to them with this entry.
 
 Amends or supersedes: none (closes the run of D-96; extends D-97 and D-98).
+
+## D-100 (2026-12-24): the objective brief of v0.4.4 (revision 1, confirmed by the owner)
+
+Decision (owner, 2026-12-24, tiers included): the brief below is the objective of v0.4.4 (issues #69, #63, #70). It is quoted without the location of the issue copies.
+
+**Objective and deliverable:**
+
+Stop review loops while keeping the required coverage, the closure rules and the owner's authority (issues #69, #63, #70).
+Deliverable: code changes (the three role texts and reference files, project-block.md, examples, pin tests; a helper only where enforcement needs it), decisions and accepted-limits entries, v0.4.4 release notes, and a sanitized hand-over note for #71 to #73.
+
+**Definition of done:**
+
+| # | Statement | Evidence |
+|---|---|---|
+| D1 | Run sheet, tickets, reviewer guidance, report intake, templates and closure rules agree on severity versus disposition. SPEC, CODE, AUDIT and CONFIRM_FIX verdict mappings are stated; NOT_CHECKED stays; a verdict is not authority to close | Pin tests, code review |
+| D2 | The seven #69 cases each show their route: two measurement examples, advisory item, LOW mandatory requirement, unconfirmed concern, open HIGH, fix-all override | Case table, pin tests |
+| D3 | The five #63 paths are shown: clean sheet, clarification, new requirement, unresolved HIGH, boundary change | Case table, pin tests |
+| D4 | The #70 paths are shown: clean second fix, failed reproduction, regression, unrelated LOW, open HIGH, resumed ticket, fresh session, fix-all setting, standing and manual starts. Where the count persists is documented | Case table, pin tests |
+| D5 | The dispatch helper is checked before a text-only change is called enough | Recorded decision; tests if the helper changes |
+| D6 | Role rules, example PROJECT blocks and generated tickets agree | Examples, code review |
+| D7 | No pin test is deleted or loosened except by the owner's decision, in the narrowest form | Test diff |
+| D8 | SKILL.md plus references/role.md of the orchestrator is at most 109,901 bytes | wc -c at each stage close |
+| D9 | npm run check passes at the final commit | Gate log |
+| D10 | Decisions, limits, release notes and docs match, including README's "two NOT_READY rounds" advice | Code review |
+| D11 | A sanitized hand-over note for #71 to #73 exists | Owner inspection |
+
+The evidence is text, tests and reviewer reading. No trial run of the new policy on a model.
+
+**Behavior to deliver (settled at intake):**
+
+1. A LOW is deferred without asking only where the owner authorized it at intake or in the PROJECT block; otherwise it goes to FIX. A LOW never waives a mandatory criterion. MEDIUM is fixed unless the owner records another disposition.
+2. One plan-review round per sheet at every tier that requires review. A round may have two independent reviewers. Only the owner can authorize another round, and only the owner can add a requirement.
+3. The owner decides before a third FIX at every tier. LOW keeps its two-round limit. Stricter stops stay.
+4. The two-fix checkpoint is enforced by text, the count kept in handoff and run table, the gap recorded as an accepted limit. S3's plan confirms that the helper counts no rounds.
+
+**Scope, exclusions, constraints:**
+
+As the PROJECT block's Objective, "Not in this run" and "Scope and exclusions" lines. #68 is taken only if dispatch.mjs is edited (not expected). Container gate not run (L-30). No dependency upgrades. Installed v0.4.3 skills run every session. Budget: none.
+
+**Work list:**
+
+Known (not open-ended). No discovery stage.
+
+**Stages (proposed tiers):**
+
+S1 materiality and disposition (#69), HIGH. S2 plan-review cap (#63), HIGH. S3 confirmation and fix count (#70), HIGH. S4 templates, examples, docs, release notes, hand-over note, STANDARD. HIGH stages hold only the wording that makes them HIGH.
+
+**Working rules for this run (T1 to T5, confirmed):**
+
+T1 CRITICAL: credible catastrophic or irreversible harm. HIGH: material failure of a core objective in credible conditions. MEDIUM: meaningful bounded harm. LOW: minor practical impact. A preference or optional hardening idea is advisory, not a defect. The reviewer recommends severity and gives violated requirement, reachability, input control, impact and evidence; suspected is kept apart from reproduced. A LOW label never waives a Done statement.
+T2 Reproduced in-scope CRITICAL, HIGH, MEDIUM go to FIX without asking, inside T4. A reproduced LOW breaking no Done statement is deferred and listed at the stage close; one that breaks a Done statement is fixed. Advisory items are listed, never ticketed.
+T3 One SPEC round per sheet. Each finding is R (correction to an existing obligation: into the BUILD with an explicit check) or P (new requirement or design change: owner accepts it first). No automatic promotion.
+T4 All accepted findings of one review go into one FIX ticket. Substantive FIX rounds are counted per stage in the handoff; a retry, resume, report rework or repeated check is not a round. After the check of the second fix the owner gets what is left, numbered with recommendations, before any third FIX.
+T5 CONFIRM_FIX reruns the original reproductions, reads the change, checks affected neighbouring behaviour (causal reason for anything wider), keeps finding ids, labels each: failed fix, regression, inherited defect, or proposal. Adjacent work to the stage-close list; a material blocker to the owner at once.
+Autonomy: T2 and T4. Out-of-scope, disputed, class P, tier-raising, gate-moving or write-boundary findings go to the owner.
+
+**Failure priorities (ranked):**
+
+1 wording that lets a stage close, a finding be dropped or a fix be skipped without the owner act v0.4.3 requires, or weakens an independent check; 2 a rule that reads differently across orchestrator text, reviewer text, templates, tests; 3 a fix count reset or inflated by retry, resume or fresh session; 4 a pin test loosened to make a text pass; 5 needless growth of always-loaded text; 6 documentation drift.
+
+**Models, verification, process:**
+
+MODEL PLAN, verification entry point and process options as in the PROJECT block.
+
+Amends or supersedes: none.
+
+## D-101 (2026-12-24): the branch and base of v0.4.4
+
+Record: the work of v0.4.4 is on the branch `feat/v0.4.4-review-policy`, from the base 815866c5673b71f91f9c24c6a880f5886688e68a, as the confirmed brief of D-100 names them.
+
+Amends or supersedes: none.
+
+## D-102 (2026-12-24): the owner's answers on the plan of stage S1 (#69)
+
+Decision (owner, 2026-12-24): points 1 to 19 of the approved plan sheet of S1 are answered as the sheet recommends.
+
+1. Room: the usage reading's file path, checker call and format move from SESSION HYGIENE item 5 to `references/usage-reading.md`. A missing file is informational, with no pause and no question. The file has its own tests and is not one of the moved files that pause.
+2. Pins: the two edits of the move characterization, one line of BUILD LOOP step 5 (G-24c) and one CLOSURE line into two (C-02).
+3. Pins: the conservation test keeps the historic digest and takes the new text back out.
+4. Pins: the test of the v0.4.2 notes pins that release's size and three files as literals; a new test holds the ceiling and the new files.
+5. Deferral of a LOW can be authorized in the PROJECT block by the closed line `Low findings: defer` or `Low findings: fix`, read as the DISPOSITION section says.
+6. It can also be authorized at intake by a numbered statement of the confirmed brief or run sheet, quoted in the record. It loses to an owner instruction that says otherwise until the owner answers.
+7. A suspected concern is listed, not fixed, and comes to the owner at once when it would be CRITICAL or HIGH if true. A criterion that it touches still needs its own evidence.
+8. The scale passage of the reviewer text waits for stage S4.
+9. Advisory items stay outside the `findings` of a report; the orchestrator takes them from the Markdown report and lists them once in the handoff. An instruction to fix every finding does not ticket them.
+10. In a CONFIRM_FIX verdict a ticket finding left not checked counts as open; a NOT_CHECKED coverage entry does not. The reviewer's text is stage S4's.
+11. Deferred and advisory items are recorded in the handoff under open findings and in the project records by builder ticket. The STAGE CLOSED block gets no new line.
+12. Room: the two procedure paragraphs of the wrap-up section move to `references/wrap-up.md`; the sentence that nothing changes until the owner approves each group stays in the role text.
+13. Pins: the assertion on the last accepted limit requires L-36, L-37 and L-38 and forbids L-39.
+14. A contract or document issue with exact source citations counts as reproduced at MEDIUM and LOW. The sentence, a line of its own after rule 8: "At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced."
+15. The owner's recorded acceptance that a criterion is not met ends the block of rule 2 for the finding tied to it, at MEDIUM and LOW. It does not close a CRITICAL or HIGH finding.
+16. In CODE and CONFIRM_FIX an open decision or scope issue graded CRITICAL or HIGH counts for NOT_READY like a defect; in SPEC a proposal for a new requirement moves no verdict and is listed for the owner. The verdict text is stage S4's.
+17. When the owner's sources disagree on LOW (one says defer; another says fix, fix every finding or ask), the orchestrator asks, and the FIX ticket of that review waits for the answer.
+18. A CONFIRM_FIX finding left not checked stays open and comes to the owner; stage S3 may set a finer rule.
+19. The one gate that moves in S1: a reproduced LOW that breaks no mandatory criterion may be deferred without a question under points 5, 6 and 17.
+
+Point 20 of the sheet, the room that is left, is information.
+
+The pin changes are those of section 7 of the sheet, in the narrowest form written there, and no other.
+
+Amends or supersedes: none. It applies D-100.
+
+## D-103 (2026-12-24): which gates the dispatch helper enforces and which are text only
+
+Record of the reading of the helpers in the plan of stage S1 (D-100, D5): S1 needs no helper change.
+
+1. The dispatch helper reads no finding, severity, verdict or disposition. Of a ticket it reads the tag, the stage and tier line, the dispatch, planned and provider lines; of the PROJECT block the dispatch settings and the repository and mailbox fields; and it reads the ledger for the standing-start counts and the blocked-stage check.
+2. The report validator and the report checker of a container run hold no severity rule beyond the one for an AUDIT READY verdict. The notify helper counts entries without grading them. The other helpers classify provider blocks and check usage records.
+3. Enforced by the helper: the bounds of a standing start and the refusal for a blocked stage.
+4. Text only: all of the DISPOSITION section, the `Low findings:` line included, the CLOSURE conditions, and items 1, 2 and 4 of the standing-start stop list.
+
+The gap for the new rules is L-38.
+
+Amends or supersedes: none.
