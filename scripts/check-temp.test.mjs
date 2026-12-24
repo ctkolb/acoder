@@ -304,6 +304,7 @@ for (const [label, plant] of [['an empty folder', []], ['a leftover', ['left']]]
     const folder = keptFolder(fx);
     reported(result, folder, plant);
     assert.ok(result.stderr.includes(`the run was ended by SIGTERM; the folder is kept: ${folder}\n`), result.stderr);
+    assert.ok(!result.stderr.includes('check-temp: the run was ended by SIGTERM\n'), `said once, with the folder: ${result.stderr}`);
   });
 }
 
