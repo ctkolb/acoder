@@ -122,7 +122,10 @@ Limits to keep in mind:
 ## Container launcher
 
 `acoder review run` starts one reviewer ticket in a container. Run it from a checkout
-with Node.js 22 or newer:
+with Node.js 22 or newer. The launcher has a version number of its own, which changes
+only when the launcher changes: it reports 0.3.0 in every release from v0.3.0 to v0.4.3,
+so the launcher version in `/acoder/run.json` and in a run record is not the tag of the
+checkout.
 
 ```text
 node launcher/bin/acoder.mjs review run --ticket <ticket> --ticket-sha256 <hash> --mailbox <mailbox> --export tip=<export> --manifest tip=<manifest> --manifest-sha256 tip=<hash> --image <name>@sha256:<digest> --model-endpoint <https-url> [--budget-minutes <n>] [--budget-calls <n>] [--budget-tokens <n>]
@@ -170,6 +173,12 @@ configuration file, then `launcher/defaults.json`. The same value rules apply to
 keys in the owner configuration file. `model` follows the rule of `--model`, so
 `"model": "z-ai/glm-5.3"` is accepted and passed whole. The endpoint comes from the flag or
 the owner configuration file only.
+
+`launcher/defaults.json` names the model `gpt-6-luna` at effort `high`. The README lists
+that model as not recommended for code review, so name the reviewer's model yourself:
+with `--model`, in the owner configuration file, or through the `Reviewer models:` line
+of the PROJECT block. A launch file that says `launcher default` for the model means
+this default.
 
 Exit codes: 0 done, 3 stopped at a limit, 1 error or ended before the reviewer
 started, 2 refused with nothing left behind. The last output line is
