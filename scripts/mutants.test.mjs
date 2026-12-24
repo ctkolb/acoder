@@ -1377,11 +1377,12 @@ fsp.cp = async (source, destination, options) => {
 };
 const failed = new Map();
 let heldRemoval = false;
+let removals = 0;
 fsp.rm = async (target, options) => {
   if (matches(env.RM_FAIL, target)) {
     const count = (failed.get(target) ?? 0) + 1;
     failed.set(target, count);
-    if (count <= Number(env.RM_FAIL_TIMES ?? Infinity)) {
+    if (count <= Number(env.RM_FAIL_TIMES ?? 12)) { // 12 is more than any bound the runner may have
       mark('rm-failed', path.basename(target));
       throw Object.assign(new Error('seam: the removal failed'), { code: 'EBUSY' });
     }
@@ -1394,10 +1395,16 @@ fsp.rm = async (target, options) => {
     return;
   }
   await rm(target, options);
-  if (env.RM_AWAIT_REWRITE && matches(SESSION, target)) await until(() => fs.existsSync(target), 5000);
+  if (env.RM_AWAIT_REWRITE === undefined || !matches(SESSION, target)) return;
+  // After more removals than any bound, the writer is stopped: a runner without a bound then ends as if clean.
+  if (++removals > 12) process.kill(Number(fs.readFileSync(env.RM_AWAIT_REWRITE, 'utf8')), 'SIGKILL');
+  else await until(() => fs.existsSync(target), 5000);
 };
 fsp.readFile = async (file, ...rest) => {
-  if (matches(env.READ_HOLD, file)) await hold();
+  if (matches(env.READ_HOLD, file)) {
+    await hold();
+    mark('settled');
+  }
   return readFile(file, ...rest);
 };
 // A signal that arrives while the session is being created.
@@ -1578,7 +1585,7 @@ test('mutants: a signal before there is anything to remove ends the runner at on
   await running.held();
   await running.signal('SIGHUP');
   await assertInterrupted(fx, await running.done, 'SIGHUP');
-  assert.equal(existsSync(path.join(fx.work, 'seam', 'release')), false, 'the runner did not wait for the read');
+  assert.equal(await marker(fx, 'settled'), '', 'the runner waited for the read');
 });
 
 test('mutants: a signal after the last run and before the result publishes no result', { timeout: 100_000 }, async t => {
@@ -1706,7 +1713,7 @@ test('mutants: a process that left the group of its run does not keep the runner
     process.kill(pid, 'SIGKILL');
     await waitFor(() => !alive(pid), `the writer ${pid} did not stop`, 5000);
   });
-  const running = await start(fx, { env: { DETACH: 'one', RM_AWAIT_REWRITE: '1' } });
+  const running = await start(fx, { env: { DETACH: 'one', RM_AWAIT_REWRITE: path.join(fx.flake, 'writer') } });
   const run = await running.done;
   assert.ok(alive(Number(await readFile(path.join(fx.flake, 'writer'), 'utf8'))), 'the writer is still going: the runner did not wait for it');
   assert.equal(run.status, 2, `${run.stderr}${run.stdout}`);
