@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { makeTemp } from '../launcher/test/helpers/test-temp.mjs';
 
 const TOOL = fileURLToPath(new URL('./orchestrator-cost.mjs', import.meta.url));
 const RELEASE = 'acoder-v9.9.9';
@@ -70,11 +71,14 @@ const gitEnvironment = () => {
 
 class Stub {
   constructor() {
-    this.root = mkdtempSync(path.join(os.tmpdir(), 'acoder-cost-'));
-    this.transcripts = path.join(this.root, 'transcripts');
-    this.mailbox = path.join(this.root, 'agent-mailbox', RELEASE);
-    this.output = path.join(this.root, 'result', 'out.json');
-    for (const directory of [this.transcripts, path.join(this.mailbox, 'orchestrator'), path.join(this.mailbox, 'S1'), path.dirname(this.output)]) mkdirSync(directory, { recursive: true });
+    // The folder is removed again when a later step here throws: the test then has no stub to clean up.
+    makeTemp('acoder-cost-', { setup: root => {
+      this.root = root;
+      this.transcripts = path.join(this.root, 'transcripts');
+      this.mailbox = path.join(this.root, 'agent-mailbox', RELEASE);
+      this.output = path.join(this.root, 'result', 'out.json');
+      for (const directory of [this.transcripts, path.join(this.mailbox, 'orchestrator'), path.join(this.mailbox, 'S1'), path.dirname(this.output)]) mkdirSync(directory, { recursive: true });
+    } });
   }
   // The first assistant record names the release folder in a tool input, unless the stub says otherwise.
   session(name, records, { mention = true, agentName = null } = {}) {

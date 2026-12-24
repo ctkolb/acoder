@@ -3,12 +3,13 @@
 // A problem is one line `<place>: <reason>`; a place is `$` for the whole file, `$.<key>` or `$.entries[<n>].<key>`.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkReading } from '../skills/acoder-orchestrator/scripts/usage-reading.mjs';
+import { tempList } from '../launcher/test/helpers/test-temp.mjs';
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-orchestrator/scripts/usage-reading.mjs', import.meta.url));
 // #59 (v0.4.1): the source `owner-pasted` is gone. The entry that stood first in the base file is now a second process-reported entry (a claude one),
@@ -278,9 +279,9 @@ test('the depth bound is 32: 33 nested lists are read (and are not an object), 3
 
 // ---- 4. The command line ----
 
-const scratch = [];
-const tempDir = () => { const dir = mkdtempSync(path.join(os.tmpdir(), 'usage-reading-test-')); scratch.push(dir); return dir; };
-test.after(() => { for (const dir of scratch) rmSync(dir, { recursive: true, force: true }); });
+const scratch = tempList();
+const tempDir = () => scratch.add(mkdtempSync(path.join(os.tmpdir(), 'usage-reading-test-')));
+test.after(() => scratch.removeAll());
 const run = (args, cwd) => spawnSync(process.execPath, [HELPER, ...args], { encoding: 'utf8', cwd });
 const files = dir => readdirSync(dir).sort().map(name => [name, readFileSync(path.join(dir, name), 'utf8')]);
 

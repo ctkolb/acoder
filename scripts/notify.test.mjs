@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -15,6 +15,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ACTIONS, ENDPOINT, REASONS, SEND_LIMIT_MS, errorLabel, parseNotifyLine, run } from '../skills/acoder-builder/scripts/notify.mjs';
 import * as helper from '../skills/acoder-builder/scripts/notify.mjs';
+import { tempList } from '../launcher/test/helpers/test-temp.mjs';
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-builder/scripts/notify.mjs', import.meta.url));
 const TOKEN_NAME = 'ACODER_PUSHOVER_TOKEN';
@@ -74,14 +75,13 @@ const EXPECTED_REASONS = ['duplicate-line', 'empty-value', 'unknown-base', 'over
 let MAILBOX;
 let HOME;
 let counter = 0;
+// Each folder is listed as soon as it is made, so that a failed second step or a failed first removal leaves neither behind.
+const temps = tempList();
 before(async () => {
-  MAILBOX = await mkdtemp(path.join(os.tmpdir(), 'acoder-notify-mailbox-'));
-  HOME = await mkdtemp(path.join(os.tmpdir(), 'acoder-notify-home-'));
+  MAILBOX = temps.add(await mkdtemp(path.join(os.tmpdir(), 'acoder-notify-mailbox-')));
+  HOME = temps.add(await mkdtemp(path.join(os.tmpdir(), 'acoder-notify-home-')));
 });
-after(async () => {
-  await rm(MAILBOX, { recursive: true, force: true });
-  await rm(HOME, { recursive: true, force: true });
-});
+after(() => temps.removeAll());
 
 const BUILD_TAG = 'demo.run-1-S3-B-BUILD-r4';
 const CODE_TAG = 'demo.run-1-S3-R-CODE-r7';

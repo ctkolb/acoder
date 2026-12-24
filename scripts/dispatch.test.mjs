@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
+  appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
   lstatSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -18,6 +18,7 @@ import {
 } from '../skills/acoder-orchestrator/scripts/dispatch.mjs';
 
 import * as helperModule from '../skills/acoder-orchestrator/scripts/dispatch.mjs';
+import { makeTemp } from '../launcher/test/helpers/test-temp.mjs';
 
 // The functions of v0.3.1 (D-76): named through the module so that a missing export is a failed assertion, not a load error.
 const exported = name => helperModule[name] ?? (() => assert.fail(`${name} is not exported by the helper`));
@@ -125,7 +126,7 @@ function world(t, options = {}) {
   const role = options.role ?? 'BUILDER';
   const tool = options.tool ?? 'claude';
   const tag = options.tag ?? TAGS[role];
-  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'acoder-dispatch-')));
+  const root = makeTemp('acoder-dispatch-');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dirs = {
     mailbox: path.join(root, 'mailbox'), stage: path.join(root, 'mailbox', 'S4'), other: path.join(root, 'mailbox', 'S3'),
