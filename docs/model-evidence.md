@@ -61,13 +61,15 @@ Severities are the reviewers' own. Different reviewers saw different code, so th
 
 | Reviewer | CODE reviews (n) | Findings per review | HIGH or CRITICAL per review | MEDIUM per review | Share reproduced | List cost per review |
 |---|---|---|---|---|---|---|
-| GPT-6 Luna, high | 87 | 1.7 | 0.24 | 0.6 | 56% | about $0.15 to $0.20 |
-| GPT-6.2 Sol, high | 53 | 4.7 | 0.47 | 2.0 | 62% | about $0.80 to $1.50 |
-| Claude Fable 5.2 (high and medium) | 14 | 7.1 | 0 | 1.5 | 63% | about $7 at medium (27 reviews, $3 to $11); $8 to $14 at high |
+| GPT-6 Luna, high | 94 | 1.7 | 0.23 | 0.6 | 56% | about $0.15 to $0.20 |
+| GPT-6.2 Sol, high | 81 | 4.3 | 0.38 | 1.8 | 55% | about $0.80 to $1.50 |
+| Claude Fable 5.2 (high and medium) | 26 | 5.9 | 0.04 | 1.1 | 63% | about $7 at medium (27 reviews, $3 to $11); $8 to $14 at high |
 | Opus 5.5, high (follow-up reviews, one release) | 6 | 8.7 | 0.17 | 3.3 | not counted | about $6 to $7 |
 | GLM-5.3, high | 18 | 2.6 | 0 | 0.3 | 34% | about 10 times Luna |
+| Opus 5.6, high (second and follow-up reviews, two releases) | 3 | 2.3 | 0 | 0 | 86% | about $2.50 to $4 |
+| GPT-6.3 Astra, medium (three releases) | 4 | 2.0 | 0 | 0.5 | 62% | about $1 to $2.50 |
 
-Fable reports many LOWs. In releases where both reviewed and Sol's review ran to completion, the MEDIUM and HIGH defects came from Sol. The counts in this table stop at 2026-12-13 for Fable and at 2026-12-22 for the other rows; a recount is owed. Eight later Fable reviews found 1 HIGH, 7 MEDIUM and 31 LOW.
+Fable reports many LOWs. In releases where both reviewed and Sol's review ran to completion, the MEDIUM and HIGH defects came from Sol. The table counts CODE review tickets, each a full review of a build, in finished releases up to 2026-12-24. Each review is given to the model its own session log names. Confirmations of fixes are separate tickets and are not in it. Fable's one HIGH came in a second review after Opus. The Sol row is GPT-6.2 only; six reviews by GPT-6.1 Sol are left out. A review that ended NOT_READY without a finding is still counted (11 of Luna's, 8 of Sol's, 1 of Astra's), and so is one Sol review that the provider's filter stopped after two findings.
 
 **GPT-6.3 Astra as a code reviewer** (medium effort, one release, acoder v0.4.2): after the provider's filter stopped Sol twice on one fix confirmation, Astra did three confirmation rounds on that stage. Each round found new HIGH defects (3, 3 and 2), on code that had already been through four Sol rounds; Astra marked nearly all of its findings reproduced, and the orchestrator reproduced the HIGH findings of the last two rounds itself. On the release's HIGH stage, where Sol's review stopped incomplete with 1 MEDIUM, Astra's review after the fix found 1 more MEDIUM. A review cost about $1.70 and moved the five-hour Codex window by 9 or 10 points. This is a lead, not a comparison: Sol and Astra never finished a review of the same export, and the code changed between rounds.
 
