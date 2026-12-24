@@ -28,7 +28,7 @@ The commands and evidence below are project-specific inputs, not tools shipped h
 
 For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow Setup and The loop above; the quickstart uses the same protocol and approval rules.
 
-Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, but it has not been benchmarked against a single-agent workflow.
+Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, and it has been compared with a single-session run once, on one small release; see [Model evidence](docs/model-evidence.md#the-pipeline-against-a-single-session). That is not a benchmark.
 
 Use the host’s execution controls and report their limits accurately. Additional isolation infrastructure is required only when the owner explicitly selects it for the run; missing explicitly required controls block the affected execution. Reviewer export, scratch, credential and network restrictions still apply. Prompt rules and read-only exports do not enforce a security boundary.
 
@@ -79,7 +79,7 @@ The model endpoint remains an exfiltration channel: anything in an export or mai
 
 ## Model Recommendations
 
-Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and seventeen real releases across five projects (see [How these were measured](#how-these-were-measured)). The samples are small: 1 to 6 runs per cell in the replay, and a few dozen paired reviews and 17 HIGH builds in the releases. Every result belongs to the model version that ran: the table names GPT-6.2 Sol, Sonnet 5.5 and Opus 5.5, and newer versions (GPT-6.3 Astra, Sonnet 5.6, Opus 5.6) have little or no data yet. Treat them as the current best evidence, and expect the table to change as more runs are measured. [Model evidence](docs/model-evidence.md) has every cut of the data with its sample size.
+Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and nineteen real releases across five projects (see [How these were measured](#how-these-were-measured)). The samples are small: 1 to 6 runs per cell in the replay, and a few dozen paired reviews and 17 HIGH builds in the releases. Every result belongs to the model version that ran: the table names GPT-6.2 Sol, Sonnet 5.5 and Opus 5.5, and newer versions (GPT-6.3 Astra, Sonnet 5.6, Opus 5.6) have little or no data yet. Treat them as the current best evidence, and expect the table to change as more runs are measured. [Model evidence](docs/model-evidence.md) has every cut of the data with its sample size.
 
 | # | Use | Orchestrator | Builder | Reviewer | Notes |
 |---|---|---|---|---|---|
@@ -113,7 +113,7 @@ Ranked by pipeline strength first, cost second. These recommendations come from 
 
 - **The case for a different vendor.** The planning model introduced one defect into both original builds. No same-vendor (Claude) review of the Claude-built code caught it: 0 of 20. Every Sol-high and Astra review that ran to completion did. Two Sol reviews together found 7.3 to 9; a Sol review plus a Fable review found 7.3 to 7.8; a Sol review plus a Luna review found no more than the Sol review alone.
 - **Builders.** Opus 5.5 high and Sonnet 5.5 high each left 5 to 8 new defects per build (3 builds each), and Sonnet cost about half as much. The defect present in every build came from a gap in the spec. With 3 builds per arm this means "no difference seen", not "no difference".
-- **The releases.** Seventeen finished releases across five projects, about 750 tickets, with model and effort read from the session logs. Same-export review pairs: Sol found more than Luna in 24 of 24 HIGH pairs, and found a MEDIUM or worse after Fable in 6 of 6 stages. HIGH builds: 8 by Opus and 10 by Sonnet needed about the same FIX rounds (median 2 and 2.5; not a measurable difference). Details and sample sizes are in [Model evidence](docs/model-evidence.md).
+- **The releases.** Nineteen finished releases across five projects, about 810 tickets, with model and effort read from the session logs. Same-export review pairs: Sol found more than Luna in 24 of 24 HIGH pairs, and found a MEDIUM or worse after Fable in 6 of 6 stages. HIGH builds: 8 by Opus and 10 by Sonnet needed about the same FIX rounds (median 2 and 2.5; not a measurable difference). Details and sample sizes are in [Model evidence](docs/model-evidence.md).
 
 ### Cost model
 
