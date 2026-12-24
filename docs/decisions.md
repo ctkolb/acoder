@@ -1278,3 +1278,9 @@ The builds may advance three pins (the check command, the order of the release-n
 Decision (owner, 2026-12-23): the gate check and the measurement leave out exactly the name `node-compile-cache`, which npm makes in the temporary folder. The gate check does this in the stricter way: it starts its tests with the Node compile cache turned off, so npm makes no such folder there and the gate leaves out no name. The measurement of the release, whose outer npm runs before the gate, leaves out that one name and no other.
 
 Amends or supersedes: extends D-96.
+
+## D-98 (2026-12-23): the hooks of the mutation runner get their own temporary folder
+
+Decision (owner, 2026-12-23): the mutation runner gives each hook, like each test run, its own temporary folder inside the session, so that what a hook leaves there is removed with it. A hook therefore does not see the temporary folder of the caller. The owner's first approval named test runs only; this entry records the approval for hooks.
+
+Amends or supersedes: extends D-96.
