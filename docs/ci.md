@@ -20,7 +20,9 @@ runner supplies Go. npm dependencies
 are pinned in `package-lock.json`. Installation does not run dependency scripts.
 
 Individual checks are available as `npm run lint:markdown`, `npm run validate`,
-`npm test`, and `npm run lint:workflows`. `npm run check:container` is a separate
+`npm test`, and `npm run lint:workflows`. `npm run check` runs the tests of
+`npm test` through a check for leftover temporary files (see
+[Temporary folders](#temporary-folders)). `npm run check:container` is a separate
 command for the container tests (see below).
 
 ## What is checked
@@ -72,6 +74,46 @@ exit code 1. The mode writes nothing, never prints the success line of the repos
 and is not a report validator: it does not replace the report validator of the PROJECT block,
 which fails builder reports by design. `npm run check` does not run it, because the repository
 holds no real report; the example reports use the same rule through `npm run validate`.
+
+## Temporary folders
+
+A test or script that makes a temporary folder or file removes it itself when it
+ends, whether it passed or failed: in an `after` hook or a `finally` that is in place
+as soon as the path exists, before anything else that can fail. It removes only what
+it made, by the paths that it holds, never by a name pattern over a shared folder.
+For tests, `launcher/test/helpers/test-temp.mjs` holds the common forms of this.
+
+The test step of `npm run check` is `node scripts/check-temp.mjs`. It runs `npm test`
+with a new folder `a-XXXXXX` in the temporary folder as `TMPDIR`, and with the Node
+compile cache off (`NODE_DISABLE_COMPILE_CACHE=1`), so that npm makes no folder of
+its own there. No name is left out of the count. `TMPDIR` is then 9 bytes longer for
+the tests, so a test that puts a Unix socket below it has that much less room.
+
+| Result | Exit | The folder |
+| --- | --- | --- |
+| The tests pass and the folder is empty | 0 | removed, by `rmdir` |
+| The tests pass and anything is left, hidden files, folders and links included | 1 | kept |
+| The tests fail | the status of `npm test` | kept, also when empty |
+| SIGINT, SIGTERM or SIGHUP reaches the check, or a signal ends `npm test` | ends by that signal | kept |
+| The folder cannot be made, listed or removed, or `npm` cannot be started (failed tests that cannot be listed keep their own status) | 2 | kept, if it was made |
+
+For a folder that it keeps, the check writes its path and the name of every entry to
+standard error. No entry is ever removed: look at the folder and remove it by hand. A
+signal is passed to the process group of the tests, and the check waits for `npm` to
+end. `npm` ends at once on SIGHUP, so the list can then be taken while tests are
+still ending.
+
+What this check cannot see:
+
+- a file at a fixed path, such as one in `/tmp`;
+- what a child process makes when it was started without `TMPDIR`;
+- on a host whose temporary folder is under `/tmp`, the launcher fixtures, which are
+  then made in `/var/tmp`, so rely on the check for `scripts/` only there;
+- the build folders of `go run`, which `npm run lint:workflows` starts after the tests;
+- anything outside `TMPDIR`;
+- what a process that outlives the run writes after the count.
+
+The official check runs with `ACODER_TEST_IMAGE` unset.
 
 ## Releasing
 

@@ -1272,3 +1272,9 @@ This plan, then three builds reviewed together: (1) test cleanup, (2) mutation r
 **Owner decisions on the plan:**
 
 The builds may advance three pins (the check command, the order of the release-notes sections, the last limit id) and record one new limit, L-37 (a killed runner, a killed test worker, detached processes). The mutation runner may give each test run its own temporary folder inside its session. The launcher test helpers that container tests also use may be edited; the container gate is not run in this release and the release notes say so. Failure residue of production or standalone tools is deferred. The gate check keeps its folder on any failure, also when the folder is empty. There is no special case for container tests: the official check and the measurement run with ACODER_TEST_IMAGE unset. The measurement also records path length and processes left running.
+
+## D-97 (2026-12-23): the gate check, and the one name that npm makes
+
+Decision (owner, 2026-12-23): the gate check and the measurement leave out exactly the name `node-compile-cache`, which npm makes in the temporary folder. The gate check does this in the stricter way: it starts its tests with the Node compile cache turned off, so npm makes no such folder there and the gate leaves out no name. The measurement of the release, whose outer npm runs before the gate, leaves out that one name and no other.
+
+Amends or supersedes: extends D-96.

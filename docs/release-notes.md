@@ -2,6 +2,20 @@
 
 Newest first.
 
+## v0.4.3
+
+The tests and tools of this repository are fixed where they left temporary folders behind (#79), and the gate now checks for it.
+
+- The tests of `scripts/` and the launcher tests that need no container remove the temporary folders that they make, also when a test or its set-up fails.
+- The mutation runner gives each test run a temporary folder of its own inside its session, removes each copy when its run is over, and removes its session also when SIGINT, SIGTERM or SIGHUP stops it.
+- `npm run check` runs the tests through `scripts/check-temp.mjs`, which fails when they leave anything in a private temporary folder and keeps that folder ([Temporary folders](ci.md#temporary-folders)). `npm test` is unchanged.
+
+Not changed: what production or standalone tools can leave behind after a failure.
+
+Accepted limit: L-37 in [accepted-limits.md](accepted-limits.md), a killed or interrupted run can leave temporary folders.
+
+The container gate (`npm run check:container`) was not run in this release, although test helpers that the container tests also use were edited.
+
 ## v0.4.2
 
 The skill diet (#25): the always-loaded orchestrator text is smaller. A replay of four duties (S5), run on the v0.4.1 text and on the v0.4.2 text, measured the turns and the cost of the orchestrator per duty and per ticket, and the first-call context and the peak context; the baseline of three releases (v0.3.1, v0.4.0 and v0.4.1) comes before it. Long-session context growth was not measured. The replay cannot separate the size of the text from the other differences between the two texts, and it did not demonstrate savings from the smaller text. The status of D7 is BLOCKED, not met (see the section "Replay result" of [orchestrator-baseline.md](orchestrator-baseline.md)). Every owner approval gate, the write boundary and the evidence that a builder and a reviewer must give are unchanged. Besides the skill text, the release adds two read-only tools (the cost tool `scripts/orchestrator-cost.mjs` and the replay runner `scripts/orchestrator-replay.mjs` with its fixture), their tests and mutation rows, and the pins of the text; no flag, setting or PROJECT line of a helper changes.
