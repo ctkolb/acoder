@@ -5260,29 +5260,33 @@ const DISPOSITION_LINES = [
   "AUDIT or CONFIRM_FIX report by the first rule that holds. SPEC corrections go into the plan (BOOTSTRAP step 4),",
   "discovery candidates to TRIAGE, and a report-only run orders no FIX. A CONFIRM_FIX finding keeps its id: `fixed`",
   "closes it, any other status leaves it open (not checked: rule 8). Record in the handoff, under open findings, the",
-  "id, the rule and, for a deferral, the owner's authorizing words.",
+  "id, the rule and, for a deferral, the owner's authorizing words. Have deferred and advisory items put in the project",
+  "records by builder ticket too (report-only run: the mailbox).",
   "1. Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement",
   "   that affects closure or one of these rules: the owner (step 5).",
   "2. Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required",
-  "   check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or the",
-  "   owner accepts that this criterion is not met.",
+  "   check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or, at",
+  "   MEDIUM or LOW only, the owner accepts that this criterion is not met.",
   "3. Reproduced CRITICAL or HIGH: FIX.",
   "4. Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.",
   "5. Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.",
-  "6. Suspected: no FIX and no defect; list it with what would confirm it. One that would be CRITICAL or HIGH if true",
-  "   goes to the owner at once.",
+  "6. Suspected (in CODE and CONFIRM_FIX, from the Markdown report): no FIX and no defect; list it with what would confirm",
+  "   it. One that would be CRITICAL or HIGH if true goes to the owner at once.",
   "7. Advisory (a preference or optional hardening idea; it breaks no requirement and changes no contract): no defect.",
   "   Take it from the Markdown report, list it once in the handoff, ticket it only when the owner names it.",
   "8. Anything else: the owner.",
   "At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced.",
+  "Beside the cases of PROCESS OPTIONS c, a fix for a finding without a reproduction script needs REVIEWER/CONFIRM_FIX.",
   "Rule 5 needs the owner's authorization: a numbered statement of the confirmed run sheet or brief, or the PROJECT line",
   "`Low findings: defer`. The line counts only when it is the one line above the first `CURRENT STATE` line that begins,",
   "after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any",
   "other form, or two such lines, counts as `fix`: say \"Low findings line not used\" once. An instruction to fix every",
   "finding is `fix` for rule 5 only. Defer only when a source says defer and no owner instruction says otherwise;",
-  "where they disagree, ask the owner and write no FIX ticket for that review until the answer.",
+  "where they disagree, ask the owner and write no FIX ticket for that review until the answer. An instruction to ask and",
+  "one to fix disagree too: ask.",
   "An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the",
-  "answer recorded. A verdict routes nothing and closes nothing; only CLOSURE closes a stage.",
+  "owner's recorded answer disposes of it; a CRITICAL or HIGH defect is open until its fix is confirmed.",
+  "A verdict routes nothing and closes nothing; only CLOSURE closes a stage.",
 ];
 const DISPOSITION = DISPOSITION_LINES.join('\n');
 const STEP5_OLD = '5. Route reproduced, in-scope defects directly to BUILDER/FIX in the SAME builder';
@@ -5290,6 +5294,9 @@ const STEP5_NEW = '5. Route the defects that DISPOSITION sends to FIX directly t
 const CLOSURE_OLD = '- every other known defect has a recorded disposition;';
 const CLOSURE_NEW = '- no finding that breaks a mandatory criterion remains open;\n- every other known defect is fixed and confirmed, or deferred or accepted as DISPOSITION allows;';
 const POINT_14 = 'At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced.';
+const SCRIPTLESS = 'Beside the cases of PROCESS OPTIONS c, a fix for a finding without a reproduction script needs REVIEWER/CONFIRM_FIX.';
+const PENDING = 'An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the owner\'s recorded answer disposes of it; a CRITICAL or HIGH defect is open until its fix is confirmed.';
+const PROJECT_RECORDS = 'Have deferred and advisory items put in the project records by builder ticket too (report-only run: the mailbox).';
 const dispositionText = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nDISPOSITION (', '\n\nEVIDENCE RULES\n');
 const closureText = async () => squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nCLOSURE\n', '\nDIRECTED runs also require:'));
 
@@ -5302,7 +5309,7 @@ test('v0.4.4 S1 T-1: role.md holds the DISPOSITION section whole, once, after BU
 test('v0.4.4 S1 T-2: the rules are 1 to 8 in order; the citation line stands after rule 8 and before the authorization of rule 5', async () => {
   const text = await dispositionText();
   assert.deepEqual([...text.matchAll(/^(\d)\. /gm)].map(match => match[1]), ['1', '2', '3', '4', '5', '6', '7', '8']);
-  assert.ok(text.includes(`\n8. Anything else: the owner.\n${POINT_14}\nRule 5 needs the owner's authorization:`));
+  assert.ok(text.includes(`\n8. Anything else: the owner.\n${POINT_14}\n${SCRIPTLESS}\nRule 5 needs the owner's authorization:`));
 });
 
 test('v0.4.4 S1 T-3: BUILD LOOP step 5 routes what DISPOSITION sends to FIX; CLOSURE asks for more than a recorded disposition', async () => {
@@ -5315,7 +5322,7 @@ test('v0.4.4 S1 T-3: BUILD LOOP step 5 routes what DISPOSITION sends to FIX; CLO
 
 test('v0.4.4 S1 T-4: a verdict routes and closes nothing, a FIX order closes nothing, and the record has a place in the handoff', async () => {
   const text = squash(await dispositionText());
-  for (const phrase of ['An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the answer recorded.',
+  for (const phrase of [PENDING,
     'A verdict routes nothing and closes nothing; only CLOSURE closes a stage.',
     'Record in the handoff, under open findings, the id, the rule and, for a deferral, the owner\'s authorizing words.']) assert.ok(text.includes(phrase), phrase);
   assert.ok(squash(await hygiene()).includes('open findings and accepted limits not yet recorded'), 'the handoff has the content item');
@@ -5325,11 +5332,11 @@ test('v0.4.4 S1 T-4: a verdict routes and closes nothing, a FIX order closes not
 // word of a rule fails here, and the order of the rules is the order in which role.md holds them.
 const RULE_WORDS = {
   1: 'Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement that affects closure or one of these rules: the owner (step 5).',
-  2: 'Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or the owner accepts that this criterion is not met.',
+  2: 'Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or, at MEDIUM or LOW only, the owner accepts that this criterion is not met.',
   3: 'Reproduced CRITICAL or HIGH: FIX.',
   4: 'Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.',
   5: 'Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.',
-  6: 'Suspected: no FIX and no defect; list it with what would confirm it. One that would be CRITICAL or HIGH if true goes to the owner at once.',
+  6: 'Suspected (in CODE and CONFIRM_FIX, from the Markdown report): no FIX and no defect; list it with what would confirm it. One that would be CRITICAL or HIGH if true goes to the owner at once.',
   7: 'Advisory (a preference or optional hardening idea; it breaks no requirement and changes no contract): no defect. Take it from the Markdown report, list it once in the handoff, ticket it only when the owner names it.',
   8: 'Anything else: the owner.',
 };
@@ -5353,12 +5360,13 @@ const HOLDS = {
 // Rule 5, the sources. project: what the `Low findings:` line gives (null, 'defer', 'fix'); brief: a numbered statement; other: 'fix-all' or 'ask'.
 const authorization = ({ project = null, brief = null, other = null } = {}) => {
   const defer = project === 'defer' || brief === 'defer';
-  const against = project === 'fix' || brief === 'fix' || other !== null;
-  if (defer && against) return 'conflict';
+  const fixes = project === 'fix' || brief === 'fix' || other === 'fix-all';
+  if (defer && (fixes || other === 'ask')) return 'conflict';
+  if (fixes && other === 'ask') return 'conflict';
   return defer ? 'defer' : 'fix';
 };
 const AUTHORIZATION_WORDS = 'Rule 5 needs the owner\'s authorization: a numbered statement of the confirmed run sheet or brief, or the PROJECT line `Low findings: defer`.';
-const CONFLICT_WORDS = 'An instruction to fix every finding is `fix` for rule 5 only. Defer only when a source says defer and no owner instruction says otherwise; where they disagree, ask the owner and write no FIX ticket for that review until the answer.';
+const CONFLICT_WORDS = 'An instruction to fix every finding is `fix` for rule 5 only. Defer only when a source says defer and no owner instruction says otherwise; where they disagree, ask the owner and write no FIX ticket for that review until the answer. An instruction to ask and one to fix disagree too: ask.';
 const LINE_WORDS = 'The line counts only when it is the one line above the first `CURRENT STATE` line that begins, after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any other form, or two such lines, counts as `fix`: say "Low findings line not used" once.';
 const readLowLine = configuration => {
   const all = configuration.split('\n');
@@ -5402,9 +5410,38 @@ const bound = async () => {
   for (const phrase of [...SCOPE_WORDS, AUTHORIZATION_WORDS, CONFLICT_WORDS, LINE_WORDS, POINT_14]) assert.ok(text.includes(phrase), phrase);
   const closure = await closureText();
   for (const phrase of ['- no CRITICAL or HIGH defect remains open;', squash(CLOSURE_NEW)]) assert.ok(closure.includes(phrase), phrase);
-  assert.ok(text.includes('An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the answer recorded.'), 'pending is not closed');
+  assert.ok(text.includes(PENDING), 'pending is not closed');
 };
 test('v0.4.4 S1 T-5: every condition of the walk is bound to the words of role.md, in the order of role.md', bound);
+
+test('v0.4.4 S1 S1-04 words: no owner act alone ends the open state of a CRITICAL or HIGH finding', async () => {
+  const text = squash(await dispositionText());
+  const acceptance = /It is open until the fix is confirmed[^.]*\./.exec(text)?.[0];
+  assert.match(acceptance, /at MEDIUM or LOW only, the owner accepts/, 'rule 2 limits the acceptance by severity');
+  assert.ok(text.includes('a CRITICAL or HIGH defect is open until its fix is confirmed.'), 'a recorded answer does not end it');
+});
+
+test('v0.4.4 S1 F-02: an instruction to ask and one to fix is a conflict without a defer source', async () => {
+  await bound();
+  assert.deepEqual(await route(LOW, { project: 'fix', other: 'ask' }), { rule: 5, to: 'ask' });
+  assert.deepEqual(await route(LOW, { brief: 'fix', other: 'ask' }), { rule: 5, to: 'ask' });
+});
+
+test('v0.4.4 S1 F-04: a fix for a finding without a reproduction script has a confirmation, named beside PROCESS OPTIONS c', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, `\n${POINT_14}\n${SCRIPTLESS}\n`), 1);
+});
+
+test('v0.4.4 S1 F-03: deferred and advisory items reach the project records, or the mailbox in a report-only run', async () => {
+  assert.ok(squash(await dispositionText()).includes(`the owner's authorizing words. ${PROJECT_RECORDS}`));
+});
+
+test('v0.4.4 S1 F-05: D-103 names the dispatch records as the source of the standing-start counts, and the ledger for the entry and the blocked stage', async () => {
+  const entry = section(await read('docs/decisions.md'), '\n## D-103 (2026-12-24)', '\nAmends or supersedes: none.');
+  assert.ok(entry.includes('the standing-start counts come from the dispatch records of the stage folders'));
+  assert.ok(entry.includes('the ledger is read for the ticket\'s entry and the blocked-stage check'));
+  assert.doesNotMatch(entry, /reads the ledger for the standing-start counts/);
+});
 
 // Whether a finding stops CLOSURE. state: fixOrdered, fixConfirmed, pending (an unanswered question), deferred, ownerDisposition, accepted (the criterion).
 const blocks = (f, state = {}) => {
@@ -5547,7 +5584,8 @@ test('v0.4.4 S1 3.4 the sources: one row each of the table, and a line that is n
     ['defer', 'defer', null, 'defer'],
     [null, 'defer', null, 'defer'],
     ['fix', null, null, 'fix'],
-    ['fix', null, 'ask', 'fix'],
+    ['fix', null, 'ask', 'conflict'],
+    [null, 'fix', 'ask', 'conflict'],
     ['fix', 'defer', null, 'conflict'],
     ['defer', 'fix', null, 'conflict'],
     ['defer', null, 'fix-all', 'conflict'],
