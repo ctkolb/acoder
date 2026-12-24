@@ -1709,7 +1709,11 @@ test('mutants: a process that left the group of its run does not keep the runner
   assert.equal(run.status, 2, `${run.stderr}${run.stdout}`);
   const left = (await readdir(fx.tmp)).filter(name => SESSION_NAME.test(name));
   assert.equal(left.length, 1, 'the writer made the session again');
-  assert.ok(run.stderr.includes(`mutants: could not remove ${path.join(fx.tmp, left[0])}: it was written again after its removal\n`), run.stderr);
+  // The writer also writes while a removal is going, so either reason can be the last one.
+  const session = `mutants: could not remove ${path.join(fx.tmp, left[0])}: `;
+  const reasons = lines(run.stderr).filter(line => line.startsWith(session)).map(line => line.slice(session.length));
+  assert.equal(reasons.length, 1, run.stderr);
+  assert.match(reasons[0], /^(it was written again after its removal|ENOTEMPTY)$/);
   assert.equal((await resultOf(fx, run)).mutants[0].result, 'EQUIVALENT');
 });
 
