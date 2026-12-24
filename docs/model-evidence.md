@@ -2,21 +2,21 @@
 
 The data behind the [Model Recommendations](../README.md#model-recommendations), cut by role, by model and by tier, with the sample size of every cell. The README gives the advice; this page shows how much weight each piece of it can bear.
 
-Data as of 2026-12-22.
+Data as of 2026-12-24.
 
 ## Where the numbers come from
 
 | Source | What it is | Size |
 |---|---|---|
 | **The replay** | One HIGH-tier ticket, rebuilt and re-reviewed many times from the same frozen base and ticket. Each review is scored against a list of known defects from black-box probes, by a judge model that does not know which reviewer it is scoring. | 73 reviews, 9 builds, 1 ticket |
-| **Release records** | Every session log, ticket and report of real acoder runs: which model and effort actually ran (from the session logs, not the sessions' own claims), what each review found, the FIX rounds, and the token use. | 16 finished releases since 2026-11-24, across five projects (acoder itself plus four others), about 680 tickets |
+| **Release records** | Every session log, ticket and report of real acoder runs: which model and effort actually ran (from the session logs, not the sessions' own claims), what each review found, the FIX rounds, and the token use. | 19 finished releases since 2026-11-24, across five projects (acoder itself plus four others), about 810 tickets |
 
 How to read the two:
 
 - **Replay numbers are controlled but narrow.** Every reviewer saw the same code, so differences are real for that ticket, but it is one ticket.
 - **Release numbers are broad but uncontrolled.** Different code, tiers and tickets, and every severity is the reviewing model's own call. The fair comparisons there are the **paired** ones, where two reviewers looked at the same export.
 - **Cost is list-price equivalent.** Claude Code and Codex ran on subscriptions, so dollars are tokens times list price. On a subscription the real limit is quota. On 2026-12-22 every Claude figure on this page was recomputed with the current list prices for cached input, which are lower than the ones used before; Claude costs fell by about a third and the Codex figures did not move. The replay's build costs were rescaled, not recomputed.
-- **A new version is a new model.** Results belong to the version that ran: GPT-6.2 Sol, GPT-6 Astra, Sonnet 5.5. GPT-6.3 Astra has only the release data shown below, and Sonnet 5.6 and Opus 5.6 have none yet.
+- **A new version is a new model.** Results belong to the version that ran: GPT-6.2 Sol, GPT-6 Astra, Sonnet 5.5. GPT-6.3 Astra has only the release data shown below. Sonnet 5.6 and Opus 5.6 first ran in the two newest releases, and their rows say so.
 - **Small samples are marked.** A cell with n under 5 is a lead, not a result.
 
 ## Reviewers
@@ -48,6 +48,8 @@ Known new defects found per review, out of 10 to 11.
 | Sol high after Fable 5.2 had passed the code | 6 stages (4 HIGH, 2 LOW) | Sol found a MEDIUM or worse in all 6, including 1 HIGH | p ≈ 0.03, three projects |
 | Fable 5.2 medium after Sol's review and fixes | 1 stage (HIGH) | Fable found a new MEDIUM (a decision issue, reproduced) and 4 LOWs | One stage |
 | Fable 5.2 medium after Opus 5.5 high follow-up reviews (Sol's own reviews there were cut short by the provider's filter) | 2 stages (HIGH, security boundary) | Fable found defects neither had reported on both: 9 LOWs on one, 1 HIGH and 7 more on the other | Two stages, one release; Fable also wrote the plan |
+| Sol high and GPT-6.3 Astra medium, started side by side on the same first export | 1 bundled export (STANDARD, acoder v0.4.3) | Each reported 1 MEDIUM the other did not. Astra's was reproduced; Sol's was a documentation gap with nothing to run. Sol's first attempt was stopped by the provider's filter | One export |
+| Sol high and GPT-6.3 Astra medium on the same plan sheet (SPEC) | 2 rounds of one HIGH-tier plan | They shared 7 and then 6 findings. Sol alone reported 13 and 11, Astra alone 5 and 1 | One plan |
 | Sol plus Luna, against Sol alone (replay) | 2 | Luna added nothing | Small |
 | Sol plus Sol, against Sol alone (replay) | 4 | The second Sol added 0.3 to 2 known defects | Small |
 
@@ -65,7 +67,9 @@ Severities are the reviewers' own. Different reviewers saw different code, so th
 | Opus 5.5, high (follow-up reviews, one release) | 6 | 8.7 | 0.17 | 3.3 | not counted | about $6 to $7 |
 | GLM-5.3, high | 18 | 2.6 | 0 | 0.3 | 34% | about 10 times Luna |
 
-Fable reports many LOWs. In releases where both reviewed and Sol's review ran to completion, the MEDIUM and HIGH defects came from Sol. The Fable row has not been recounted since 2026-12-13; six later Fable reviews found 1 HIGH, 7 MEDIUM and 29 LOW.
+Fable reports many LOWs. In releases where both reviewed and Sol's review ran to completion, the MEDIUM and HIGH defects came from Sol. The counts in this table stop at 2026-12-13 for Fable and at 2026-12-22 for the other rows; a recount is owed. Eight later Fable reviews found 1 HIGH, 7 MEDIUM and 31 LOW.
+
+**GPT-6.3 Astra as a code reviewer** (medium effort, one release, acoder v0.4.2): after the provider's filter stopped Sol twice on one fix confirmation, Astra did three confirmation rounds on that stage. Each round found new HIGH defects (3, 3 and 2), on code that had already been through four Sol rounds; Astra marked nearly all of its findings reproduced, and the orchestrator reproduced the HIGH findings of the last two rounds itself. On the release's HIGH stage, where Sol's review stopped incomplete with 1 MEDIUM, Astra's review after the fix found 1 more MEDIUM. A review cost about $1.70 and moved the five-hour Codex window by 9 or 10 points. This is a lead, not a comparison: Sol and Astra never finished a review of the same export, and the code changed between rounds.
 
 **GPT-6 Luna as the only reviewer** (one release, LOW and STANDARD tiers, housekeeping changes): 5 reviews found 1 LOW, at about $0.11 a review. Two of the five could not finish because the reviewer's sandbox lacked what the tests needed. There is no ground truth for that code, so this is a cost figure and not a recall one.
 
@@ -81,14 +85,19 @@ Plan sheets for HIGH or design-heavy work went through repeated SPEC reviews, by
 | Plans 4 to 8 (one release, five stages) | Claude Fable 5.2, medium | STANDARD | 3 to 5 each | 3, 2, 2, 1, 0; 1, 0, 0; 1, 0, 1, 0; 4, 3, 0; 3, 1, 0 | None accepted: HIGH findings reached 0 in every series, but 2 to 14 MEDIUMs stayed open; all five were built |
 | Plan 9 (a whole-run plan), reviewed by GPT-6.3 Astra, medium | Claude Fable 5.2, medium | STANDARD, with two HIGH stages | 2 | 12, 11 | Not accepted; the owner settled the open findings by decision |
 | Plan 10, reviewed by GPT-6.3 Astra, medium | Claude Fable 5.2, medium | STANDARD | 2 | 2, 2 | Not accepted; open findings carried into the build, which then needed four FIX rounds |
+| Plans 11 to 14 (acoder v0.4.2, four stages), reviewed by GPT-6.3 Astra, medium | Claude Fable 5.2, medium | STANDARD, one HIGH | 1 each | 6; 7; 1; 5 | None accepted; each was built after one round, with 5, 2, 1 and about 7 FIX rounds |
+| Plan 15 (one stage), reviewed by GPT-6.3 Astra, medium | Claude Fable 5.2, medium | STANDARD | 1 | 0 (6 MEDIUM) | READY_WITH_CHANGES, the first verdict short of NOT_READY; built with one FIX round |
+| Plan 16 (one stage), each round reviewed by Astra 6.3 medium and Sol high side by side | Claude Fable 5.2, medium | HIGH | 2 | Astra 4, 1; Sol 4, 3 | Not accepted; a third sheet was built unreviewed, by two builders, and neither build drew a MEDIUM |
+| Plan 17 (one stage), reviewed by GPT-6.3 Astra, medium | Claude Fable 5.2, medium | STANDARD | 2 | 4, 4 | Not accepted; a third sheet was built, two contradictions in it blocked two builds, and two FIX rounds followed |
+| Plans 18 and 19 (acoder v0.4.3, the same stage from the same ticket) | 18: Claude Fable 5.2, medium, reviewed by Astra 6.3 medium. 19: GPT-6.3 Astra, medium, reviewed by Fable 5.2 medium | STANDARD | 1 each | 18: 7. 19: 0 (3 MEDIUM) | 18 NOT_READY, 19 READY_WITH_CHANGES; the owner chose 19, and its build needed one FIX round |
 
 What the series show:
 
-- **No plan was ever accepted, by Sol or by Astra 6.3.** That is 10 plans, with 29 Sol reviews and 4 Astra reviews. In plans 1 to 3 the HIGH count fell over the first two rounds and then settled at 3 to 4. In plans 4 to 8, smaller STANDARD stages, it reached 0 in three to five rounds while MEDIUMs kept the verdict at NOT_READY.
-- **Astra 6.3 as a plan reviewer is not calibrated.** Its four reviews cost about $1.40 each at medium. No second reviewer read the same sheets, so nothing shows what it missed or over-called.
+- **No plan was ever returned READY.** That is 19 plans, with 31 Sol reviews, 14 Astra 6.3 reviews and 1 Fable review. Two came back READY_WITH_CHANGES: plan 15 from Astra, and plan 19, Astra's own sheet, from Fable. In plans 1 to 3 the HIGH count fell over the first two rounds and then settled at 3 to 4. In plans 4 to 8, smaller STANDARD stages, it reached 0 in three to five rounds while MEDIUMs kept the verdict at NOT_READY.
+- **Astra 6.3 as a plan reviewer has one comparison.** Its 14 reviews cost about $0.90 to $1.40 each at medium. On the one plan that Sol read beside it, Sol reported about twice as many findings and the two agreed on six or seven a round. Nothing shows which of the unshared findings were right.
 - **Building from an unaccepted plan worked out.** Plan 3's build drew 1 HIGH and 3 MEDIUM findings in its code review. Two FIX rounds cleared them. The seven builds from plans 4 to 8 drew no HIGH finding in Sol's code reviews, a MEDIUM in 5 of 7, and 1.4 FIX rounds per build.
-- **Planners are not compared yet.** Plan 2 is the only plan from another model, and it covered different work. No test has given the same brief to two planners.
-- **Fable planning is not cheap.** Plan 1 cost about $19 over three sheets, more than all the builds of that release. Plan 3 cost about $45 over seven sheets, more than its Opus build and fixes (about $35). In the release of plans 4 to 8, Fable's 19 sheets cost about 2.4 times the Sonnet builds and fixes they planned. A sheet cost about $7 at the median (45 sheets, $2 to $42). Five sheet runs in two releases stopped at the Claude 5-hour usage limit and had to be resumed.
+- **Planners have one same-brief pair.** Plans 18 and 19 came from the same ticket. Astra's sheet drew no HIGH finding from Fable; Fable's sheet drew seven from Astra. Each reviewer judged the other's sheet, so the two reviews are not on one scale, and it is one stage. Astra's sheet cost about $1.50 and Fable's about $4.50.
+- **Fable planning is not cheap.** Plan 1 cost about $19 over three sheets, more than all the builds of that release. Plan 3 cost about $45 over seven sheets, more than its Opus build and fixes (about $35). In the release of plans 4 to 8, Fable's 19 sheets cost about 2.4 times the Sonnet builds and fixes they planned. A sheet cost about $7 at the median (45 sheets, $2 to $42). Five sheet runs in two releases stopped at the Claude 5-hour usage limit and had to be resumed. In the release of plans 15 to 17, eight Fable sheets cost about $46, a third of the release and more than all its builds and fixes.
 - **Fable medium as a SPEC reviewer** (one sheet, written by Opus) found 1 HIGH and 22 MEDIUMs.
 
 ## Builders
@@ -112,9 +121,9 @@ The same applies to reviewer recall above: it counts only defects on the known l
 | Builder | HIGH BUILDs (n) | FIX rounds per build | Median | Mean |
 |---|---|---|---|---|
 | Opus 5.5, high | 8 | 2, 1, 1, 1, 7, 2, 3, 2 | 2 | 2.4 |
-| Sonnet 5.5, high | 9 | 0, 1, 2, 1, 4, 3, 4, 4, 5 | 3 | 2.7 |
+| Sonnet 5.5, high | 10 | 0, 1, 2, 1, 4, 3, 4, 4, 5, 2 | 2.5 | 2.6 |
 
-The two are indistinguishable (rank test p ≈ 0.6). With 8 or 9 builds a side, only a large gap would show, and ticket difficulty varies more than the builders do: the 7-round build was the hardest ticket of its release, and Sonnet's last two builds (4 and 5 rounds) were security-boundary stages reviewed by three models, which finds more to fix.
+The two are indistinguishable (rank test p ≈ 0.6). With 8 to 10 builds a side, only a large gap would show, and ticket difficulty varies more than the builders do: the 7-round build was the hardest ticket of its release, and Sonnet's last two builds (4 and 5 rounds) were security-boundary stages reviewed by three models, which finds more to fix.
 
 **Cost:** an Opus HIGH build session cost about 2 to 2.4 times a Sonnet one in the releases that had both. The replay gives the same ratio.
 
@@ -130,7 +139,7 @@ The two are indistinguishable (rank test p ≈ 0.6). With 8 or 9 builds a side, 
 | Sonnet 5.5, with a later session at high | 4 | 7 to 95 | about $0.95 to $1.25 | 7 in 95; 0 in 54; 0 in 7; not recorded in the fourth |
 | Opus 5.5, medium | 1 | 19 | about $1.80 | 0 in 19 |
 
-Three later releases with Sonnet 5.5 at medium throughout (17, 66 and 84 tickets) cost about $0.70 to $1.05 per ticket.
+Three later releases with Sonnet 5.5 at medium throughout (17, 66 and 84 tickets) cost about $0.70 to $1.05 per ticket. A fourth (acoder v0.4.2, 70 tickets) cost about $1.25, but its longest orchestrator session also did unrelated housekeeping for the owner, so that figure is an upper bound. That release set out to cut orchestrator cost per ticket by shrinking the skill text; its own replay measured 6.8% more turns per ticket afterwards and an inconclusive cost change.
 
 The Opus release had no plan-gap blocks, but it was a single, small release, so this is not a measured advantage. Two lessons are firmer:
 
@@ -140,6 +149,32 @@ The Opus release had no plan-gap blocks, but it was a single, small release, so 
 Have the orchestrator state its model and effort at the start of each session, and check the session logs.
 
 The orchestrator's measured calls, tokens and list cost per ticket for v0.3.1, v0.4.0 and v0.4.1 (the v0.4.2 baseline) are in [orchestrator-baseline.md](orchestrator-baseline.md).
+**Sonnet 5.6 against Opus 5.6 on the same HIGH brief** (one stage, both at high effort, from the same reviewed plan sheet): four reviewers read each build (Sol, Astra 6.3, Opus 5.6 and Fable 5.2). No review found a MEDIUM or worse on either build, and neither needed a FIX round. The reviews listed 8 LOWs on Sonnet's build and 7 on Opus's, none reproduced. Sonnet used 172 tool calls and about $5.50; Opus used 93 and about $9.40. That is no difference shown, on one stage.
+
+## The pipeline against a single session
+
+One release (acoder v0.4.3, a small fix with three STANDARD stages and no HIGH stage) was done twice from the same base and the same issue: once by the pipeline, and once by a single Claude Fable 5.2 session at high effort that planned, built, asked for one Sol review and fixed what it found. The single session ran after the pipeline and could not see its branch. One run per arm.
+
+| | Pipeline | Single session |
+|---|---|---|
+| Sessions | 16 (14 tickets) | 2 |
+| List cost | about $33 | about $24 |
+| Time from first to last log entry | about 12 hours, with an idle night | about 1.5 hours |
+| Owner messages after the start | 11 | 0 |
+| Existing tests removed or weakened | none | none |
+| Full check at the final commit | passes, nothing left behind | passes, nothing left behind |
+
+Both final commits then got the same blind review request. Opus 5.6 at high finished on both. Sol at high reported five findings on the pipeline's commit before the provider's filter stopped it, and was stopped twice on the single session's commit before reporting anything. Every reported finding was rerun on both commits and on the base.
+
+| Defects of MEDIUM or higher present at the final commit | Pipeline | Single session |
+|---|---|---|
+| Present in both (1 HIGH from Sol, and 4 MEDIUM: two inherited from the base, two that both arms list as limits or handle only in part) | 5 | 5 |
+| Present in this arm only | 4 | 1 (its script could not be run on the pipeline's design) |
+
+- **Nothing here favours the pipeline,** on a release with no HIGH stage. The single session's branch had fewer defects of MEDIUM or higher, cost about a quarter less and needed far less of the owner.
+- **It is one small release.** The single session's commit has no Sol review, and Sol found the only HIGH, which is in both. The pipeline's plan came from Astra and its builds from Sonnet 5.6, so this does not compare two models either.
+- **The single session's own outside review mattered.** Sol found a HIGH in its first version (a cleanup that could remove a folder it had not made), which the session then fixed.
+- **The blind reviews found defects that each arm's own reviews had not,** in both arms: four MEDIUMs and the HIGH in the released code, and three MEDIUMs in the single session's.
 
 ## Where the money goes
 
@@ -163,6 +198,9 @@ Role shares of each finished release's list-price cost. Plan sheets count as bui
 | D2 (Fable planner) | 24 | Fable medium and Sol | 49% | 19% | 32% | $3.30 |
 | D3 (GPT-6.3 Astra builder) | 17 | Fable medium | 33% | 21% | 46% | $3.20 |
 | E2 (Fable planner, Astra 6.3 plan reviews) | 66 | Sol; Opus high follow-ups; Fable second review | 36% | 23% | 41% | $3.50 |
+| acoder v0.4.2 (Fable planner; 4% went to its own replay measurement) | 70 | Sol; Astra 6.3 follow-ups | 42% | 44% | 11% | $2.90 |
+| E3 (Fable planner; Sonnet 5.6 builder and orchestrator) | 50 | Sol; Astra 6.3 and Sol on plans; a four-model panel on one paired stage | 54% | 16% | 30% | $2.70 |
+| acoder v0.4.3 (two planners on one stage; Sonnet 5.6 builder and orchestrator) | 14 | Sol and Astra 6.3 side by side; Opus 5.6 follow-up | 41% | 24% | 35% | $2.35 |
 
 - **With Sol or Luna reviewing,** reviews took 1% to 13% of the spend.
 - **With Fable reviewing,** reviews took a third to three fifths of it.
@@ -174,21 +212,24 @@ Role shares of each finished release's list-price cost. Plan sheets count as bui
 | Event | Count | Where |
 |---|---|---|
 | Sol review stopped by the provider's filter | 14 of 44 tickets on security-style code (input handling, credentials, sandbox, mounts and dispatch rules) | 0 of 63 tickets on other code |
-| GPT-6.3 Astra review stopped by the provider's filter | 1 of 1 on the same security-style code, tried after two Sol stops | 0 of 4 plan reviews |
+| GPT-6.3 Astra review stopped by the provider's filter | 1 of 1 on the same security-style code, tried after two Sol stops | 0 of 8 plan reviews and 0 of 4 code reviews |
 | Sol stopped by the Codex usage limit | 2 reviews, 2 builder pauses | Long runs, or several projects sharing one plan |
 | Fable stopped by the Claude 5-hour usage limit | 5 plan-sheet runs | Long planning runs |
-| Sonnet builder stopped by the Claude 5-hour usage limit | 2 builds | Long builds, or several projects sharing one plan |
+| Sonnet builder stopped by the Claude 5-hour usage limit | 5 builds | Long builds, or several projects sharing one plan |
 | Luna runs rejected as incomplete by the report validator | 3 of 9 | One release |
+
+The Sol counts above run to 2026-12-22. The next release, acoder v0.4.2, added two filter stops in 15 Sol tickets, both on the same confirmation of fixes to malformed-input handling in a measurement tool. Whether that is security-style code is a judgment call, so it is not added to either column. One more Sol review there stopped at the Codex usage limit. acoder v0.4.3, whose code removes temporary folders and stops processes, added one filter stop in 3 Sol tickets. The blind review request on that same code was then run four times with Sol, and the filter stopped all four, two of them before any finding was written.
 
 Plain defect-report wording in the review ticket ("checks", "defects", not "attack" or "exploit") and progress notes written as the review goes reduce what a filter stop costs. They did not prevent the stops: the five most recent came with that wording in place. In that release three narrower fallback reviews finished with checks left out, and Opus 5.5 high follow-up reviews covered the rest (six CODE reviews with 1 HIGH and 20 MEDIUM findings, and two fix confirmations).
 
 ## Not measured yet
 
-- **Two planners on the same brief,** which is the only fair planner comparison.
+- **Two planners on the same brief, with one reviewer reading both sheets.** The one pair so far had each planner review the other.
 - **Luna at LOW tier against another reviewer.** Every Luna pairing so far is HIGH tier, plus one STANDARD pair. The one release with Luna alone has no second review to compare with.
 - **Sol as a builder,** beyond three release stages and two replay builds. The replay no longer suggests an advantage.
 - **GPT-6 Astra in any role** beyond two replay reviews. One of those reviews, at high effort, used most of a five-hour Codex window.
-- **GPT-6.3 Astra against anything.** It has four plan reviews and thirteen builder tickets, all at medium, with no other model on the same sheet or brief. At medium a plan review or a small build moved the five-hour Codex window by about 1 to 12 points and a large build by about 20.
-- **Sonnet 5.6 and Opus 5.6** in any role.
+- **GPT-6.3 Astra against anything, beyond single cases.** It has 14 plan reviews, 7 code reviews, one plan sheet and thirteen builder tickets, all at medium. Sol read the same plan beside it once and the same export once, and Fable wrote a sheet from the same ticket once. At medium a plan review or a small build moved the five-hour Codex window by about 1 to 12 points and a large build by about 20.
+- **Sonnet 5.6 and Opus 5.6 against the 5.5 versions,** and against each other beyond one HIGH stage.
+- **The pipeline against a single session on a release with a HIGH stage,** and more than once. The one comparison so far is a small release.
 - **A reviewer for security-style code that the filter does not stop,** at Sol's recall. Opus and Fable are the stand-ins used so far, and their replay recall is a fifth to a half of Sol's.
 - **An Opus orchestrator,** beyond one small release.
