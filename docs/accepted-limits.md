@@ -2,6 +2,10 @@
 
 Known consequences the owner has accepted.
 
+How to read the entries. Most describe what the code does or cannot do, and stand until a later release changes that code. Some record how one release was reviewed or measured, and nothing in the code is open for them: L-11, L-12, L-27, L-28, L-29, L-32, L-33, L-34 and L-36. L-23 records a definition of done that was not met; L-21 and L-22 bind only if a codex builder is built later. An entry is never removed or renumbered; a later note is added under it with its date.
+
+One known limit has no entry here, by the owner's decision (D-89): the notify helper refuses a ticket tag longer than 41 characters (D-88), while the dispatch helper and the usage-reading checker accept up to 100. It is listed under "Known limit" in the v0.4.1 section of [release-notes.md](release-notes.md).
+
 ## L-1: a provider-prefixed id keeps its prefix (rule R-A, D-2)
 
 On the unreleased branch before v0.2.1, `--model openai/gpt-x` with `--provider openai` was stripped to `gpt-x`. Under rule R-A it is the id `openai/gpt-x` and is sent as given, so against api.openai.com it fails upstream ("model not found"). Write `gpt-x` instead. The prefix form was never released (tag v0.1.0 holds no launcher).

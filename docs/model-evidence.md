@@ -105,7 +105,7 @@ What the series show:
 ### Known defects per build (the replay)
 
 | Builder | Builds (n) | Known defects left per build | Further defects confirmed later | List cost per build |
-|---|---|---|---|
+|---|---|---|---|---|
 | Opus 5.5, high | 3 | 5, 8, 8 | not checked | about $4 |
 | Sonnet 5.5, high | 3 | 5, 7, 8 | not checked | about $2 |
 | GPT-6.2 Sol, high | 2 | 1, 3 | 7, 4 | not comparable (Codex) |

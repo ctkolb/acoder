@@ -14,19 +14,21 @@ Three AI sessions work on one code repository, and you sit in the middle as the 
 
 The point is independence: the reviewer does not take the builder's word for  anything, and the orchestrator does not take either one's word for anything it can run itself. No agent pushes, merges, tags a release or publishes a package. The builder commits only locally, on a non-default branch. You do the rest.
 
-It works two ways, chosen by the `Run type` line in the PROJECT block:
+The `Run type` line in the PROJECT block chooses how the run gets its scope:
 
 - **ROADMAP**: continue or start a release from the project's roadmap, backlog and recorded decisions.
 - **DIRECTED**: you say what you want, in your own words. Examples: "review the whole project for bugs and fix them", "find performance improvements", "implement feature X, done when XYZ, ask me questions until it's clear".
 
-Diagrams of the flow between the roles and of the container reviewer are in [architecture](docs/architecture.md).
+- **ASK**: you have not decided, or you describe the work in chat. The orchestrator settles the run type with you first and then goes on as ROADMAP or DIRECTED.
+
+Diagrams of the flow between the roles, of process dispatch and of the container reviewer are in [architecture](docs/architecture.md). What changed in each release is in the [release notes](docs/release-notes.md).
 
 ## Quickstart and prerequisites
 
 This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher, or that the orchestrator can start a ticket as a process (`Dispatch: ask`, and `Dispatch standing:` for LOW and STANDARD tickets). Supply a project with Git history, usable checks, provisioned dependencies and sessions with local file/tool access. An opt-in container launcher for reviewer tickets is included (see [container mode](docs/container-mode.md#container-mode-for-reviewer-tickets)); it is the only execution boundary shipped here. A report checker ships in the container payload for container runs; there is no general report validator for manual dispatch. A mutation runner for Node.js test suites is included as repository tooling (see [mutation runner](docs/ci.md#mutation-runner)).
 The commands and evidence below are project-specific inputs, not tools shipped here.
 
-For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow Setup and The loop above; the quickstart uses the same protocol and approval rules.
+For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow [Setup](#setup-once-per-project-or-run) and [The loop](#the-loop) below; the quickstart uses the same protocol and approval rules.
 
 Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, and it has been compared with a single-session run once, on one small release; see [Model evidence](docs/model-evidence.md#the-pipeline-against-a-single-session). That is not a benchmark.
 
@@ -34,6 +36,12 @@ Use the host’s execution controls and report their limits accurately. Addition
 
 Keep filled-in PROJECT blocks, real tickets, reports and logs outside this repository. They commonly contain machine paths, commit identities and private
 project details. Use synthetic fixtures when proposing public examples.
+
+## Installing and upgrading the skills
+
+The three skills are the folders under [skills/](skills/). Copy each folder whole into the skills folder of the client that runs that role: for Claude Code that is `~/.claude/skills/`, and for Codex `~/.agents/skills/`; for another client, see its documentation, or ask it to read the skill's `SKILL.md` by absolute path (step 4 of Setup). Each folder stands alone and needs no sibling skill, but it needs all of its own files: the `references/` files that the orchestrator loads only when their event comes, and the helpers in `scripts/`.
+
+A new release takes effect only when you copy the folders again. Replace each folder as a whole, so that no file of the older release stays, and start fresh sessions afterwards: a running session keeps the text that it loaded. Until then an installed older skill ignores the PROJECT lines and the rules that a later release added. The [release notes](docs/release-notes.md) say what each release changed, and for which PROJECT lines.
 
 ## Setup (once per project or run)
 
@@ -45,7 +53,7 @@ project details. Use synthetic fixtures when proposing public examples.
 
 ## The loop
 
-You carry work between sessions. Nothing launches without your say: in container mode (below) the orchestrator prepares a reviewer's launch command and you run it; with `Dispatch: ask` it asks for each ticket and, on your yes, starts the role as a separate process; with a `Dispatch standing:` line, which only you write, it starts LOW and STANDARD tickets of the roles you list without that question while nothing on its stop list holds, at most 6 in one stage, and still comes to you at every other point. A process starts only for the two built-in models and the two tool versions the helper records, and for what you add with the `Dispatch models:` and `Dispatch tools:` lines of the PROJECT block (see [project-block.md](project-block.md)); anything else is dispatched manually and the orchestrator says why. The orchestrator's record of each process says whether its tool version and its model are `built-in` or `owner-line`; the process itself does nothing different for either.
+You carry work between sessions. Nothing launches without your say: in container mode (below) the orchestrator prepares a reviewer's launch command and you run it; with `Dispatch: ask` it asks for each ticket and, on your yes, starts the role as a separate process; with a `Dispatch standing:` line, which only you write, it starts LOW and STANDARD tickets of the roles you list without that question while nothing on its stop list holds, at most 6 in one stage, and still comes to you at every other point. A process starts only for the two built-in models and the two tool versions the helper records, and for what you add with the `Dispatch models:` and `Dispatch tools:` lines of the PROJECT block (see [project-block.md](project-block.md)); anything else is dispatched manually and the orchestrator says why. The built-in models are `Claude Sonnet 5.5` and, for a reviewer only, `GPT-6.2 Sol`, and the recorded tool versions are `2.1.325 (Claude Code)` and `codex-cli 0.169.0`. So a newer `claude` or `codex`, and every other model named under [Model Recommendations](#model-recommendations), needs its line before a process starts, for example `Dispatch tools: claude 2.1.345; codex 0.179.0` and `Dispatch models: Claude Fable 5.2: claude claude-fable-5-2`. The orchestrator's record of each process says whether its tool version and its model are `built-in` or `owner-line`; the process itself does nothing different for either.
 
 1. The orchestrator tells you the next action: one action, the receiving session, a **tag** (for example `demo-S1-B-BUILD-r1`), the pointer line `TICKET <tag> at <absolute path>` in a code block, and the words `say ready and the card shows <tag>`. A link to the ticket file alone is not enough to start a session.
 2. Go to that session and either say **ready** (it finds its ticket, shows a card with the tag, mode, expected commit and estimate, and waits for your **yes**), or paste the pointer line (starts at once). Check that the tag matches.
@@ -150,7 +158,7 @@ Per feature, the cost is (cycles to green × cost per cycle) plus any escalation
 
 ### Availability
 
-- **The GPT-6.2 Sol content filter.** It sometimes stops a review of ordinary code: about a third of attempts in the replay, and in releases 9 of 34 review tickets on security-style code (input handling, credentials, sandbox rules) against 0 of 21 on other code. Plain defect-report wording in the ticket helps, and the reviewer should write its progress notes as it goes, so a stopped review loses little.
+- **The GPT-6.2 Sol content filter.** It sometimes stops a review of ordinary code: about a third of attempts in the replay, and in releases 14 of 44 review tickets on security-style code (input handling, credentials, sandbox, mounts and dispatch rules) against 0 of 63 on other code. Plain defect-report wording in the ticket helps, and the reviewer should write its progress notes as it goes, so a stopped review loses little.
 - **Codex usage limits.** These can interrupt long runs.
 - **GPT-6 Astra quota.** One Astra review used a large share of a five-hour usage window.
 
@@ -196,8 +204,11 @@ At the end the orchestrator writes a wrap-up in plain language: for ROADMAP runs
 ## Troubleshooting
 
 - *Tag mismatch or "stop and report":* the pointer, the card and the ticket header must agree. Ask the orchestrator to reissue the ticket (a new `rN`).
-- *Orchestrator cannot load the directed module:* check that the complete `acoder-orchestrator` folder, including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md` and `references/release-close.md`, is installed.
+- *Orchestrator cannot load the directed module or another reference file:* check that the complete `acoder-orchestrator` folder, including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md` and `references/release-close.md`, is installed.
 - *Handoff belongs to a different run:* the orchestrator says so and does not resume it. Name a run-specific handoff file.
+- *A ticket is dispatched manually although `Dispatch: ask` is set:* the orchestrator says the helper's reason once. `version-differs` means that your `claude` or `codex` is not a version the helper accepts, and `model-not-eligible` that the model name is not built in; each reason quotes the `Dispatch tools:` or `Dispatch models:` line to add to the PROJECT block. A line that is there but is `not used` has a reason id; the ids are in [project-block.md](project-block.md).
+- *No Pushover message arrives:* the helper prints why. `notify: line not used: <reason>` means that the `Notify:` line was declined, and `notify: not sent: ... not set` that `ACODER_PUSHOVER_TOKEN` or `ACODER_PUSHOVER_USER` was missing in the shell that started the session. A process that the orchestrator starts never sends one; the orchestrator sends its event when the process ends.
+- *Working on this repository, `npm run check` fails with `check-temp:` lines:* a test left something in its temporary folder. The lines name the kept folder and its entries; see [Temporary folders](docs/ci.md#temporary-folders).
 
 ## License
 
