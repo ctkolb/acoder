@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import nodeTest, { describe } from 'node:test';
 import * as runner from './mutants.mjs';
 import { parseArguments, summarizeEvents, validateMutants } from './mutants.mjs';
+import { withCleanup } from '../launcher/test/helpers/test-temp.mjs';
 
 // Self-tests only share the machine (each builds its own package and TMPDIR), so they run four at a time. Registering
 // through this function keeps G11 checked: a test without a finite time limit of its own stops the file from loading.
@@ -226,10 +227,8 @@ const flaky = (kind, name = 'flaky') => mutant(name, {
 async function fixture(t, { mutants = [], extra = {} } = {}) {
   const work = await mkdtemp(path.join(os.tmpdir(), 'acoder-mutants-test-'));
   const cleanups = []; // Run before the folder goes: they end what a failed test left running.
-  t.after(async () => {
-    for (const cleanup of cleanups) await cleanup();
-    await rm(work, { recursive: true, force: true });
-  });
+  // Every step runs, also after one failed, so the folder goes in any case.
+  t.after(() => withCleanup(() => {}, [...cleanups, () => rm(work, { recursive: true, force: true })]));
   const fx = {
     cleanups,
     work, root: path.join(work, 'pkg'), tmp: path.join(work, 'tmp'), obs: path.join(work, 'obs'),
@@ -1471,11 +1470,8 @@ async function start(fx, { args = standard(fx), env = {} } = {}) {
     env: { SEAM_DIR: seam, ...env }, nodeArgs: ['--import', pathToFileURL(path.join(fx.work, 'seams.mjs')).href], onChild: started => { child = started; },
   }).then(run => (ended = run));
   const release = () => Promise.all([path.join(seam, 'release'), path.join(fx.flake, 'release')].map(file => writeFile(file, '1')));
-  fx.cleanups.push(async () => {
-    await release();
-    if (ended === null) child.kill('SIGTERM');
-    await done;
-  });
+  // The runner is stopped and waited for also when the release fails.
+  fx.cleanups.push(() => withCleanup(release, [() => { if (ended === null) child.kill('SIGTERM'); }, () => done]));
   const at = (file, what = path.basename(file)) => waitFor(() => {
     assert.ok(ended === null, `the runner ended before ${what}: exit ${ended?.status}; ${ended?.stderr}${ended?.stdout}`);
     return existsSync(file);
