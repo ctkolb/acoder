@@ -5128,3 +5128,28 @@ test('v0.4.3: the decisions file holds the brief as D-96 and the compile cache d
   const entry = squash(section(decisions, '\n## D-97 (2026-12-23): the gate check, and the one name that npm makes\n', '\n## D-98'));
   for (const phrase of ['leave out exactly the name `node-compile-cache`', 'it starts its tests with the Node compile cache turned off', 'the gate leaves out no name', 'Amends or supersedes: extends D-96.']) assert.ok(entry.includes(phrase), `D-97 says: ${phrase}`);
 });
+
+// ---- v0.4.4, S1: characterization of the two moves (usage reading and wrap-up), written before them and green on the base 815866c ----
+// The ranges are read through orchestratorOriginalView, the one seam: after the move that function puts the moved text back, and these rows are not edited.
+const S1_RANGES = [
+  ['item 5 of SESSION HYGIENE, whole', '5. Usage reading. At a stage close', 3195, '083c4440f8938aab35306f07b6c4d3d42bcca9201fe065103106667fb2e69c88'],
+  ['item 5, span A: the file and the checker call', '`<mailbox>/<stage>/usage-<stage>.json`, one file for the stage, and run', 302, 'fde039589a43cba7c99e294642c726be2ca2021a65b034cd33dd90031fc92440'],
+  ['item 5, span B: from "Rely on the" to the nothing-to-record sentence', 'Rely on the\n   reading only when', 2624, '044a3d94bd5bfdac7c3cae40cad40549bf83452b08cbff069b726c5e17fd9359'],
+  ['the two paragraphs of the wrap-up section, ROADMAP and DIRECTED', 'ROADMAP: when the release', 1363, '7cc064763dd3b0a063c0576a2227eb946002a10cfabf8f45fcfffc8cfca7b534'],
+];
+for (const [name, anchor, bytes, digest] of S1_RANGES) {
+  test(`v0.4.4 S1 move characterization: ${name}, as the base holds it`, async () => {
+    const text = await orchestratorOriginalView();
+    assert.equal(occurrences(text, anchor), 1, 'the anchor occurs once');
+    const slice = byteSlice(text, anchor, bytes);
+    assert.equal(slice.length, bytes, 'the slice is as long as recorded');
+    assert.equal(sha256(slice), digest);
+  });
+}
+
+test('v0.4.4 S1 move characterization: the wrap-up paragraphs end before FINAL HAND-OFF, and the gate sentence of the decision review is in them', async () => {
+  const text = await orchestratorOriginalView();
+  const part = section(text, '\nROADMAP: when the release', '\nFINAL HAND-OFF (');
+  assert.ok(part.endsWith('limited to this run\'s\nentries.\n'), 'the DIRECTED paragraph ends the section');
+  assert.equal(occurrences(part, 'Nothing changes until the owner\napproves each group, and the builder applies the approved changes by ticket.'), 1);
+});
