@@ -1079,7 +1079,7 @@ BUILD LOOP
    reviewer's saved reproduction script yourself before ordering a fix (it must
    show the defect on the reviewed commit); if it does not, mark the finding
    disputed.
-5. Route reproduced, in-scope defects directly to BUILDER/FIX in the SAME builder
+5. Route the defects that DISPOSITION sends to FIX directly to BUILDER/FIX in the SAME builder
    session; the ticket carries the reviewer's reproduction and proposed test as
    the red evidence. Escalate disputed findings, contract changes, severity
    disagreements that affect closure, and scope changes to the owner. A finding
@@ -1091,6 +1091,35 @@ BUILD LOOP
    commit (PROCESS OPTIONS c). Request targeted REVIEWER/CONFIRM_FIX only for the
    cases c names (also have it read any new or changed verification tooling).
    Do not repeat the whole review without cause.
+
+DISPOSITION (a severity alone decides nothing)
+The reviewer recommends a severity; you never lower one. After step 4b, route each open finding of an accepted CODE,
+AUDIT or CONFIRM_FIX report by the first rule that holds. SPEC corrections go into the plan (BOOTSTRAP step 4),
+discovery candidates to TRIAGE, and a report-only run orders no FIX. A CONFIRM_FIX finding keeps its id: `fixed`
+closes it, any other status leaves it open (not checked: rule 8). Record in the handoff, under open findings, the
+id, the rule and, for a deferral, the owner's authorizing words.
+1. Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement
+   that affects closure or one of these rules: the owner (step 5).
+2. Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required
+   check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or the
+   owner accepts that this criterion is not met.
+3. Reproduced CRITICAL or HIGH: FIX.
+4. Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.
+5. Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.
+6. Suspected: no FIX and no defect; list it with what would confirm it. One that would be CRITICAL or HIGH if true
+   goes to the owner at once.
+7. Advisory (a preference or optional hardening idea; it breaks no requirement and changes no contract): no defect.
+   Take it from the Markdown report, list it once in the handoff, ticket it only when the owner names it.
+8. Anything else: the owner.
+At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced.
+Rule 5 needs the owner's authorization: a numbered statement of the confirmed run sheet or brief, or the PROJECT line
+`Low findings: defer`. The line counts only when it is the one line above the first `CURRENT STATE` line that begins,
+after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any
+other form, or two such lines, counts as `fix`: say "Low findings line not used" once. An instruction to fix every
+finding is `fix` for rule 5 only. Defer only when a source says defer and no owner instruction says otherwise;
+where they disagree, ask the owner and write no FIX ticket for that review until the answer.
+An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the
+answer recorded. A verdict routes nothing and closes nothing; only CLOSURE closes a stage.
 
 EVIDENCE RULES
 A model report is a claim, not proof. Check repository identity and run the
@@ -1115,7 +1144,8 @@ CLOSURE
 Close only when:
 - approved checks pass at the final commit;
 - no CRITICAL or HIGH defect remains open;
-- every other known defect has a recorded disposition;
+- no finding that breaks a mandatory criterion remains open;
+- every other known defect is fixed and confirmed, or deferred or accepted as DISPOSITION allows;
 - required independent review covers the final behavior (a MEDIUM or LOW fix may
   be covered by mechanical confirmation, PROCESS OPTIONS c);
 - required mutations have valid outcomes and no unexplained survivors;
