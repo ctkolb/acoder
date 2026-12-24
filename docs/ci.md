@@ -291,8 +291,10 @@ commands). A test that puts a Unix socket below it has that much less room.
 
 On SIGINT, SIGTERM or SIGHUP the runner stops the process groups it started, starts
 nothing more, waits for the copies, process exits and removals under way, removes the
-session and exits 130, 143 or 129. A later signal changes nothing. No result file is
-written after the signal; one that was already written stays.
+session and exits 130, 143 or 129. A later signal changes nothing. A signal that comes
+before the publication of the result file has started prevents the result file; a
+publication that is already in progress may finish, and a file that was already written
+stays.
 
 A removal that fails, or after which the folder is there again, is tried 5 times (a
 folder without write permission is made writable first). Then the runner writes
