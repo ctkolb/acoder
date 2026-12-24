@@ -3214,7 +3214,7 @@ const N0 = [
     "6. After a fix, rerun verification. Confirm MEDIUM and LOW findings",
     "   mechanically by running the reviewer's reproduction scripts at the fixed",
     "   commit (PROCESS OPTIONS c). Request targeted REVIEWER/CONFIRM_FIX only for the",
-    "   cases c names (also have it read any new or changed verification tooling).",
+    "   cases c or DISPOSITION names (also have it read any new or changed verification tooling).",
     "   Do not repeat the whole review without cause.",
   ]],
   // held also by: none (base skills/acoder-orchestrator/references/role.md 1246-1263)
@@ -4426,8 +4426,8 @@ test('B2 conservation: the original orchestrator text, rebuilt from role.md and 
   const anchored = `${BUDGET_CHECK_LAST}\n\n${TURN_BUDGET}\n\n${AFTER_BUDGET}`;
   assert.equal(occurrences(rebuilt, anchored), 1, 'the turn budget paragraph occurs once, anchored');
   let original = rebuilt.replace(anchored, () => `${BUDGET_CHECK_LAST}\n\n${AFTER_BUDGET}`);
-  // v0.4.4 S1: the DISPOSITION section and the two replaced hunks (BUILD LOOP step 5, CLOSURE) are taken back out, each a literal that occurs once
-  for (const [now, before] of [[`${DISPOSITION}\n\nEVIDENCE RULES\n`, 'EVIDENCE RULES\n'], [`${STEP5_NEW}\n`, `${STEP5_OLD}\n`], [`${CLOSURE_NEW}\n`, `${CLOSURE_OLD}\n`]]) {
+  // v0.4.4 S1: the DISPOSITION section and the three replaced hunks (BUILD LOOP steps 5 and 6, CLOSURE) are taken back out, each a literal that occurs once
+  for (const [now, before] of [[`${DISPOSITION}\n\nEVIDENCE RULES\n`, 'EVIDENCE RULES\n'], [`${STEP5_NEW}\n`, `${STEP5_OLD}\n`], [`${CLOSURE_NEW}\n`, `${CLOSURE_OLD}\n`], [`${STEP6_NEW}\n`, `${STEP6_OLD}\n`]]) {
     assert.equal(occurrences(original, now), 1, `occurs once: ${now.slice(0, 60)}`);
     original = original.replace(now, () => before);
   }
@@ -5293,6 +5293,8 @@ const STEP5_OLD = '5. Route reproduced, in-scope defects directly to BUILDER/FIX
 const STEP5_NEW = '5. Route the defects that DISPOSITION sends to FIX directly to BUILDER/FIX in the SAME builder';
 const CLOSURE_OLD = '- every other known defect has a recorded disposition;';
 const CLOSURE_NEW = '- no finding that breaks a mandatory criterion remains open;\n- every other known defect is fixed and confirmed, or deferred or accepted as DISPOSITION allows;';
+const STEP6_OLD = '   cases c names (also have it read any new or changed verification tooling).';
+const STEP6_NEW = '   cases c or DISPOSITION names (also have it read any new or changed verification tooling).';
 const POINT_14 = 'At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced.';
 const SCRIPTLESS = 'Beside the cases of PROCESS OPTIONS c, a fix for a finding without a reproduction script needs REVIEWER/CONFIRM_FIX.';
 const PENDING = 'An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the owner\'s recorded answer disposes of it; a CRITICAL or HIGH defect is open until its fix is confirmed.';
@@ -5430,6 +5432,8 @@ test('v0.4.4 S1 F-02: an instruction to ask and one to fix is a conflict without
 test('v0.4.4 S1 F-04: a fix for a finding without a reproduction script has a confirmation, named beside PROCESS OPTIONS c', async () => {
   const role = await read(ROLE_TEXT.ORCHESTRATOR);
   assert.equal(occurrences(role, `\n${POINT_14}\n${SCRIPTLESS}\n`), 1);
+  // F-04: BUILD LOOP step 6 allows the confirmation that DISPOSITION requires
+  assert.equal(occurrences(role, `Request targeted REVIEWER/CONFIRM_FIX only for the\n${STEP6_NEW}\n`), 1);
 });
 
 test('v0.4.4 S1 F-03: deferred and advisory items reach the project records, or the mailbox in a report-only run', async () => {
