@@ -290,6 +290,42 @@ fs.mkdtempSync = (...args) => { const made = real(...args); if (isPrivate(made))
   assert.ok(result.stderr.includes(`the run was ended by SIGTERM; the folder is kept: ${folder}\n`), result.stderr);
 });
 
+// After `npm` has ended, the signal is sent during one synchronous call of the step on its private folder.
+const signalAt = (call, signal) => `${PRIVATE}
+const real = fs.${call};
+fs.${call} = (dir, ...rest) => { const result = real(dir, ...rest); if (isPrivate(dir)) process.kill(process.pid, '${signal}'); return result; };`;
+
+for (const [label, plant] of [['an empty folder', []], ['a leftover', ['left']]]) {
+  test(`check-temp: a signal during the count of ${label} keeps the folder and ends the step by it`, t => {
+    const fx = project(t, { test: PLANT_SCRIPT });
+    const result = fx.run({ PLANT: JSON.stringify(plant.map(name => ['file', name])), preload: signalAt('readdirSync', 'SIGTERM') });
+    planted(fx, result);
+    assert.deepEqual([result.status, result.signal], [null, 'SIGTERM'], result.stderr);
+    const folder = keptFolder(fx);
+    reported(result, folder, plant);
+    assert.ok(result.stderr.includes(`the run was ended by SIGTERM; the folder is kept: ${folder}\n`), result.stderr);
+  });
+}
+
+// The removal is one call that cannot be interrupted: the empty folder is gone, and the step still ends by the signal.
+test('check-temp: a signal during the removal of the empty folder ends the step by it', t => {
+  const fx = project(t, { test: PLANT_SCRIPT });
+  const result = fx.run({ preload: signalAt('rmdirSync', 'SIGTERM') });
+  planted(fx, result);
+  assert.deepEqual([result.status, result.signal], [null, 'SIGTERM'], result.stderr);
+  assert.ok(result.stderr.includes('check-temp: the run was ended by SIGTERM\n'), result.stderr);
+  assert.deepEqual(fs.readdirSync(fx.tmp), ['sentinel']);
+  untouched(fx);
+});
+
+test('check-temp: a signal while the folder of failed tests is listed ends the step by it', t => {
+  const fx = project(t, { test: 'node fail.mjs' });
+  const result = fx.run({ preload: signalAt('readdirSync', 'SIGHUP') });
+  assert.deepEqual([result.status, result.signal], [null, 'SIGHUP'], result.stderr);
+  reported(result, keptFolder(fx), []);
+  assert.ok(result.stderr.includes('check-temp: the run was ended by SIGHUP\n'), result.stderr);
+});
+
 // Waits, for at most 20 seconds, until the condition holds.
 async function until(condition, what) {
   const end = Date.now() + 20000;

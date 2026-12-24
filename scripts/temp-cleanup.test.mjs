@@ -14,11 +14,16 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 // Loaded into the child with --import. TEMP_FAULT names the module function, the argument that is compared, the text it has to contain,
 // and the file that records each call that was made to fail. `listen` fails a Unix socket server instead of a module function.
+// `noPipes` makes a failed spawn answer as Node does without file descriptors: a child with no stdio that emits `error`. `redirect`
+// sends a folder of a fixed prefix into the temporary folder. `kills` records each signal that is sent to a child process.
 const FAULT = `import cp from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 
 const fault = JSON.parse(process.env.TEMP_FAULT);
 const record = fs.appendFileSync;
@@ -29,13 +34,29 @@ const hit = value => {
 };
 const failure = () => new Error(fault.message);
 let used = false;
+if (fault.redirect) {
+  const mkdtemp = fs.mkdtempSync;
+  fs.mkdtempSync = (prefix, ...rest) => mkdtemp(prefix.startsWith(fault.redirect) ? path.join(os.tmpdir(), path.basename(prefix)) : prefix, ...rest);
+}
+if (fault.kills) {
+  const kill = cp.ChildProcess.prototype.kill;
+  cp.ChildProcess.prototype.kill = function (signal) {
+    record(fault.proof + '.kills', signal + '\\n');
+    return kill.call(this, signal);
+  };
+}
 for (const { module, name } of fault.calls ?? []) {
-  const target = { fs, fsp, cp }[module];
+  const target = { fs, fsp, cp, net }[module];
   const real = target[name];
   target[name] = Object.assign(function (...args) {
     if (!(fault.once && used) && hit(args[fault.at ?? 0])) {
       used = true;
       if (module === 'fsp') return Promise.reject(failure());
+      if (fault.noPipes) {
+        const child = new EventEmitter();
+        process.nextTick(() => child.emit('error', Object.assign(failure(), { code: 'EMFILE' })));
+        return Object.assign(child, { pid: undefined, kill: () => false });
+      }
       throw failure();
     }
     return real.apply(this, args);
@@ -88,7 +109,8 @@ function childTests(t, file, names, fault = null) {
   const run = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8', timeout: 90000 });
   const count = key => Number(new RegExp(`^# ${key} (\\d+)$`, 'm').exec(run.stdout)?.[1]);
   const reached = fs.existsSync(proof) ? fs.readFileSync(proof, 'utf8').trim().split('\n') : [];
-  return { tmp, code: run.status, pass: count('pass'), fail: count('fail'), stdout: run.stdout, reached, left: fs.readdirSync(tmp).sort() };
+  const kills = fs.existsSync(`${proof}.kills`) ? fs.readFileSync(`${proof}.kills`, 'utf8').trim().split('\n') : [];
+  return { tmp, kills, code: run.status, pass: count('pass'), fail: count('fail'), stdout: run.stdout, reached, left: fs.readdirSync(tmp).sort() };
 }
 
 test('temp-cleanup: real replay tests that make temporary folders pass and leave nothing', t => {
@@ -136,6 +158,10 @@ const FAULTS = [
   ['probe.test, the real path of the P3 folder', 'launcher/test/probe.test.mjs', '^P3: ', { calls: [fsCall('realpathSync')], match: '/ap3-' }],
   ['probe.test, the real path of the P7 folder', 'launcher/test/probe.test.mjs', '^P7: the read-only places refuse', { calls: [fsCall('realpathSync')], match: '/ap7-' }],
   ['supervisor.test, a spawn that throws', 'launcher/test/supervisor.test.mjs', '^supervisor: the relay starts before', { calls: [{ module: 'cp', name: 'spawn' }], at: 1, match: 'entry-main.mjs' }],
+  ['supervisor.test, a spawn that gives a child without pipes', 'launcher/test/supervisor.test.mjs', '^supervisor: the relay starts before', { calls: [{ module: 'cp', name: 'spawn' }], at: 1, match: 'entry-main.mjs', noPipes: true }],
+  ['relay.test, the construction of its echo server', 'launcher/test/relay.test.mjs', '^relay: arbitrary bytes', { calls: [{ module: 'net', name: 'createServer' }], match: '', once: true }],
+  // The socket folder of this test has a fixed place in /tmp; the redirect puts it where this case can see it.
+  ['snapshot.test, the construction of its socket server', 'launcher/test/snapshot.test.mjs', '^spec27-special-files: a Unix socket in the mailbox', { calls: [{ module: 'net', name: 'createServer' }], match: '', once: true, redirect: '/tmp/ac-s-' }],
   ['synthetic-load.test, the link to the helpers', 'launcher/test/synthetic-load.test.mjs', '^synthetic-load: the program starts when it is run through', { calls: [fsCall('symlinkSync')], at: 1, match: '/acr-load-' }],
 ];
 
@@ -147,6 +173,16 @@ for (const [label, file, name, fault] of FAULTS) {
     assert.deepEqual(run.left, []);
   });
 }
+
+// The release of a held runner fails in the test and again in its cleanup: the cleanup still stops the runner and removes the folder.
+test('temp-cleanup: mutants.test stops its runner and removes its folder when the release of the runner fails', t => {
+  const fault = { calls: [{ module: 'fsp', name: 'writeFile' }], match: '/seam/release', kills: true };
+  const run = childTests(t, 'scripts/mutants.test.mjs', ['^mutants: a signal during a copy waits'], fault);
+  assert.equal(run.reached.length, 2, run.stdout);
+  assert.equal(run.code, 1, run.stdout);
+  assert.deepEqual(run.kills, ['SIGINT', 'SIGTERM'], 'the signal of the test, then the stop by the cleanup');
+  assert.deepEqual(run.left, []);
+});
 
 // A first removal that fails: the later folders are still removed, so only the one that could not be removed stays.
 for (const [label, file, name, prefix] of [
