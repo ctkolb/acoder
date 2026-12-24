@@ -3,7 +3,7 @@
 // Test output is read from the structured events of this file's own `node --test` reporter (the default export),
 // so no result depends on the console format of one Node version.
 import { spawn } from 'node:child_process';
-import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync } from 'node:fs';
 import { chmod, cp, lstat, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +27,8 @@ const FIELDS = ['anchor', 'expect', 'file', 'modules', 'name', 'replacement', 'w
 const GLOB_CHARACTERS = /[*?[\]{}()!]/;
 
 class UsageError extends Error {}
+// What a run that a signal ended is left with: no verdict, no result file and no line on standard error.
+class Interrupted extends Error {}
 
 export function parseArguments(argv) {
   const values = {};
@@ -179,6 +181,7 @@ export function summarizeEvents(events, root = null) {
 
 const live = new Map(); // child process -> start time in milliseconds
 const sessions = new Set();
+let interruptedBy = null; // the first signal that came, or null
 
 function killGroup(child) {
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is already gone */ }
@@ -186,9 +189,14 @@ function killGroup(child) {
 
 // Runs a command in its own process group with output sent to a file; the group is killed at the time limit and
 // after the command exits, so nothing a test started outlives its run. `watch`, when given, is asked every
-// WATCH_MILLISECONDS while the command runs and kills the group when it answers true (the early stop).
+// WATCH_MILLISECONDS while the command runs and kills the group when it answers true (the early stop). After a signal
+// nothing starts, and a command that was running ends in Interrupted, so it is never judged.
 function launch(command, args, { cwd, env, log, timeoutSeconds, watch = null }) {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
+    if (interruptedBy !== null) {
+      reject(new Interrupted());
+      return;
+    }
     const fd = openSync(log, 'w');
     let timedOut = false, finished = false, asking = false;
     const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
@@ -206,7 +214,8 @@ function launch(command, args, { cwd, env, log, timeoutSeconds, watch = null }) 
       killGroup(child);
       live.delete(child);
       closeSync(fd);
-      resolve({ code, signal, timedOut, error });
+      if (interruptedBy !== null) reject(new Interrupted());
+      else resolve({ code, signal, timedOut, error });
     };
     child.on('error', error => finish(null, null, error));
     child.on('exit', (code, signal) => finish(code, signal));
@@ -619,6 +628,7 @@ async function finish(options, runs, modules, control, mutants) {
     baseline: runs.map(({ exit_code, summary: { tests, pass, fail, skipped, cancelled } }) => ({ modules, tests, pass, fail, skipped, cancelled, exit_code })),
     control: { result: control }, mutants, summary,
   };
+  if (interruptedBy !== null) throw new Interrupted();
   await writeFile(options.out, `${JSON.stringify(result, null, 2)}\n`, { flag: 'wx' }).catch(error => {
     throw new UsageError(`cannot create ${options.out}: ${error.code ?? error.message}`);
   });
@@ -638,16 +648,25 @@ async function main(argv) {
   return run(options, mutants);
 }
 
+const signalStatus = () => 128 + os.constants.signals[interruptedBy];
+
+// The first signal is latched: the process groups the runner started are stopped and no run starts any more, but the
+// copies, child exits and removals under way are waited for, so that nothing is written after a removal; then the run
+// unwinds, removes its session and exits. A later signal changes nothing. With no session there is nothing to remove.
 function interrupted(signal) {
+  if (interruptedBy !== null) return;
+  interruptedBy = signal;
+  if (sessions.size === 0) process.exit(signalStatus());
   for (const child of live.keys()) killGroup(child);
-  for (const session of sessions) rmSync(session, { recursive: true, force: true });
-  process.exit(128 + os.constants.signals[signal]);
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => interrupted(signal));
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => {
+    if (error instanceof Interrupted) return;
     process.stderr.write(`mutants: ${error instanceof UsageError ? '' : 'internal error: '}${String(error.message).replace(/\s+/g, ' ')}\n`);
     process.exitCode = 2;
+  }).finally(() => {
+    if (interruptedBy !== null) process.exit(signalStatus());
   });
 }
