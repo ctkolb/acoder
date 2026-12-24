@@ -1426,3 +1426,11 @@ Listed to the owner with the same round:
 - Opus F8 needs no change: points 10 and 16 of the plan sheet were approved.
 
 Amends or supersedes: item 2 adds to point 17 of D-102. Nothing is superseded.
+
+## D-105 (2026-12-24): BUILD LOOP step 6 names the cases of DISPOSITION too (#69)
+
+Decision (owner, 2026-12-24, "yes and yes"), on finding F-04 (MEDIUM, a failed fix) of `S1-R-CONFIRM_FIX-r93`: BUILD LOOP step 6 reads "Request targeted REVIEWER/CONFIRM_FIX only for the cases c or DISPOSITION names", with the matching change to its pin test.
+
+Why: DISPOSITION requires REVIEWER/CONFIRM_FIX for a fix of a finding without a reproduction script, while step 6 allowed it only for the cases of PROCESS OPTIONS c.
+
+Amends or supersedes: none.

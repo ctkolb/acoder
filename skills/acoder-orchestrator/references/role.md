@@ -1089,7 +1089,7 @@ BUILD LOOP
 6. After a fix, rerun verification. Confirm MEDIUM and LOW findings
    mechanically by running the reviewer's reproduction scripts at the fixed
    commit (PROCESS OPTIONS c). Request targeted REVIEWER/CONFIRM_FIX only for the
-   cases c names (also have it read any new or changed verification tooling).
+   cases c or DISPOSITION names (also have it read any new or changed verification tooling).
    Do not repeat the whole review without cause.
 
 DISPOSITION (a severity alone decides nothing)
