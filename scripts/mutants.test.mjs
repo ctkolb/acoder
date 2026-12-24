@@ -1602,19 +1602,22 @@ test('mutants: signals during the final removal let it finish, and the first one
   assert.equal((await resultOf(fx, { status: 143, stderr: '' })).mutants[0].result, 'EQUIVALENT', 'the published result stays');
 });
 
-test('mutants: a partial copy is removed by the attempt that made it, while another one goes on', { timeout: 100_000 }, async t => {
-  const fx = await fixture(t, { mutants: [scratchRow('one')] });
-  const running = await start(fx, { args: [...standard(fx), '--jobs', '2'], env: { COPY_FAIL: '^baseline-1$', COPY_HOLD: '^baseline-2$' } });
-  await running.held();
-  assert.notEqual(await marker(fx, 'copy-failed'), '');
-  const [session] = await readdir(fx.tmp);
-  await waitFor(() => absent(path.join(fx.tmp, session, 'baseline-1')), 'the partial copy is still there while the other baseline goes on', 5000);
-  await running.release();
-  const run = await running.done;
-  assert.equal(run.status, 2, run.stderr);
-  assert.match(run.stderr, /^mutants: internal error: seam: the copy failed\n$/);
-  assert.deepEqual(await readdir(fx.tmp), []);
-});
+// The control is judged by the code that judges a row, so it stands for one.
+for (const attemptName of ['baseline', 'control']) {
+  test(`mutants: a partial ${attemptName} copy is removed by the attempt that made it, while another one goes on`, { timeout: 100_000 }, async t => {
+    const fx = await fixture(t, { mutants: [scratchRow('one')] });
+    const running = await start(fx, { args: [...standard(fx), '--jobs', '2'], env: { COPY_FAIL: `^${attemptName}-1$`, COPY_HOLD: `^${attemptName}-2$` } });
+    await running.held();
+    await waitFor(async () => await marker(fx, 'copy-failed') !== '', 'the copy did not fail');
+    const [session] = await readdir(fx.tmp);
+    await waitFor(() => absent(path.join(fx.tmp, session, `${attemptName}-1`)), 'the partial copy is still there while the other copy goes on', 5000);
+    await running.release();
+    const run = await running.done;
+    assert.equal(run.status, 2, run.stderr);
+    assert.match(run.stderr, /^mutants: internal error: seam: the copy failed\n$/);
+    assert.deepEqual(await readdir(fx.tmp), []);
+  });
+}
 
 test('mutants: a setup that fails after the session is created removes the session', { timeout: 60_000 }, async t => {
   const fx = await fixture(t);
