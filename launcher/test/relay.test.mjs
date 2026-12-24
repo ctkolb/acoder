@@ -6,14 +6,13 @@ import path from 'node:path';
 import nodeTest from 'node:test';
 import { RELAY_HOST, RELAY_PORT, startRelay } from '../container/relay.mjs';
 import { fixtureBase, forceRemove, mustAsync } from './helpers/fixtures.mjs';
+import { makeTemp, withCleanup } from './helpers/test-temp.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file.
 const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, fn);
 
 // A3.1.4: the relay listens on 127.0.0.1:8080 and copies the bytes of each connection to the request socket and back; it parses nothing.
 async function withEcho(fn) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'arl-')));
-  const socketPath = path.join(base, 's');
   const received = [];
   const server = net.createServer(connection => {
     const chunks = [];
@@ -21,16 +20,23 @@ async function withEcho(fn) {
     connection.on('data', chunk => { chunks.push(chunk); connection.write(chunk); });
     connection.on('end', () => connection.end());
   });
-  await new Promise(resolve => server.listen(socketPath, resolve));
+  // The folder is made after the server, so that nothing can fail between the folder and its cleanup.
+  const base = makeTemp('arl-', { base: fixtureBase() });
+  const socketPath = path.join(base, 's');
   let relay = null;
-  try {
+  return withCleanup(async () => {
+    // A listen that fails, by an error event or a synchronous throw, rejects here: the cleanup below then runs.
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(socketPath, () => { server.off('error', reject); resolve(); });
+    });
     relay = await mustAsync(() => startRelay({ port: 0, socketPath }));
-    return await fn({ relay, received, socketPath, server });
-  } finally {
-    await relay?.close?.();
-    await new Promise(resolve => server.close(resolve));
-    forceRemove(base);
-  }
+    return fn({ relay, received, socketPath, server });
+  }, [
+    () => relay?.close?.(),
+    () => new Promise(resolve => server.close(resolve)),
+    () => forceRemove(base),
+  ]);
 }
 
 // The answer of one connection, or null when the relay could not be reached.

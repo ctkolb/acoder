@@ -9,6 +9,7 @@ import { prepare } from '../lib/prepare.mjs';
 import { ENTRY_LIMIT, copyTree } from '../lib/snapshot.mjs';
 import nodeTest from 'node:test';
 import { buildManifestText, sha, attempt, expectRefusal, listing, withFixture, withWritable, thrownOf, release } from './helpers/fixtures.mjs';
+import { withCleanup } from './helpers/test-temp.mjs';
 
 // G11: every test has a finite time limit of its own. The test is registered from this file, so that the mutation runner can count it per module.
 const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, fn);
@@ -18,11 +19,14 @@ const prepared = (fx, extra, deps) => attempt(() => prepare(options(fx, extra), 
 const stagingEntries = fx => fs.readdirSync(fx.staging);
 
 async function makeSocket(file) {
+  // The folder is made after the server, so that nothing can fail between the folder and its cleanup.
+  const server = net.createServer();
   const short = fs.mkdtempSync('/tmp/ac-s-');
   const sock = path.join(short, 's');
-  const server = net.createServer();
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(sock, resolve); });
-  try { fs.renameSync(sock, file); } finally { server.close(); fs.rmSync(short, { recursive: true, force: true }); }
+  await withCleanup(async () => {
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(sock, resolve); });
+    fs.renameSync(sock, file);
+  }, [() => server.close(), () => fs.rmSync(short, { recursive: true, force: true })]);
 }
 const makeFifo = file => { const run = spawnSync('mkfifo', [file]); if (run.status !== 0) throw new Error('mkfifo failed'); };
 

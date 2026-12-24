@@ -7,6 +7,7 @@ import nodeTest from 'node:test';
 import { RELEASE_WAIT_MS, SUPERVISOR_REFUSAL_EXIT } from '../container/entry.mjs';
 import { parseSupervisorLine } from '../lib/events.mjs';
 import { fixtureBase, forceRemove, LAUNCHER } from './helpers/fixtures.mjs';
+import { makeTemp } from './helpers/test-temp.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file; every wait inside a test has its own limit and
 // fails on an assertion, and the supervisor process is killed in the cleanup whatever happened.
@@ -30,17 +31,24 @@ const readMarker = file => {
 
 // S4-AC6, the unit part: entry.mjs as a plain process. scenario: the stub agent's scenario; releaseWaitMs: the release wait seam.
 async function withSupervisor({ scenario = 'marker', releaseWaitMs = 20000 } = {}, fn) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'asv-')));
   const prefix = randomBytes(16).toString('hex');
-  const scratch = path.join(base, 'scratch');
-  fs.mkdirSync(scratch);
-  const agentCommand = path.join(base, 'agent-command.json');
-  fs.writeFileSync(agentCommand, JSON.stringify({ argv: [process.execPath, STUB, '--dir', scratch, '--model', scenario, '--effort', 'high', 'first message'] }));
-  const env = {
-    ACODER_CONTAINER: '1', ACODER_RUN_ID: RUN_ID, ACODER_TAG: 'x', ACODER_TICKET_SHA256: 'b'.repeat(64), ACODER_EVENT_PREFIX: prefix,
-    ACODER_PROBE_INPUT: JSON.stringify({ env_names: ENV_NAMES, run_id: RUN_ID }), STUB_MARKER_VAR: 'marker-value', UNPLANNED_HOST_VAR: 'not passed on',
-  };
-  const child = spawn(process.execPath, [HELPER, JSON.stringify({ agentCommand, socketPath: path.join(base, 's'), releaseWaitMs })], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  // The folder is removed again when a step up to the start of the supervisor throws; from there on the finally below removes it.
+  const { base, scratch, child } = makeTemp('asv-', { base: fixtureBase(), remove: forceRemove, setup: made => {
+    const base = fs.realpathSync(made);
+    const scratch = path.join(base, 'scratch');
+    fs.mkdirSync(scratch);
+    const agentCommand = path.join(base, 'agent-command.json');
+    fs.writeFileSync(agentCommand, JSON.stringify({ argv: [process.execPath, STUB, '--dir', scratch, '--model', scenario, '--effort', 'high', 'first message'] }));
+    const env = {
+      ACODER_CONTAINER: '1', ACODER_RUN_ID: RUN_ID, ACODER_TAG: 'x', ACODER_TICKET_SHA256: 'b'.repeat(64), ACODER_EVENT_PREFIX: prefix,
+      ACODER_PROBE_INPUT: JSON.stringify({ env_names: ENV_NAMES, run_id: RUN_ID }), STUB_MARKER_VAR: 'marker-value', UNPLANNED_HOST_VAR: 'not passed on',
+    };
+    const child = spawn(process.execPath, [HELPER, JSON.stringify({ agentCommand, socketPath: path.join(base, 's'), releaseWaitMs })], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    // Without file descriptors, spawn gives a child with no pipes and an `error` event. The assertion reports it, inside the set-up.
+    child.on('error', () => {});
+    assert.ok(child.stdin && child.stdout && child.stderr, 'the supervisor process was started with its pipes');
+    return { base, scratch, child };
+  } });
   const events = [];
   const other = [];
   let exit = null;

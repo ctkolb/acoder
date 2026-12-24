@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, writeFileSync } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import nodeTest, { describe } from 'node:test';
 import * as runner from './mutants.mjs';
 import { parseArguments, summarizeEvents, validateMutants } from './mutants.mjs';
+import { withCleanup } from '../launcher/test/helpers/test-temp.mjs';
 
 // Self-tests only share the machine (each builds its own package and TMPDIR), so they run four at a time. Registering
 // through this function keeps G11 checked: a test without a finite time limit of its own stops the file from loading.
@@ -35,8 +36,55 @@ export const SKIP = false;
 const files = {
   'package.json': JSON.stringify({
     name: 'synthetic', private: true, type: 'module',
-    scripts: { hook: 'node hook.mjs' },
+    scripts: { hook: 'node hook.mjs', 'scratch-hook': 'node scratch-hook.mjs' },
   }),
+  // What a test run or a hook leaves in its temporary folder, and the named runs that wait so that their state can be read (#79).
+  'scratch.mjs': `import { appendFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+export function leave(kind, hold) {
+  const name = process.env.MUTANT_NAME;
+  const made = mkdtempSync(path.join(os.tmpdir(), 'left-'));
+  writeFileSync(path.join(made, 'file'), 'x');
+  appendFileSync(process.env.OBS + '/runs.jsonl', JSON.stringify({ kind, name, cwd: process.cwd(), temporary: os.tmpdir(), made }) + '\\n');
+  if (!(hold ?? '').split(',').includes(name)) return;
+  writeFileSync(process.env.FLAKE + '/held-' + name, String(process.pid));
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const deadline = Date.now() + 15000; !existsSync(process.env.FLAKE + '/release') && Date.now() < deadline;) Atomics.wait(pause, 0, 0, 20);
+  writeFileSync(process.env.FLAKE + '/woke-' + name, '1');
+}
+`,
+  'scratch-hook.mjs': `import { leave } from './scratch.mjs';
+leave('hook', process.env.HOLD_HOOK);
+`,
+  'test/scratch.test.mjs': `import test from 'node:test';
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { leave } from '../scratch.mjs';
+test('leaves a folder', () => {
+  if (process.env.LOCKED) {
+    const locked = mkdtempSync(path.join(os.tmpdir(), 'locked-'));
+    mkdirSync(path.join(locked, 'inner'));
+    writeFileSync(path.join(locked, 'inner', 'file'), 'x');
+    symlinkSync(process.env.LOCKED, path.join(locked, 'linked'));
+    chmodSync(path.join(locked, 'inner'), 0o500);
+    chmodSync(locked, 0o500);
+  }
+  // A process in a group of its own, which the runner cannot stop, that writes its temporary folder again after each removal.
+  const mark = process.env.FLAKE + '/writer';
+  if (process.env.DETACH === process.env.MUTANT_NAME && !existsSync(mark)) {
+    const writer = "const fs = require('node:fs'); const dir = process.argv[1]; const pause = new Int32Array(new SharedArrayBuffer(4));"
+      + " for (const end = Date.now() + 60000; Date.now() < end; Atomics.wait(pause, 0, 0, 1)) { if (fs.existsSync(dir)) continue;"
+      + " try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dir + '/late', 'x'); } catch {} }";
+    const child = spawn(process.execPath, ['-e', writer, os.tmpdir()], { detached: true, stdio: 'ignore' });
+    child.unref();
+    writeFileSync(mark, String(child.pid));
+  }
+  leave('test', process.env.HOLD);
+});
+`,
   'hook.mjs': `import { appendFileSync, readFileSync } from 'node:fs';
 const name = process.env.MUTANT_NAME;
 const log = process.env.HOOKS + '/hooks.log';
@@ -159,6 +207,7 @@ test('unrelated', () => {
 };
 
 const CALC = 'test/calc.test.mjs';
+const SCRATCH = 'test/scratch.test.mjs';
 const RENDEZVOUS = 'test/rendezvous.test.mjs', GATE = 'test/gate.test.mjs', ORDERED = 'test/ordered.test.mjs', PAIR = 'test/pair.test.mjs';
 const mutant = (name, patch = {}) => ({
   name, file: 'src/calc.mjs', anchor: 'a + b', replacement: 'a - b', modules: [CALC], expect: 'KILLED', why: 'add is asserted', ...patch,
@@ -177,8 +226,11 @@ const flaky = (kind, name = 'flaky') => mutant(name, {
 
 async function fixture(t, { mutants = [], extra = {} } = {}) {
   const work = await mkdtemp(path.join(os.tmpdir(), 'acoder-mutants-test-'));
-  t.after(() => rm(work, { recursive: true, force: true }));
+  const cleanups = []; // Run before the folder goes: they end what a failed test left running.
+  // Every step runs, also after one failed, so the folder goes in any case.
+  t.after(() => withCleanup(() => {}, [...cleanups, () => rm(work, { recursive: true, force: true })]));
   const fx = {
+    cleanups,
     work, root: path.join(work, 'pkg'), tmp: path.join(work, 'tmp'), obs: path.join(work, 'obs'),
     flake: path.join(work, 'flake'), hooks: path.join(work, 'hooks'), out: path.join(work, 'result.json'),
     mutantsFile: path.join(work, 'mutants.json'), pids: path.join(work, 'pids'),
@@ -208,15 +260,16 @@ test('source is pristine', () => {
 const standard = fx => ['--mutants', fx.mutantsFile, '--out', fx.out, '--root', fx.root];
 
 // Runs the runner asynchronously: a blocking spawnSync would stop the other self-tests (and their time limits) running.
-function execute(fx, args = standard(fx), { env = {}, cwd = fx.work, onOutput = null } = {}) {
+function execute(fx, args = standard(fx), { env = {}, cwd = fx.work, onOutput = null, nodeArgs = [], onChild = null } = {}) {
   const inherited = { ...process.env }; // Under `node --test` this includes NODE_TEST_CONTEXT, which the runner must drop.
   return new Promise(resolve => {
-    const child = spawn(process.execPath, [runnerPath, ...args], {
+    const child = spawn(process.execPath, [...nodeArgs, runnerPath, ...args], {
       cwd, env: { ...inherited, TMPDIR: fx.tmp, OBS: fx.obs, FLAKE: fx.flake, HOOKS: fx.hooks, PIDS: fx.pids, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
     });
     const output = { stdout: '', stderr: '' };
     for (const stream of ['stdout', 'stderr']) child[stream].setEncoding('utf8').on('data', chunk => { output[stream] += chunk; if (stream === 'stdout') onOutput?.(output.stdout); });
     const timer = setTimeout(() => child.kill('SIGTERM'), 100_000);
+    onChild?.(child);
     child.on('close', (status, signal) => { clearTimeout(timer); resolve({ status, signal, ...output }); });
   });
 }
@@ -1284,6 +1337,393 @@ test('mutants: docs/ci.md describes every flag, the printed lines and the cost, 
   }
   for (const word of ['auto', 'on', 'off', 'running:', 'stopped_early', 'load', 'estimate']) assert.ok(section.includes(word), `the section says ${word}`);
   assert.equal(/takes hours|the whole set takes hours/.test(doc), false, 'the old sentence about hours is corrected');
+});
+
+// ---- #79: what the runner leaves behind ------------------------------------------------------------------------------
+
+// The seams of the tests below: a module loaded into the runner process only (`--import`), which holds or fails one file
+// system or process step of the runner. It writes a marker file at each step it holds, and waits for the file `release`.
+const SEAMS = `import childProcess from 'node:child_process';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
+const env = process.env;
+const mark = (name, text = '1') => fs.appendFileSync(path.join(env.SEAM_DIR, name), text + ' ');
+const until = async (done, milliseconds = 20000) => {
+  for (const deadline = Date.now() + milliseconds; !done() && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 20));
+};
+const hold = async () => { mark('held'); await until(() => fs.existsSync(path.join(env.SEAM_DIR, 'release'))); };
+const matches = (pattern, file) => pattern !== undefined && new RegExp(pattern).test(path.basename(String(file)));
+const SESSION = '^acoder-mutants-[A-Za-z0-9]{6}$';
+os.loadavg = () => [0, 0, 0]; // The pool must not wait for the load of the host.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => mark('signalled', signal));
+
+const { cp, rm, mkdtemp, readFile } = fsp;
+const partial = destination => { fs.mkdirSync(destination); fs.writeFileSync(path.join(destination, 'partial'), 'x'); };
+fsp.cp = async (source, destination, options) => {
+  if (matches(env.COPY_FAIL, destination)) {
+    partial(destination);
+    mark('copy-failed');
+    throw Object.assign(new Error('seam: the copy failed'), { code: 'EIO' });
+  }
+  if (!matches(env.COPY_HOLD, destination)) return cp(source, destination, options);
+  partial(destination);
+  await hold();
+  await cp(source, destination, options);
+  mark('settled');
+};
+const failed = new Map();
+let heldRemoval = false;
+const tried = new Map();
+fsp.rm = async (target, options) => {
+  // After more tries at one path than any bound, the writer is stopped: a runner without a bound then ends as if clean.
+  tried.set(target, (tried.get(target) ?? 0) + 1);
+  if (env.RM_AWAIT_REWRITE !== undefined && tried.get(target) > 12) {
+    try { process.kill(Number(fs.readFileSync(env.RM_AWAIT_REWRITE, 'utf8')), 'SIGKILL'); } catch {}
+  }
+  if (matches(env.RM_FAIL, target)) {
+    const count = (failed.get(target) ?? 0) + 1;
+    failed.set(target, count);
+    if (count <= Number(env.RM_FAIL_TIMES ?? 12)) { // 12 is more than any bound the runner may have
+      mark('rm-failed', path.basename(target));
+      throw Object.assign(new Error('seam: the removal failed'), { code: 'EBUSY' });
+    }
+  }
+  if (!heldRemoval && matches(env.RM_HOLD, target)) {
+    heldRemoval = true;
+    await hold();
+    await rm(target, options);
+    mark('settled');
+    return;
+  }
+  await rm(target, options);
+  if (env.RM_AWAIT_REWRITE !== undefined && matches(SESSION, target) && tried.get(target) <= 12) await until(() => fs.existsSync(target), 5000);
+};
+fsp.readFile = async (file, ...rest) => {
+  if (matches(env.READ_HOLD, file)) {
+    await hold();
+    mark('settled');
+  }
+  return readFile(file, ...rest);
+};
+// A signal that arrives while the session is being created.
+const creating = prefix => env.CREATE_SIGNAL !== undefined && path.basename(prefix) === 'acoder-mutants-';
+const { mkdtempSync } = fs;
+fs.mkdtempSync = (prefix, ...rest) => {
+  const made = mkdtempSync(prefix, ...rest);
+  if (creating(prefix)) process.kill(process.pid, env.CREATE_SIGNAL);
+  return made;
+};
+fsp.mkdtemp = async (prefix, ...rest) => {
+  const made = await mkdtemp(prefix, ...rest);
+  if (creating(prefix)) {
+    process.kill(process.pid, env.CREATE_SIGNAL);
+    await until(() => fs.existsSync(path.join(env.SEAM_DIR, 'signalled')));
+  }
+  return made;
+};
+// The exit of a child reaches the runner only after the release.
+const { spawn } = childProcess;
+childProcess.spawn = (command, args, options) => {
+  const child = spawn(command, args, options);
+  if (env.EXIT_HOLD !== undefined && options?.env?.MUTANT_NAME === env.EXIT_HOLD) {
+    const on = child.on.bind(child);
+    child.on = (event, listener) => on(event, event !== 'exit' ? listener : async (...values) => {
+      await hold();
+      mark('settled');
+      listener(...values);
+    });
+  }
+  return child;
+};
+syncBuiltinESMExports();
+`;
+
+const SIGNAL_STATUS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+const SESSION_NAME = /^acoder-mutants-[A-Za-z0-9]{6}$/;
+const scratchRow = name => survivor(name, { modules: [SCRATCH], expect: 'EQUIVALENT', why: 'mul has no caller' });
+const alive = pid => attempt(() => process.kill(pid, 0)) === true;
+const absent = file => lstat(file).then(() => false, error => error.code === 'ENOENT');
+const marker = (fx, name) => readFile(path.join(fx.work, 'seam', name), 'utf8').catch(() => '');
+
+async function waitFor(done, what, milliseconds = 30_000) {
+  for (const deadline = Date.now() + milliseconds; !await done();) {
+    assert.ok(Date.now() < deadline, what);
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+
+async function recordedRuns(fx) {
+  const text = await readFile(path.join(fx.obs, 'runs.jsonl'), 'utf8').catch(() => '');
+  return text.split('\n').filter(Boolean).map(line => JSON.parse(line));
+}
+
+// Starts the runner with the seams loaded. `at` waits for a file while the runner goes on; a runner that ended first is a failure.
+async function start(fx, { args = standard(fx), env = {} } = {}) {
+  const seam = path.join(fx.work, 'seam');
+  await mkdir(seam, { recursive: true });
+  await writeFile(path.join(fx.work, 'seams.mjs'), SEAMS);
+  let child, ended = null;
+  const done = execute(fx, args, {
+    env: { SEAM_DIR: seam, ...env }, nodeArgs: ['--import', pathToFileURL(path.join(fx.work, 'seams.mjs')).href], onChild: started => { child = started; },
+  }).then(run => (ended = run));
+  const release = () => Promise.all([path.join(seam, 'release'), path.join(fx.flake, 'release')].map(file => writeFile(file, '1')));
+  // The runner is stopped and waited for also when the release fails.
+  fx.cleanups.push(() => withCleanup(release, [() => { if (ended === null) child.kill('SIGTERM'); }, () => done]));
+  const at = (file, what = path.basename(file)) => waitFor(() => {
+    assert.ok(ended === null, `the runner ended before ${what}: exit ${ended?.status}; ${ended?.stderr}${ended?.stdout}`);
+    return existsSync(file);
+  }, `no ${what}`);
+  // Sends a signal and returns when the runner has it (or has ended).
+  const signal = async name => {
+    child.kill(name);
+    await waitFor(async () => ended !== null || (await marker(fx, 'signalled')).includes(name), `${name} did not arrive`);
+  };
+  return { done, release, signal, at, held: () => at(path.join(seam, 'held')), heldRun: name => at(path.join(fx.flake, `held-${name}`)) };
+}
+
+// What holds after every run that a signal ended.
+async function assertInterrupted(fx, run, name) {
+  assert.equal(run.status, SIGNAL_STATUS[name], `${name}: ${run.stderr}${run.stdout}`);
+  assert.equal(run.signal, null);
+  assert.deepEqual(await readdir(fx.tmp), [], `${name}: something was left in the temporary directory`);
+  assert.equal(run.stderr, '', `${name}: a signal is not an error`);
+}
+
+test('mutants: every test run and hook has its own short temporary folder in the session, gone before the next one', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { args: [...standard(fx), '--after-each-script', 'scratch-hook'], env: { HOLD: 'one' } });
+  await running.heldRun('one');
+  const seen = await recordedRuns(fx);
+  const held = seen.at(-1);
+  assert.deepEqual([held.kind, held.name, seen.length], ['test', 'one', 9], 'two baseline and two control runs with their hooks come first');
+  const session = path.dirname(held.temporary);
+  assert.equal(path.dirname(session), fx.tmp, 'the temporary folder of a run is inside the session');
+  assert.match(path.basename(session), SESSION_NAME);
+  for (const entry of seen) assert.match(path.relative(session, entry.temporary), /^\d{1,4}$/, `${entry.kind} ${entry.name}: the added path is a few bytes`);
+  for (const entry of seen.slice(0, -1)) {
+    for (const what of ['temporary', 'made']) assert.equal(await absent(entry[what]), true, `${entry.kind} ${entry.name}: its ${what} folder is still there`);
+    if (entry.kind === 'test') assert.equal(await absent(entry.cwd), true, `${entry.name}: its copy of the root is still there`);
+  }
+  const folders = (await readdir(session, { withFileTypes: true })).filter(found => found.isDirectory()).map(found => found.name);
+  assert.deepEqual(folders.sort(), [path.basename(held.cwd), path.basename(held.temporary)].sort(), 'only the held run has folders');
+  await running.release();
+  const run = await running.done;
+  assert.equal(run.status, 0, run.stderr);
+  const all = await recordedRuns(fx);
+  assert.equal(all.length, 12);
+  assert.equal(new Set(all.map(entry => entry.temporary)).size, 12, 'no temporary folder is used twice');
+  assert.deepEqual(await readdir(fx.tmp), []);
+});
+
+for (const [name, held, jobs] of [['SIGINT', ['one', 'two'], '2'], ['SIGTERM', ['one'], '1'], ['SIGHUP', ['one'], '1']]) {
+  test(`mutants: ${name} during ${held.length} test run(s) stops the group, removes everything and exits ${SIGNAL_STATUS[name]}`, { timeout: 100_000 }, async t => {
+    const fx = await fixture(t, { mutants: [scratchRow('one'), scratchRow('two')] });
+    const running = await start(fx, { args: [...standard(fx), '--jobs', jobs], env: { HOLD: held.join() } });
+    for (const row of held) await running.heldRun(row);
+    const pids = await Promise.all(held.map(async row => Number(await readFile(path.join(fx.flake, `held-${row}`), 'utf8'))));
+    await running.signal(name);
+    const run = await running.done;
+    await assertInterrupted(fx, run, name);
+    for (const pid of pids) await waitFor(() => !alive(pid), `process ${pid} of a test run is still alive`, 5000);
+    for (const row of held) assert.equal(existsSync(path.join(fx.flake, `woke-${row}`)), false, 'the test run was stopped, not waited for');
+    assert.equal((await recordedRuns(fx)).length, 4 + held.length, 'no run starts after the signal');
+    assert.equal(/^(KILLED|SURVIVED|EQUIVALENT|INVALID)\s/m.test(run.stdout), false, 'a stopped run gives no verdict');
+    assert.equal(existsSync(fx.out), false);
+  });
+}
+
+test('mutants: a signal during the after-each hook stops it and removes its temporary folder', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { args: [...standard(fx), '--after-each-script', 'scratch-hook'], env: { HOLD_HOOK: 'one' } });
+  await running.heldRun('one');
+  await running.signal('SIGTERM');
+  await assertInterrupted(fx, await running.done, 'SIGTERM');
+  assert.equal(existsSync(path.join(fx.flake, 'woke-one')), false, 'the hook was stopped, not waited for');
+  assert.equal((await recordedRuns(fx)).length, 10);
+  assert.equal(existsSync(fx.out), false);
+});
+
+test('mutants: a signal during a copy waits for the copy, removes it and starts no run', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { args: [...standard(fx), '--jobs', '1'], env: { COPY_HOLD: '^baseline-1$' } });
+  await running.held();
+  await running.signal('SIGINT');
+  await running.release();
+  await assertInterrupted(fx, await running.done, 'SIGINT');
+  assert.notEqual(await marker(fx, 'settled'), '', 'the runner ended while the copy was still going');
+  assert.deepEqual(await recordedRuns(fx), [], 'no run starts after the signal');
+  assert.equal(existsSync(fx.out), false);
+});
+
+test('mutants: a signal waits for the exit of the stopped test run before it removes and ends', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { HOLD: 'one', EXIT_HOLD: 'one' } });
+  await running.heldRun('one');
+  await running.signal('SIGTERM');
+  await running.held();
+  await running.release();
+  await assertInterrupted(fx, await running.done, 'SIGTERM');
+  assert.notEqual(await marker(fx, 'settled'), '', 'the runner ended before it had the exit of its test run');
+});
+
+test('mutants: a signal while the session is created leaves no session and starts no run', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { CREATE_SIGNAL: 'SIGTERM' } });
+  await assertInterrupted(fx, await running.done, 'SIGTERM');
+  assert.deepEqual(await recordedRuns(fx), []);
+  assert.equal(existsSync(fx.out), false);
+});
+
+test('mutants: a signal before there is anything to remove ends the runner at once', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { READ_HOLD: '^mutants\\.json$' } });
+  await running.held();
+  await running.signal('SIGHUP');
+  await assertInterrupted(fx, await running.done, 'SIGHUP');
+  assert.equal(await marker(fx, 'settled'), '', 'the runner waited for the read');
+});
+
+test('mutants: a signal after the last run and before the result publishes no result', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { RM_HOLD: '^mutant-0-2$' } });
+  await running.held();
+  await running.signal('SIGTERM');
+  await running.release();
+  await assertInterrupted(fx, await running.done, 'SIGTERM');
+  assert.equal(existsSync(fx.out), false);
+});
+
+test('mutants: signals during the final removal let it finish, and the first one gives the exit code', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { RM_HOLD: '^acoder-mutants-[A-Za-z0-9]{6}$' } });
+  await running.held();
+  await running.signal('SIGTERM');
+  await running.signal('SIGINT');
+  await running.release();
+  await assertInterrupted(fx, await running.done, 'SIGTERM');
+  assert.equal((await resultOf(fx, { status: 143, stderr: '' })).mutants[0].result, 'EQUIVALENT', 'the published result stays');
+});
+
+// The control is judged by the code that judges a row, so it stands for one.
+for (const attemptName of ['baseline', 'control']) {
+  test(`mutants: a partial ${attemptName} copy is removed by the attempt that made it, while another one goes on`, { timeout: 100_000 }, async t => {
+    const fx = await fixture(t, { mutants: [scratchRow('one')] });
+    const running = await start(fx, { args: [...standard(fx), '--jobs', '2'], env: { COPY_FAIL: `^${attemptName}-1$`, COPY_HOLD: `^${attemptName}-2$` } });
+    await running.held();
+    await waitFor(async () => await marker(fx, 'copy-failed') !== '', 'the copy did not fail');
+    const [session] = await readdir(fx.tmp);
+    await waitFor(() => absent(path.join(fx.tmp, session, `${attemptName}-1`)), 'the partial copy is still there while the other copy goes on', 5000);
+    await running.release();
+    const run = await running.done;
+    assert.equal(run.status, 2, run.stderr);
+    assert.match(run.stderr, /^mutants: internal error: seam: the copy failed\n$/);
+    assert.deepEqual(await readdir(fx.tmp), []);
+  });
+}
+
+test('mutants: a setup that fails after the session is created removes the session', { timeout: 60_000 }, async t => {
+  const fx = await fixture(t);
+  const code = `import { run } from ${JSON.stringify(pathToFileURL(runnerPath).href)};
+await run({ root: process.env.ROOT, out: process.env.OUT, timeoutSeconds: 60, afterEachScript: null }, undefined).then(() => console.log('resolved'), error => console.log(error.name));`;
+  const env = { ...process.env, TMPDIR: fx.tmp, ROOT: fx.root, OUT: fx.out };
+  delete env.NODE_TEST_CONTEXT;
+  const output = await new Promise((resolve, reject) => {
+    execFile(process.execPath, ['--input-type=module', '-e', code], { env, timeout: 30_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+  });
+  assert.equal(output, 'TypeError\n');
+  assert.deepEqual(await readdir(fx.tmp), []);
+});
+
+test('mutants: a removal that fails for a moment is tried again and the run is clean', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { RM_FAIL: '^(acoder-mutants-[A-Za-z0-9]{6}|mutant-0-1)$', RM_FAIL_TIMES: '2' } });
+  const run = await running.done;
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr, '');
+  assert.equal((await marker(fx, 'rm-failed')).trim().split(' ').length, 4, 'both removals failed twice');
+  assert.deepEqual(await readdir(fx.tmp), []);
+});
+
+test('mutants: a session that cannot be removed is named on standard error and the run exits 2 with its result', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { RM_FAIL: '^acoder-mutants-[A-Za-z0-9]{6}$' } });
+  const run = await running.done;
+  assert.equal(run.status, 2, run.stderr);
+  const [session, ...more] = await readdir(fx.tmp);
+  assert.match(session, SESSION_NAME);
+  assert.deepEqual(more, []);
+  assert.equal(run.stderr, `mutants: could not remove ${path.join(fx.tmp, session)}: EBUSY\n`);
+  const tries = (await marker(fx, 'rm-failed')).trim().split(' ').length;
+  assert.ok(tries >= 3 && tries <= 10, `a bounded number of tries, not ${tries}`);
+  assert.equal((await resultOf(fx, run)).mutants[0].result, 'EQUIVALENT', 'the verdicts stay');
+});
+
+test('mutants: a run folder that cannot be removed is named and the run exits 2, with all verdicts', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { RM_FAIL: '^\\d+$' } });
+  const run = await running.done;
+  assert.equal(run.status, 2, run.stderr);
+  const named = lines(run.stderr);
+  assert.equal(named.length, 6, `one line for each test run: ${run.stderr}`);
+  for (const line of named) assert.match(line, /^mutants: could not remove .*acoder-mutants-[A-Za-z0-9]{6}[\\/]\d+: EBUSY$/);
+  assert.equal((await resultOf(fx, run)).mutants[0].result, 'EQUIVALENT');
+  assert.deepEqual(await readdir(fx.tmp), [], 'the removal of the session takes what the runs could not');
+});
+
+test('mutants: after a signal, a session that cannot be removed is named and the signal gives the exit code', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const running = await start(fx, { env: { HOLD: 'one', RM_FAIL: '^acoder-mutants-[A-Za-z0-9]{6}$' } });
+  await running.heldRun('one');
+  await running.signal('SIGTERM');
+  const run = await running.done;
+  assert.equal(run.status, 143, run.stderr);
+  const left = await readdir(fx.tmp);
+  assert.equal(left.length, 1, 'the session is still there');
+  assert.equal(run.stderr, `mutants: could not remove ${path.join(fx.tmp, left[0])}: EBUSY\n`);
+});
+
+test('mutants: a folder without write permission is removed, and what a link in it points to keeps its mode', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  const sentinel = path.join(fx.work, 'sentinel');
+  await mkdir(sentinel);
+  await writeFile(path.join(sentinel, 'file'), 'precious');
+  await chmod(sentinel, 0o500);
+  const writable = async dir => {
+    await chmod(dir, 0o700);
+    for (const found of await readdir(dir, { withFileTypes: true })) if (found.isDirectory()) await writable(path.join(dir, found.name));
+  };
+  fx.cleanups.push(() => writable(fx.tmp), () => chmod(sentinel, 0o700));
+  const run = await execute(fx, standard(fx), { env: { LOCKED: sentinel } });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr, '');
+  assert.deepEqual(await readdir(fx.tmp), []);
+  assert.equal((await lstat(sentinel)).mode & 0o777, 0o500);
+  assert.equal(await readFile(path.join(sentinel, 'file'), 'utf8'), 'precious');
+});
+
+test('mutants: a process that left the group of its run does not keep the runner going, and what it writes again is named', { timeout: 100_000 }, async t => {
+  const fx = await fixture(t, { mutants: [scratchRow('one')] });
+  fx.cleanups.push(async () => {
+    const pid = Number(await readFile(path.join(fx.flake, 'writer'), 'utf8').catch(() => ''));
+    if (!pid || !alive(pid)) return;
+    process.kill(pid, 'SIGKILL');
+    await waitFor(() => !alive(pid), `the writer ${pid} did not stop`, 5000);
+  });
+  const running = await start(fx, { env: { DETACH: 'one', RM_AWAIT_REWRITE: path.join(fx.flake, 'writer') } });
+  const run = await running.done;
+  assert.ok(alive(Number(await readFile(path.join(fx.flake, 'writer'), 'utf8'))), 'the writer is still going: the runner did not wait for it');
+  assert.equal(run.status, 2, `${run.stderr}${run.stdout}`);
+  const left = (await readdir(fx.tmp)).filter(name => SESSION_NAME.test(name));
+  assert.equal(left.length, 1, 'the writer made the session again');
+  // The writer also writes while a removal is going, so either reason can be the last one.
+  const session = `mutants: could not remove ${path.join(fx.tmp, left[0])}: `;
+  const reasons = lines(run.stderr).filter(line => line.startsWith(session)).map(line => line.slice(session.length));
+  assert.equal(reasons.length, 1, run.stderr);
+  assert.match(reasons[0], /^(it was written again after its removal|ENOTEMPTY)$/);
+  assert.equal((await resultOf(fx, run)).mutants[0].result, 'EQUIVALENT');
 });
 
 describe('mutants', { concurrency: 4 }, () => {

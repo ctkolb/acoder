@@ -3,8 +3,8 @@
 // Test output is read from the structured events of this file's own `node --test` reporter (the default export),
 // so no result depends on the console format of one Node version.
 import { spawn } from 'node:child_process';
-import { closeSync, openSync, rmSync } from 'node:fs';
-import { cp, lstat, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { closeSync, mkdirSync, mkdtempSync, openSync } from 'node:fs';
+import { chmod, cp, lstat, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -16,6 +16,8 @@ const MAX_JOBS = 8;
 const MAX_AUTO_JOBS = 4;
 const LOAD_POLL_MILLISECONDS = 2000;
 const WATCH_MILLISECONDS = 200;
+const REMOVE_ATTEMPTS = 5;
+const REMOVE_WAIT_MILLISECONDS = 100;
 const FLAGS = {
   '--mutants': 'mutants', '--out': 'out', '--root': 'root',
   '--timeout-seconds': 'timeoutSeconds', '--after-each-script': 'afterEachScript',
@@ -25,6 +27,8 @@ const FIELDS = ['anchor', 'expect', 'file', 'modules', 'name', 'replacement', 'w
 const GLOB_CHARACTERS = /[*?[\]{}()!]/;
 
 class UsageError extends Error {}
+// What a run that a signal ended is left with: no verdict, no result file and no line on standard error.
+class Interrupted extends Error {}
 
 export function parseArguments(argv) {
   const values = {};
@@ -177,6 +181,7 @@ export function summarizeEvents(events, root = null) {
 
 const live = new Map(); // child process -> start time in milliseconds
 const sessions = new Set();
+let interruptedBy = null; // the first signal that came, or null
 
 function killGroup(child) {
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is already gone */ }
@@ -184,9 +189,14 @@ function killGroup(child) {
 
 // Runs a command in its own process group with output sent to a file; the group is killed at the time limit and
 // after the command exits, so nothing a test started outlives its run. `watch`, when given, is asked every
-// WATCH_MILLISECONDS while the command runs and kills the group when it answers true (the early stop).
+// WATCH_MILLISECONDS while the command runs and kills the group when it answers true (the early stop). After a signal
+// nothing starts, and a command that was running ends in Interrupted, so it is never judged.
 function launch(command, args, { cwd, env, log, timeoutSeconds, watch = null }) {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
+    if (interruptedBy !== null) {
+      reject(new Interrupted());
+      return;
+    }
     const fd = openSync(log, 'w');
     let timedOut = false, finished = false, asking = false;
     const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
@@ -204,7 +214,8 @@ function launch(command, args, { cwd, env, log, timeoutSeconds, watch = null }) 
       killGroup(child);
       live.delete(child);
       closeSync(fd);
-      resolve({ code, signal, timedOut, error });
+      if (interruptedBy !== null) reject(new Interrupted());
+      else resolve({ code, signal, timedOut, error });
     };
     child.on('error', error => finish(null, null, error));
     child.on('exit', (code, signal) => finish(code, signal));
@@ -262,25 +273,64 @@ async function copyRoot(root, destination) {
   if (await lstat(modules).then(() => true, () => false)) await symlink(await realpath(modules), path.join(destination, 'node_modules'), 'dir');
 }
 
+// A test may leave a folder without write permission, which stops a removal. Only folders are changed; no link is followed.
+async function makeWritable(directory) {
+  const info = await lstat(directory).catch(() => null);
+  if (!info?.isDirectory()) return;
+  await chmod(directory, info.mode | 0o700).catch(() => {});
+  for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+    if (entry.isDirectory()) await makeWritable(path.join(directory, entry.name));
+  }
+}
+
+// Removes a folder the runner made. A removal that fails, or after which the path is there again, is tried a few times;
+// then the path is named on standard error, `context.unclean` is set and the answer is false.
+async function removeOwned(context, directory) {
+  let failure;
+  for (let attempt = 1; attempt <= REMOVE_ATTEMPTS; attempt++) {
+    if (attempt > 1) await new Promise(resolve => setTimeout(resolve, REMOVE_WAIT_MILLISECONDS * (attempt - 1)));
+    try {
+      await rm(directory, { recursive: true, force: true });
+      if (await lstat(directory).then(() => false, error => error.code === 'ENOENT')) return true;
+      failure = 'it was written again after its removal';
+    } catch (error) {
+      failure = error.code ?? error.message;
+      await makeWritable(directory);
+    }
+  }
+  context.unclean = true;
+  process.stderr.write(`mutants: could not remove ${directory}: ${failure}\n`);
+  return false;
+}
+
 // The --after-each-script hook runs in the root after every test run, also after a time-out, under the same time limit.
 async function afterEach(context, name, label) {
   const script = context.afterEachScript;
   if (script === null) return null;
-  const outcome = await launch('npm', ['run', '--silent', script], {
-    cwd: context.root, env: childEnvironment(name), log: path.join(context.session, `${label}.hook.log`), timeoutSeconds: context.timeoutSeconds,
+  const outcome = await launchIsolated(context, name, 'npm', ['run', '--silent', script], {
+    cwd: context.root, log: path.join(context.session, `${label}.hook.log`), timeoutSeconds: context.timeoutSeconds,
   });
   if (outcome.error) return `could not start npm: ${outcome.error.message}`;
   if (outcome.timedOut) return `npm run ${script} exceeded ${context.timeoutSeconds} seconds`;
   return outcome.code === 0 ? null : `npm run ${script} exited with ${outcome.code ?? outcome.signal}`;
 }
 
-// The environment of every process the runner starts: the caller's, plus MUTANT_NAME. NODE_TEST_CONTEXT is Node's own
+// The environment of every process the runner starts: the caller's, plus MUTANT_NAME and a TMPDIR of its own. NODE_TEST_CONTEXT is Node's own
 // marker for a process started by `node --test`; passed on, it makes a nested `node --test` misreport its tests (owner
 // decision D-R22), so it is the one caller variable that is removed.
 function childEnvironment(name) {
   const environment = { ...process.env, MUTANT_NAME: name };
   delete environment.NODE_TEST_CONTEXT;
   return environment;
+}
+
+// Launches a test run or a hook with a new temporary folder inside the session, which is removed when its process group has
+// ended, so what it left there goes too, also when it was killed. The name is a number: tests put local sockets under it.
+async function launchIsolated(context, name, command, args, options) {
+  const temporary = path.join(context.session, String(++context.temporaries));
+  mkdirSync(temporary);
+  try { return await launch(command, args, { ...options, env: { ...childEnvironment(name), TMPDIR: temporary } }); }
+  finally { await removeOwned(context, temporary); }
 }
 
 // The lines of the events file as events, or null when one is not JSON. A killed run may end in half a line: with
@@ -302,9 +352,9 @@ async function testRun(context, { directory, modules, name, label, stopAtFirstKi
     const seen = parseEvents(text.slice(0, text.lastIndexOf('\n') + 1), false);
     return seen !== null && stopDecision(seen, modules, real) !== null;
   } : null;
-  const outcome = await launch(process.execPath, [
+  const outcome = await launchIsolated(context, name, process.execPath, [
     '--test', `--test-reporter=${import.meta.filename}`, `--test-reporter-destination=${events}`, ...modules,
-  ], { cwd: directory, env: childEnvironment(name), log: path.join(context.session, `${label}.log`), timeoutSeconds: context.timeoutSeconds, watch });
+  ], { cwd: directory, log: path.join(context.session, `${label}.log`), timeoutSeconds: context.timeoutSeconds, watch });
   const hook = await afterEach(context, name, label);
   const text = await readFile(events, 'utf8').catch(() => '');
   let parsed = parseEvents(text, stopAtFirstKill && !text.endsWith('\n'));
@@ -321,12 +371,12 @@ async function baselineRuns(context, pool, modules) {
   return settleAll(pool, [1, 2].map(number => pool.run(async () => {
     const started = Date.now();
     const directory = path.join(context.session, `baseline-${number}`);
-    await copyRoot(context.root, directory);
     try {
+      await copyRoot(context.root, directory);
       const run = await testRun(context, { directory, modules, name: `baseline-${number}`, label: `baseline-${number}` });
       report(`baseline ${number} of 2: ${run.summary.tests} tests, exit ${run.exit_code}, ${seconds(started)}s`);
       return run;
-    } finally { await rm(directory, { recursive: true, force: true }); }
+    } finally { await removeOwned(context, directory); }
   })));
 }
 
@@ -394,15 +444,15 @@ async function mutatedText(root, mutant) {
 // One run of a mutant in its own fresh copy of the root.
 async function mutantRun(context, mutant, text, label, stopAtFirstKill) {
   const directory = path.join(context.session, label);
-  await copyRoot(context.root, directory);
   try {
+    await copyRoot(context.root, directory);
     const target = path.join(directory, mutant.file);
     const { mode } = await stat(target);
     await rm(target);
     await writeFile(target, text, { mode: mode & 0o777 });
     return await testRun(context, { directory, modules: mutant.modules, name: mutant.name, label, stopAtFirstKill });
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await removeOwned(context, directory);
   }
 }
 
@@ -522,14 +572,19 @@ function startHeartbeat(options, pool, progress) {
 
 export async function run(options, mutants) {
   await refuseTemporaryDirectoryInRoot(options.root);
-  const session = await mkdtemp(path.join(os.tmpdir(), 'acoder-mutants-'));
+  // Made and registered in one synchronous step, so that no signal can come between the two.
+  const session = mkdtempSync(path.join(os.tmpdir(), 'acoder-mutants-'));
   sessions.add(session);
-  // `options.loadAverage` is for the self-tests: the pool then reads the load from it instead of the host.
-  const pool = createPool({ jobs: options.jobs ?? 1, ...(options.loadAverage ? { loadAverage: options.loadAverage } : {}) });
-  const progress = { done: 0, total: mutants.length };
-  const heartbeat = startHeartbeat({ heartbeatSeconds: options.heartbeatSeconds ?? DEFAULT_HEARTBEAT_SECONDS }, pool, progress);
+  const context = {
+    root: options.root, session, timeoutSeconds: options.timeoutSeconds, afterEachScript: options.afterEachScript,
+    stopAtFirstKill: options.stopAtFirstKill ?? false, temporaries: 0, unclean: false,
+  };
+  let heartbeat, code;
   try {
-    const context = { root: options.root, session, timeoutSeconds: options.timeoutSeconds, afterEachScript: options.afterEachScript, stopAtFirstKill: options.stopAtFirstKill ?? false };
+    // `options.loadAverage` is for the self-tests: the pool then reads the load from it instead of the host.
+    const pool = createPool({ jobs: options.jobs ?? 1, ...(options.loadAverage ? { loadAverage: options.loadAverage } : {}) });
+    const progress = { done: 0, total: mutants.length };
+    heartbeat = startHeartbeat({ heartbeatSeconds: options.heartbeatSeconds ?? DEFAULT_HEARTBEAT_SECONDS }, pool, progress);
     const modules = [...new Set(mutants.flatMap(mutant => mutant.modules))];
     const runs = await baselineRuns(context, pool, modules);
     const usable = baselineModules(modules, runs);
@@ -546,12 +601,13 @@ export async function run(options, mutants) {
         return settled(await evaluate(context, mutant, usable, index), started);
       });
     }));
-    return await finish(options, runs, modules, control?.result ?? 'INVALID', results);
+    code = await finish(options, runs, modules, control?.result ?? 'INVALID', results);
   } finally {
     clearInterval(heartbeat);
-    sessions.delete(session);
-    await rm(session, { recursive: true, force: true });
+    // The session stays registered until it is gone.
+    if (await removeOwned(context, session)) sessions.delete(session);
   }
+  return context.unclean ? 2 : code;
 }
 
 function invalidResult(mutant, detail, explanation) {
@@ -572,6 +628,7 @@ async function finish(options, runs, modules, control, mutants) {
     baseline: runs.map(({ exit_code, summary: { tests, pass, fail, skipped, cancelled } }) => ({ modules, tests, pass, fail, skipped, cancelled, exit_code })),
     control: { result: control }, mutants, summary,
   };
+  if (interruptedBy !== null) throw new Interrupted();
   await writeFile(options.out, `${JSON.stringify(result, null, 2)}\n`, { flag: 'wx' }).catch(error => {
     throw new UsageError(`cannot create ${options.out}: ${error.code ?? error.message}`);
   });
@@ -591,16 +648,25 @@ async function main(argv) {
   return run(options, mutants);
 }
 
+const signalStatus = () => 128 + os.constants.signals[interruptedBy];
+
+// The first signal is latched: the process groups the runner started are stopped and no run starts any more, but the
+// copies, child exits and removals under way are waited for, so that nothing is written after a removal; then the run
+// unwinds, removes its session and exits. A later signal changes nothing. With no session there is nothing to remove.
 function interrupted(signal) {
+  if (interruptedBy !== null) return;
+  interruptedBy = signal;
+  if (sessions.size === 0) process.exit(signalStatus());
   for (const child of live.keys()) killGroup(child);
-  for (const session of sessions) rmSync(session, { recursive: true, force: true });
-  process.exit(128 + os.constants.signals[signal]);
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => interrupted(signal));
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => {
+    if (error instanceof Interrupted) return;
     process.stderr.write(`mutants: ${error instanceof UsageError ? '' : 'internal error: '}${String(error.message).replace(/\s+/g, ' ')}\n`);
     process.exitCode = 2;
+  }).finally(() => {
+    if (interruptedBy !== null) process.exit(signalStatus());
   });
 }

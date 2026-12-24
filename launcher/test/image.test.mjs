@@ -67,7 +67,7 @@ t('S2-AC21: package.json holds exactly the changes K1.1, K1.2 and K1.3 and nothi
   assert.deepEqual(Object.keys(pkg.scripts), ['check', 'lint:markdown', 'validate', 'test', 'mutants', 'check:container', 'test:container:cleanup', 'hooks:install', 'lint:workflows']);
   assert.equal(pkg.scripts['check:container'], 'node launcher/test/helpers/require-container.mjs && node --test launcher/test/*.container.test.mjs');
   assert.equal(pkg.scripts['test:container:cleanup'], 'node launcher/test/helpers/cleanup-containers.mjs');
-  assert.equal(pkg.scripts.check, 'npm run lint:markdown && npm run validate && npm test && npm run lint:workflows');
+  assert.equal(pkg.scripts.check, 'npm run lint:markdown && npm run validate && node scripts/check-temp.mjs && npm run lint:workflows');
   assert.equal(pkg.dependencies, undefined, 'no runtime dependency');
   assert.deepEqual(Object.keys(pkg.devDependencies), ['github-slugger', 'markdown-it', 'markdownlint-cli2', 'yaml']);
   assert.equal(pkg.engines.node, '>=22');

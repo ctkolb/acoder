@@ -9,6 +9,7 @@ import nodeTest from 'node:test';
 import { evaluateP1, probeP2, probeP3, probeP4P5, probeP6, probeP7, probeP8, readP1Sources } from '../container/probe.mjs';
 import { CODE_PATTERN } from '../lib/events.mjs';
 import { fixtureBase, forceRemove, must, mustAsync } from './helpers/fixtures.mjs';
+import { makeTemp } from './helpers/test-temp.mjs';
 
 // G11: every test has a finite time limit of its own and is registered from this file. No probe here contacts anything but the
 // loopback address: every lookup is injected.
@@ -107,7 +108,7 @@ t('p1-sources: each unparseable source fails (source_unparseable)', () => {
 });
 
 t('p1-sources: the sources are read from /sys/class/net and /proc/net (a plain file in /sys/class/net, like bonding_masters, is not a device)', () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'ap1-')));
+  const root = makeTemp('ap1-', { base: fixtureBase() });
   try {
     const put = (relative, text) => { fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true }); fs.writeFileSync(path.join(root, relative), text); };
     for (const { name, flags } of DEVICES) put(`sys/class/net/${name}/flags`, flags);
@@ -184,7 +185,7 @@ t('spec05-p2-unit: the default targets are 127.0.0.1, ::1 and 127.0.0.11 on port
 // P3: the two /etc files by hash and the allowed names through the system resolver.
 const sha = text => createHash('sha256').update(text).digest('hex');
 async function withEtc(fn) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'ap3-')));
+  const dir = makeTemp('ap3-', { base: fixtureBase() });
   try {
     const hosts = '127.0.0.1 localhost\n127.0.0.1 models.test\n';
     const resolv = '# acoder: no name server is configured\n';
@@ -281,7 +282,7 @@ t('P6: every listed address and port must refuse or time out; one that accepts f
 
 // P7 in a fixture tree: the read-only places are directories without write permission; scratch and the reports are writable.
 async function withP7(fn) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'ap7-')));
+  const root = makeTemp('ap7-', { base: fixtureBase() });
   try {
     const dirs = ['stage', 'root', 'acoder', 'egress', 'scratch'].map(name => path.join(root, name));
     for (const dir of dirs) fs.mkdirSync(dir);

@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "npm run lint:markdown && npm run validate && npm test && npm run lint:workflows",
+    "check": "npm run lint:markdown && npm run validate && node scripts/check-temp.mjs && npm run lint:workflows",
     "lint:markdown": "markdownlint-cli2",
     "validate": "node scripts/validate.mjs",
     "test": "node --test scripts/*.test.mjs launcher/test/*.test.mjs",

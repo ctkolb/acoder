@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { classifyBound, DEFAULT_WORKERS, HOST_LOAD_LIMIT, LOAD_SCALE, loadScaled, SAMPLE_MS, startLoad } from './helpers/synthetic-load.mjs';
+import { withCleanup } from './helpers/test-temp.mjs';
 
 // #46, C2.3 and C2.6 (D-47): the classification of a failed time bound of the launcher's contract by the host load, the report of a load
 // sensitive bound as a node:test `todo` while every other assertion of the same test still fails, and the synthetic load program. No
@@ -140,11 +141,15 @@ test('synthetic-load: without a loadEnd the host load at the check decides: a mi
 test('synthetic-load: the program starts when it is run through a symbolic link', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acr-load-'));
   const link = path.join(dir, 'helpers');
-  fs.symlinkSync(path.dirname(HELPER), link);
-  const program = startProgram([path.join(link, 'synthetic-load.mjs'), '--workers', '1', '--interval-ms', '100'], true);
-  try {
+  let program = null;
+  await withCleanup(async () => {
+    fs.symlinkSync(path.dirname(HELPER), link);
+    program = startProgram([path.join(link, 'synthetic-load.mjs'), '--workers', '1', '--interval-ms', '100'], true);
     await program.until(/load1=\d+\.\d\d workers=1 at=\S+\n/, 20000);
-  } finally { program.child.kill('SIGKILL'); await program.done; fs.rmSync(dir, { recursive: true, force: true }); }
+  }, [
+    async () => { if (program !== null) { program.child.kill('SIGKILL'); await program.done; } },
+    () => fs.rmSync(dir, { recursive: true, force: true }),
+  ]);
 });
 
 // F3, the mutants that survived: the default of 60 workers and a 5 s sample (the second sample is not earlier than the interval), stop()

@@ -2084,7 +2084,7 @@ test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and
   assert.ok(entry('L-17').includes('At the end of a dispatched process, standing or asked, the orchestrator sends that role\'s `report-ready` or `blocked` event; `process-ended` is sent only for a container run that left no run record (NOTIFY).'));
   assert.ok(entry('L-19').includes('Added 2026-12-12 (D-84): with a `Dispatch standing:` line the fallback of such a review can be a standing start'));
   for (const id of ['L-27', 'L-28', 'L-29', 'L-30']) assert.ok(limits.includes(`\n## ${id}:`), `the file holds ${id}`);
-  assert.ok(limits.includes('\n## L-36:') && !limits.includes('\n## L-37'), 'L-36 is the last limit: its heading is in the file and there is no L-37');
+  assert.ok(limits.includes('\n## L-36:') && limits.includes('\n## L-37:') && !limits.includes('\n## L-38'), 'L-37 is the last limit: the headings of L-36 and L-37 are in the file and there is no L-38');
   const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.0', '\n## v0.3.1'));
   assert.ok(notes.includes('`Dispatch standing:'), 'the release notes name the line');
   const architecture = squash(await read('docs/architecture.md'));
@@ -4760,7 +4760,9 @@ const s5Notes = async () => {
   const notes = await read('docs/release-notes.md');
   const at = notes.indexOf(S5_HEADING_NOTES);
   assert.notEqual(at, -1, 'docs/release-notes.md has no section "## v0.4.2"');
-  assert.equal(notes.indexOf('\n## '), at, '"## v0.4.2" is the first section, above "## v0.4.1"');
+  const newest = notes.indexOf('\n## v0.4.3\n');
+  assert.equal(notes.indexOf('\n## '), newest, '"## v0.4.3" is the first section');
+  assert.equal(notes.indexOf('\n## ', newest + 1), at, '"## v0.4.2" is the second section, below "## v0.4.3"');
   assert.ok(at < notes.indexOf('\n## v0.4.1\n'), 'v0.4.2 stands above v0.4.1');
   return section(notes, S5_HEADING_NOTES, '\n## v0.4.1\n');
 };
@@ -5087,4 +5089,42 @@ test('S5 r68-4 (F-3): the pattern of V-6 refuses the path of a home folder itsel
   }
   assert.doesNotMatch(['', 'Users', '<name>', 'x'].join('/'), S5_HOME_PATH, 'a placeholder for the user name stays allowed');
   assert.doesNotMatch(await read('scripts/role-text.test.mjs'), S5_HOME_PATH, 'this file holds no home-folder path');
+});
+
+// ---- v0.4.3 (#79, D-96, D-97): the records and documents of the release ----
+const v043Notes = async () => squash(section(await read('docs/release-notes.md'), '\n## v0.4.3\n', '\n## v0.4.2\n'));
+const temporaryFolders = async () => squash(section(await read('docs/ci.md'), '\n## Temporary folders\n', '\n## '));
+
+test('v0.4.3: the release notes say what changed, name the limit, say that the container gate was not run, and give no counts', async () => {
+  const notes = await v043Notes();
+  for (const phrase of ['#79', 'scripts/check-temp.mjs', 'The mutation runner', 'L-37', 'The container gate (`npm run check:container`) was not run in this release']) assert.ok(notes.includes(phrase), `the notes of v0.4.3 say: ${phrase}`);
+  assert.doesNotMatch(notes, /\d+\s+(?:tests?|pass|fail|skipped|entries|folders|seconds|bytes|percent)\b/i, 'no test count and no measured figure');
+});
+
+test('v0.4.3: docs/ci.md states the rule for temporary folders, what the gate check does and what it cannot see', async () => {
+  const text = await temporaryFolders();
+  for (const phrase of [
+    'A test or script that makes a temporary folder or file removes it itself when it ends, whether it passed or failed',
+    'It removes only what it made, by the paths that it holds, never by a name pattern over a shared folder.',
+    '`node scripts/check-temp.mjs`', '`NODE_DISABLE_COMPILE_CACHE=1`', 'No entry is ever removed',
+    'a file at a fixed path, such as one in `/tmp`;',
+    'what a child process makes when it was started without `TMPDIR`;',
+    'so rely on the check for `scripts/` only there;',
+    'the build folders of `go run`',
+    'anything outside `TMPDIR`;',
+    'what a process that outlives the run writes after the count.',
+    'The official check runs with `ACODER_TEST_IMAGE` unset.',
+  ]) assert.ok(text.includes(phrase), `docs/ci.md says: ${phrase}`);
+});
+
+test('v0.4.3: L-37 names the four ways a temporary folder can stay', async () => {
+  const limit = squash(section(await read('docs/accepted-limits.md'), '\n## L-37:', '\n## L-'));
+  for (const phrase of ['A mutation runner that is killed with SIGKILL leaves its session folder', 'A test run that is killed or interrupted leaves the folders of the tests that were running', 'A process that detaches from the process groups of the runner', 'A gate check that is killed with SIGKILL leaves its folder and may leave the test run alive']) assert.ok(limit.includes(phrase), `L-37 says: ${phrase}`);
+});
+
+test('v0.4.3: the decisions file holds the brief as D-96 and the compile cache decision as D-97', async () => {
+  const decisions = await read('docs/decisions.md');
+  assert.ok(squash(section(decisions, '\n## D-96 (2026-12-23):', '\n## D-97')).includes('Decision: the brief below is the objective of v0.4.3 (issue #79).'), 'D-96');
+  const entry = squash(section(decisions, '\n## D-97 (2026-12-23): the gate check, and the one name that npm makes\n', '\n## D-98'));
+  for (const phrase of ['leave out exactly the name `node-compile-cache`', 'it starts its tests with the Node compile cache turned off', 'the gate leaves out no name', 'Amends or supersedes: extends D-96.']) assert.ok(entry.includes(phrase), `D-97 says: ${phrase}`);
 });

@@ -20,7 +20,9 @@ runner supplies Go. npm dependencies
 are pinned in `package-lock.json`. Installation does not run dependency scripts.
 
 Individual checks are available as `npm run lint:markdown`, `npm run validate`,
-`npm test`, and `npm run lint:workflows`. `npm run check:container` is a separate
+`npm test`, and `npm run lint:workflows`. `npm run check` runs the tests of
+`npm test` through a check for leftover temporary files (see
+[Temporary folders](#temporary-folders)). `npm run check:container` is a separate
 command for the container tests (see below).
 
 ## What is checked
@@ -72,6 +74,48 @@ exit code 1. The mode writes nothing, never prints the success line of the repos
 and is not a report validator: it does not replace the report validator of the PROJECT block,
 which fails builder reports by design. `npm run check` does not run it, because the repository
 holds no real report; the example reports use the same rule through `npm run validate`.
+
+## Temporary folders
+
+A test or script that makes a temporary folder or file removes it itself when it
+ends, whether it passed or failed: in an `after` hook or a `finally` that is in place
+as soon as the path exists, before anything else that can fail. It removes only what
+it made, by the paths that it holds, never by a name pattern over a shared folder.
+For tests, `launcher/test/helpers/test-temp.mjs` holds the common forms of this.
+
+The test step of `npm run check` is `node scripts/check-temp.mjs`. It runs `npm test`
+with a new folder `a-XXXXXX` in the temporary folder as `TMPDIR`, and with the Node
+compile cache off (`NODE_DISABLE_COMPILE_CACHE=1`), so that npm makes no folder of
+its own there. No name is left out of the count. `TMPDIR` is then 9 bytes longer for
+the tests, so a test that puts a Unix socket below it has that much less room.
+
+| Result | Exit | The folder |
+| --- | --- | --- |
+| The tests pass and the folder is empty | 0 | removed, by `rmdir` |
+| The tests pass and anything is left, hidden files, folders and links included | 1 | kept |
+| The tests fail | the status of `npm test` | kept, also when empty |
+| SIGINT, SIGTERM or SIGHUP reaches the check, or a signal ends `npm test` | ends by that signal | kept |
+| The folder cannot be made, listed or removed, or `npm` cannot be started (failed tests that cannot be listed keep their own status) | 2 | kept, if it was made |
+
+For a folder that it keeps, the check writes its path and the name of every entry to
+standard error. No entry is ever removed: look at the folder and remove it by hand. A
+signal that arrives while the empty folder of a passing run is being removed still ends
+the check by that signal, but the folder is then already gone. A
+signal is passed to the process group of the tests, and the check waits for `npm` to
+end. `npm` ends at once on SIGHUP, so the list can then be taken while tests are
+still ending.
+
+What this check cannot see:
+
+- a file at a fixed path, such as one in `/tmp`;
+- what a child process makes when it was started without `TMPDIR`;
+- on a host whose temporary folder is under `/tmp`, the launcher fixtures, which are
+  then made in `/var/tmp`, so rely on the check for `scripts/` only there;
+- the build folders of `go run`, which `npm run lint:workflows` starts after the tests;
+- anything outside `TMPDIR`;
+- what a process that outlives the run writes after the count.
+
+The official check runs with `ACODER_TEST_IMAGE` unset.
 
 ## Releasing
 
@@ -179,10 +223,10 @@ further test run is started only while fewer than `--jobs` runs are active and t
 1-minute load average of the host is below its number of cores (12 on the host of the
 measurement below); one run is always allowed, so a busy host makes the run slower and
 never stops it. One run of the dispatch tests adds about 2 to the load average. While the pool waits for the load, the
-heartbeat line says so. Every test run has its own copy of the root, so the runs share
-nothing but the host: a suite that uses a fixed port, a fixed file name in the
-temporary directory or the home folder cannot be run with more than one job (use
-`--jobs 1`). The two baseline runs and the two control runs overlap on purpose, so a
+heartbeat line says so. Every test run has its own copy of the root and its own
+temporary folder, so the runs share nothing but the host: a suite that uses a fixed
+port, or a fixed file name outside its temporary folder (in `/tmp` or the home folder,
+say), cannot be run with more than one job (use `--jobs 1`). The two baseline runs and the two control runs overlap on purpose, so a
 suite that clashes with itself fails its baseline and every row of its file is INVALID
 instead of producing a wrong kill. The result does not depend on `--jobs`: the same
 file gives the same rows, runs and summary at `--jobs 1` and at `--jobs 8`, in the
@@ -230,6 +274,43 @@ result file keeps the order of the file. A `running:` line comes every
 been going and the load average. A run that prints `running:` lines with a growing
 `longest` and no row line is working; one that prints nothing is stuck. The last line
 is the summary.
+
+### What a run leaves behind
+
+The runner makes one folder, its session `acoder-mutants-XXXXXX`, in the temporary
+directory and removes it before it ends. The copy of the root of a test run is removed
+when that run is over. Each test run and each `--after-each-script` hook gets a new
+folder inside the session as its `TMPDIR`, which is removed when its process group has
+ended: what a test leaves there goes with it, also when the test was killed. The rest
+of the environment is the caller's, with `MUTANT_NAME` added and `NODE_TEST_CONTEXT`
+removed. What a test writes elsewhere, such as a fixed path in `/tmp`, is not removed.
+
+The `TMPDIR` of a test run is longer than the caller's by the 22 bytes of the session
+and by a `/` with a number (at most 5 bytes while a run starts no more than 9999
+commands). A test that puts a Unix socket below it has that much less room.
+
+On SIGINT, SIGTERM or SIGHUP the runner stops the process groups it started, starts
+nothing more, waits for the copies, process exits and removals under way, removes the
+session and exits 130, 143 or 129. A later signal changes nothing. A signal that comes
+before the publication of the result file has started prevents the result file; a
+publication that is already in progress may finish, and a file that was already written
+stays.
+
+A removal that fails, or after which the folder is there again, is tried 5 times (a
+folder without write permission is made writable first). Then the runner writes
+`mutants: could not remove <path>: <reason>` to standard error and exits 2, or with the
+code of the signal that ended it. The result file and its verdicts stay; remove the
+named folder by hand.
+
+Two things the runner cannot do:
+
+- SIGKILL cannot be handled. The session with its copies and temporary folders stays,
+  and so can the processes of the tests that were running. The runner never removes the
+  session of an earlier run.
+- Only the process groups the runner itself started are its duty. A test process that
+  detaches into a group of its own is not stopped and can write its temporary folder
+  again. The runner still ends, and names a folder that is back at its removal; what is
+  written after the runner has ended stays and is not named.
 
 ### What a run costs
 

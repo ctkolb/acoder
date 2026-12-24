@@ -9,6 +9,7 @@ import path from 'node:path';
 import { adapters } from '../../adapters/index.mjs';
 import { providers } from '../../providers/index.mjs';
 import * as stub from './stub-adapter.mjs';
+import { makeTemp } from './test-temp.mjs';
 
 // The result of a call, or a failed assertion (never a bare Error) when it throws: tests of modules under test call them through this.
 export const must = fn => { try { return fn(); } catch (error) { if (error?.code === 'ERR_ASSERTION') throw error; assert.fail(`threw: ${String(error?.message ?? error)}`); } };
@@ -113,8 +114,12 @@ export function buildManifestText(dir, commit = 'a'.repeat(40), transform = valu
 const FLAG_ONLY = new Set(['--dry-run', '--no-export']);
 
 // options: exports [{role, place: 'outside' | 'inside'}], mailboxName, tag, noExport, transform(role, manifest)
+// The base is removed again when a step of the set-up throws: the caller then has no fixture to clean up.
 export function makeFixture(options = {}) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(fixtureBase(), 'acoder-t-')));
+  return makeTemp('acoder-t-', { base: fixtureBase(), remove: forceRemove, setup: made => fixtureIn(fs.realpathSync(made), options) });
+}
+
+function fixtureIn(base, options) {
   const tag = options.tag ?? 'fx-S2-r1';
   const run = path.join(base, options.mailboxName ?? 'run');
   const stage = path.join(run, 'S2');
