@@ -238,6 +238,7 @@ test('temp-cleanup: release removes a listed folder at once and forgets it: a la
   fs.writeFileSync(path.join(dir, 'replacement'), 'replacement bytes\n');
   list.release(dir);
   list.removeAll();
+  assert.equal(fs.existsSync(path.join(dir, 'replacement')), true, 'the later folder stays');
   assert.equal(fs.readFileSync(path.join(dir, 'replacement'), 'utf8'), 'replacement bytes\n');
 });
 
