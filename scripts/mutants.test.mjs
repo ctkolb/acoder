@@ -1377,8 +1377,13 @@ fsp.cp = async (source, destination, options) => {
 };
 const failed = new Map();
 let heldRemoval = false;
-let removals = 0;
+const tried = new Map();
 fsp.rm = async (target, options) => {
+  // After more tries at one path than any bound, the writer is stopped: a runner without a bound then ends as if clean.
+  tried.set(target, (tried.get(target) ?? 0) + 1);
+  if (env.RM_AWAIT_REWRITE !== undefined && tried.get(target) > 12) {
+    try { process.kill(Number(fs.readFileSync(env.RM_AWAIT_REWRITE, 'utf8')), 'SIGKILL'); } catch {}
+  }
   if (matches(env.RM_FAIL, target)) {
     const count = (failed.get(target) ?? 0) + 1;
     failed.set(target, count);
@@ -1395,10 +1400,7 @@ fsp.rm = async (target, options) => {
     return;
   }
   await rm(target, options);
-  if (env.RM_AWAIT_REWRITE === undefined || !matches(SESSION, target)) return;
-  // After more removals than any bound, the writer is stopped: a runner without a bound then ends as if clean.
-  if (++removals > 12) process.kill(Number(fs.readFileSync(env.RM_AWAIT_REWRITE, 'utf8')), 'SIGKILL');
-  else await until(() => fs.existsSync(target), 5000);
+  if (env.RM_AWAIT_REWRITE !== undefined && matches(SESSION, target) && tried.get(target) <= 12) await until(() => fs.existsSync(target), 5000);
 };
 fsp.readFile = async (file, ...rest) => {
   if (matches(env.READ_HOLD, file)) {
@@ -1682,8 +1684,9 @@ test('mutants: after a signal, a session that cannot be removed is named and the
   await running.signal('SIGTERM');
   const run = await running.done;
   assert.equal(run.status, 143, run.stderr);
-  const [session] = await readdir(fx.tmp);
-  assert.equal(run.stderr, `mutants: could not remove ${path.join(fx.tmp, session)}: EBUSY\n`);
+  const left = await readdir(fx.tmp);
+  assert.equal(left.length, 1, 'the session is still there');
+  assert.equal(run.stderr, `mutants: could not remove ${path.join(fx.tmp, left[0])}: EBUSY\n`);
 });
 
 test('mutants: a folder without write permission is removed, and what a link in it points to keeps its mode', { timeout: 100_000 }, async t => {
