@@ -44,6 +44,9 @@ async function withSupervisor({ scenario = 'marker', releaseWaitMs = 20000 } = {
       ACODER_PROBE_INPUT: JSON.stringify({ env_names: ENV_NAMES, run_id: RUN_ID }), STUB_MARKER_VAR: 'marker-value', UNPLANNED_HOST_VAR: 'not passed on',
     };
     const child = spawn(process.execPath, [HELPER, JSON.stringify({ agentCommand, socketPath: path.join(base, 's'), releaseWaitMs })], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    // Without file descriptors, spawn gives a child with no pipes and an `error` event. The assertion reports it, inside the set-up.
+    child.on('error', () => {});
+    assert.ok(child.stdin && child.stdout && child.stderr, 'the supervisor process was started with its pipes');
     return { base, scratch, child };
   } });
   const events = [];
