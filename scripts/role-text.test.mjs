@@ -7,12 +7,14 @@ import { fileURLToPath } from 'node:url';
 const read = relative => readFile(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8');
 const squash = text => text.replace(/\s+/g, ' ');
 
-// v0.4.2, S2, B2 (r33): three reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
+// v0.4.2, S2, B2 (r33), and v0.4.4, S1 (usage, wrapUp): five reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
 // readRef fails by an assertion when the file is missing; readIfThere gives '' for it, for a scan (a scan stays green until the file exists; N-1 asserts it).
 const REFS = {
   container: 'skills/acoder-orchestrator/references/container-dispatch.md',
   filter: 'skills/acoder-orchestrator/references/provider-filter.md',
   close: 'skills/acoder-orchestrator/references/release-close.md',
+  usage: 'skills/acoder-orchestrator/references/usage-reading.md',
+  wrapUp: 'skills/acoder-orchestrator/references/wrap-up.md',
 };
 const readIfThere = relative => read(relative).catch(error => (error.code === 'ENOENT' ? '' : Promise.reject(error)));
 const readRef = async name => {
@@ -20,7 +22,7 @@ const readRef = async name => {
   assert.notEqual(text, '', `${REFS[name]} does not exist or is empty`);
   return text;
 };
-// The whole orchestrator text as a scan sees it: role.md and the three files (a missing file is empty here).
+// The whole orchestrator text as a scan sees it: role.md and the reference files (a missing file is empty here).
 const orchestratorFiles = async () => [await read('skills/acoder-orchestrator/references/role.md'), ...await Promise.all(Object.values(REFS).map(readIfThere))];
 const orchestratorAll = async () => squash((await orchestratorFiles()).join('\n'));
 
@@ -948,7 +950,7 @@ test('S5 A: no text of a role, a skill, the PROJECT block, the README or an exam
     BUILDER: [],
   };
   // B2 (r33): the three reference files are scanned like the role texts; only the original moved container body (step 2 to the end of the file) is exempt, and the header and every other file are scanned.
-  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []]];
+  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []]];
   const files = [...Object.entries(ROLE_TEXT).map(([role, file]) => [file, container[role]]), ...moved, ...SKILL_TEXT.map(file => [file, []]), ['project-block.md', [['\n  Container limits:', '\n  Reviewer models:']]], ['README.md', []]];
   const found = [];
   for (const [file, cuts] of files) {
@@ -1373,7 +1375,8 @@ test('S6: the README tells the owner what happens on a block and the phrase to s
 // The checker and its rules are tested in scripts/usage-reading.test.mjs; these tests pin the text: the layout row, item 5 of SESSION HYGIENE,
 // the stage-close line, the reworded clause of the budget check, project-block.md and the README.
 const hygiene = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nSESSION HYGIENE\n', '\nThe PROJECT block (run type');
-const itemFive = async () => section(await hygiene(), '\n5. Usage reading.', '\n\u0000');
+// v0.4.4 S1: item 5 is rebuilt once from role.md and the two spans of usage-reading.md (reconstructOriginal), for its four consumers
+const itemFive = async () => section(section(await reconstructOriginal(), '\nSESSION HYGIENE\n', '\nThe PROJECT block (run type'), '\n5. Usage reading.', '\n\u0000');
 const usageTexts = async () => [await itemFive(), (await read('README.md')).split('\n').filter(line => line.includes('usage-<stage>.json')).join('\n')].join('\n');
 
 test('S7: the MAILBOX layout lists the usage file after triage.md, as data that is not given to a reviewer, and does not say it is excluded', async () => {
@@ -4328,7 +4331,46 @@ const MOVES = {
     missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no final message, not even an abbreviated one, and do not write the owner steps from memory.',
     noFallback: /Write no final message, not even an abbreviated one/,
   },
+  // v0.4.4, S1 (sheet r88, point 12): the two paragraphs of the wrap-up section; the gate sentence stays in role.md, as the end of the trigger.
+  wrapUp: {
+    file: REFS.wrapUp,
+    header: ['RELEASE WRAP-UP / RUN WRAP-UP, the decision review and the run summary (orchestrator reference)', "Companion to the orchestrator prompt's RELEASE WRAP-UP section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      'What you write when the stages are closed (ROADMAP: the decision review; DIRECTED: the run summary) is in',
+      '[the wrap-up reference](wrap-up.md). Load it in full before you write either. Do not load it otherwise. If the file',
+      'is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from',
+      'memory. Nothing changes until the owner',
+      'approves each group, and the builder applies the approved changes by ticket.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from memory.',
+    noFallback: /Write no review and no summary from memory/,
+    restore: (text, move, body) => {
+      const seam = 'leaves a one-line pointer in place.';
+      assert.equal(occurrences(body, `${seam}\n`), 1, 'the seam of the gate sentence occurs once');
+      return text.replace(`${move.trigger}\n`, () => body.replace(`${seam}\n`, () => `${seam} ${WRAP_GATE}\n`));
+    },
+  },
 };
+const WRAP_GATE = 'Nothing changes until the owner\napproves each group, and the builder applies the approved changes by ticket.';
+
+// v0.4.4, S1 (sheet r88, point 1): the usage reading is not a MOVES entry, because its missing-file rule neither pauses nor asks. Item 5 keeps the step and the trigger.
+const USAGE_HEADER = ['Usage reading, the file and its format (orchestrator reference)', "Companion to the orchestrator prompt's SESSION HYGIENE item 5, which says when this file is loaded.", HEADER_COMMON];
+const USAGE_LINT = '<!-- markdownlint-disable MD007 -->\n\n'; // the list of span B keeps the indent that it had inside item 5
+const USAGE_ITEM5 = [
+  "5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write the stage's usage",
+  '   reading as [the usage reading reference](usage-reading.md) says. Load it in full before you write a reading or',
+  '   find nothing to record. Do not load it otherwise. If the file is unavailable, write no reading, say `usage reading:',
+  '   not written: reference file missing` in the stage-close block and ask nothing. The reading asks the owner nothing,',
+  '   adds no approval and moves no gate. The reading is not a closure condition: its absence closes nothing and blocks',
+  '   nothing.',
+].join('\n');
+const usageSpans = file => {
+  const body = bodyOf(file, { file: REFS.usage, header: USAGE_HEADER, lint: USAGE_LINT });
+  const at = body.indexOf('\n\nRely on the\n');
+  assert.ok(at > 0 && body.endsWith('\n') && !body.endsWith('\n\n'), 'the file holds the two spans, a blank line between them');
+  return [body.slice(0, at), body.slice(at + 2, -1)];
+};
+const usageRestored = ([a, b]) => `5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write\n   ${a} The reading\n   asks the owner nothing, adds no approval and moves no gate. ${b} The reading is not a closure\n   condition: its absence closes nothing and blocks nothing.\n`;
 const headerOf = move => `${move.header.join('\n')}\n\n${move.lint ?? ''}`;
 const bodyOf = (file, move) => {
   assert.ok(file.startsWith(headerOf(move)), `${move.file}: the file begins with its three-line header and a blank line`);
@@ -4342,6 +4384,10 @@ async function reconstructOriginal() {
     if (!text.includes(`${move.trigger}\n`)) continue;
     const body = bodyOf(await readRef(name), move);
     text = move.restore ? move.restore(text, move, body) : text.replace(`${move.trigger}\n`, () => body);
+  }
+  if (text.includes(`${USAGE_ITEM5}\n`)) {
+    const spans = usageSpans(await readRef('usage'));
+    text = text.replace(`${USAGE_ITEM5}\n`, () => usageRestored(spans));
   }
   return text;
 }
@@ -4421,6 +4467,44 @@ for (const [name, move] of Object.entries(MOVES)) {
     for (const word of ['attack', 'exploit', 'payload', 'hostile', 'malicious']) assert.ok(!framing.toLowerCase().includes(word), word);
   });
 }
+
+test('v0.4.4 S1 usage reading: the file begins with its header, and item 5 links it once and stands in role.md once', async () => {
+  const file = await readRef('usage');
+  usageSpans(file);
+  assert.equal(file.split('\n')[2], HEADER_COMMON);
+  const role = await read(ROLE_FILE);
+  assert.equal(occurrences(role, `${USAGE_ITEM5}\n`), 1, 'item 5 is in role.md once, with its trigger');
+  assert.equal(occurrences(role, '](usage-reading.md)'), 1, 'one link');
+});
+
+test('v0.4.4 S1 usage reading: the two spans are byte for byte those of the base, and a changed byte in either fails', async () => {
+  const [a, b] = usageSpans(await readRef('usage'));
+  const rows = S1_RANGES.filter(([name]) => name.startsWith('item 5, span'));
+  assert.equal(rows.length, 2);
+  for (const [index, span] of [a, b].entries()) {
+    const [name, , bytes, digest] = rows[index];
+    assert.equal(Buffer.byteLength(span), bytes, `${name}: length`);
+    assert.equal(sha256(span), digest, `${name}: sha256`);
+    assert.notEqual(sha256(span.replace('a', 'A')), digest, 'a changed byte changes the digest');
+  }
+});
+
+test('v0.4.4 S1 usage reading: no non-blank line of usage-reading.md is also a line of role.md', async () => {
+  const roleLines = new Set((await read(ROLE_FILE)).split('\n'));
+  assert.deepEqual((await readRef('usage')).split('\n').filter(line => line.trim() !== '' && roleLines.has(line)), []);
+});
+
+test('v0.4.4 S1 usage reading: the new framing is scanned, and a missing file writes no reading, asks nothing and pauses nothing', async () => {
+  assert.ok((await read(ROLE_FILE)).includes(USAGE_ITEM5), 'role.md holds item 5');
+  const framing = [USAGE_ITEM5, ...USAGE_HEADER].join('\n');
+  for (const pattern of [/\blimits?\b/i, /\bbudget\b/i, /backstop/i, /wall-clock/i, /\bminutes\b/i, /calls_limit/, /claude-[a-z]+-\d/, /gpt-\d/i, /\/Users\/|\/home\/|[A-Za-z]:\\Users/]) assert.doesNotMatch(framing, pattern);
+  const trigger = squash(USAGE_ITEM5);
+  assert.equal(occurrences(trigger, 'Do not load it otherwise.'), 1);
+  const missing = /If the file is unavailable, [^.]*\./.exec(trigger)[0];
+  assert.equal(missing, 'If the file is unavailable, write no reading, say `usage reading: not written: reference file missing` in the stage-close block and ask nothing.');
+  assert.doesNotMatch(trigger, /\bpause\b|\bask the owner\b|restore/i, 'no pause and no question');
+  assert.ok(trigger.includes('The reading asks the owner nothing, adds no approval and moves no gate. The reading is not a closure condition: its absence closes nothing and blocks nothing.'));
+});
 
 test('B2 T1 and T5: T1 follows step 1, which stays, and precedes PROCESS DISPATCH; it names each event that loads the file and step 4\'s use of the classes of step 3 d', async () => {
   const t1 = MOVES.container.trigger;
@@ -4503,32 +4587,35 @@ test('B2 release-close.md: lines 1314 to 1335 of the base byte for byte (with th
 const SKILL_ORCHESTRATOR = 'skills/acoder-orchestrator/SKILL.md';
 // T4: one paragraph after the DIRECTED paragraph, before the owner-routing paragraph
 const T4 = [
-  'The protocol names three more reference files, each loaded only by its event:',
+  'The protocol names five more reference files, each loaded only by its event:',
   '[container dispatch](references/container-dispatch.md) before you prepare, watch or',
   'reconcile a container run, or ask the question for or start a claude REVIEWER ticket;',
   '[provider filter](references/provider-filter.md) before you run the detection for a',
   'blocked review, resume a provider successor, accept a fallback report or continue after',
   'an owner answer about a block; [release close](references/release-close.md) before you',
-  'compose the final message of a release or a run. "In full" above means the role',
-  'protocol; read none of these three before its event.',
+  'compose the final message of a release or a run; [usage reading](references/usage-reading.md)',
+  'before you write a usage reading or find nothing to record; [wrap-up](references/wrap-up.md)',
+  'before you write a decision review or a run summary. "In full" above means the role',
+  'protocol; read none of these five before its event.',
 ].join('\n');
 
 test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after the DIRECTED paragraph and before the owner-routing paragraph, and links each file', async () => {
   const skill = await read(SKILL_ORCHESTRATOR);
   assert.equal(occurrences(skill, T4), 1);
   assert.ok(skill.includes(`${n0Text('G-31a')}\n\n${T4}\n\n${n0Text('G-31b')}`), 'the two passages of the base, with T4 between them');
-  for (const move of Object.values(MOVES)) assert.ok(skill.includes(`](references/${move.file.split('/').pop()})`), `links ${move.file}`);
+  for (const file of Object.values(REFS)) assert.ok(skill.includes(`](references/${file.split('/').pop()})`), `links ${file}`);
   const t4 = squash(T4);
   for (const phrase of ['each loaded only by its event', 'before you prepare, watch or reconcile a container run, or ask the question for or start a claude REVIEWER ticket',
     'before you run the detection for a blocked review, resume a provider successor, accept a fallback report or continue after an owner answer about a block',
-    'before you compose the final message of a release or a run', 'read none of these three before its event']) assert.ok(t4.includes(phrase), phrase);
+    'before you compose the final message of a release or a run', 'before you write a usage reading or find nothing to record', 'before you write a decision review or a run summary',
+    'read none of these five before its event']) assert.ok(t4.includes(phrase), phrase);
 });
 
-test('B2 the text-only entry and the README name the three reference files', async () => {
+test('B2 the text-only entry and the README name the five reference files', async () => {
   const entry = squash(await read('orchestrator.md'));
-  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md or release-close.md in the references folder), also paste that file in full at that moment.'));
+  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md or wrap-up.md in the references folder), also paste that file in full at that moment.'));
   const readme = squash(await read('README.md'));
-  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md` and `references/release-close.md`, is installed.'));
+  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md` and `references/wrap-up.md`, is installed.'));
 });
 
 // ---- v0.4.2, S3 (r40): the five removals of duplicated rules (R-1 to R-5), as absence pins at each removal and presence pins at each place where the rule stays ----
@@ -4811,20 +4898,26 @@ test('S5 V-2: the notes of v0.4.2 say that the container gate was not run and na
   }
 });
 
-test('S5 V-3: the notes of v0.4.2 name the three reference files, each in the skill folder, and give the size of the always-loaded text as SKILL.md plus role.md measure now and as the baseline holds it for v0.4.1', async () => {
+test('S5 V-3: the notes of v0.4.2 name the three reference files of that release, each in the skill folder, and give the size of the always-loaded text of v0.4.2 and of v0.4.1', async () => {
   const text = squash(await s5Notes());
-  for (const [name, file] of Object.entries(REFS)) {
+  // v0.4.4 S1 (sheet r88, point 4): the notes of v0.4.2 are history, so its files and its figures are literals
+  for (const [name, file] of ['container', 'filter', 'close'].map(name => [name, REFS[name]])) {
     const base = file.split('/').pop();
     assert.ok(text.includes(`\`references/${base}\``), `the notes name references/${base} (${name})`);
     assert.notEqual(await readIfThere(file), '', `${file} exists`);
   }
-  const parts = [await read('skills/acoder-orchestrator/SKILL.md'), await read(ROLE_TEXT.ORCHESTRATOR)];
-  const bytes = parts.reduce((sum, part) => sum + Buffer.byteLength(part), 0);
-  const words = parts.reduce((sum, part) => sum + part.split(/\s+/).filter(Boolean).length, 0);
-  assert.ok(text.includes(`${bytes.toLocaleString('en-US')} bytes and ${words.toLocaleString('en-US')} words`), `the notes give ${bytes} bytes and ${words} words for the always-loaded text`);
+  assert.ok(text.includes('109,901 bytes and 17,811 words'), 'the notes give the v0.4.2 size of the always-loaded text');
   assert.ok((await read('docs/orchestrator-baseline.md')).includes('| v0.4.1 | Orchestrator, always loaded | 123,066 | 19,948 |'), 'the baseline holds the v0.4.1 size');
   assert.ok(text.includes('123,066 bytes and 19,948 words'), 'the notes give the v0.4.1 size');
   assert.ok(text.includes('says nothing about turns'), 'the notes say that the size says nothing about turns');
+});
+
+// v0.4.4, S1 (I-10, D8): the ceiling of the always-loaded text is the size of v0.4.2
+test('v0.4.4 S1: SKILL.md plus role.md of the orchestrator is at most 109,901 bytes, and every reference file exists', async () => {
+  const parts = [await read('skills/acoder-orchestrator/SKILL.md'), await read(ROLE_TEXT.ORCHESTRATOR)];
+  const bytes = parts.reduce((sum, part) => sum + Buffer.byteLength(part), 0);
+  assert.ok(bytes <= 109901, `${bytes} bytes`);
+  for (const name of Object.keys(REFS)) await readRef(name);
 });
 
 test('S5 V-4: README.md and project-block.md hold no sentence on the turn budget', async () => {
