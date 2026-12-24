@@ -179,10 +179,10 @@ further test run is started only while fewer than `--jobs` runs are active and t
 1-minute load average of the host is below its number of cores (12 on the host of the
 measurement below); one run is always allowed, so a busy host makes the run slower and
 never stops it. One run of the dispatch tests adds about 2 to the load average. While the pool waits for the load, the
-heartbeat line says so. Every test run has its own copy of the root, so the runs share
-nothing but the host: a suite that uses a fixed port, a fixed file name in the
-temporary directory or the home folder cannot be run with more than one job (use
-`--jobs 1`). The two baseline runs and the two control runs overlap on purpose, so a
+heartbeat line says so. Every test run has its own copy of the root and its own
+temporary folder, so the runs share nothing but the host: a suite that uses a fixed
+port, or a fixed file name outside its temporary folder (in `/tmp` or the home folder,
+say), cannot be run with more than one job (use `--jobs 1`). The two baseline runs and the two control runs overlap on purpose, so a
 suite that clashes with itself fails its baseline and every row of its file is INVALID
 instead of producing a wrong kill. The result does not depend on `--jobs`: the same
 file gives the same rows, runs and summary at `--jobs 1` and at `--jobs 8`, in the
@@ -230,6 +230,41 @@ result file keeps the order of the file. A `running:` line comes every
 been going and the load average. A run that prints `running:` lines with a growing
 `longest` and no row line is working; one that prints nothing is stuck. The last line
 is the summary.
+
+### What a run leaves behind
+
+The runner makes one folder, its session `acoder-mutants-XXXXXX`, in the temporary
+directory and removes it before it ends. The copy of the root of a test run is removed
+when that run is over. Each test run and each `--after-each-script` hook gets a new
+folder inside the session as its `TMPDIR`, which is removed when its process group has
+ended: what a test leaves there goes with it, also when the test was killed. The rest
+of the environment is the caller's, with `MUTANT_NAME` added and `NODE_TEST_CONTEXT`
+removed. What a test writes elsewhere, such as a fixed path in `/tmp`, is not removed.
+
+The `TMPDIR` of a test run is longer than the caller's by the 22 bytes of the session
+and by a `/` with a number (at most 5 bytes while a run starts no more than 9999
+commands). A test that puts a Unix socket below it has that much less room.
+
+On SIGINT, SIGTERM or SIGHUP the runner stops the process groups it started, starts
+nothing more, waits for the copies, process exits and removals under way, removes the
+session and exits 130, 143 or 129. A later signal changes nothing. No result file is
+written after the signal; one that was already written stays.
+
+A removal that fails, or after which the folder is there again, is tried 5 times (a
+folder without write permission is made writable first). Then the runner writes
+`mutants: could not remove <path>: <reason>` to standard error and exits 2, or with the
+code of the signal that ended it. The result file and its verdicts stay; remove the
+named folder by hand.
+
+Two things the runner cannot do:
+
+- SIGKILL cannot be handled. The session with its copies and temporary folders stays,
+  and so can the processes of the tests that were running. The runner never removes the
+  session of an earlier run.
+- Only the process groups the runner itself started are its duty. A test process that
+  detaches into a group of its own is not stopped and can write its temporary folder
+  again. The runner still ends, and names a folder that is back at its removal; what is
+  written after the runner has ended stays and is not named.
 
 ### What a run costs
 
