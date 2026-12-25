@@ -1495,3 +1495,51 @@ The routing of the other findings of the S2 code reviews:
 3. Rejected: F-4 of r102. The S3 layout of D-106 point 2 is the owner's accepted point 2.
 
 Amends or supersedes: extends D-106 points 5 and 14 to a FIX ticket.
+
+## D-109 (2026-12-25): the owner's answers on the plan of stage S3 (#70), and the pin changes
+
+Decision (owner, 2026-12-25, "Yes to all"): point 1 of the approved plan sheet of S3 is answered (a), point 5 is answered (a), and points 2 to 4 and 6 to 17 are answered as the sheet recommends.
+
+1. Room: (a). The STAGE CLOSED block of SESSION HYGIENE item 2 moves to `references/stage-close.md`, with its trigger in the role text. The ceiling of brief revision 2 stays at 110,925 bytes. A missing file pauses a stage-close reply and the repeated START FRESH ORCHESTRATOR line.
+2. Every BUILDER/FIX ticket that was taken up is a round, also one for a failed mechanical check. In a bundle the FIX tickets of all its stages count together.
+3. At LOW no third FIX ticket is offered, and at STANDARD no fourth. The owner's words alone do not go beyond the tier's rounds; a change of the tier does, and the count stays.
+4. One decision allows one FIX ticket for the work it names. The same work issued again after an interruption needs no second decision, and broad words count once. The tier section stays byte for byte.
+5. (a). DISPOSITION stays as it is for a reproduced defect that a confirmation newly notices and that the fix did not cause. The contract has no new gate for an in-scope inherited defect.
+6. A new defect of a confirmation with no label, or a label without the result before the fix, is recorded as "cause not established", never as inherited.
+7. A finding that a confirmation leaves not checked stays open and comes to the owner. A report that omits a listed finding or gives it two statuses fails the evidence minimum and leaves every listed finding open.
+8. The label is the first word of the existing field `base_commit_result`, followed by the result at the commit before the fix. No report format and no validator changes.
+9. After a session start the count is reconciled by evidence. A round that was taken up is never dropped, and a ticket that nobody took up is none. Where the evidence does not decide, the higher figure holds and the owner is asked before any FIX ticket.
+10. The reference file is loaded before every FIX and CONFIRM_FIX ticket, before a CONFIRM_FIX report is taken up, before the message on what is left, and after a session start in a stage that has a FIX ticket.
+11. The findings of two reviews may share one FIX ticket when both intakes are complete before it is written.
+12. The standing-start stop list is not edited; the decision is an owner act of its item 1.
+13. Pins: those listed below and no other.
+14. The limit L-40 and the decisions D-109 and D-110 are recorded, with the one assertion on the last limit changed.
+15. The gates that move are those that the sheet numbers g1 to g3 and g6 to g10, and no other.
+16. The rounds go with the work when a stage leaves a bundle, is narrowed, split or renamed, or changes tier. Where a round's work cannot be told apart the owner allocates it; until then each resulting stage holds the full count.
+17. A missing `references/fix-rounds.md` pauses every FIX ticket, every CONFIRM_FIX ticket and the message on what is left until it is restored.
+
+Classes of the findings of the plan review, as the sheet records them: F-03 and F-08 of `S3-R-SPEC-r107` are class P, the other nineteen rows are R.
+
+The pin changes, in the narrowest form written in section 8 of the sheet:
+
+- the conservation test takes the FIX ROUNDS section out as one literal and keeps the historic digest;
+- the pinned SKILL.md paragraph and its phrase list take the two new files, with the count at eight after the move and at nine after the wording;
+- the two sentences that name the reference files, and the name of their test, take the two files;
+- the lists of reference files and the scan list gain the two files;
+- the moved texts gain the stage-close block, with a seam that takes the exact block once;
+- the three tests that read the moved lines in the role text read the new file, with the same literals;
+- the assertion on the last accepted limit requires L-36 to L-40 and forbids L-41.
+
+Amends or supersedes: the last-limit assertion of point 13 of D-102, as D-106 extended it, now reaches L-40.
+
+## D-110 (2026-12-25): which part of the fix-round rule a helper enforces and which is text only
+
+Record of the reading of the helpers in the plan of stage S3 (D-100, D5): S3 needs no helper change.
+
+1. The dispatch helper reads a ticket's mode only as part of the tag pattern. Its one count is the dispatch records of a stage folder, for every mode alike, and its blocked-stage check reads ledger states. No helper has a check that is specific to fix rounds, knows the message on what is left or reads the owner's words. The validator checks verdict and status words by mode, no history and no form of a finding id.
+2. Enforced by a helper: nothing that is new. The general checks of the dispatch helper still apply to a FIX ticket and can refuse it for their own reasons, and a HIGH ticket is never a standing start (D-103).
+3. Text only: the whole FIX ROUNDS section and `references/fix-rounds.md`. At LOW and STANDARD, a FIX ticket under a `Dispatch standing:` line is held back only by item 1 of the standing-start stop list.
+
+The gap is L-40.
+
+Amends or supersedes: none.
