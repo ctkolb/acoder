@@ -20,7 +20,7 @@ The protocol names seven more reference files, each loaded only by its event:
 [container dispatch](references/container-dispatch.md) before you prepare, watch or
 reconcile a container run, or ask the question for or start a claude REVIEWER ticket;
 [execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX
-ticket of an environment, and again when it changes or a prerequisite was missing;
+ticket of an environment, and again when it or the required checks change or a prerequisite was missing;
 [provider filter](references/provider-filter.md) before you run the detection for a
 blocked review, resume a provider successor, accept a fallback report or continue after
 an owner answer about a block; [release close](references/release-close.md) before you
