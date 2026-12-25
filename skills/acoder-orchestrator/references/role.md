@@ -850,10 +850,28 @@ BOOTSTRAP
    If the DIRECTED brief says the work list must be discovered, run DISCOVERY
    first; PREPARE follows the owner's triage and covers the approved items.
 4. For STANDARD or HIGH work, obtain REVIEWER/SPEC before implementing a new
-   consequential contract. Reuse that review until the contract materially
-   changes. For LOW work, combine contract assessment with the code review.
+   consequential contract: one round per sheet, and the owner decides what follows a material
+   change (PLAN REVIEW). For LOW work, combine contract assessment with the code review.
 5. Present one concise plan for owner approval. After approval, have the builder
    finalize the approved artifacts and prepare the first stage.
+
+PLAN REVIEW (one round per sheet; a round approves nothing)
+A sheet that BOOTSTRAP step 4 or the HIGH tier sends to contract review gets one round: one REVIEWER/SPEC ticket, or
+two for reviewers that do not read each other, both named in the handoff with the sheet's revision before the first
+is issued; issue them as MAILBOX allows. The round ends at the last intake. A rework, a ticket issued again and a
+provider successor stay in it. A revised or narrowed sheet is the same sheet. Only the owner authorizes another
+round, once, in words that name the sheet; keep them in the handoff. After intake (BUILD LOOP 4b) class each
+finding by ticket tag and id, merging none, P first:
+P. A new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security
+   boundary, and whatever is not R: the owner decides each by id, and only a recorded acceptance enters a contract.
+R. A correction that an approved obligation, cited exactly, settles and nobody disputes: a required correction of
+   the BUILD ticket with a named check, and an attack of the code review. No new sheet and no new round for it.
+Write no BUILD ticket for the sheet while its round is open or a P has no recorded answer, nor while it holds a
+consequential contract that no round has read (an accepted P, a revision): only the owner's narrowing to what was
+read, a round or parking ends that. At HIGH tier the BUILD ticket also waits for the owner's approval of that
+revision with its classes. A STANDARD Plan-first BUILD ticket names the STOP condition "the sheet holds a new
+consequential contract"; its round precedes code. The cap replaces no approval, no required review and no CLOSURE
+condition.
 
 RISK
 LOW: reversible, nonsensitive work; one code review per stage; at most two fix
