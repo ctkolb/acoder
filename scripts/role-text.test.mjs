@@ -6173,7 +6173,7 @@ const countRounds = (ledger, has, stages = ['S']) => {
   const byTag = new Map(ledger.map(entry => [entry.tag, entry]));
   const chainOf = entry => (entry.replaces && has('row.chain') && !(entry.adds && has('row.added')) ? chainOf(byTag.get(entry.replaces)) : entry.tag);
   const scope = has('f.bundle') ? stages : stages.slice(-1);
-  const rounds = ledger.filter(entry => (entry.mode === undefined || !(has('row.none') && has('r.notRound'))) && scope.includes(entry.stage ?? 'S') && wasTakenUp(entry, has)).map(chainOf);
+  const rounds = ledger.filter(entry => (entry.mode === undefined || !(has('row.none') && has('r.notRound'))) && scope.includes(entry.stage ?? 'S') && wasTakenUp(entry, has) && has('row.taken')).map(chainOf);
   return new Set(rounds).size;
 };
 
@@ -6223,7 +6223,9 @@ const tierRefuses = (tier, rounds, has) => Boolean(CAPS[tier]) && has(CAPS[tier]
 // words (the owner's), used (decisions already used), reissue, running.
 const fixWalk = (f, has) => {
   const ledger = f.ledger ?? [];
-  const rounds = countRounds(ledger, has, f.stages);
+  // a change of stage, tier or tag (f.changed) keeps the count and the used decisions only while the sentence that says so stands
+  const reset = Boolean(f.changed) && !has('f.noReset');
+  const rounds = reset ? 0 : countRounds(ledger, has, f.stages);
   const auth = f.auth ?? {};
   const findings = (f.findings ?? []).map(x => ({ ...x, route: routeOf(x, auth, has), label2: labelOf(x, has) }));
   const failed = has('old.step3') ? f.failed ?? [] : [];
@@ -6436,6 +6438,9 @@ roundCase(countWalk, 'K-4: a successor with a new finding or check is its own ro
 roundCase(countWalk, 'K-15: two stages of a bundle with one mechanical FIX each are two rounds', ['f.bundle'], { ledger: [fixed('r5', { stage: 'S1' }), fixed('r7', { stage: 'S2' })], stages: ['S1', 'S2'] }, 2);
 roundCase(fixWalk, 'declined budget before the ticket: no entry, so the count is one and the next FIX goes on', ['f.taken'],
   { tier: 'STANDARD', ledger: ONE, findings: [F()] }, ticket(1, ['r6 F-01']), { holds: false });
+
+roundCase(countWalk, 'K-4: a FIX ticket that was taken up, for a failed check or for findings, is one round', ['row.taken'], { ledger: ONE }, 1);
+roundCase(fixWalk, 'K-15: a change of the tier resets no count', ['f.noReset'], { tier: 'HIGH', ledger: TWO, findings: [F()], changed: true }, { rounds: 2, next: 'checkpoint message' }, { never: NO_FIX });
 
 // K-6 and case 7
 const behind = { ledger: TWO, record: 1 };
