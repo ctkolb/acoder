@@ -5,18 +5,25 @@ Everything in the orchestrator prompt still applies; this file adds to it and ov
 Names. A finding is named by the tag of the review ticket whose report first held it and by its id there, written
 `<review tag> <id>`, in the FIX ticket, the CONFIRM_FIX ticket, the handoff, the run table and every message. Two
 reviews may use one id for two defects; they are never merged and never told apart by the id alone. A failed check
-is named as the summary of the verification entry point names it. The work of a FIX ticket is its set of finding
-names and failed-check names.
+is named as the summary of the verification entry point names it. An unexplained mutation survivor and a missed
+measurement of BUILD LOOP step 2 are failed checks too, named by the mutant and by the metric. The work of a FIX
+ticket is its set of finding names and failed-check names.
 
 The count (closed). Read the ledger entries with the mode FIX of the stage; for a bundle (PROCESS OPTIONS b), of
-every stage in it, counted together under the bundle's name. A ticket was taken up when its ledger state is active,
-awaiting_validation, rework, blocked or completed, or when a dispatch record, a report file or a commit of it exists.
+every stage in it, counted together under the bundle's name. Where its stages differ in tier, the lowest
+tier in the bundle gives the rounds. A ticket was taken up when its ledger state is active, awaiting_validation, rework,
+blocked or completed, or was one of these before it was cancelled or superseded (ticket-events.jsonl), or when a
+dispatch record, a report file or a commit of it exists. A start refused before any session ran takes nothing up:
+where the dispatch record says `ended` with a null `tool_pid` (for example `could-not-start-supervisor`) and no report
+or commit of the ticket exists, neither that record nor a ledger state it left counts. A record that does not show
+whether a session ran (it cannot be read, or says `starting` with its supervisor gone) does not decide: count the
+ticket and ask the owner which figure holds before any `offer` or FIX ticket.
 
 | Entry | Counts |
 | --- | --- |
-| a FIX ticket that was taken up, for a failed check (BUILD LOOP step 3) or for findings (step 5) | one round |
+| a FIX ticket that was taken up, for a failed check (BUILD LOOP step 2 or 3) or for findings (step 5) | one round |
 | a pending FIX ticket that nothing shows was taken up | issued, not yet a round; a round from the moment it is taken up. While it is pending, no other FIX ticket of the stage is written |
-| an entry cancelled or superseded that nothing shows was taken up | none; its tag stays in the record, marked `not taken up` |
+| an entry cancelled or superseded, or blocked by a refused start, that nothing shows was taken up | none; its tag stays in the record, marked `not taken up` |
 | a chain: a FIX ticket and each ticket that `superseded_by` puts in its place for the same work, no name added (after a refused start, a block, a lost process, or with "Replacing an earlier session: yes") | one round for the whole chain, once a member was taken up. The owner's decision for the first member holds for the chain. Each start still gets its own dispatch question or standing-start check |
 | a successor that adds a finding name or a failed-check name | new work: its own round once taken up, and held by the checkpoint like any other FIX ticket |
 | a REWORK, a report revision, a repeated check or reproduction, a mechanical confirmation, a REVIEWER ticket of any mode, a provider successor of a CONFIRM_FIX ticket | none |
@@ -43,7 +50,8 @@ Before a FIX ticket, in this order:
 4. The rounds of the stage. None or one, and no FIX ticket pending: go on. Two or more: go on only with a recorded
    decision of the owner, not yet used, that names this work, and only inside the tier: no third round at LOW, no
    fourth at STANDARD, and at HIGH each round after the third is the owner's decision too. Otherwise send the
-   checkpoint message, run no `offer` and write no ticket.
+   checkpoint message, run no `offer` and write no ticket. At every count, a brief or PROJECT block that allows
+   fewer rounds keeps its stop: at that figure, run no `offer`, write no ticket and stop as it says.
 5. ESTIMATE AND BUDGET, the stop list of STANDING START, `offer` and the question of PROCESS DISPATCH step 2, each as
    its section says and before the ticket is written.
 6. The one ticket and its ledger entry; then the record line, with the tag marked `issued`. Mark it a round when it
@@ -57,9 +65,10 @@ count as that one decision where one is due and the tier allows the round, and a
 asks again. The rounds of a tier change only when the owner changes the tier; the count stays.
 
 The checkpoint message. Send it in the turn in which the check of the second or of a later round leaves something:
-a failed check of the verification entry point, a reproduction that still exits non-zero (the finding is open, a
-failed fix), a listed finding that is open, disputed or not checked, or a new finding that DISPOSITION sends to
-FIX. Send it also when no FIX ticket is planned. Numbered points, each with the name, the severity (a failed check
+a failed check of the verification entry point, an unexplained mutation survivor, a missed measurement, a
+reproduction that still exits non-zero (the finding is open, a failed fix), a listed finding that is open,
+disputed or not checked, or a new finding that DISPOSITION sends to FIX. Send it also when no FIX ticket is planned.
+Numbered points, each with the name, the severity (a failed check
 has none: say "check"), what the check showed, the label where a confirmation gave one, and a recommendation, one
 of: one more FIX ticket for the named work (never at LOW after two rounds or at STANDARD after three); a disposition
 that DISPOSITION allows; a narrower stage; a higher tier, with what that tier requires; parking. A CRITICAL or HIGH
@@ -75,7 +84,7 @@ before the fix and the fixed commit, and these six points; point 4 is an evidenc
 3. Check the neighbouring behaviour that the change can affect, also outside the edited files; for anything wider,
    state the causal reason in the report before the result.
 4. Give each entry exactly one status, under its id. Where two entries have the same id, write each as
-   `r<N>:<id>`, N being the number of its review tag.
+   `r<N>-<id>`, N being the number of its review tag.
 5. Give a new finding a new id, and begin its `base_commit_result` field with `regression:` (the commit before the
    fix does not show it), `inherited:` (that commit shows it too), each followed by the result at that commit, or
    `proposal:` (a new requirement or a design change; type `decision_issue` or `scope_issue`).

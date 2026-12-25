@@ -21,9 +21,9 @@ The protocol names nine more reference files, each loaded only by its event:
 reconcile a container run, or ask the question for or start a claude REVIEWER ticket;
 [execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX
 ticket of an environment, and again when it or the required checks change or a prerequisite was missing;
-[fix rounds](references/fix-rounds.md) before you write a FIX or a CONFIRM_FIX ticket, take up a
-CONFIRM_FIX report, send the owner what is left after a second fix, or act after a session start in a
-stage that has a FIX ticket;
+[fix rounds](references/fix-rounds.md) before you begin to dispatch a FIX ticket (before its `offer` and dispatch
+question) or write a CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send the owner what is left after a
+second fix, or act after a session start in a stage that has a FIX ticket;
 [provider filter](references/provider-filter.md) before you run the detection for a
 blocked review, resume a provider successor, accept a fallback report or continue after
 an owner answer about a block; [release close](references/release-close.md) before you

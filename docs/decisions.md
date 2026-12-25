@@ -1543,3 +1543,20 @@ Record of the reading of the helpers in the plan of stage S3 (D-100, D5): S3 nee
 The gap is L-40.
 
 Amends or supersedes: none.
+
+## D-111 (2026-12-25): the owner's answers on the first fix round of stage S3 (#70), and a correction of D-110
+
+Decision (owner, 2026-12-25, "Yes to all"), on the findings of the two code reviews of S3:
+
+1. (a). Two findings that share an id are written `r<N>-<id>`, not `r<N>:<id>`. No checker changes.
+2. (a). A bundle that holds stages of different tiers has the rounds of the lowest tier.
+3. Into the same FIX ticket, five findings:
+   - a start that was refused before any session ran is not taken up, and a ticket that nobody took up adds no round; where the evidence does not decide, the higher figure holds and the owner is asked;
+   - a manual FIX ticket that was active and was later cancelled or superseded stays a counted round, and the event history of the ledger is evidence of it;
+   - a FIX ticket for an unexplained mutation survivor or a missed measurement is a round, is held after two rounds and is a point of the message on what is left;
+   - a stricter round limit of a brief or a PROJECT block keeps its stop;
+   - the fix rounds reference is loaded before the dispatch of a FIX ticket begins, before `offer` and the dispatch question.
+
+Correction of D-110 point 1: its last clause says that the validator checks no form of a finding id. That is not so of the report checker, which reads each value of a report outside its findings and `run` for references of the form of a finding id and refuses one that names no finding, so `r<N>:<id>` was refused where a report cited it. The rest of point 1 stands, and no helper or checker changes.
+
+Amends or supersedes: point 8 of section 13 of the approved plan sheet of S3, in the separator only; the last clause of D-110 point 1.
