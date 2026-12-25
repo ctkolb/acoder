@@ -1481,3 +1481,17 @@ Record of the reading of the helpers in the plan of stage S2 (D-100, D5): S2 nee
 The gap is L-39.
 
 Amends or supersedes: none.
+
+## D-108 (2026-12-25): the PLAN REVIEW hold covers a FIX ticket (#63)
+
+Decision (owner, 2026-12-25, "Yes yes"), on finding F-1 (MEDIUM) of `S2-R-CODE-r103`: the hold of PLAN REVIEW covers a FIX ticket too, when an accepted change from a code review is a consequential contract that no round has read. It has the same three exits as the hold of the BUILD ticket.
+
+Why: the hold named the BUILD ticket only, and the older rule to review a materially changed contract again, which held for every ticket, is gone.
+
+The routing of the other findings of the S2 code reviews:
+
+1. Fixed in the same round without a question: F-1 of `S2-R-CODE-r102` with F-4 of r103, F-2 of r102 with F-3 of r103, and F-3 of r102.
+2. Deferred, LOW: F-2 and F-5 of r103. They are listed at the stage close, where the owner can overturn the deferral.
+3. Rejected: F-4 of r102. The S3 layout of D-106 point 2 is the owner's accepted point 2.
+
+Amends or supersedes: extends D-106 points 5 and 14 to a FIX ticket.
