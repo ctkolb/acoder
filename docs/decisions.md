@@ -1434,3 +1434,50 @@ Decision (owner, 2026-12-24, "yes and yes"), on finding F-04 (MEDIUM, a failed f
 Why: DISPOSITION requires REVIEWER/CONFIRM_FIX for a fix of a finding without a reproduction script, while step 6 allowed it only for the cases of PROCESS OPTIONS c.
 
 Amends or supersedes: none.
+
+## D-106 (2026-12-24): the owner's answers on the plan of stage S2 (#63), and brief revision 2
+
+Decision (owner, 2026-12-24): point 11 of the approved plan sheet of S2 is answered (a), and points 1 to 10 and 12 to 17 are answered as the sheet recommends.
+
+1. Room: the body of EXECUTION READINESS moves to `references/execution-readiness.md`, the choosing part of BOOTSTRAP step 1b to `references/branch.md` and the DIGEST drafting paragraph to `references/wrap-up.md`, each with its trigger in the role text. The sentences of step 1b on the owner's yes and on the default branch stay in the role text.
+2. Room for stage S3: its rare-path rules go in a reference file, with its gate sentences in the role text, and the sheet of S3 measures a draft first.
+3. An undisputed R that an approved obligation settles is carried into the BUILD ticket without a question, at any severity, where no HIGH approval applies.
+4. At HIGH tier the owner approves each stage sheet with its classes before the BUILD ticket, also a clean one. The approval names the revision.
+5. After a material change of the contract the BUILD ticket is held until the owner narrows the sheet to what was read, authorizes a round or parks.
+6. An unanswered P holds the BUILD ticket at any severity. Every dispute is a P, and each recorded answer ends the hold of its own finding only.
+7. A revised or narrowed sheet is the same sheet, and the round is recorded in the handoff.
+8. The accepted limit L-39 is recorded, with the one assertion on the last limit changed.
+9. The DISPOSITION sentence "SPEC corrections go into the plan (BOOTSTRAP step 4)" stays byte for byte.
+10. Pins: those listed below and no other.
+11. (a) Brief revision 2 revises D8 alone: SKILL.md plus `references/role.md` of the orchestrator is at most 110,925 bytes, in place of 109,901 (1,024 more). The corrected wording with the three moves measures 110,143 bytes, which is 242 over the old figure and 782 under the new one.
+12. Every STANDARD Plan-first BUILD ticket names the STOP condition "the sheet holds a new consequential contract".
+13. P is everything that is not R. There is no third class.
+14. The hold on an unread contract has three exits: narrowing to what was read, a round, or parking. The text names no recorded owner decision to build an unread contract.
+15. The README advice "Stop plan reviews after two NOT_READY rounds" stays until stage S4.
+16. The wording of PLAN REVIEW avoids the bare anchor of the tier section, and the test row of that anchor stays.
+17. A pair of reviewers is issued one after the other, and the BUILD ticket waits for both intakes.
+
+The pin changes, in the narrowest form written in section 8 of the sheet:
+
+- the characterization row of BOOTSTRAP step 4 takes the two new lines;
+- the conservation test takes the PLAN REVIEW section and the step 4 lines back out and keeps the historic digest;
+- the lists of reference files and of moved texts gain the two new files, and the wrap-up entry takes its new trigger, its stricter missing-file rule and its seam;
+- the pinned SKILL.md paragraph and the two sentences that name the reference files gain the two files, and so does the scan list;
+- the assertion on the last accepted limit requires L-36 to L-39 and forbids L-40;
+- the size test takes the figure of point 11 in its assertion and its name.
+
+A reading that the sheet records: the HIGH tier's "Independent contract review before building" is met by the one complete round, with no open round, no unanswered P, no unread contract and the owner's approval of the revision.
+
+Amends or supersedes: point 11 replaces the figure of statement D8 of the brief of D-100. The last-limit assertion of point 13 of D-102 now reaches L-39.
+
+## D-107 (2026-12-24): which part of the plan-review cap a helper enforces and which is text only
+
+Record of the reading of the helpers in the plan of stage S2 (D-100, D5): S2 needs no helper change.
+
+1. The dispatch helper reads a ticket's mode only as part of the tag pattern. It knows no sheet, no round, no review slot and none of the owner's words. The validators check the shape of a report, not its history.
+2. Enforced by a helper: nothing that is new. As D-103 says, a HIGH ticket is never a standing start.
+3. Text only: the whole PLAN REVIEW section and the new lines of BOOTSTRAP step 4. At LOW and STANDARD, a SPEC ticket for a second round under a `Dispatch standing:` line is held back only by item 1 of the standing-start stop list.
+
+The gap is L-39.
+
+Amends or supersedes: none.

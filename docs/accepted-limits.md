@@ -173,3 +173,7 @@ The count of the turn budget is the model's own and approximate; after an in-pla
 ## L-38: the route of a finding and the `Low findings:` line are enforced by text only (v0.4.4, D-103)
 
 No helper reads a finding's severity, its disposition or the `Low findings:` line. The DISPOSITION rules, the reading of that line and the CLOSURE conditions hold only as far as the orchestrator follows its role text: nothing refuses a start, a FIX ticket or a stage close that breaks them. The tests pin the words and walk the cases against them; they do not run a model, and no trial of the new policy on a model was made. The record in the handoff, with the rule and the owner's authorizing words, is what an owner can check.
+
+## L-39: the plan-review cap is enforced by text only (v0.4.4, D-107)
+
+No helper knows a sheet, a review round or the owner's words. The PLAN REVIEW section and BOOTSTRAP step 4 hold only as far as the orchestrator follows its role text: nothing refuses a second SPEC ticket for a sheet, a BUILD ticket while the round is open, a P has no answer or the sheet holds a contract that no round has read, or a Plan-first BUILD ticket without its STOP condition. At LOW and STANDARD, a SPEC ticket for a second round under a `Dispatch standing:` line is held back only by item 1 of the standing-start stop list, which is text. The tests pin the words and walk the cases against them; they do not run a model, and no trial of the cap on a model was made. The round and the owner's words that the handoff keeps are what an owner can check.
