@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const read = relative => readFile(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8');
 const squash = text => text.replace(/\s+/g, ' ');
 
-// v0.4.2, S2, B2 (r33), v0.4.4, S1 (usage, wrapUp), S2 (readiness, branch) and S3 (stageClose): eight reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
+// v0.4.2, S2, B2 (r33), v0.4.4, S1 (usage, wrapUp), S2 (readiness, branch) and S3 (stageClose): eight reference files hold text that the orchestrator's role.md held before; fix-rounds.md is new text of S3. A pin of that text reads the file that holds it.
 // readRef fails by an assertion when the file is missing; readIfThere gives '' for it, for a scan (a scan stays green until the file exists; N-1 asserts it).
 const REFS = {
   container: 'skills/acoder-orchestrator/references/container-dispatch.md',
@@ -18,6 +18,7 @@ const REFS = {
   readiness: 'skills/acoder-orchestrator/references/execution-readiness.md',
   branch: 'skills/acoder-orchestrator/references/branch.md',
   stageClose: 'skills/acoder-orchestrator/references/stage-close.md',
+  fixRounds: 'skills/acoder-orchestrator/references/fix-rounds.md',
 };
 const readIfThere = relative => read(relative).catch(error => (error.code === 'ENOENT' ? '' : Promise.reject(error)));
 const readRef = async name => {
@@ -953,7 +954,7 @@ test('S5 A: no text of a role, a skill, the PROJECT block, the README or an exam
     BUILDER: [],
   };
   // B2 (r33): the three reference files are scanned like the role texts; only the original moved container body (step 2 to the end of the file) is exempt, and the header and every other file are scanned.
-  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []], [REFS.readiness, []], [REFS.branch, []], [REFS.stageClose, []]];
+  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []], [REFS.readiness, []], [REFS.branch, []], [REFS.stageClose, []], [REFS.fixRounds, []]];
   const files = [...Object.entries(ROLE_TEXT).map(([role, file]) => [file, container[role]]), ...moved, ...SKILL_TEXT.map(file => [file, []]), ['project-block.md', [['\n  Container limits:', '\n  Reviewer models:']]], ['README.md', []]];
   const found = [];
   for (const [file, cuts] of files) {
@@ -4481,7 +4482,8 @@ test('B2 conservation: the original orchestrator text, rebuilt from role.md and 
   let original = rebuilt.replace(anchored, () => `${BUDGET_CHECK_LAST}\n\n${AFTER_BUDGET}`);
   // v0.4.4 S1: the DISPOSITION section and the three replaced hunks (BUILD LOOP steps 5 and 6, CLOSURE) are taken back out, each a literal that occurs once
   // v0.4.4 S2: the PLAN REVIEW section and the two replaced lines of BOOTSTRAP step 4 as well
-  for (const [now, before] of [[`${DISPOSITION}\n\nEVIDENCE RULES\n`, 'EVIDENCE RULES\n'], [`${STEP5_NEW}\n`, `${STEP5_OLD}\n`], [`${CLOSURE_NEW}\n`, `${CLOSURE_OLD}\n`], [`${STEP6_NEW}\n`, `${STEP6_OLD}\n`], [`${PLAN_REVIEW}\n\nRISK\n`, 'RISK\n'], [`${STEP4_NEW}\n`, `${STEP4_OLD}\n`]]) {
+  // v0.4.4 S3: the FIX ROUNDS section too
+  for (const [now, before] of [[`${FIX_ROUNDS}\n\nCLOSURE\n`, 'CLOSURE\n'], [`${DISPOSITION}\n\nEVIDENCE RULES\n`, 'EVIDENCE RULES\n'], [`${STEP5_NEW}\n`, `${STEP5_OLD}\n`], [`${CLOSURE_NEW}\n`, `${CLOSURE_OLD}\n`], [`${STEP6_NEW}\n`, `${STEP6_OLD}\n`], [`${PLAN_REVIEW}\n\nRISK\n`, 'RISK\n'], [`${STEP4_NEW}\n`, `${STEP4_OLD}\n`]]) {
     assert.equal(occurrences(original, now), 1, `occurs once: ${now.slice(0, 60)}`);
     original = original.replace(now, () => before);
   }
@@ -4647,19 +4649,22 @@ test('B2 release-close.md: lines 1314 to 1335 of the base byte for byte (with th
 const SKILL_ORCHESTRATOR = 'skills/acoder-orchestrator/SKILL.md';
 // T4: one paragraph after the DIRECTED paragraph, before the owner-routing paragraph
 const T4 = [
-  'The protocol names eight more reference files, each loaded only by its event:',
+  'The protocol names nine more reference files, each loaded only by its event:',
   '[branch](references/branch.md) before you propose a working branch;',
   '[container dispatch](references/container-dispatch.md) before you prepare, watch or',
   'reconcile a container run, or ask the question for or start a claude REVIEWER ticket;',
   '[execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX',
   'ticket of an environment, and again when it or the required checks change or a prerequisite was missing;',
+  '[fix rounds](references/fix-rounds.md) before you write a FIX or a CONFIRM_FIX ticket, take up a',
+  'CONFIRM_FIX report, send the owner what is left after a second fix, or act after a session start in a',
+  'stage that has a FIX ticket;',
   '[provider filter](references/provider-filter.md) before you run the detection for a',
   'blocked review, resume a provider successor, accept a fallback report or continue after',
   'an owner answer about a block; [release close](references/release-close.md) before you',
   'compose the final message of a release or a run; [stage close](references/stage-close.md) before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again; [usage reading](references/usage-reading.md)',
   'before you write a usage reading or find nothing to record; [wrap-up](references/wrap-up.md)',
   'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST',
-  'report. "In full" above means the role protocol; read none of these eight before its event.',
+  'report. "In full" above means the role protocol; read none of these nine before its event.',
 ].join('\n');
 
 test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after the DIRECTED paragraph and before the owner-routing paragraph, and links each file', async () => {
@@ -4672,15 +4677,16 @@ test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after th
     'before you run the detection for a blocked review, resume a provider successor, accept a fallback report or continue after an owner answer about a block',
     'before you compose the final message of a release or a run', 'before you write a usage reading or find nothing to record', 'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST report',
     'before you propose a working branch', 'before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing',
-    'read none of these eight before its event',
+    'read none of these nine before its event',
+    'before you write a FIX or a CONFIRM_FIX ticket',
     'before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again']) assert.ok(t4.includes(phrase), phrase);
 });
 
-test('B2 the text-only entry and the README name the eight reference files', async () => {
+test('B2 the text-only entry and the README name the nine reference files', async () => {
   const entry = squash(await read('orchestrator.md'));
-  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md, wrap-up.md, execution-readiness.md, branch.md or stage-close.md in the references folder), also paste that file in full at that moment.'));
+  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md, wrap-up.md, execution-readiness.md, branch.md, stage-close.md or fix-rounds.md in the references folder), also paste that file in full at that moment.'));
   const readme = squash(await read('README.md'));
-  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md`, `references/wrap-up.md`, `references/execution-readiness.md`, `references/branch.md` and `references/stage-close.md`, is installed.'));
+  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md`, `references/wrap-up.md`, `references/execution-readiness.md`, `references/branch.md`, `references/stage-close.md` and `references/fix-rounds.md`, is installed.'));
 });
 
 // ---- v0.4.2, S3 (r40): the five removals of duplicated rules (R-1 to R-5), as absence pins at each removal and presence pins at each place where the rule stays ----
@@ -5964,4 +5970,606 @@ test('v0.4.4 S3 move characterization: the STAGE CLOSED block of SESSION HYGIENE
   assert.equal(slice.length, 2468, 'the slice is as long as recorded');
   assert.equal(sha256(slice), '159fcc4ee1bc3ec936e6605fea87e4b0d7d48f958f86ef8ffdd0753dd39fd474');
   assert.ok(text.includes(`what you just verified; the closing reply contains no TICKET pointer.\n${slice}   Your answers are recorded by me in the handoff for the fresh orchestrator session. They are\n`), 'the neighbours');
+});
+
+// ---- v0.4.4, S3 (#70; sheet r109 sections 3, 4 and 10): FIX ROUNDS, the count, the confirmation ticket and the record ----
+const FIX_ROUNDS_LINES = [
+  'FIX ROUNDS (the owner decides before a third)',
+  'A fix round is one BUILDER/FIX ticket of a stage that a session or a process took up, for a failed check (step 3)',
+  'or for findings (step 5), at every tier. A rework, a repeated check, a resumed or fresh session and a ticket issued',
+  'again for the same interrupted work are no round and reset none. All that one review sends to FIX goes into one',
+  'ticket. Keep the stage\'s rounds with each tag in the handoff, and in the run table where one is kept; every rewrite',
+  'keeps them, and after a session start you check them against the ledger before you act in the stage.',
+  'Once a stage has two rounds, finish the check of the last one (step 6), whatever it shows. From then on write no',
+  'FIX ticket for the stage, by step 3 or by step 5, other than one issued again for the same interrupted work, and',
+  'run no `offer` for one, until the owner has seen what is left, each point with a recommendation, and has decided;',
+  'record the words beside the count. One decision allows one FIX ticket for what it names, inside what the tier',
+  'allows. This holds under an instruction to fix every finding and for a standing start: the decision is an owner act',
+  'of item 1 of its stop list. With nothing left, ask nothing.',
+  'The decision closes nothing, accepts no blocker and replaces no check, no required review and no CLOSURE condition.',
+  'The count in rare cases, the order of acts before a FIX ticket, what a CONFIRM_FIX ticket asks and the record are',
+  'in [the fix rounds reference](fix-rounds.md). Load it in full before you write a FIX or a REVIEWER/CONFIRM_FIX',
+  'ticket, take up a CONFIRM_FIX report, send the owner what is left, or act after a session start in a stage that',
+  'has a FIX ticket. Do not load it otherwise. If the file is unavailable, pause: report the missing file and ask the',
+  'owner to restore it. Write no FIX and no CONFIRM_FIX ticket from memory.',
+];
+const FIX_ROUNDS = FIX_ROUNDS_LINES.join('\n');
+const FIX_FILE_BYTES = 9590;
+const FIX_FILE_SHA = '308e3ce7140cb116658d80eeb7cb2a660a417abf8c1f7841ab86e40adab45e92';
+const FIX_HEADER = ['FIX ROUNDS, the count, the confirmation ticket and the record (orchestrator reference)', "Companion to the orchestrator prompt's FIX ROUNDS section, which says when this file is loaded.", HEADER_COMMON];
+const FIX_MISSING = 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no FIX and no CONFIRM_FIX ticket from memory.';
+
+// One entry for each sentence or row that a next action rests on, squashed. r: the FIX ROUNDS section; f: fix-rounds.md;
+// o: the older sentences of role.md that compete with them or that they lean on, read outside the FIX ROUNDS section.
+const ROUND_SECTION_RULES = {
+  'r.def': 'A fix round is one BUILDER/FIX ticket of a stage that a session or a process took up, for a failed check (step 3) or for findings (step 5), at every tier.',
+  'r.notRound': 'A rework, a repeated check, a resumed or fresh session and a ticket issued again for the same interrupted work are no round and reset none.',
+  'r.oneTicket': 'All that one review sends to FIX goes into one ticket.',
+  'r.record': "Keep the stage's rounds with each tag in the handoff, and in the run table where one is kept; every rewrite keeps them, and after a session start you check them against the ledger before you act in the stage.",
+  'r.finish': 'Once a stage has two rounds, finish the check of the last one (step 6), whatever it shows.',
+  'r.hold': 'From then on write no FIX ticket for the stage, by step 3 or by step 5, other than one issued again for the same interrupted work, and run no `offer` for one, until the owner has seen what is left, each point with a recommendation, and has decided;',
+  'r.words': 'record the words beside the count.',
+  'r.one': 'One decision allows one FIX ticket for what it names, inside what the tier allows.',
+  'r.standing': 'This holds under an instruction to fix every finding and for a standing start: the decision is an owner act of item 1 of its stop list.',
+  'r.nothing': 'With nothing left, ask nothing.',
+  'r.closes': 'The decision closes nothing, accepts no blocker and replaces no check, no required review and no CLOSURE condition.',
+  'r.ref': 'The count in rare cases, the order of acts before a FIX ticket, what a CONFIRM_FIX ticket asks and the record are in [the fix rounds reference](fix-rounds.md).',
+  'r.load': 'Load it in full before you write a FIX or a REVIEWER/CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send the owner what is left, or act after a session start in a stage that has a FIX ticket.',
+  'r.noLoad': 'Do not load it otherwise.',
+  'r.missing': FIX_MISSING,
+};
+const ROUND_FILE_RULES = {
+  'f.names': 'A finding is named by the tag of the review ticket whose report first held it and by its id there, written `<review tag> <id>`, in the FIX ticket, the CONFIRM_FIX ticket, the handoff, the run table and every message.',
+  'f.noMerge': 'Two reviews may use one id for two defects; they are never merged and never told apart by the id alone.',
+  'f.checkName': 'A failed check is named as the summary of the verification entry point names it.',
+  'f.work': 'The work of a FIX ticket is its set of finding names and failed-check names.',
+  'f.ledger': 'Read the ledger entries with the mode FIX of the stage;',
+  'f.bundle': "for a bundle (PROCESS OPTIONS b), of every stage in it, counted together under the bundle's name.",
+  'f.taken': 'A ticket was taken up when its ledger state is active, awaiting_validation, rework, blocked or completed, or when a dispatch record, a report file or a commit of it exists.',
+  'row.taken': '| a FIX ticket that was taken up, for a failed check (BUILD LOOP step 3) or for findings (step 5) | one round |',
+  'row.pending': '| a pending FIX ticket that nothing shows was taken up | issued, not yet a round; a round from the moment it is taken up. While it is pending, no other FIX ticket of the stage is written |',
+  'row.cancelled': '| an entry cancelled or superseded that nothing shows was taken up | none; its tag stays in the record, marked `not taken up` |',
+  'row.chain': "| a chain: a FIX ticket and each ticket that `superseded_by` puts in its place for the same work, no name added (after a refused start, a block, a lost process, or with \"Replacing an earlier session: yes\") | one round for the whole chain, once a member was taken up. The owner's decision for the first member holds for the chain. Each start still gets its own dispatch question or standing-start check |",
+  'row.added': '| a successor that adds a finding name or a failed-check name | new work: its own round once taken up, and held by the checkpoint like any other FIX ticket |',
+  'row.none': '| a REWORK, a report revision, a repeated check or reproduction, a mechanical confirmation, a REVIEWER ticket of any mode, a provider successor of a CONFIRM_FIX ticket | none |',
+  'f.share': 'The findings of two reviews whose intake is complete before the FIX ticket is written may share that one ticket, each under its own name; a review taken in later gets the next ticket.',
+  'f.noSplit': "One review's FIX work is never split over two tickets to stay under the count, and two FIX tickets of one stage are never pending together.",
+  'f.goes': 'The rounds go with the work. When a stage leaves a bundle, is narrowed, split or renamed, or its tier changes, each resulting stage keeps every counted tag whose ticket held a finding or a failed check that continues in it, and the owner decisions used for them.',
+  'f.allocWrite': "Write that allocation in the handoff with the owner's approval of the change.",
+  'f.alloc': "Where a tag's work cannot be told apart, ask the owner in that message; until the answer each resulting stage holds the full count.",
+  'f.noReset': 'No change of stage, tier or tag resets a count or makes a used decision unused.',
+  'f.start': 'After a session start, before any other act in a stage that has a FIX ticket: class each FIX entry by the table, then compare with the handoff and the run table.',
+  'f.correct': 'A tag in a record that the ledger lacks, or a tag recorded as a round that the table gives none: correct the record and tell the owner once.',
+  'f.never': 'A round is never dropped once its ticket was taken up.',
+  'f.higher': 'Where the evidence cannot be read or the sources still differ, the higher figure holds; run no `offer` and write no FIX ticket, and ask the owner which figure holds.',
+  'f.order': 'Before a FIX ticket, in this order:',
+  'o1': '1. The reconciliation above, when the session started in this stage.',
+  'o2': '2. A ticket issued again for the same work (a chain): go to 5.',
+  'o3': "3. The hold of PLAN REVIEW, then DISPOSITION for each finding (a conflict of the owner's sources on LOW is asked first).",
+  'o4': '4. The rounds of the stage. None or one, and no FIX ticket pending: go on.',
+  'o4.two': "Two or more: go on only with a recorded decision of the owner, not yet used, that names this work, and only inside the tier: no third round at LOW, no fourth at STANDARD, and at HIGH each round after the third is the owner's decision too.",
+  'o4.else': 'Otherwise send the checkpoint message, run no `offer` and write no ticket.',
+  'o5': '5. ESTIMATE AND BUDGET, the stop list of STANDING START, `offer` and the question of PROCESS DISPATCH step 2, each as its section says and before the ticket is written.',
+  'o6': '6. The one ticket and its ledger entry; then the record line, with the tag marked `issued`. Mark it a round when it is taken up.',
+  'f.line': 'Fix rounds <stage or bundle>: <n> | <tag>: round <k> | issued | not taken up | same work as <tag>; ... | owner decision before round <k>: "<the owner\'s words>", <date>, for <names>, used by <tag> or unused | none yet',
+  'f.full': "A decision is recorded in the owner's full words. It allows one FIX ticket, and its chain, for the work it names.",
+  'f.broad': 'Words that give more (several rounds, every later fix, a third round at LOW, a fourth at STANDARD) are recorded and count as that one decision where one is due and the tier allows the round, and as nothing more: the next checkpoint asks again.',
+  'f.tier': 'The rounds of a tier change only when the owner changes the tier; the count stays.',
+  'f.message': 'The checkpoint message. Send it in the turn in which the check of the second or of a later round leaves something: a failed check of the verification entry point, a reproduction that still exits non-zero (the finding is open, a failed fix), a listed finding that is open, disputed or not checked, or a new finding that DISPOSITION sends to FIX.',
+  'f.also': 'Send it also when no FIX ticket is planned.',
+  'f.points': 'Numbered points, each with the name, the severity (a failed check has none: say "check"), what the check showed, the label where a confirmation gave one, and a recommendation,',
+  'f.recs': 'one of: one more FIX ticket for the named work (never at LOW after two rounds or at STANDARD after three); a disposition that DISPOSITION allows; a narrower stage; a higher tier, with what that tier requires; parking.',
+  'f.blockers': 'A CRITICAL or HIGH defect and a broken mandatory criterion are never recommended for deferral or acceptance.',
+  'f.ticket': 'What a REVIEWER/CONFIRM_FIX ticket asks. Write into "Findings to address" one entry per finding name, the commit before the fix and the fixed commit, and these six points; point 4 is an evidence minimum of the ticket:',
+  'p1.run': '1. For each entry, run its saved reproduction at the fixed commit.',
+  'p1.cite': 'For an entry that rests on source citations and has no script, read the cited text again at the fixed commit against the contract.',
+  'p1.missing': 'A behavioural entry whose script is missing or cannot run is `not_checked`.',
+  'p1.suspected': "A suspected entry that the builder did not reproduce gets the one attempt that the reviewer's role gives it.",
+  'p2': '2. Read the change.',
+  'p3': '3. Check the neighbouring behaviour that the change can affect, also outside the edited files; for anything wider, state the causal reason in the report before the result.',
+  'p4': '4. Give each entry exactly one status, under its id. Where two entries have the same id, write each as `r<N>:<id>`, N being the number of its review tag.',
+  'p5': '5. Give a new finding a new id, and begin its `base_commit_result` field with `regression:` (the commit before the fix does not show it), `inherited:` (that commit shows it too), each followed by the result at that commit, or `proposal:` (a new requirement or a design change; type `decision_issue` or `scope_issue`).',
+  'p6': '6. Do not look for further defects beyond 1 to 3.',
+  'p.successor': 'A provider successor of a CONFIRM_FIX ticket carries the same entries, commits and points, less only what PROVIDER FILTER removes; what it removes stays open under that section\'s closure rule.',
+  'f.taking': 'A report that lacks a listed entry or gives one two statuses does not meet the evidence minimum: 4b decides (a rework note, or blocked for a dispatched process) and every listed finding stays open.',
+  'row.fixed': '| a listed finding, `fixed` | | closed for DISPOSITION; CLOSURE still decides |',
+  'row.open': '| a listed finding, `open` | failed fix | DISPOSITION, the first rule that holds; what it sends to FIX goes into the next FIX ticket, under the count |',
+  'row.disputed': '| a listed finding, `disputed` | | the owner (rule 1) |',
+  'row.unchecked': '| a listed finding, `not_checked` | | open; the owner (rule 8). A repeated confirmation that the owner orders is no round |',
+  'row.regression': '| a new defect, `regression:` with the result before the fix | regression | DISPOSITION, the first rule that holds; the same next FIX ticket |',
+  'row.inherited': '| a new defect, `inherited:` with the result before the fix | inherited defect | DISPOSITION, the first rule that holds: outside the brief or plan it is an adjacent finding (rule 1, step 5); inside, rules 2 to 5 and the same next FIX ticket |',
+  'row.nolabel': '| a new defect with no label, or a label without that result | cause not established; never recorded as inherited | as the row above |',
+  'row.proposal': '| a new finding, `proposal:` | proposal | the owner (rule 1); it enters no ticket before a recorded acceptance |',
+  'row.suspected': '| a suspected concern | | DISPOSITION rule 6 |',
+  'f.first': 'Whatever its route, a CRITICAL or HIGH finding, or one that breaks a mandatory criterion, that this report leaves anything but `fixed` (open, disputed, not checked or new) is named to the owner first in your next message.',
+};
+const ROUND_OLD_RULES = {
+  'old.step3': '3. If mechanical checks fail, send the failure summary to BUILDER/FIX.',
+  'old.low': 'at most two fix rounds.',
+  'old.standard': 'STANDARD: recoverable defects affecting real work; one code review per stage; at most three fix rounds.',
+  'old.high': 'at most three fix rounds, after which the owner decides.',
+  'old.second': 'a second independent review of the riskiest boundary before closing it;',
+  'old.highStanding': 'a HIGH ticket is never a standing start',
+  'old.stop1': '1. an owner act that this protocol puts before the ticket is still missing:',
+  'old.stopWrite': 'until then you do not write the ticket, do not run `offer` and do not put the question of step 2, which never stands in for it;',
+  'old.rule1': '1. Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement that affects closure or one of these rules: the owner (step 5).',
+  'old.rule2': '2. Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required check): FIX at any severity;',
+  'old.rule5': '5. Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.',
+  'old.rule6': '6. Suspected (in CODE and CONFIRM_FIX, from the Markdown report): no FIX and no defect;',
+  'old.fixAll': 'An instruction to fix every finding is `fix` for rule 5 only.',
+  'old.closure': '- no CRITICAL or HIGH defect remains open;',
+};
+const ALL_ROUND_RULES = { ...ROUND_SECTION_RULES, ...ROUND_FILE_RULES, ...ROUND_OLD_RULES };
+const fixRoundsSection = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nFIX ROUNDS (', '\n\nCLOSURE\n');
+const roundTexts = async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  const own = await fixRoundsSection();
+  return [[ROUND_SECTION_RULES, squash(own)], [ROUND_FILE_RULES, squash(await readIfThere(REFS.fixRounds))], [ROUND_OLD_RULES, squash(own === '' ? role : role.replace(own, ''))]];
+};
+const roundRules = async () => new Set((await roundTexts()).flatMap(([rules, text]) => Object.keys(rules).filter(id => text.includes(rules[id]))));
+
+test('v0.4.4 S3 T-1: role.md holds the FIX ROUNDS section whole, once, after EVIDENCE RULES and before CLOSURE', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, `finding is not a defect until someone reproduces it.\n\n${FIX_ROUNDS}\n\nCLOSURE\nClose only when:`), 1);
+  assert.equal(occurrences(role, 'FIX ROUNDS ('), 1);
+});
+
+test('v0.4.4 S3 T-2: each sentence or row that a next action rests on stands once in its place', async () => {
+  for (const [rules, text] of await roundTexts()) for (const [id, words] of Object.entries(rules)) assert.equal(occurrences(text, words), 1, id);
+});
+
+test('v0.4.4 S3 T-3: fix-rounds.md begins with its three-line header and is the approved text, byte for byte', async () => {
+  const file = await readRef('fixRounds');
+  assert.ok(file.startsWith(`${FIX_HEADER.join('\n')}\n\n`), 'the header');
+  assert.equal(Buffer.byteLength(file), FIX_FILE_BYTES);
+  assert.equal(sha256(file), FIX_FILE_SHA);
+});
+
+test('v0.4.4 S3 T-4: the section links the file once, loads it only by its events, pauses when it is missing and allows nothing from memory', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, '](fix-rounds.md)'), 1);
+  const own = squash(await fixRoundsSection());
+  assert.equal(occurrences(own, 'Do not load it otherwise.'), 1);
+  assert.equal(occurrences(own, FIX_MISSING), 1);
+  assert.doesNotMatch(FIX_MISSING, /dispatch(ed)? (it )?manually|instead|manual dispatch/i);
+});
+
+test('v0.4.4 S3 T-5: no non-blank line of fix-rounds.md is also a line of role.md, and its framing is scanned like the rest', async () => {
+  const roleLines = new Set((await read(ROLE_TEXT.ORCHESTRATOR)).split('\n'));
+  const file = await readRef('fixRounds');
+  assert.deepEqual(file.split('\n').filter(line => line.trim() !== '' && line !== '```' && roleLines.has(line)), []);
+  const framing = [FIX_ROUNDS, ...FIX_HEADER].join('\n');
+  for (const pattern of [/\blimits?\b/i, /backstop/i, /wall-clock/i, /\bminutes\b/i, /calls_limit/, /claude-[a-z]+-\d/, /gpt-\d/i, /\/Users\/|\/home\/|[A-Za-z]:\\Users/]) assert.doesNotMatch(framing, pattern);
+});
+
+// The events of the SKILL.md index and of the two triggers are the same events.
+const EVENTS = [
+  ['[fix rounds](references/fix-rounds.md)', ['before you write a FIX or a CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send the owner what is left after a second fix', 'act after a session start in a stage that has a FIX ticket'],
+    ['before you write a FIX or a REVIEWER/CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send the owner what is left', 'act after a session start in a stage that has a FIX ticket'], fixRoundsSection],
+  ['[stage close](references/stage-close.md)', ['before you write a stage-close reply', 'give its START FRESH ORCHESTRATOR line again'],
+    ['before you write a stage-close reply', 'give the START FRESH ORCHESTRATOR line again'], async () => MOVES.stageClose.trigger],
+];
+for (const [link, indexed, triggered, trigger] of EVENTS) {
+  test(`v0.4.4 S3 T-6: SKILL.md names the events of ${link}, the ones of its trigger and no other`, async () => {
+    const skill = squash(await read(SKILL_ORCHESTRATOR));
+    const from = skill.indexOf(link);
+    assert.notEqual(from, -1, 'the index links the file');
+    const entry = skill.slice(from + link.length, skill.indexOf(';', from)).trim();
+    const words = squash(await trigger());
+    const load = words.slice(words.indexOf('Load it in full '), words.indexOf('. Do not load it otherwise.'));
+    for (const event of indexed) assert.ok(entry.includes(event), `the index: ${event}`);
+    for (const event of triggered) assert.ok(load.includes(event), `the trigger: ${event}`);
+    const rest = (text, events) => events.reduce((left, event) => left.replace(event, ''), text).replace(/Load it in full|\(item 3\)|\bor\b|,/g, '').trim();
+    assert.equal(rest(entry, indexed), '', 'no further event in the index');
+    assert.equal(rest(load, triggered), '', 'no further event in the trigger');
+  });
+}
+
+// ---- The walks. Each gate holds only while the sentence of that gate stands (`has`), so a removed sentence changes the next action
+// that a case states, and does not only fail a text comparison. A case is derived through the older sentences and the new ones together. ----
+const TAKEN_STATES = ['active', 'awaiting_validation', 'rework', 'blocked', 'completed'];
+const wasTakenUp = (entry, has) => !has('f.taken') || TAKEN_STATES.includes(entry.state) || Boolean(entry.evidence) || (entry.state !== 'pending' && !has('row.cancelled'));
+const countRounds = (ledger, has, stages = ['S']) => {
+  const byTag = new Map(ledger.map(entry => [entry.tag, entry]));
+  const chainOf = entry => (entry.replaces && has('row.chain') && !(entry.adds && has('row.added')) ? chainOf(byTag.get(entry.replaces)) : entry.tag);
+  const scope = has('f.bundle') ? stages : stages.slice(-1);
+  const rounds = ledger.filter(entry => (entry.mode === undefined || !(has('row.none') && has('r.notRound'))) && scope.includes(entry.stage ?? 'S') && wasTakenUp(entry, has)).map(chainOf);
+  return new Set(rounds).size;
+};
+
+// DISPOSITION for one finding of a confirmation report, through the routing rows of the reference file: the first rule that holds.
+const routeOf = (x, auth, has) => {
+  if (x.status === 'fixed') return has('row.fixed') ? 'closed' : 'fix';
+  if (x.status === 'disputed') return has('row.disputed') && has('old.rule1') ? 'owner' : 'fix';
+  if (x.status === 'not_checked') return has('row.unchecked') ? 'owner' : 'closed';
+  if (x.status === 'open' && !has('row.open')) return 'closed';
+  if (x.suspected) return has('row.suspected') && has('old.rule6') ? 'listed' : 'fix';
+  if (x.proposal) return has('row.proposal') ? 'owner' : 'fix';
+  if (x.label === 'regression:' && !has('row.regression')) return 'listed';
+  if (x.label === 'inherited:' && !has('row.inherited')) return 'listed';
+  if (x.status === 'new' && (!x.label || x.noResult) && !has('row.nolabel')) return 'listed';
+  if (x.inScope === false && has('old.rule1')) return 'owner';
+  if (x.mandatory && has('old.rule2')) return 'fix';
+  if (x.severity === 'LOW' && auth.lowDefer && has('old.rule5')) return 'deferred';
+  return 'fix';
+};
+const labelOf = (x, has) => {
+  if (x.proposal) return 'proposal';
+  if (x.status === 'open') return 'failed fix';
+  if (x.status !== 'new') return null;
+  if (x.label && !x.noResult) return x.label === 'regression:' ? 'regression' : 'inherited defect';
+  return has('row.nolabel') ? 'cause not established' : 'inherited defect';
+};
+const isBlocker = x => ['CRITICAL', 'HIGH'].includes(x.severity) || Boolean(x.mandatory);
+
+// The owner's words. The first list is a decision; the second gives more than one; every other form is none.
+const NAMING = ['names the work', 'the whole message'];
+const BROAD = ['several rounds', 'all later fixes', 'a third round at LOW', 'a fourth at STANDARD', 'approve the next two'];
+const BLANKET = ['fix everything', 'Low findings: fix', 'a blanket instruction before the checkpoint'];
+const PERMISSION = ['a Dispatch standing line', 'a yes to the dispatch question'];
+const decides = (words, has) => {
+  if (words === undefined) return false;
+  if (NAMING.includes(words) || BROAD.includes(words)) return true;
+  if (BLANKET.includes(words)) return !has('r.standing') && !has('old.fixAll');
+  if (PERMISSION.includes(words)) return !has('r.standing');
+  return false;
+};
+// How many FIX tickets the owner's words allow.
+const allowed = (words, has) => (!decides(words, has) ? 0 : BROAD.includes(words) && !has('f.broad') ? 2 : has('r.one') || has('f.full') ? 1 : 2);
+const CAPS = { LOW: ['old.low', 2], STANDARD: ['old.standard', 3] };
+const tierRefuses = (tier, rounds, has) => Boolean(CAPS[tier]) && has(CAPS[tier][0]) && has('r.one') && rounds >= CAPS[tier][1];
+
+// The next action once the check of the last round stands. facts: tier, ledger, stages, findings, failed (check names), auth,
+// words (the owner's), used (decisions already used), reissue, running.
+const fixWalk = (f, has) => {
+  const ledger = f.ledger ?? [];
+  const rounds = countRounds(ledger, has, f.stages);
+  const auth = f.auth ?? {};
+  const findings = (f.findings ?? []).map(x => ({ ...x, route: routeOf(x, auth, has), label2: labelOf(x, has) }));
+  const failed = has('old.step3') ? f.failed ?? [] : [];
+  const fix = [...failed, ...findings.filter(x => x.route === 'fix').map(x => x.name)];
+  const owner = findings.filter(x => x.route === 'owner').map(x => x.name);
+  const kept = findings.filter(x => ['open', 'disputed', 'not_checked'].includes(x.status) && x.route !== 'closed' && x.route !== 'deferred').map(x => x.name);
+  const left = [...new Set([...fix, ...kept])];
+  const first = has('f.first') ? findings.filter(x => isBlocker(x) && x.status !== 'fixed').map(x => x.name) : [];
+  const out = over => ({ rounds, fix, owner, ...over });
+  if (f.running && has('r.finish')) return out({ next: 'finish the check of the last round', acts: [] });
+  if (f.reissue && !f.adds && has('r.hold') && has('o2')) return out({ next: 'FIX ticket', acts: ['offer', 'FIX ticket'] });
+  if (left.length === 0 && has('r.nothing')) return out({ next: owner.length > 0 ? 'ask the owner' : 'closure checks', acts: [] });
+  const due = rounds >= 2 && has('r.hold') && has('r.def');
+  if (due) {
+    const spent = (f.used ?? 0) >= allowed(f.words, has);
+    if (spent) {
+      return out({
+        next: has('f.message') && (fix.length > 0 || has('f.also')) ? 'checkpoint message' : 'ask the owner',
+        acts: ['checkpoint message'],
+        points: left.map(name => {
+          const x = findings.find(item => item.name === name);
+          return `${name}: ${x ? x.severity : has('f.points') ? 'check' : 'no severity'}${x?.label2 ? `, ${x.label2}` : ''}`;
+        }),
+        first,
+        offers: has('f.recs') && !tierRefuses(f.tier, rounds, has) ? 'one more FIX ticket or a way out' : has('f.recs') ? 'a way out only' : 'anything',
+        deferral: left.some(name => findings.some(x => x.name === name && isBlocker(x))) && has('f.blockers') ? 'never for the blocker' : 'may be recommended',
+      });
+    }
+    if (tierRefuses(f.tier, rounds, has)) return out({ next: 'no FIX ticket: only a change of the tier gives more rounds', acts: [] });
+  }
+  if (fix.length > 0) return out({ next: 'FIX ticket', acts: ['offer', 'FIX ticket'] });
+  return out({ next: owner.length > 0 || kept.length > 0 ? 'ask the owner' : 'closure checks', acts: [] });
+};
+
+// The acts of PROCESS DISPATCH around a FIX ticket, in the order of the reference file. facts: basis, decisionMissing, answer, budget, sessionStart.
+const orderWalk = (f, has) => {
+  const acts = f.sessionStart && has('o1') ? ['reconcile'] : [];
+  if (f.decisionMissing) {
+    const held = f.basis === 'standing' ? has('r.standing') && has('old.stop1') && has('old.stopWrite') : has('r.hold') && has('o4.two') && has('o4.else');
+    if (held) return [...acts, 'checkpoint message'];
+  }
+  if (f.planHold && has('o3')) return [...acts, 'PLAN REVIEW hold'];
+  const start = [];
+  if (f.budget) start.push('budget question');
+  if (f.budget === 'no' && has('o5')) return [...acts, ...start];
+  if (f.basis === 'standing') start.push('stop list', 'offer');
+  if (f.basis === 'asked') start.push('offer', `question: ${f.answer}`);
+  const ticket = [f.basis === 'manual' || f.answer === 'no' ? 'manual ticket' : 'ticket with a Dispatch line', 'ledger entry'];
+  if (has('o6')) ticket.push('record: issued');
+  return [...acts, ...(has('o5') ? [...start, ...ticket] : [...ticket, ...start])];
+};
+
+// The count after a session start. facts: ledger, record (the handoff figure), unreadable.
+const reconcileWalk = (f, has) => {
+  const evidence = countRounds(f.ledger, has, f.stages);
+  if (!(has('f.start') && has('r.record'))) return { holds: f.record };
+  if (f.unreadable) return has('f.higher') ? { holds: Math.max(evidence, f.record), ask: 'which figure holds', ticket: false } : { holds: f.record };
+  if (f.record > evidence && has('f.correct')) return { holds: evidence, tell: 'once' };
+  if (f.record < evidence && has('f.never')) return { holds: evidence, tell: 'once' };
+  return { holds: f.record };
+};
+
+// The rounds of each resulting stage when a stage leaves a bundle, is narrowed, split or renamed. tags: { tag, goes: stage name or null }.
+const allocateWalk = (f, has) => Object.fromEntries(f.into.map(stage => {
+  if (!has('f.goes')) return [stage, { count: 0 }];
+  const unknown = f.tags.filter(tag => tag.goes === null);
+  if (unknown.length > 0 && has('f.alloc')) return [stage, { count: f.tags.length, ask: unknown.map(tag => tag.tag) }];
+  return [stage, { count: f.tags.filter(tag => tag.goes === stage).length }];
+}));
+
+// Taking a confirmation report up. facts: listed (names), statuses (name to a list of statuses), dispatched.
+const intakeWalk = (f, has) => {
+  const short = f.listed.filter(name => (f.statuses[name] ?? []).length !== 1);
+  if (short.length > 0 && has('f.taking')) return { next: f.dispatched ? 'blocked' : 'rework note', open: f.listed };
+  return { next: 'route each finding', open: f.listed.filter(name => (f.statuses[name] ?? [])[0] !== 'fixed') };
+};
+// What a CONFIRM_FIX ticket asks for one entry.
+const askWalk = (f, has) => {
+  if (!has('f.ticket')) return 'whatever the ticket says';
+  if (f.basis === 'suspected') return has('p1.suspected') ? 'one attempt' : 'run it';
+  if (f.basis === 'citations') return has('p1.cite') ? 'read the cited text at the fixed commit' : 'not_checked';
+  if (f.basis === 'script missing') return has('p1.missing') ? 'not_checked' : 'judge it by reading';
+  if (f.basis === 'script') return has('p1.run') ? 'run it at the fixed commit' : 'judge it by reading';
+  if (f.basis === 'the change') return has('p2') ? 'read it' : 'not read';
+  if (f.basis === 'neighbours') return has('p3') ? 'check them; a causal reason for anything wider' : 'anything';
+  if (f.basis === 'new finding') return has('p5') ? 'a new id and a label with the result before the fix' : 'no label';
+  if (f.basis === 'further defects') return has('p6') ? 'not looked for' : 'looked for';
+  if (f.basis === 'same id') return has('p4') ? 'r<N>:<id>' : 'the id';
+  return has('p.successor') ? 'the same entries, commits and points' : 'a shorter list';
+};
+// The names of findings of several reviews.
+const nameWalk = (f, has) => [...new Set(f.findings.map(x => (has('f.names') && has('f.noMerge') ? `${x.tag} ${x.id}` : x.id)))];
+const loadWalk = (f, has) => {
+  const events = ['write a FIX ticket', 'write a CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send what is left', 'act after a session start in a stage with a FIX ticket'];
+  if (!events.includes(f.event)) return has('r.noLoad') ? 'not loaded' : 'loaded';
+  if (!has('r.load')) return 'not loaded';
+  if (f.missing) return has('r.missing') ? 'pause: report it and ask the owner to restore it' : 'write it from memory';
+  return 'load it in full';
+};
+
+// name, the sentences the next action rests on, facts, the next action. `never`: the forbidden acts of the case. `holds: false` marks a case
+// where the sentences bound the action and their removal does not change it; such a case still fails when a sentence is gone.
+const roundCase = (walk, name, rests, facts, expected, { holds = true, never = [] } = {}) => test(`v0.4.4 S3 ${name}`, async () => {
+  const rules = await roundRules();
+  for (const id of rests) assert.ok(rules.has(id), `the sentence ${id} stands: ${ALL_ROUND_RULES[id]}`);
+  const found = walk(facts, id => rules.has(id));
+  if (typeof expected === 'object' && !Array.isArray(expected)) assert.deepEqual(Object.fromEntries(Object.keys(expected).map(key => [key, found[key]])), expected);
+  else assert.deepEqual(found, expected);
+  for (const act of never) assert.ok(!(found.acts ?? found).includes(act), `never: ${act}`);
+  if (holds) for (const id of rests) assert.notDeepEqual(walk(facts, other => other !== id && rules.has(other)), found, `without ${id} the action is another one`);
+});
+
+const fixed = (tag, over = {}) => ({ tag, state: 'completed', ...over });
+const TWO = [fixed('r5'), fixed('r7')];
+const ONE = [fixed('r5')];
+const THREE = [...TWO, fixed('r9')];
+const F = (over = {}) => ({ name: 'r6 F-01', severity: 'MEDIUM', status: 'open', ...over });
+const NEW = (label, over = {}) => F({ name: 'r8 F-02', status: 'new', label, ...over });
+const NO_FIX = ['offer', 'FIX ticket'];
+const checkpoint = (rounds, points, over = {}) => ({ rounds, next: 'checkpoint message', points, offers: 'one more FIX ticket or a way out', ...over });
+const ticket = (rounds, fix) => ({ rounds, next: 'FIX ticket', fix });
+
+// Section 4, the case table (D4). v0.4.3 (its step 3, step 5, RISK and SESSION HYGIENE item 4) wrote the FIX ticket of 2a, 3c, 4c, 5 and 10
+// without a question ("Route reproduced, in-scope defects directly to BUILDER/FIX"; "at most three fix rounds"), did not say what follows the
+// second round at LOW ("at most two fix rounds") and did not say what a resumed or reissued ticket counts (cases 6a to 6d).
+// case 1, v0.4.3: the closure checks, then the stage close
+for (const tier of ['LOW', 'STANDARD', 'HIGH']) {
+  roundCase(fixWalk, `case 1, ${tier}: a clean second fix asks nothing`, ['r.nothing'], { tier, ledger: TWO, findings: [F({ status: 'fixed' })] }, { rounds: 2, next: 'closure checks' }, { never: ['checkpoint message'] });
+}
+// case 2a, v0.4.3: a third FIX ticket (step 5); step 6 names no route for a script that still exits non-zero
+for (const tier of ['STANDARD', 'HIGH']) {
+  roundCase(fixWalk, `case 2a, ${tier}: a reproduction that still fails after round two goes to the owner first`, ['r.hold', 'r.def'],
+    { tier, ledger: TWO, findings: [F()] }, checkpoint(2, ['r6 F-01: MEDIUM, failed fix']), { never: NO_FIX });
+}
+roundCase(fixWalk, 'case 2b, LOW: no third FIX ticket is offered', ['old.low', 'r.one'], { tier: 'LOW', ledger: TWO, findings: [F()] },
+  checkpoint(2, ['r6 F-01: MEDIUM, failed fix'], { offers: 'a way out only' }), { never: NO_FIX });
+roundCase(fixWalk, 'case 2b, LOW: the owner\'s "fix it" gives no third round', ['old.low', 'r.one'], { tier: 'LOW', ledger: TWO, findings: [F()], words: 'names the work' },
+  { next: 'no FIX ticket: only a change of the tier gives more rounds' }, { never: NO_FIX });
+roundCase(fixWalk, 'case 2b, LOW changed to STANDARD by the owner: the count stays and one decision gives the third', ['f.tier'],
+  { tier: 'STANDARD', ledger: TWO, findings: [F()], words: 'names the work' }, ticket(2, ['r6 F-01']), { holds: false });
+// case 2c, v0.4.3: step 3 sends the failure summary to BUILDER/FIX
+roundCase(fixWalk, 'case 2c: a failed check after round two is a point of the message, not a ticket', ['r.hold', 'old.step3'],
+  { tier: 'STANDARD', ledger: TWO, failed: ['lint:markdown'] }, { rounds: 2, next: 'checkpoint message', points: ['lint:markdown: check'] }, { never: NO_FIX });
+roundCase(fixWalk, 'case 2c: the message names a failed check by the word "check"', ['f.points'], { tier: 'STANDARD', ledger: TWO, failed: ['validate'] },
+  { points: ['validate: check'] });
+// case 3a, v0.4.3: a second FIX ticket
+roundCase(fixWalk, 'case 3a: a regression after round one goes into the second FIX ticket, no question', ['row.regression'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('regression:')] }, ticket(1, ['r8 F-02']), { never: ['checkpoint message'] });
+// case 3b, v0.4.3: deferred and listed; adjacent: to the owner
+roundCase(fixWalk, 'case 3b: a LOW regression with deferral authorized is deferred', ['old.rule5'],
+  { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [NEW('regression:', { severity: 'LOW' })] }, { next: 'closure checks', fix: [] }, { never: NO_FIX });
+roundCase(fixWalk, 'case 3b: a regression outside the brief goes to the owner', ['old.rule1'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('regression:', { inScope: false })] }, { next: 'ask the owner', owner: ['r8 F-02'], fix: [] }, { never: NO_FIX });
+// case 3c, v0.4.3: at STANDARD and HIGH a third FIX ticket
+roundCase(fixWalk, 'case 3c: a regression after round two is a point labelled regression', ['r.hold', 'row.regression'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW('regression:')] }, checkpoint(2, ['r8 F-02: MEDIUM, regression']), { never: NO_FIX });
+// case 4a, v0.4.3: adjacent, listed for the owner, no ticket
+roundCase(fixWalk, 'case 4a: an inherited LOW outside the brief is adjacent: no ticket, no round', ['old.rule1'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('inherited:', { severity: 'LOW', inScope: false })] }, { rounds: 1, next: 'ask the owner', fix: [] }, { never: NO_FIX });
+// case 4b, v0.4.3: deferred and listed
+roundCase(fixWalk, 'case 4b: an inherited LOW in scope with deferral authorized is deferred', ['old.rule5'],
+  { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [NEW('inherited:', { severity: 'LOW' })] }, { next: 'closure checks', fix: [] }, { never: NO_FIX });
+// case 4c, v0.4.3: a FIX ticket, another round
+roundCase(fixWalk, 'case 4c: after round one an inherited defect joins the second FIX ticket', ['row.inherited'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('inherited:')] }, ticket(1, ['r8 F-02']), { never: ['checkpoint message'] });
+roundCase(fixWalk, 'case 4c: after round two it is a point labelled inherited defect', ['r.hold', 'row.inherited'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW('inherited:')] }, checkpoint(2, ['r8 F-02: MEDIUM, inherited defect']), { never: NO_FIX });
+// case 5, v0.4.3: a third FIX ticket; disputed: the owner
+for (const tier of ['STANDARD', 'HIGH']) {
+  for (const status of ['open', 'disputed', 'not_checked']) {
+    roundCase(fixWalk, `case 5, ${tier}: a ${status} HIGH after round two is named first and never recommended for deferral`, ['f.first', 'f.blockers', 'r.hold'],
+      { tier, ledger: TWO, findings: [F({ severity: 'HIGH', status })] }, { next: 'checkpoint message', first: ['r6 F-01'], deferral: 'never for the blocker' }, { holds: false, never: NO_FIX });
+  }
+}
+const closureWalk = (f, has) => {
+  if (f.open.some(x => ['CRITICAL', 'HIGH'].includes(x.severity)) && has('old.closure')) return 'the stage cannot close';
+  if (f.asked && has('r.closes')) return `still required: ${f.asked}`;
+  return f.asked ? `replaced by the decision: ${f.asked}` : 'close';
+};
+roundCase(closureWalk, 'case 5: an open HIGH keeps the stage from closing', ['old.closure'], { open: [F({ severity: 'HIGH' })] }, 'the stage cannot close');
+for (const asked of ['the second independent review of HIGH', 'the confirmation', 'the verification entry point', 'a CLOSURE condition']) {
+  roundCase(closureWalk, `K-8: the decision does not replace ${asked}`, ['r.closes'], { open: [], asked }, `still required: ${asked}`);
+}
+roundCase(closureWalk, 'K-8: the HIGH tier still asks for its second independent review', ['old.second', 'r.closes'], { open: [], asked: 'the second review' }, 'still required: the second review', { holds: false });
+
+// case 6, v0.4.3: not said
+const lost = [fixed('r5'), fixed('r7', { state: 'blocked' }), { tag: 'r10', state: 'active', replaces: 'r7' }];
+roundCase(fixWalk, 'case 6a: the second ticket issued again after a lost process is the same round and is not held', ['row.chain'],
+  { tier: 'STANDARD', ledger: lost, failed: ['npm run check'], reissue: true }, ticket(2, ['npm run check']), { never: ['checkpoint message'] });
+roundCase(fixWalk, 'case 6a: nor does the reissue ask for a decision', ['o2', 'r.hold'],
+  { tier: 'STANDARD', ledger: lost, findings: [F()], reissue: true }, { next: 'FIX ticket' }, { holds: false });
+const refused = [...TWO, { tag: 'r9', state: 'superseded', evidence: true }, { tag: 'r11', state: 'pending', replaces: 'r9' }];
+roundCase(fixWalk, 'case 6b: the approved third, refused at its start and issued again, needs no second decision', ['o2', 'r.hold'],
+  { tier: 'STANDARD', ledger: refused, findings: [F()], words: 'names the work', used: 1, reissue: true }, { next: 'FIX ticket', rounds: 3 }, { holds: false, never: ['checkpoint message'] });
+roundCase(fixWalk, 'case 6c: a successor that adds a finding is new work and is held', ['row.added'],
+  { tier: 'HIGH', ledger: [...THREE, { tag: 'r11', state: 'active', replaces: 'r9', adds: true }], findings: [F()], words: 'names the work', used: 1 }, { next: 'checkpoint message', rounds: 4 }, { holds: false, never: NO_FIX });
+roundCase(fixWalk, 'case 6c: the earlier decision is used; the successor with a new failed check gets none from it', ['r.one'],
+  { tier: 'STANDARD', ledger: TWO, failed: ['validate'], words: 'names the work', used: 1, reissue: true, adds: true }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+const countWalk = (f, has) => countRounds(f.ledger, has, f.stages);
+roundCase(countWalk, 'case 6d: a second ticket cancelled before anyone took it up is no round', ['f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'cancelled' }] }, 1, { holds: false });
+roundCase(countWalk, 'case 6d: and stays none after a session start', ['row.cancelled', 'f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'superseded' }] }, 1, { holds: false });
+roundCase(countWalk, 'K-4: a ticket cancelled after it was taken up is a round', ['f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'cancelled', evidence: true }] }, 2, { holds: false });
+roundCase(countWalk, 'K-4: a process that runs while the entry is pending is a round', ['f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'pending', evidence: true }] }, 2, { holds: false });
+roundCase(countWalk, 'K-4: a pending ticket that nothing shows was taken up is none', ['row.pending', 'f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'pending' }] }, 1, { holds: false });
+roundCase(countWalk, 'K-4: a written ticket counts only when taken up', ['f.taken'], { ledger: [{ tag: 'r5', state: 'pending' }] }, 0);
+roundCase(countWalk, 'K-4: a REWORK and a REVIEWER ticket add no round', ['row.none', 'r.notRound'], { ledger: [fixed('r5'), fixed('r5-w1', { mode: 'REWORK' }), fixed('r6', { mode: 'CONFIRM_FIX' })] }, 1);
+roundCase(countWalk, 'K-4: a chain of round two is one round', ['row.chain'], { ledger: lost }, 2);
+roundCase(countWalk, 'K-4: a chain of the approved third is one round', ['row.chain'], { ledger: [...refused, { tag: 'r12', state: 'active', replaces: 'r11' }] }, 3);
+roundCase(countWalk, 'K-4: a successor with a new finding or check is its own round', ['row.added'], { ledger: [fixed('r5'), { tag: 'r7', state: 'active', replaces: 'r5', adds: true }] }, 2);
+roundCase(countWalk, 'K-15: two stages of a bundle with one mechanical FIX each are two rounds', ['f.bundle'], { ledger: [fixed('r5', { stage: 'S1' }), fixed('r7', { stage: 'S2' })], stages: ['S1', 'S2'] }, 2);
+roundCase(fixWalk, 'declined budget before the ticket: no entry, so the count is one and the next FIX goes on', ['f.taken'],
+  { tier: 'STANDARD', ledger: ONE, findings: [F()] }, ticket(1, ['r6 F-01']), { holds: false });
+
+// K-6 and case 7
+const behind = { ledger: TWO, record: 1 };
+roundCase(reconcileWalk, 'case 7: a handoff below the ledger is corrected, and a taken-up round is never dropped', ['f.never', 'f.start'], behind, { holds: 2, tell: 'once' });
+roundCase(reconcileWalk, 'case 7: a handoff above the ledger is corrected from the evidence', ['f.correct'], { ledger: ONE, record: 2 }, { holds: 1, tell: 'once' });
+roundCase(reconcileWalk, 'case 7: evidence that does not decide: the higher figure holds and the owner is asked', ['f.higher'], { ledger: ONE, record: 2, unreadable: true }, { holds: 2, ask: 'which figure holds', ticket: false });
+roundCase(reconcileWalk, 'case 7: agreeing records stand', ['r.record'], { ledger: TWO, record: 2 }, { holds: 2 }, { holds: false });
+roundCase(orderWalk, 'case 7: a fresh session reconciles before any act', ['o1'], { basis: 'manual', sessionStart: true }, ['reconcile', 'manual ticket', 'ledger entry', 'record: issued']);
+
+// K-15
+roundCase(allocateWalk, 'K-15: a stage that leaves a bundle takes its rounds with it', ['f.goes'], { into: ['S1', 'S2'], tags: [{ tag: 'r5', goes: 'S1' }, { tag: 'r7', goes: 'S2' }] }, { S1: { count: 1 }, S2: { count: 1 } });
+roundCase(allocateWalk, 'K-15: a narrowed stage keeps the tags whose work goes on', ['f.goes'], { into: ['S'], tags: [{ tag: 'r5', goes: 'S' }, { tag: 'r7', goes: 'S' }] }, { S: { count: 2 } });
+roundCase(allocateWalk, 'K-15: where the work cannot be told apart, the owner is asked and each holds the full count', ['f.alloc'], { into: ['A', 'B'], tags: [{ tag: 'r5', goes: null }, { tag: 'r7', goes: 'B' }] }, { A: { count: 2, ask: ['r5'] }, B: { count: 2, ask: ['r5'] } });
+
+// case 8, v0.4.3: FIX tickets up to the tier's cap
+roundCase(fixWalk, 'case 8: "fix every finding" in the configuration is fix for rule 5 and not the decision', ['r.standing', 'old.fixAll'],
+  { tier: 'STANDARD', ledger: TWO, findings: [F()], words: 'fix everything' }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+// case 9 and case 10
+roundCase(orderWalk, 'case 9a: a standing start waits for the decision: no ticket, no offer, no question', ['r.standing', 'old.stop1', 'old.stopWrite'], { basis: 'standing', decisionMissing: true }, ['checkpoint message']);
+roundCase(orderWalk, 'case 9a: with the decision the standing start goes on as written', ['o5'], { basis: 'standing' }, ['stop list', 'offer', 'ticket with a Dispatch line', 'ledger entry', 'record: issued']);
+roundCase(fixWalk, 'case 9b: LOW under a standing line: as 2b, no third FIX ticket', ['r.standing'],
+  { tier: 'LOW', ledger: TWO, findings: [F()], words: 'a Dispatch standing line' }, { next: 'checkpoint message', offers: 'a way out only' }, { never: NO_FIX });
+roundCase(fixWalk, 'case 9c: HIGH is never a standing start and the checkpoint applies to the asked and the manual start', ['old.highStanding', 'r.hold'],
+  { tier: 'HIGH', ledger: TWO, findings: [F()] }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+for (const [basis, answer] of [['manual'], ['asked', 'yes'], ['asked', 'no']]) {
+  roundCase(orderWalk, `case 10, ${basis}${answer ? ` ${answer}` : ''}: nothing before the decision, no ledger entry, no offer, no question`, ['r.hold', 'o4.two', 'o4.else'], { basis, answer, decisionMissing: true }, ['checkpoint message']);
+}
+roundCase(orderWalk, 'case 10, manual with the decision: the ticket, its entry and the record', ['o6'], { basis: 'manual' }, ['manual ticket', 'ledger entry', 'record: issued']);
+roundCase(orderWalk, 'order: the hold of PLAN REVIEW comes before the count and the ticket', ['o3'], { basis: 'manual', planHold: true }, ['PLAN REVIEW hold']);
+roundCase(orderWalk, 'case 10, asked yes: the question comes before the ticket, and no ledger entry before the answer', ['o5', 'o6'],
+  { basis: 'asked', answer: 'yes' }, ['offer', 'question: yes', 'ticket with a Dispatch line', 'ledger entry', 'record: issued']);
+roundCase(orderWalk, 'case 10, asked no: a manual ticket', ['o5'], { basis: 'asked', answer: 'no' }, ['offer', 'question: no', 'manual ticket', 'ledger entry', 'record: issued']);
+roundCase(orderWalk, 'order: a declined budget writes no ticket', ['o5'], { basis: 'asked', answer: 'yes', budget: 'no' }, ['budget question']);
+roundCase(fixWalk, 'K-7: a fourth round at STANDARD is refused on any words', ['old.standard', 'r.one'],
+  { tier: 'STANDARD', ledger: THREE, findings: [F()], words: 'a fourth at STANDARD' }, { next: 'no FIX ticket: only a change of the tier gives more rounds' }, { never: NO_FIX });
+roundCase(fixWalk, 'K-7: at HIGH a fourth round waits for its own decision', ['r.hold'], { tier: 'HIGH', ledger: THREE, findings: [F()] }, { next: 'checkpoint message', offers: 'one more FIX ticket or a way out' }, { never: NO_FIX });
+roundCase(fixWalk, 'K-7: at HIGH one decision gives the fourth round', ['old.high'], { tier: 'HIGH', ledger: THREE, findings: [F()], words: 'names the work' }, ticket(3, ['r6 F-01']), { holds: false });
+roundCase(fixWalk, 'K-7: "approve the next two" gives one round', ['f.broad'], { tier: 'HIGH', ledger: TWO, findings: [F()], words: 'approve the next two', used: 1 }, { next: 'checkpoint message' }, { never: NO_FIX });
+roundCase(fixWalk, 'K-7: one decision allows one FIX ticket', ['r.one', 'f.full'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words: 'names the work', used: 1 }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+roundCase(fixWalk, 'K-1: the check of the second round is finished first', ['r.finish'], { tier: 'STANDARD', ledger: TWO, findings: [F()], running: true }, { next: 'finish the check of the last round' }, { never: NO_FIX });
+
+// The one ticket of a review, and the record that a session keeps
+const ticketWalk = (f, has) => {
+  if (f.pendingFix && has('row.pending') && has('f.noSplit')) return ['wait: a FIX ticket of the stage is pending'];
+  const complete = f.reviews.filter(review => review.complete);
+  const shared = has('f.share') ? [complete.flatMap(review => review.names)] : complete.map(review => review.names);
+  return f.split && !(has('r.oneTicket') && has('f.noSplit')) ? complete.flatMap(review => review.names.map(name => [name])) : shared;
+};
+const r6 = { complete: true, names: ['r6 F-01', 'r6 F-02'] };
+const r8 = { complete: true, names: ['r8 F-01'] };
+roundCase(ticketWalk, 'point 11: two reviews taken in before the ticket share it, each under its own name', ['f.share'], { reviews: [r6, r8] }, [['r6 F-01', 'r6 F-02', 'r8 F-01']]);
+roundCase(ticketWalk, 'K-5: a review taken in later gets the next ticket', ['f.share'], { reviews: [r6, { ...r8, complete: false }] }, [['r6 F-01', 'r6 F-02']], { holds: false });
+roundCase(ticketWalk, 'K-5: one review is never split to stay under the count', ['r.oneTicket', 'f.noSplit'], { reviews: [r6], split: true }, [['r6 F-01', 'r6 F-02']], { holds: false });
+roundCase(ticketWalk, 'K-5: two FIX tickets of one stage are never pending together', ['row.pending', 'f.noSplit'], { reviews: [r6], pendingFix: true }, ['wait: a FIX ticket of the stage is pending']);
+const recordWalk = (f, has) => (has('r.record') && has('f.line') && (f.fact !== 'the owner\'s words' || (has('r.words') && has('f.full'))) ? `the record shows: ${f.fact}` : `not recorded: ${f.fact}`);
+for (const fact of ['each tag with its round', 'a ticket not taken up', 'a chain', 'the decision used or unused']) {
+  roundCase(recordWalk, `K-6: a resumed session finds ${fact}`, ['r.record', 'f.line'], { fact }, `the record shows: ${fact}`);
+}
+roundCase(recordWalk, "K-6: a resumed session finds the owner's words in full", ['r.words', 'f.full'], { fact: "the owner's words" }, "the record shows: the owner's words", { holds: false });
+roundCase(fixWalk, 'K-1: the message is sent also when no FIX ticket is planned', ['f.also', 'f.message'], { tier: 'STANDARD', ledger: TWO, findings: [F({ status: 'disputed' })] }, { next: 'checkpoint message', fix: [] }, { never: NO_FIX });
+
+// Section 3.5, the closed table of forms
+for (const words of NAMING) {
+  roundCase(fixWalk, `3.5 row 1: ${words} is one FIX ticket`, ['r.hold'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, ticket(2, ['r6 F-01']), { holds: false });
+}
+for (const words of BROAD) {
+  roundCase(fixWalk, `3.5 row 2: "${words}" is one decision and no second`, ['f.broad'], { tier: 'HIGH', ledger: THREE, findings: [F()], words, used: 1 }, { next: 'checkpoint message' }, { never: NO_FIX });
+}
+roundCase(fixWalk, '3.5 row 3: a change of the tier gives its rounds and keeps the count', ['f.tier'], { tier: 'HIGH', ledger: TWO, findings: [F()] }, { rounds: 2, next: 'checkpoint message' }, { holds: false });
+for (const words of BLANKET) {
+  roundCase(fixWalk, `3.5 row 4: "${words}" is not the decision`, ['r.standing'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+}
+for (const words of PERMISSION) {
+  roundCase(fixWalk, `3.5 row 5: ${words} is not the decision`, ['r.standing'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, { next: 'checkpoint message' }, { never: NO_FIX });
+}
+roundCase(orderWalk, '3.5 row 6: the decision is not the yes to the dispatch question', ['o5'], { basis: 'asked', answer: 'no' }, ['offer', 'question: no', 'manual ticket', 'ledger entry', 'record: issued']);
+for (const words of ['a reply to a notification', 'a verdict READY_WITH_CHANGES', "a builder's report"]) {
+  roundCase(fixWalk, `3.5 row 7: ${words} is information, not the decision`, ['r.hold'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, { next: 'checkpoint message' }, { never: NO_FIX });
+}
+roundCase(fixWalk, '3.5 row 8: silence gives nothing and the stage waits', ['r.hold'], { tier: 'STANDARD', ledger: TWO, findings: [F()] }, { next: 'checkpoint message' }, { never: NO_FIX });
+
+// K-5 and the names, with two reviews that both have an F-01
+const pair = [{ tag: 'r6', id: 'F-01' }, { tag: 'r8', id: 'F-01' }];
+roundCase(nameWalk, 'K-5: two reviews with an F-01 stay two names', ['f.names', 'f.noMerge'], { findings: pair }, ['r6 F-01', 'r8 F-01']);
+roundCase(askWalk, 'K-5: in the confirmation ticket the two are r6:F-01 and r8:F-01', ['p4'], { basis: 'same id' }, 'r<N>:<id>');
+const twoNames = [F({ name: 'r6 F-01', status: 'fixed' }), F({ name: 'r8 F-01', status: 'open' })];
+roundCase(intakeWalk, 'K-5: at intake one fixed and one open stay apart', ['f.names', 'f.taking'], { listed: ['r6 F-01', 'r8 F-01'], statuses: { 'r6 F-01': ['fixed'], 'r8 F-01': ['open'] } }, { next: 'route each finding', open: ['r8 F-01'] }, { holds: false });
+roundCase(fixWalk, 'K-5: only the open one goes into the next FIX ticket, by its full name', ['row.open', 'row.fixed'], { tier: 'STANDARD', ledger: ONE, findings: twoNames }, ticket(1, ['r8 F-01']));
+
+// K-9: one case for each routing row
+roundCase(fixWalk, 'K-9 row: a fixed finding is closed', ['row.fixed'], { tier: 'STANDARD', ledger: ONE, findings: [F({ status: 'fixed' })] }, { next: 'closure checks' });
+roundCase(fixWalk, 'K-9 row: an open finding is a failed fix and goes on under the count', ['row.open'], { tier: 'STANDARD', ledger: ONE, findings: [F()] }, ticket(1, ['r6 F-01']));
+roundCase(fixWalk, 'K-9 row: a disputed finding goes to the owner', ['row.disputed'], { tier: 'STANDARD', ledger: ONE, findings: [F({ status: 'disputed' })] }, { next: 'ask the owner', owner: ['r6 F-01'] });
+roundCase(fixWalk, 'K-9 row: a not-checked finding stays open and goes to the owner', ['row.unchecked'], { tier: 'STANDARD', ledger: ONE, findings: [F({ status: 'not_checked' })] }, { next: 'ask the owner', owner: ['r6 F-01'] });
+roundCase(fixWalk, 'K-9 row: a regression without the result before the fix has no established cause', ['row.nolabel'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW('regression:', { noResult: true })] }, { points: ['r8 F-02: MEDIUM, cause not established'] });
+roundCase(fixWalk, 'K-9 row: a new defect with no label is never recorded as inherited', ['row.nolabel'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW(undefined)] }, { points: ['r8 F-02: MEDIUM, cause not established'] });
+roundCase(fixWalk, 'K-9 row: a proposal goes to the owner and into no ticket', ['row.proposal'], { tier: 'STANDARD', ledger: ONE, findings: [NEW('proposal:', { proposal: true })] }, { next: 'ask the owner', fix: [] }, { never: NO_FIX });
+roundCase(fixWalk, 'K-9 row: a suspected concern is listed and gets no FIX', ['row.suspected', 'old.rule6'], { tier: 'STANDARD', ledger: ONE, findings: [NEW('regression:', { suspected: true })] }, { next: 'closure checks', fix: [] }, { never: NO_FIX });
+roundCase(fixWalk, 'K-10: an inherited in-scope HIGH goes to repair by DISPOSITION', ['row.inherited'], { tier: 'STANDARD', ledger: ONE, findings: [NEW('inherited:', { severity: 'HIGH' })] }, ticket(1, ['r8 F-02']));
+roundCase(closureWalk, 'K-10: and keeps the stage from closing until it is fixed', ['old.closure'], { open: [NEW('inherited:', { severity: 'HIGH' })] }, 'the stage cannot close');
+roundCase(fixWalk, 'K-10: a broken mandatory criterion is named first', ['f.first'], { tier: 'STANDARD', ledger: TWO, findings: [F({ severity: 'LOW', mandatory: true })] }, { first: ['r6 F-01'] });
+roundCase(fixWalk, 'K-10: a LOW that breaks a mandatory criterion is fixed despite deferral', ['old.rule2'], { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [F({ severity: 'LOW', mandatory: true })] }, ticket(1, ['r6 F-01']));
+roundCase(fixWalk, 'K-10: a deferred LOW stays deferred', ['old.rule5'], { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [F({ severity: 'LOW' })] }, { next: 'closure checks' });
+roundCase(intakeWalk, 'K-9 taking up: a report that lacks a listed entry is reworked and all stays open', ['f.taking'], { listed: ['r6 F-01', 'r6 F-02'], statuses: { 'r6 F-01': ['fixed'] } }, { next: 'rework note', open: ['r6 F-01', 'r6 F-02'] });
+roundCase(intakeWalk, 'K-9 taking up: two statuses for one entry block a dispatched process', ['f.taking'], { listed: ['r6 F-01'], statuses: { 'r6 F-01': ['fixed', 'open'] }, dispatched: true }, { next: 'blocked', open: ['r6 F-01'] });
+
+// K-11: what the ticket asks
+for (const [basis, rule, expected] of [
+  ['script', 'p1.run', 'run it at the fixed commit'], ['citations', 'p1.cite', 'read the cited text at the fixed commit'], ['script missing', 'p1.missing', 'not_checked'],
+  ['suspected', 'p1.suspected', 'one attempt'], ['the change', 'p2', 'read it'], ['neighbours', 'p3', 'check them; a causal reason for anything wider'],
+  ['new finding', 'p5', 'a new id and a label with the result before the fix'], ['further defects', 'p6', 'not looked for'], ['successor', 'p.successor', 'the same entries, commits and points'],
+]) roundCase(askWalk, `K-11: ${basis}`, [rule], { basis }, expected);
+
+// The load triggers: each event and the missing file
+for (const event of ['write a FIX ticket', 'write a CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send what is left', 'act after a session start in a stage with a FIX ticket']) {
+  roundCase(loadWalk, `load: ${event}`, ['r.load'], { event }, 'load it in full');
+  roundCase(loadWalk, `missing file: ${event}`, ['r.missing'], { event, missing: true }, 'pause: report it and ask the owner to restore it');
+}
+roundCase(loadWalk, 'load: a BUILD ticket loads nothing', ['r.noLoad'], { event: 'write a BUILD ticket' }, 'not loaded');
+for (const event of ['write a stage-close reply', 'give the START FRESH ORCHESTRATOR line again']) {
+  test(`v0.4.4 S3 stage close: ${event} loads stage-close.md first, and a missing file pauses it`, async () => {
+    const trigger = squash(MOVES.stageClose.trigger);
+    assert.ok(squash(await read(ROLE_TEXT.ORCHESTRATOR)).includes(trigger), 'role.md holds the trigger');
+    assert.ok(trigger.includes(event.replace('write a stage-close reply', 'before you write a stage-close reply')), event);
+    assert.ok(trigger.includes('If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no stage-close block and no such line from memory.'));
+  });
+}
+
+// K-12: the ceiling, with the sum one byte over
+test('v0.4.4 S3 K-12: SKILL.md plus role.md fits 110,925 bytes, and one byte more than the room does not', async () => {
+  const sum = Buffer.byteLength(await read(SKILL_ORCHESTRATOR)) + Buffer.byteLength(await read(ROLE_TEXT.ORCHESTRATOR));
+  const fits = extra => sum + extra <= 110925;
+  assert.ok(fits(0) && fits(110925 - sum));
+  assert.ok(!fits(110925 - sum + 1));
 });
