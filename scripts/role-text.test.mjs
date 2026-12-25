@@ -5597,3 +5597,24 @@ test('v0.4.4 S1 3.4 the sources: one row each of the table, and a line that is n
   ]) assert.equal(authorization({ project, brief, other }), result, `${project} | ${brief} | ${other}`);
   assert.equal(authorization({ project: readLowLine(config('Low findings: all')).value, brief: 'defer' }), 'conflict');
 });
+
+// ---- v0.4.4, S2: characterization of the three moves (readiness, branch, DIGEST paragraph), written before them and green on the base a607b1c ----
+// Read through orchestratorOriginalView, as the S1 rows are: after the move that function puts the moved text back, and these rows are not edited.
+const S2_RANGES = [
+  ['the body of EXECUTION READINESS', 'Record one consolidated inventory in the mailbox', 1288, '7aca02cd7b19cb717902be3a90527c3adc938e4c1500297a0daf70dddc101521',
+    'EXECUTION READINESS (before the first BUILD/FIX in an environment)\n', '\nSTAGE TICKET\n'],
+  ['BOOTSTRAP step 1b, whole', '1b. Branch. If PROJECT does not name', 1256, '98dc66b7744758d78bd869c7f607a7dc929a9af48b11d0c51fe95aefa1c0a66f',
+    '\n', '2. Establish a compact run sheet containing:\n'],
+  ['the DIGEST drafting paragraph', 'Drafting may be given to a REVIEWER/DIGEST session', 441, '751a1cfe3f92066f3b995a258ace8e59a19205780570707294edcb5fd5d8d761',
+    'RELEASE WRAP-UP (ROADMAP) / RUN WRAP-UP (DIRECTED)\n', 'ROADMAP: when the release'],
+];
+for (const [name, anchor, bytes, digest, before, after] of S2_RANGES) {
+  test(`v0.4.4 S2 move characterization: ${name}, as the base holds it, between the same neighbours`, async () => {
+    const text = await orchestratorOriginalView();
+    assert.equal(occurrences(text, anchor), 1, 'the anchor occurs once');
+    const slice = byteSlice(text, anchor, bytes);
+    assert.equal(slice.length, bytes, 'the slice is as long as recorded');
+    assert.equal(sha256(slice), digest);
+    assert.ok(text.includes(`${before}${slice}${after}`), 'the neighbours');
+  });
+}
