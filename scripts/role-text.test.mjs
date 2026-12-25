@@ -5931,3 +5931,15 @@ for (const [name, file, event, missing] of [
     assert.ok(trigger.includes(missing), missing);
   });
 }
+
+// ---- v0.4.4, S3: characterization of move H (the STAGE CLOSED block), written before it and green on the base a835765 ----
+// Read through orchestratorOriginalView, as the S2 rows are: after the move that function puts the moved text back, and this row is not edited.
+test('v0.4.4 S3 move characterization: the STAGE CLOSED block of SESSION HYGIENE item 2, as the base holds it, between the same neighbours', async () => {
+  const text = await orchestratorOriginalView();
+  const anchor = '     STAGE CLOSED: <stage> at <short HEAD>.';
+  assert.equal(occurrences(text, anchor), 1, 'the anchor occurs once');
+  const slice = byteSlice(text, anchor, 2468);
+  assert.equal(slice.length, 2468, 'the slice is as long as recorded');
+  assert.equal(sha256(slice), '159fcc4ee1bc3ec936e6605fea87e4b0d7d48f958f86ef8ffdd0753dd39fd474');
+  assert.ok(text.includes(`what you just verified; the closing reply contains no TICKET pointer.\n${slice}   Your answers are recorded by me in the handoff for the fresh orchestrator session. They are\n`), 'the neighbours');
+});
