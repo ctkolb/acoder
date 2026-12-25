@@ -15,19 +15,22 @@ When the run type is DIRECTED, read [the DIRECTED module](references/directed.md
 before preflight or intake. For ASK, resolve the run type first and load the module
 if DIRECTED is selected. For ROADMAP, do not load it.
 
-The protocol names eight more reference files, each loaded only by its event:
+The protocol names nine more reference files, each loaded only by its event:
 [branch](references/branch.md) before you propose a working branch;
 [container dispatch](references/container-dispatch.md) before you prepare, watch or
 reconcile a container run, or ask the question for or start a claude REVIEWER ticket;
 [execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX
 ticket of an environment, and again when it or the required checks change or a prerequisite was missing;
+[fix rounds](references/fix-rounds.md) before you write a FIX or a CONFIRM_FIX ticket, take up a
+CONFIRM_FIX report, send the owner what is left after a second fix, or act after a session start in a
+stage that has a FIX ticket;
 [provider filter](references/provider-filter.md) before you run the detection for a
 blocked review, resume a provider successor, accept a fallback report or continue after
 an owner answer about a block; [release close](references/release-close.md) before you
 compose the final message of a release or a run; [stage close](references/stage-close.md) before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again; [usage reading](references/usage-reading.md)
 before you write a usage reading or find nothing to record; [wrap-up](references/wrap-up.md)
 before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST
-report. "In full" above means the role protocol; read none of these eight before its event.
+report. "In full" above means the role protocol; read none of these nine before its event.
 
 Keep owner routing (manual by default; PROCESS DISPATCH and STANDING START only as the
 owner opts in), mailbox state, write boundaries and closure gates from

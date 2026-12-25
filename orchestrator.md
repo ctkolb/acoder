@@ -12,4 +12,4 @@ For a text-only client, paste the linked role protocol in full instead.
 For DIRECTED runs, also paste the linked DIRECTED module before the PROJECT block.
 When a trigger of the protocol names a reference file (container-dispatch.md,
 provider-filter.md, release-close.md, usage-reading.md, wrap-up.md, execution-readiness.md,
-branch.md or stage-close.md in the references folder), also paste that file in full at that moment.
+branch.md, stage-close.md or fix-rounds.md in the references folder), also paste that file in full at that moment.

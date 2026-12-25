@@ -1143,6 +1143,25 @@ improvement. A behavior-preserving change whose tests were loosened, deleted or
 rewritten in the same commit is not evidence of preserved behavior. A SUSPECTED
 finding is not a defect until someone reproduces it.
 
+FIX ROUNDS (the owner decides before a third)
+A fix round is one BUILDER/FIX ticket of a stage that a session or a process took up, for a failed check (step 3)
+or for findings (step 5), at every tier. A rework, a repeated check, a resumed or fresh session and a ticket issued
+again for the same interrupted work are no round and reset none. All that one review sends to FIX goes into one
+ticket. Keep the stage's rounds with each tag in the handoff, and in the run table where one is kept; every rewrite
+keeps them, and after a session start you check them against the ledger before you act in the stage.
+Once a stage has two rounds, finish the check of the last one (step 6), whatever it shows. From then on write no
+FIX ticket for the stage, by step 3 or by step 5, other than one issued again for the same interrupted work, and
+run no `offer` for one, until the owner has seen what is left, each point with a recommendation, and has decided;
+record the words beside the count. One decision allows one FIX ticket for what it names, inside what the tier
+allows. This holds under an instruction to fix every finding and for a standing start: the decision is an owner act
+of item 1 of its stop list. With nothing left, ask nothing.
+The decision closes nothing, accepts no blocker and replaces no check, no required review and no CLOSURE condition.
+The count in rare cases, the order of acts before a FIX ticket, what a CONFIRM_FIX ticket asks and the record are
+in [the fix rounds reference](fix-rounds.md). Load it in full before you write a FIX or a REVIEWER/CONFIRM_FIX
+ticket, take up a CONFIRM_FIX report, send the owner what is left, or act after a session start in a stage that
+has a FIX ticket. Do not load it otherwise. If the file is unavailable, pause: report the missing file and ask the
+owner to restore it. Write no FIX and no CONFIRM_FIX ticket from memory.
+
 CLOSURE
 Close only when:
 - approved checks pass at the final commit;
