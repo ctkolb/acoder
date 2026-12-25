@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const read = relative => readFile(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8');
 const squash = text => text.replace(/\s+/g, ' ');
 
-// v0.4.2, S2, B2 (r33), v0.4.4, S1 (usage, wrapUp) and v0.4.4, S2 (readiness, branch): seven reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
+// v0.4.2, S2, B2 (r33), v0.4.4, S1 (usage, wrapUp), S2 (readiness, branch) and S3 (stageClose): eight reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
 // readRef fails by an assertion when the file is missing; readIfThere gives '' for it, for a scan (a scan stays green until the file exists; N-1 asserts it).
 const REFS = {
   container: 'skills/acoder-orchestrator/references/container-dispatch.md',
@@ -17,6 +17,7 @@ const REFS = {
   wrapUp: 'skills/acoder-orchestrator/references/wrap-up.md',
   readiness: 'skills/acoder-orchestrator/references/execution-readiness.md',
   branch: 'skills/acoder-orchestrator/references/branch.md',
+  stageClose: 'skills/acoder-orchestrator/references/stage-close.md',
 };
 const readIfThere = relative => read(relative).catch(error => (error.code === 'ENOENT' ? '' : Promise.reject(error)));
 const readRef = async name => {
@@ -401,7 +402,7 @@ const PINS = [
     'but left no run record (CONTAINER DISPATCH step 5).',
     'Outcomes:',
   ].join('\n')],
-  ['H6', 'skills/acoder-orchestrator/references/role.md', [
+  ['H6', 'skills/acoder-orchestrator/references/stage-close.md', [
     'SESSIONS: <ticket, session id, actual model and effort> per ticket, and any difference from the planned model flagged, and for a dispatched process the model, effort and session id of its dispatch record, with the record\'s path',
   ].join('\n')],
   ['H1', 'skills/acoder-orchestrator/references/role.md', [
@@ -952,7 +953,7 @@ test('S5 A: no text of a role, a skill, the PROJECT block, the README or an exam
     BUILDER: [],
   };
   // B2 (r33): the three reference files are scanned like the role texts; only the original moved container body (step 2 to the end of the file) is exempt, and the header and every other file are scanned.
-  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []], [REFS.readiness, []], [REFS.branch, []]];
+  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []], [REFS.readiness, []], [REFS.branch, []], [REFS.stageClose, []]];
   const files = [...Object.entries(ROLE_TEXT).map(([role, file]) => [file, container[role]]), ...moved, ...SKILL_TEXT.map(file => [file, []]), ['project-block.md', [['\n  Container limits:', '\n  Reviewer models:']]], ['README.md', []]];
   const found = [];
   for (const [file, cuts] of files) {
@@ -1341,7 +1342,7 @@ test('S6: the STAGE TICKET header names Fallback of, Retry of and Follow-up of, 
 });
 
 test('S6: the run table and sessions lines of the stage close name the blocked attempt, the fallback and the follow-ups', async () => {
-  const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+  const text = squash(await readRef('stageClose'));
   assert.ok(text.includes('a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the reason of its ledger entry: `provider filter`, or the other cause that a standing start kept beside a provider block, with the block named beside it'));
   assert.ok(text.includes('the same tickets'));
 });
@@ -1419,7 +1420,7 @@ test('S7: item 1 of SESSION HYGIENE writes the usage reading before the handoff,
 });
 
 test('S7: the stage-close block has a USAGE READING line after SESSIONS', async () => {
-  const lines = (await read(ROLE_TEXT.ORCHESTRATOR)).split('\n');
+  const lines = (await readRef('stageClose')).split('\n');
   const sessions = lines.findIndex(line => line.startsWith('     SESSIONS: <ticket, session id'));
   assert.ok(sessions > 0);
   assert.equal(lines[sessions + 1], '     USAGE READING: <full absolute path of usage-<stage>.json, and `usage-reading: no problems`> | not written: <reason>');
@@ -4383,6 +4384,26 @@ const MOVES = {
     missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Propose no branch from memory.',
     noFallback: /Propose no branch from memory/,
   },
+  // v0.4.4, S3 (sheet r109 section 6, move H): the STAGE CLOSED block; the lead of item 2 and the paragraph after the block stay.
+  stageClose: {
+    file: REFS.stageClose,
+    header: ['STAGE CLOSED, the block of a stage-close reply (orchestrator reference)', "Companion to the orchestrator prompt's SESSION HYGIENE item 2, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      '   The block, with every field, is in [the stage close reference](stage-close.md). Load it in full before you',
+      '   write a stage-close reply or give the START FRESH ORCHESTRATOR line again (item 3). Do not load it otherwise. If',
+      '   the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no stage-close',
+      '   block and no such line from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no stage-close block and no such line from memory.',
+    noFallback: /Write no stage-close block and no such line from memory/,
+    // The seam takes the exact payload, once: the block as the base holds it, by length and digest, in the place of the one trigger.
+    restore: (text, move, body) => {
+      assert.equal(Buffer.byteLength(body), 2468, 'the file holds the block and no more');
+      assert.equal(sha256(body), '159fcc4ee1bc3ec936e6605fea87e4b0d7d48f958f86ef8ffdd0753dd39fd474', 'the block byte for byte');
+      assert.equal(occurrences(text, `${move.trigger}\n`), 1, 'one trigger');
+      return text.replace(`${move.trigger}\n`, () => body);
+    },
+  },
 };
 const WRAP_GATE = 'Nothing changes until the owner\napproves each group, and the builder applies the approved changes by ticket.';
 
@@ -4626,7 +4647,7 @@ test('B2 release-close.md: lines 1314 to 1335 of the base byte for byte (with th
 const SKILL_ORCHESTRATOR = 'skills/acoder-orchestrator/SKILL.md';
 // T4: one paragraph after the DIRECTED paragraph, before the owner-routing paragraph
 const T4 = [
-  'The protocol names seven more reference files, each loaded only by its event:',
+  'The protocol names eight more reference files, each loaded only by its event:',
   '[branch](references/branch.md) before you propose a working branch;',
   '[container dispatch](references/container-dispatch.md) before you prepare, watch or',
   'reconcile a container run, or ask the question for or start a claude REVIEWER ticket;',
@@ -4635,10 +4656,10 @@ const T4 = [
   '[provider filter](references/provider-filter.md) before you run the detection for a',
   'blocked review, resume a provider successor, accept a fallback report or continue after',
   'an owner answer about a block; [release close](references/release-close.md) before you',
-  'compose the final message of a release or a run; [usage reading](references/usage-reading.md)',
+  'compose the final message of a release or a run; [stage close](references/stage-close.md) before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again; [usage reading](references/usage-reading.md)',
   'before you write a usage reading or find nothing to record; [wrap-up](references/wrap-up.md)',
   'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST',
-  'report. "In full" above means the role protocol; read none of these seven before its event.',
+  'report. "In full" above means the role protocol; read none of these eight before its event.',
 ].join('\n');
 
 test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after the DIRECTED paragraph and before the owner-routing paragraph, and links each file', async () => {
@@ -4651,14 +4672,15 @@ test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after th
     'before you run the detection for a blocked review, resume a provider successor, accept a fallback report or continue after an owner answer about a block',
     'before you compose the final message of a release or a run', 'before you write a usage reading or find nothing to record', 'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST report',
     'before you propose a working branch', 'before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing',
-    'read none of these seven before its event']) assert.ok(t4.includes(phrase), phrase);
+    'read none of these eight before its event',
+    'before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again']) assert.ok(t4.includes(phrase), phrase);
 });
 
-test('B2 the text-only entry and the README name the seven reference files', async () => {
+test('B2 the text-only entry and the README name the eight reference files', async () => {
   const entry = squash(await read('orchestrator.md'));
-  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md, wrap-up.md, execution-readiness.md or branch.md in the references folder), also paste that file in full at that moment.'));
+  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md, wrap-up.md, execution-readiness.md, branch.md or stage-close.md in the references folder), also paste that file in full at that moment.'));
   const readme = squash(await read('README.md'));
-  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md`, `references/wrap-up.md`, `references/execution-readiness.md` and `references/branch.md`, is installed.'));
+  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md`, `references/wrap-up.md`, `references/execution-readiness.md`, `references/branch.md` and `references/stage-close.md`, is installed.'));
 });
 
 // ---- v0.4.2, S3 (r40): the five removals of duplicated rules (R-1 to R-5), as absence pins at each removal and presence pins at each place where the rule stays ----
