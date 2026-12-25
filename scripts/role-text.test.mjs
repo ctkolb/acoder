@@ -4631,7 +4631,7 @@ const T4 = [
   '[container dispatch](references/container-dispatch.md) before you prepare, watch or',
   'reconcile a container run, or ask the question for or start a claude REVIEWER ticket;',
   '[execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX',
-  'ticket of an environment, and again when it changes or a prerequisite was missing;',
+  'ticket of an environment, and again when it or the required checks change or a prerequisite was missing;',
   '[provider filter](references/provider-filter.md) before you run the detection for a',
   'blocked review, resume a provider successor, accept a fallback report or continue after',
   'an owner answer about a block; [release close](references/release-close.md) before you',
@@ -4650,7 +4650,7 @@ test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after th
   for (const phrase of ['each loaded only by its event', 'before you prepare, watch or reconcile a container run, or ask the question for or start a claude REVIEWER ticket',
     'before you run the detection for a blocked review, resume a provider successor, accept a fallback report or continue after an owner answer about a block',
     'before you compose the final message of a release or a run', 'before you write a usage reading or find nothing to record', 'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST report',
-    'before you propose a working branch', 'before the first executable BUILD or FIX ticket of an environment, and again when it changes or a prerequisite was missing',
+    'before you propose a working branch', 'before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing',
     'read none of these seven before its event']) assert.ok(t4.includes(phrase), phrase);
 });
 
@@ -5660,21 +5660,24 @@ for (const [name, anchor, bytes, digest, before, after] of S2_RANGES) {
 const PLAN_REVIEW_LINES = [
   'PLAN REVIEW (one round per sheet; a round approves nothing)',
   'A sheet that BOOTSTRAP step 4 or the HIGH tier sends to contract review gets one round: one REVIEWER/SPEC ticket, or',
-  "two for reviewers that do not read each other, both named in the handoff with the sheet's revision before the first",
+  "two for reviewers that do not read each other, each named in the handoff with the sheet's revision before the first",
   'is issued; issue them as MAILBOX allows. The round ends at the last intake. A rework, a ticket issued again and a',
   'provider successor stay in it. A revised or narrowed sheet is the same sheet. Only the owner authorizes another',
-  'round, once, in words that name the sheet; keep them in the handoff. After intake (BUILD LOOP 4b) class each',
+  'round, once, in words that name the sheet. For one ticket as for two, every rewrite of the handoff keeps the round:',
+  'each ticket tag, which replaced which, each accepted report, the classes, the P answers and the words for another',
+  "round, marked used when that round's first ticket is issued. After a report's intake (BUILD LOOP 4b, not its",
+  'reproduction rule: a plan finding needs no script and is disputed only when someone disputes it) class each',
   'finding by ticket tag and id, merging none, P first:',
   'P. A new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security',
   '   boundary, and whatever is not R: the owner decides each by id, and only a recorded acceptance enters a contract.',
   'R. A correction that an approved obligation, cited exactly, settles and nobody disputes: a required correction of',
   '   the BUILD ticket with a named check, and an attack of the code review. No new sheet and no new round for it.',
   'Write no BUILD ticket for the sheet while its round is open or a P has no recorded answer, nor while it holds a',
-  "consequential contract that no round has read (an accepted P, a revision): only the owner's narrowing to what was",
-  "read, a round or parking ends that. At HIGH tier the BUILD ticket also waits for the owner's approval of that",
-  'revision with its classes. A STANDARD Plan-first BUILD ticket names the STOP condition "the sheet holds a new',
-  'consequential contract"; its round precedes code. The cap replaces no approval, no required review and no CLOSURE',
-  'condition.',
+  'consequential contract that no round has read (an accepted P, a revision), nor a FIX ticket for such a contract that',
+  "the owner accepts from a code review: only the owner's narrowing to what was read, a round or parking ends that. At",
+  "HIGH tier the BUILD ticket also waits for the owner's approval of that revision with its classes. A STANDARD",
+  'Plan-first BUILD ticket names the STOP condition "the sheet holds a new consequential contract"; its round precedes',
+  'code. The cap replaces no approval, no required review and no CLOSURE condition.',
 ];
 const PLAN_REVIEW = PLAN_REVIEW_LINES.join('\n');
 const STEP4_OLD = '   consequential contract. Reuse that review until the contract materially\n   changes. For LOW work, combine contract assessment with the code review.';
@@ -5683,20 +5686,23 @@ const STEP4_NEW = '   consequential contract: one round per sheet, and the owner
 const PLAN_RULES = {
   step4: 'For STANDARD or HIGH work, obtain REVIEWER/SPEC before implementing a new consequential contract: one round per sheet, and the owner decides what follows a material change (PLAN REVIEW).',
   low: 'For LOW work, combine contract assessment with the code review.',
-  one: "A sheet that BOOTSTRAP step 4 or the HIGH tier sends to contract review gets one round: one REVIEWER/SPEC ticket, or two for reviewers that do not read each other, both named in the handoff with the sheet's revision before the first is issued;",
+  one: "A sheet that BOOTSTRAP step 4 or the HIGH tier sends to contract review gets one round: one REVIEWER/SPEC ticket, or two for reviewers that do not read each other, each named in the handoff with the sheet's revision before the first is issued;",
   mailbox: 'issue them as MAILBOX allows.',
   ends: 'The round ends at the last intake.',
   attempts: 'A rework, a ticket issued again and a provider successor stay in it.',
   same: 'A revised or narrowed sheet is the same sheet.',
-  owner: 'Only the owner authorizes another round, once, in words that name the sheet;',
-  keep: 'keep them in the handoff.',
-  classes: 'After intake (BUILD LOOP 4b) class each finding by ticket tag and id, merging none, P first:',
+  owner: 'Only the owner authorizes another round, once, in words that name the sheet.',
+  record: 'For one ticket as for two, every rewrite of the handoff keeps the round: each ticket tag, which replaced which, each accepted report, the classes, the P answers and the words for another round,',
+  used: "marked used when that round's first ticket is issued.",
+  noScript: "After a report's intake (BUILD LOOP 4b, not its reproduction rule: a plan finding needs no script and is disputed only when someone disputes it)",
+  classes: 'class each finding by ticket tag and id, merging none, P first:',
   p: 'P. A new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security boundary, and whatever is not R: the owner decides each by id, and only a recorded acceptance enters a contract.',
   r: 'R. A correction that an approved obligation, cited exactly, settles and nobody disputes: a required correction of the BUILD ticket with a named check, and an attack of the code review.',
   noRound: 'No new sheet and no new round for it.',
   holdOpen: 'Write no BUILD ticket for the sheet while its round is open',
   holdP: 'or a P has no recorded answer,',
   unread: 'nor while it holds a consequential contract that no round has read (an accepted P, a revision)',
+  fixHold: 'nor a FIX ticket for such a contract that the owner accepts from a code review:',
   exits: "only the owner's narrowing to what was read, a round or parking ends that.",
   high: "At HIGH tier the BUILD ticket also waits for the owner's approval of that revision with its classes.",
   planFirst: 'A STANDARD Plan-first BUILD ticket names the STOP condition "the sheet holds a new consequential contract";',
@@ -5730,10 +5736,12 @@ test('v0.4.4 S2 T-3: step 4 has its new lines, and no orchestrator text asks to 
 // sentence changes the next action that a fixture states, and does not only fail a text comparison.
 const CHANGE_KINDS = ['newRequirement', 'designChange', 'scope', 'tier', 'gate', 'writeBoundary', 'securityBoundary'];
 const changes = f => CHANGE_KINDS.some(kind => f[kind]);
-const settled = f => f.source === 'settles' && !f.disputed;
+// BUILD LOOP 4b marks a CRITICAL or HIGH finding disputed when no script shows it; the section takes that rule out for a plan finding
+const scriptDispute = (f, has) => f.script === 'none' && ['CRITICAL', 'HIGH'].includes(f.severity) && !has('noScript');
+const settled = (f, has) => f.source === 'settles' && !f.disputed && !scriptDispute(f, has);
 const classOf = (f, has) => {
   if (has('classes') && has('p') && changes(f)) return 'P'; // P first
-  if (has('r') && settled(f)) return 'R';
+  if (has('r') && settled(f, has)) return 'R';
   return has('p') ? 'P' : 'unclassed';
 };
 const buildStep = (s, has) => {
@@ -5769,7 +5777,7 @@ const roundStep = (s, has) => {
   if (['revised sheet', 'narrowed sheet', 'renamed sheet'].includes(s.ask)) return has('same') ? NOT_WRITTEN : 'write it: a new sheet has its round';
   if (s.ask === 'fresh session') return has('one') ? NOT_WRITTEN : 'write it: nothing records the round';
   if (!has('owner')) return 'another round';
-  const used = Boolean(s.used) && (!s.freshSession || has('keep'));
+  const used = Boolean(s.used) && (!s.freshSession || (has('record') && has('used')));
   return s.words === 'another round for the S2 sheet' && !used ? 'another round, once' : NOT_WRITTEN;
 };
 const STOPS = 'the builder stops after the sheet; the round; code by a new BUILD ticket';
@@ -5777,6 +5785,16 @@ const planFirstStep = (s, has) => {
   if (s.tier === 'LOW') return has('low') ? 'goes on: assessed with the code review' : STOPS;
   if (s.newContract && has('planFirst')) return has('precedes') ? STOPS : 'the builder stops after the sheet';
   return 'goes on into code';
+};
+// What a session that resumes can tell from the handoff: a fact of the round is there only when the section asks for it
+const resumeStep = (s, has) => (has(s.fact === 'used' ? 'used' : 'record') ? `the handoff shows: ${s.fact}` : `not recorded: ${s.fact}`);
+// An accepted change of a code review: the FIX ticket for it is held as a BUILD ticket is
+const fixStep = (s, has) => {
+  if (!(s.accepted && s.newContract && has('fixHold'))) return 'FIX ticket';
+  if (s.exit === 'parked') return 'parked: no FIX ticket';
+  const ended = has('exits') ? ['narrowed', 'round'].includes(s.exit) : Boolean(s.exit);
+  if (!ended) return UNREAD.next;
+  return s.exit === 'round' ? "another round, by the owner's words" : 'FIX ticket';
 };
 const capStep = (s, has) => (has('cap') ? `still required: ${s.asked}` : `replaced by the round: ${s.asked}`);
 
@@ -5852,7 +5870,7 @@ fixture(buildStep, 'r98 F-02: parking ends it with no BUILD ticket', ['exits'], 
 fixture(buildStep, 'r98 F-02: an accepted P that adds a contract holds the ticket', ['unread'], { findings: [proposal({ answer: 'accepted', addsContract: true })] }, UNREAD);
 fixture(buildStep, 'r98 F-03: an open finding of the second report of a pair is classed', ['p', 'holdP'], { reports: ['accepted', 'accepted'], findings: [proposal({ tag: 'r99' })] }, ask('r99 F1'));
 fixture(roundStep, 'r99 F2: a fresh session after a clean round finds it in the handoff and starts none', ['one'], { ask: 'fresh session' }, NOT_WRITTEN);
-fixture(roundStep, "r99 F2: a fresh session finds the owner's words used", ['keep'], { words: 'another round for the S2 sheet', used: true, freshSession: true }, NOT_WRITTEN);
+fixture(roundStep, "r99 F2: a fresh session finds the owner's words used", ['record', 'used'], { words: 'another round for the S2 sheet', used: true, freshSession: true }, NOT_WRITTEN);
 fixture(buildStep, 'r98 F-05: a finding that cites D8 to lower the ceiling moves a gate and is P', ['p'], { findings: [finding({ gate: true })] }, ask('r98 F1'));
 fixture(buildStep, 'r98 F-05: a disputed MEDIUM correction holds the BUILD ticket', ['holdP'], { findings: [finding({ disputed: true })] }, ask('r98 F1'));
 for (const answer of ['accepted', 'declined', 'corrections named', 'narrowed', 'round']) {
@@ -5866,6 +5884,35 @@ fixture(buildStep, 'r98 F-08: two incompatible corrections of one place are both
 for (const asked of ['the approval of the plan', 'the code review of the stage', 'a CLOSURE condition']) {
   fixture(capStep, `J-8: a clean round does not replace ${asked}`, ['cap'], { asked }, `still required: ${asked}`);
 }
+
+// r102 F-1, r103 F-4: the record of a round, for one ticket as for two
+for (const fact of ['each ticket tag', 'which replaced which', 'each accepted report', 'the classes', 'the P answers']) {
+  fixture(resumeStep, `r102 F-1, r103 F-4: a resumed session finds ${fact}`, ['record'], { fact }, `the handoff shows: ${fact}`);
+}
+fixture(resumeStep, 'r102 F-1: a resumed session finds whether the one extra round was used', ['used'], { fact: 'used' }, 'the handoff shows: used');
+
+// r102 F-3: a plan finding is classed after intake, with no reproduction script
+for (const severity of ['CRITICAL', 'HIGH']) {
+  fixture(buildStep, `r102 F-3: a ${severity} contract finding with no script, settled and undisputed, is R`, ['noScript', 'r'], { tier: 'STANDARD', findings: [finding({ severity, script: 'none' })] }, build(['r98 F1']));
+}
+fixture(buildStep, 'r102 F-3: a finding with no script that someone disputes is P', ['p', 'holdP'], { findings: [finding({ severity: 'HIGH', script: 'none', disputed: true })] }, ask('r98 F1'));
+
+// r103 F-1 (the owner's decision): the hold covers a FIX ticket
+const changed = { accepted: true, newContract: true };
+fixture(fixStep, 'r103 F-1: an accepted change of a code review that no round has read holds the FIX ticket', ['fixHold'], changed, UNREAD.next);
+fixture(fixStep, 'r103 F-1: an approval does not end the hold of the FIX ticket', ['fixHold', 'exits'], { ...changed, exit: 'an approval' }, UNREAD.next);
+fixture(fixStep, 'r103 F-1: narrowing to what was read ends it', ['exits'], { ...changed, exit: 'narrowed' }, 'FIX ticket', { holds: false });
+fixture(fixStep, "r103 F-1: the owner's round ends it by reading the contract", ['exits'], { ...changed, exit: 'round' }, "another round, by the owner's words", { holds: false });
+fixture(fixStep, 'r103 F-1: parking writes no FIX ticket', ['fixHold'], { ...changed, exit: 'parked' }, 'parked: no FIX ticket');
+fixture(fixStep, 'r103 F-1: a fix that changes no contract is not held', ['fixHold'], { accepted: true, newContract: false }, 'FIX ticket', { holds: false });
+
+// r102 F-2, r103 F-3: SKILL.md names the event of the role text
+test('v0.4.4 S2 trigger: SKILL.md and role.md both load execution-readiness.md again when the required checks change', async () => {
+  const skill = squash(await read(SKILL_ORCHESTRATOR));
+  const entry = skill.slice(skill.indexOf('[execution readiness]'), skill.indexOf('[provider filter]'));
+  assert.ok(entry.includes('again when it or the required checks change'), entry);
+  assert.ok(squash(MOVES.readiness.trigger).includes('again when the environment or the required checks change'));
+});
 
 // r98 F-09 and r99 F8: each path that needs a moved text is an event of its trigger, and a missing file stops that path
 for (const [name, file, event, missing] of [
