@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const read = relative => readFile(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8');
 const squash = text => text.replace(/\s+/g, ' ');
 
-// v0.4.2, S2, B2 (r33), and v0.4.4, S1 (usage, wrapUp): five reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
+// v0.4.2, S2, B2 (r33), v0.4.4, S1 (usage, wrapUp) and v0.4.4, S2 (readiness, branch): seven reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
 // readRef fails by an assertion when the file is missing; readIfThere gives '' for it, for a scan (a scan stays green until the file exists; N-1 asserts it).
 const REFS = {
   container: 'skills/acoder-orchestrator/references/container-dispatch.md',
@@ -15,6 +15,8 @@ const REFS = {
   close: 'skills/acoder-orchestrator/references/release-close.md',
   usage: 'skills/acoder-orchestrator/references/usage-reading.md',
   wrapUp: 'skills/acoder-orchestrator/references/wrap-up.md',
+  readiness: 'skills/acoder-orchestrator/references/execution-readiness.md',
+  branch: 'skills/acoder-orchestrator/references/branch.md',
 };
 const readIfThere = relative => read(relative).catch(error => (error.code === 'ENOENT' ? '' : Promise.reject(error)));
 const readRef = async name => {
@@ -950,7 +952,7 @@ test('S5 A: no text of a role, a skill, the PROJECT block, the README or an exam
     BUILDER: [],
   };
   // B2 (r33): the three reference files are scanned like the role texts; only the original moved container body (step 2 to the end of the file) is exempt, and the header and every other file are scanned.
-  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []]];
+  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []], [REFS.readiness, []], [REFS.branch, []]];
   const files = [...Object.entries(ROLE_TEXT).map(([role, file]) => [file, container[role]]), ...moved, ...SKILL_TEXT.map(file => [file, []]), ['project-block.md', [['\n  Container limits:', '\n  Reviewer models:']]], ['README.md', []]];
   const found = [];
   for (const [file, cuts] of files) {
@@ -4337,19 +4339,49 @@ const MOVES = {
     file: REFS.wrapUp,
     header: ['RELEASE WRAP-UP / RUN WRAP-UP, the decision review and the run summary (orchestrator reference)', "Companion to the orchestrator prompt's RELEASE WRAP-UP section, which says when this file is loaded.", HEADER_COMMON],
     trigger: [
-      'What you write when the stages are closed (ROADMAP: the decision review; DIRECTED: the run summary) is in',
-      '[the wrap-up reference](wrap-up.md). Load it in full before you write either. Do not load it otherwise. If the file',
+      'What you write when the stages are closed (ROADMAP: the decision review; DIRECTED: the run summary), and how a',
+      'REVIEWER/DIGEST session may draft it, is in [the wrap-up reference](wrap-up.md). Load it in full before you write',
+      'either, write a DIGEST ticket or take up a DIGEST report. Do not load it otherwise. If the file',
       'is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from',
-      'memory. Nothing changes until the owner',
+      'memory, and present no DIGEST draft. Nothing changes until the owner',
       'approves each group, and the builder applies the approved changes by ticket.',
     ].join('\n'),
-    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from memory.',
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from memory, and present no DIGEST draft.',
     noFallback: /Write no review and no summary from memory/,
     restore: (text, move, body) => {
       const seam = 'leaves a one-line pointer in place.';
       assert.equal(occurrences(body, `${seam}\n`), 1, 'the seam of the gate sentence occurs once');
-      return text.replace(`${move.trigger}\n`, () => body.replace(`${seam}\n`, () => `${seam} ${WRAP_GATE}\n`));
+      // v0.4.4, S2: the DIGEST paragraph stands first in the file, a blank line before ROADMAP; the original had no blank line
+      const digest = 'rules below do not change.\n';
+      assert.equal(occurrences(body, `${digest}\nROADMAP:`), 1, 'the seam of the DIGEST paragraph occurs once');
+      return text.replace(`${move.trigger}\n`, () => body.replace(`${digest}\nROADMAP:`, () => `${digest}ROADMAP:`).replace(`${seam}\n`, () => `${seam} ${WRAP_GATE}\n`));
     },
+  },
+  // v0.4.4, S2 (sheet r100, moves A and B): the body of EXECUTION READINESS and the choosing part of BOOTSTRAP step 1b; the heading and the sentences on the owner's yes stay.
+  readiness: {
+    file: REFS.readiness,
+    header: ['EXECUTION READINESS, the inventory (orchestrator reference)', "Companion to the orchestrator prompt's EXECUTION READINESS section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      'The inventory, what it checks and how a missing item is classed are in',
+      '[the execution readiness reference](execution-readiness.md). Load it in full before you issue the first executable',
+      'BUILD or FIX ticket for an environment, and again when the environment or the required checks change or you issue a',
+      'ticket again after a missing prerequisite. Do not load it otherwise. If the file is unavailable, pause: report the',
+      'missing file and ask the owner to restore it. Write no inventory and issue no BUILD or FIX ticket from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no inventory and issue no BUILD or FIX ticket from memory.',
+    noFallback: /Write no inventory and issue no BUILD or FIX ticket from memory/,
+  },
+  branch: {
+    file: REFS.branch,
+    header: ['BOOTSTRAP step 1b, the proposal of a working branch (orchestrator reference)', "Companion to the orchestrator prompt's BOOTSTRAP section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      '1b. Branch. If PROJECT does not name the working branch, propose one as',
+      "   [the branch reference](branch.md) says, and wait for the owner's reply. Load it in full before you propose a",
+      '   branch. Do not load it otherwise. If the file is unavailable, pause: report the missing file and ask the owner to',
+      '   restore it. Propose no branch from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Propose no branch from memory.',
+    noFallback: /Propose no branch from memory/,
   },
 };
 const WRAP_GATE = 'Nothing changes until the owner\napproves each group, and the builder applies the approved changes by ticket.';
@@ -4593,16 +4625,19 @@ test('B2 release-close.md: lines 1314 to 1335 of the base byte for byte (with th
 const SKILL_ORCHESTRATOR = 'skills/acoder-orchestrator/SKILL.md';
 // T4: one paragraph after the DIRECTED paragraph, before the owner-routing paragraph
 const T4 = [
-  'The protocol names five more reference files, each loaded only by its event:',
+  'The protocol names seven more reference files, each loaded only by its event:',
+  '[branch](references/branch.md) before you propose a working branch;',
   '[container dispatch](references/container-dispatch.md) before you prepare, watch or',
   'reconcile a container run, or ask the question for or start a claude REVIEWER ticket;',
+  '[execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX',
+  'ticket of an environment, and again when it changes or a prerequisite was missing;',
   '[provider filter](references/provider-filter.md) before you run the detection for a',
   'blocked review, resume a provider successor, accept a fallback report or continue after',
   'an owner answer about a block; [release close](references/release-close.md) before you',
   'compose the final message of a release or a run; [usage reading](references/usage-reading.md)',
   'before you write a usage reading or find nothing to record; [wrap-up](references/wrap-up.md)',
-  'before you write a decision review or a run summary. "In full" above means the role',
-  'protocol; read none of these five before its event.',
+  'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST',
+  'report. "In full" above means the role protocol; read none of these seven before its event.',
 ].join('\n');
 
 test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after the DIRECTED paragraph and before the owner-routing paragraph, and links each file', async () => {
@@ -4613,15 +4648,16 @@ test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after th
   const t4 = squash(T4);
   for (const phrase of ['each loaded only by its event', 'before you prepare, watch or reconcile a container run, or ask the question for or start a claude REVIEWER ticket',
     'before you run the detection for a blocked review, resume a provider successor, accept a fallback report or continue after an owner answer about a block',
-    'before you compose the final message of a release or a run', 'before you write a usage reading or find nothing to record', 'before you write a decision review or a run summary',
-    'read none of these five before its event']) assert.ok(t4.includes(phrase), phrase);
+    'before you compose the final message of a release or a run', 'before you write a usage reading or find nothing to record', 'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST report',
+    'before you propose a working branch', 'before the first executable BUILD or FIX ticket of an environment, and again when it changes or a prerequisite was missing',
+    'read none of these seven before its event']) assert.ok(t4.includes(phrase), phrase);
 });
 
-test('B2 the text-only entry and the README name the five reference files', async () => {
+test('B2 the text-only entry and the README name the seven reference files', async () => {
   const entry = squash(await read('orchestrator.md'));
-  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md or wrap-up.md in the references folder), also paste that file in full at that moment.'));
+  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md, wrap-up.md, execution-readiness.md or branch.md in the references folder), also paste that file in full at that moment.'));
   const readme = squash(await read('README.md'));
-  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md` and `references/wrap-up.md`, is installed.'));
+  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md`, `references/wrap-up.md`, `references/execution-readiness.md` and `references/branch.md`, is installed.'));
 });
 
 // ---- v0.4.2, S3 (r40): the five removals of duplicated rules (R-1 to R-5), as absence pins at each removal and presence pins at each place where the rule stays ----

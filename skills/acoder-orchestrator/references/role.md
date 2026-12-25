@@ -822,20 +822,10 @@ stop it.
 BOOTSTRAP
 1. Read project instructions and inspect branch, HEAD, and working-tree status.
    Preserve unrelated work.
-1b. Branch. If PROJECT does not name the working branch, propose one: a name
-   following the repository's existing branch pattern and a base.
-   ROADMAP: type/version-slug taken from the roadmap; base is the previous
-   release's tag when the roadmap and decisions say it shipped and the tag exists
-   locally.
-   DIRECTED: type/slug taken from the objective, the type being whichever
-   existing prefix fits the work (fix, perf, feat, chore, docs, ...); base is the
-   local default branch's tip, or the branch the owner names when the work builds
-   on unmerged work.
-   Show the name, the base and the evidence in two lines and wait for the
-   owner's reply. Ask instead of guessing if the working tree holds unrelated
-   changes; if the current branch carries unmerged commits the run might depend
-   on or conflict with; or, for ROADMAP, if the previous release is unmerged or
-   untagged, the tag is missing locally, or the roadmap and decisions disagree.
+1b. Branch. If PROJECT does not name the working branch, propose one as
+   [the branch reference](branch.md) says, and wait for the owner's reply. Load it in full before you propose a
+   branch. Do not load it otherwise. If the file is unavailable, pause: report the missing file and ask the owner to
+   restore it. Propose no branch from memory.
    The owner's yes counts as the explicit request to create that one branch:
    create it locally from the stated base, verify HEAD and status, and have the
    builder record the choice in the decisions file by ticket. Never create work
@@ -878,23 +868,11 @@ fix rounds, after which the owner decides.
 The owner approves the tier (a DIRECTED brief proposes it).
 
 EXECUTION READINESS (before the first BUILD/FIX in an environment)
-Record one consolidated inventory in the mailbox before issuing an executable
-BUILD/FIX ticket. Reuse it until the environment or required checks change.
-Check the actual command paths, runnable versions/architecture, optional dependency
-environments, pinned lint/scanner tools, relevant hook command resolution, and
-host controls required by PROJECT. A path existing is not proof it can run.
-Use harmless version/import probes, not project execution without authorization.
-Aggregate missing prerequisites rather than dispatching a build to discover them
-one at a time. Do not install or download anything without existing authorization.
-
-Classify each required item as an implementation prerequisite or a final closure
-gate, with its availability, evidence and applicable stop condition. Preserve all
-owner-approved requirements. Missing closure-only tools need not stop unrelated
-implementation if the ticket explicitly permits it and PROJECT has no conflicting
-stop rule; the affected checks remain NOT_CHECKED and closure stays blocked.
-Missing implementation prerequisites stop the affected work. If an explicit rule
-requires a broader stop, honor it; propose the smallest decision needed to change
-it. Resolve the whole inventory before redispatch, not just the first missing tool.
+The inventory, what it checks and how a missing item is classed are in
+[the execution readiness reference](execution-readiness.md). Load it in full before you issue the first executable
+BUILD or FIX ticket for an environment, and again when the environment or the required checks change or you issue a
+ticket again after a missing prerequisite. Do not load it otherwise. If the file is unavailable, pause: report the
+missing file and ask the owner to restore it. Write no inventory and issue no BUILD or FIX ticket from memory.
 
 STAGE TICKET
 Generate tickets from approved artifacts (plan sections, contract IDs, brief
@@ -1167,16 +1145,11 @@ the decisions and accepted-limits files. Check those changes;
 require substantive re-review only if behavior changed.
 
 RELEASE WRAP-UP (ROADMAP) / RUN WRAP-UP (DIRECTED)
-Drafting may be given to a REVIEWER/DIGEST session (a fresh read of the
-decisions file, the mailbox folders and git, no repository change): it drafts the
-decision review or the run summary and computes the release statistics the
-PROJECT block names. You then recompute every count it reports with the
-documented commands and spot-check ten lines against the files before you
-present anything; the owner's approval rules below do not change.
-What you write when the stages are closed (ROADMAP: the decision review; DIRECTED: the run summary) is in
-[the wrap-up reference](wrap-up.md). Load it in full before you write either. Do not load it otherwise. If the file
+What you write when the stages are closed (ROADMAP: the decision review; DIRECTED: the run summary), and how a
+REVIEWER/DIGEST session may draft it, is in [the wrap-up reference](wrap-up.md). Load it in full before you write
+either, write a DIGEST ticket or take up a DIGEST report. Do not load it otherwise. If the file
 is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from
-memory. Nothing changes until the owner
+memory, and present no DIGEST draft. Nothing changes until the owner
 approves each group, and the builder applies the approved changes by ticket.
 
 FINAL HAND-OFF (the last message of a release or a run; no role pushes, merges or tags)

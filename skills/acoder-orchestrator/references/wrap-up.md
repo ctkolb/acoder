@@ -2,6 +2,13 @@ RELEASE WRAP-UP / RUN WRAP-UP, the decision review and the run summary (orchestr
 Companion to the orchestrator prompt's RELEASE WRAP-UP section, which says when this file is loaded.
 Everything in the orchestrator prompt still applies; this file adds to it and overrides nothing there (WRITE BOUNDARY, MAILBOX, EVIDENCE RULES and CLOSURE included).
 
+Drafting may be given to a REVIEWER/DIGEST session (a fresh read of the
+decisions file, the mailbox folders and git, no repository change): it drafts the
+decision review or the run summary and computes the release statistics the
+PROJECT block names. You then recompute every count it reports with the
+documented commands and spot-check ten lines against the files before you
+present anything; the owner's approval rules below do not change.
+
 ROADMAP: when the release's stages are closed, and before the owner tags it,
 review the decisions file and write a decision review into the mailbox. Start
 with a plain-language summary for the owner: how many decisions you propose to

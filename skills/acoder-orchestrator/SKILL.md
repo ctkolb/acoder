@@ -15,16 +15,19 @@ When the run type is DIRECTED, read [the DIRECTED module](references/directed.md
 before preflight or intake. For ASK, resolve the run type first and load the module
 if DIRECTED is selected. For ROADMAP, do not load it.
 
-The protocol names five more reference files, each loaded only by its event:
+The protocol names seven more reference files, each loaded only by its event:
+[branch](references/branch.md) before you propose a working branch;
 [container dispatch](references/container-dispatch.md) before you prepare, watch or
 reconcile a container run, or ask the question for or start a claude REVIEWER ticket;
+[execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX
+ticket of an environment, and again when it changes or a prerequisite was missing;
 [provider filter](references/provider-filter.md) before you run the detection for a
 blocked review, resume a provider successor, accept a fallback report or continue after
 an owner answer about a block; [release close](references/release-close.md) before you
 compose the final message of a release or a run; [usage reading](references/usage-reading.md)
 before you write a usage reading or find nothing to record; [wrap-up](references/wrap-up.md)
-before you write a decision review or a run summary. "In full" above means the role
-protocol; read none of these five before its event.
+before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST
+report. "In full" above means the role protocol; read none of these seven before its event.
 
 Keep owner routing (manual by default; PROCESS DISPATCH and STANDING START only as the
 owner opts in), mailbox state, write boundaries and closure gates from
