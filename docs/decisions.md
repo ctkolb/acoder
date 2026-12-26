@@ -1596,3 +1596,13 @@ Record of the dispositions of the S4 reviews.
 4. The advisory items of the S4 reviews are not accepted.
 
 Amends or supersedes: none.
+
+## D-114 (2026-12-26): the v0.4.4 document tests stop at D-113
+
+Decision (owner, 2026-12-26, "yes"): the two tests of the v0.4.4 release notes and hand-over note that compared those documents with the latest entry of this file compare them with D-113, the last decision of v0.4.4.
+
+Why: the documents of a released version do not change when a later decision is added, so both tests failed on the next entry.
+
+The pin change is that one fixed number and the names of the two tests, and no other. The change was made without a separate builder or reviewer session, with the owner's approval.
+
+Amends or supersedes: none.
