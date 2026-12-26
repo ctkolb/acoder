@@ -6680,3 +6680,214 @@ test('v0.4.4 S3 K-12: SKILL.md plus role.md fits 110,925 bytes, and one byte mor
   assert.ok(fits(0) && fits(110925 - sum));
   assert.ok(!fits(110925 - sum + 1));
 });
+
+// ---- v0.4.4, S4 (#69, #63, #70; D-112): the reviewer and builder texts ----
+const s4Reviewer = async () => read(ROLE_TEXT.REVIEWER);
+const s4Builder = async () => read(ROLE_TEXT.BUILDER);
+const s4Once = (text, phrases, where) => {
+  const flat = squash(text);
+  for (const phrase of phrases) assert.equal(occurrences(flat, phrase), 1, `${where} says once: ${phrase}`);
+};
+const s4Scale = async () => section(await s4Reviewer(), '\nSEVERITY, ADVISORY ITEMS AND VERDICT\n', '\nMODE: SPEC\n');
+
+test('v0.4.4 S4 R: the section SEVERITY, ADVISORY ITEMS AND VERDICT stands once, after PACING and before MODE: SPEC', async () => {
+  const text = await s4Reviewer();
+  assert.equal(occurrences(text, '\nSEVERITY, ADVISORY ITEMS AND VERDICT\n'), 1);
+  const at = text.indexOf('\nSEVERITY, ADVISORY ITEMS AND VERDICT\n');
+  assert.ok(text.indexOf('\nPACING\n') < at && at < text.indexOf('\nMODE: SPEC\n'));
+});
+
+test('v0.4.4 S4 R: who decides, confidence, mandatory criterion, advisory item and suspected concern', async () => {
+  s4Once(await s4Scale(), [
+    'You recommend a severity for each finding. The orchestrator applies the owner\'s policy and decides the route; a severity alone decides nothing.',
+    'Keep confidence apart from severity: a rare catastrophic failure can still be CRITICAL, and a concern that you did not reproduce stays suspected whatever its severity would be. Never lower a severity for low confidence.',
+    'A finding of any severity that breaks a definition-of-done statement, an approved contract or a required check says so and names it in `contract`. A LOW label waives nothing.',
+    'Advisory item: a preference or an optional hardening idea that breaks no requirement and changes no contract. List it in the Markdown report under the heading `Advisory items`. It is never an entry of `findings` and gets no severity and no id.',
+    'In CODE and CONFIRM_FIX a new suspected concern goes into the Markdown report under the heading `Suspected`, with what would confirm it, and is not an entry of `findings`. Say it first when it would be CRITICAL or HIGH if true. AUDIT and SPEC keep `"confidence": "suspected"`, as REPORT says.',
+  ], 'R');
+});
+
+test('v0.4.4 S4 R (F-2): the owner\'s scale comes first, and the four default definitions are used only with a sentence that says so', async () => {
+  s4Once(await s4Scale(), [
+    'Scale: use the severity scale that the ticket, or the run sheet it names, gives. Where neither gives one, or you cannot read it, use these four definitions, and say in one sentence of the Markdown report that the four default definitions were used and why:',
+    '- CRITICAL: credible catastrophic or irreversible harm;',
+    '- HIGH: material failure of a core objective in credible operating conditions;',
+    '- MEDIUM: meaningful bounded harm;',
+    '- LOW: minor practical impact.',
+  ], 'R');
+});
+
+test('v0.4.4 S4 R (F-14): the rationale names seven items and adds no JSON field', async () => {
+  const text = await s4Scale();
+  const items = [...section(text, '\nRationale:', '\nPut items').matchAll(/^\d\. (.*?)[;.]$/gm)].map(match => match[1]);
+  assert.deepEqual(items, ['the violated requirement (field `contract`)', 'how it is reached in supported use', 'how likely that is', 'who controls the input', 'the impact',
+    'whether it can be recovered', 'the evidence (the existing evidence fields)']);
+  s4Once(text, ['Rationale: for each finding give seven items:', 'Put items 2 to 6 in the fields `expected` and `actual` and in the Markdown report.'], 'R');
+  const template = section(await s4Reviewer(), '\n```json\n', '\n```\n');
+  assert.doesNotMatch(template, /"(?:rationale|reachability|likelihood|impact|recovery|advisory)/i);
+});
+
+test('v0.4.4 S4 R: MODE: CODE points to the section for the severity', async () => {
+  const code = section(await s4Reviewer(), '\nMODE: CODE\n', '\nMODE: AUDIT\n');
+  s4Once(code, ['- assess severity as SEVERITY, ADVISORY ITEMS AND VERDICT says;'], 'R');
+  assert.ok(!code.includes('using the owner\'s scale'));
+});
+
+const s4Rows = async () => new Map((await s4Scale()).split('\n').filter(line => line.startsWith('| ')).slice(2)
+  .map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).map(cells => [cells[0], cells.slice(1)]));
+
+const S4_TABLE = {
+  SPEC: ['an open required correction (class R), or an open finding of class P other than a proposal for a new requirement, graded CRITICAL or HIGH',
+    'any other open required correction or such finding of class P', 'none. A proposal for a new requirement and an advisory item are listed for the owner and move no verdict'],
+  CODE: ['an open finding graded CRITICAL or HIGH (a defect, a decision issue or a scope issue), or an open finding of any severity that breaks a mandatory criterion',
+    'any other open finding', 'none found within the stated coverage'],
+  AUDIT: ['as MODE: AUDIT says', '', ''],
+  CONFIRM_FIX: ['a listed finding that is not `fixed` (open, disputed or not checked), or a new finding, that is CRITICAL or HIGH or breaks a mandatory criterion',
+    'any other listed finding not `fixed`, any other new finding', 'every listed finding `fixed` and no new finding'],
+};
+
+test('v0.4.4 S4 R (D1): the verdict table gives one row for SPEC, CODE, AUDIT and CONFIRM_FIX, cell by cell, and AUDIT keeps its own sentence', async () => {
+  const rows = await s4Rows();
+  assert.deepEqual([...rows.keys()], Object.keys(S4_TABLE));
+  for (const [mode, cells] of Object.entries(S4_TABLE)) assert.deepEqual(rows.get(mode), cells, mode);
+  assert.ok((await s4Scale()).includes('| Mode | 1. NOT_READY | 2. READY_WITH_CHANGES | 3. READY |'));
+  assert.ok((await s4Reviewer()).includes('In AUDIT the verdict summarizes findings: NOT_READY if a CRITICAL or HIGH defect\nis reproduced, READY_WITH_CHANGES if only lower ones are, READY if none were\nfound within the stated coverage.'));
+});
+
+const S4_VERDICT_WORDS = {
+  order: 'Test the columns left to right; the first that holds is the verdict.',
+  open: '"Open" is a finding whose status is not `fixed`.',
+  coverage: 'A NOT_CHECKED coverage entry is no finding and moves no verdict; it stays in `coverage` and `not_checked`.',
+  summary: 'A verdict is the reviewer\'s summary: it routes nothing and closes nothing.',
+  incomplete: 'A report whose status is not `complete` is never READY: where no finding gives another verdict, it is NOT_READY.',
+  suspected: 'In SPEC a suspected finding counts with the severity it would have if true.',
+  digest: 'DIGEST keeps its own sentence in MODE: DIGEST.',
+};
+
+test('v0.4.4 S4 R (D1; F-17): the sentences of the verdict stand once each, those of point 15 before the table', async () => {
+  const text = await s4Scale();
+  s4Once(text, Object.values(S4_VERDICT_WORDS), 'R');
+  const table = text.indexOf('\n| Mode |');
+  for (const id of ['incomplete', 'suspected', 'order']) assert.ok(squash(text.slice(0, table)).includes(S4_VERDICT_WORDS[id]), `${id} stands before the table`);
+});
+
+// The verdict as a reader of the table takes it. A finding: severity, status, mandatory (breaks a criterion), kind (SPEC: 'R', 'P', 'requirement'),
+// suspected, listed or new (CONFIRM_FIX). `has` says which sentences and cells of the text the reader found.
+const s4Verdict = (mode, { findings = [], complete = true }, has) => {
+  const high = f => ['CRITICAL', 'HIGH'].includes(f.severity) && (!f.suspected || has('suspected'));
+  const open = f => f.status !== 'fixed';
+  let counted = findings.filter(f => !f.coverage || !has('coverage'));
+  if (mode === 'SPEC') counted = counted.filter(f => f.kind !== 'requirement' || !has('spec.requirement'));
+  counted = counted.filter(f => (mode === 'CONFIRM_FIX' && f.fresh ? has('confirm.new') : open(f)));
+  const first = counted.some(f => (high(f) && (f.kind !== 'P' || has('spec.otherP'))) || (f.mandatory && mode !== 'SPEC' && has('mandatory')));
+  if (first && has('order')) return 'NOT_READY';
+  if (counted.length > 0) return 'READY_WITH_CHANGES';
+  if (!complete && has('incomplete')) return 'NOT_READY';
+  return 'READY';
+};
+
+const s4VerdictRules = async () => {
+  const text = squash(await s4Scale());
+  const cell = async (mode, index) => (await s4Rows()).get(mode)?.[index] ?? '';
+  const present = new Set(Object.entries(S4_VERDICT_WORDS).filter(([, words]) => text.includes(words)).map(([id]) => id));
+  if ((await cell('SPEC', 0)).includes('class P other than a proposal for a new requirement')) present.add('spec.otherP');
+  if ((await cell('SPEC', 2)).includes('A proposal for a new requirement')) present.add('spec.requirement');
+  if ((await cell('CODE', 0)).includes('breaks a mandatory criterion') && (await cell('CONFIRM_FIX', 0)).includes('breaks a mandatory criterion')) present.add('mandatory');
+  if ((await cell('CONFIRM_FIX', 1)).includes('any other new finding')) present.add('confirm.new');
+  return present;
+};
+
+const S4_F = (over = {}) => ({ severity: 'MEDIUM', status: 'open', ...over });
+for (const [name, mode, report, rests, expected] of [
+  ['a LOW that breaks a mandatory criterion', 'CODE', { findings: [S4_F({ severity: 'LOW', mandatory: true })] }, ['mandatory', 'order'], 'NOT_READY'],
+  ['an open HIGH', 'CODE', { findings: [S4_F({ severity: 'HIGH' })] }, ['order'], 'NOT_READY'],
+  ['a HIGH decision issue', 'CODE', { findings: [S4_F({ severity: 'HIGH', type: 'decision_issue' })] }, ['order'], 'NOT_READY'],
+  ['all listed findings fixed plus a new source-supported issue', 'CONFIRM_FIX', { findings: [S4_F({ status: 'fixed' }), S4_F({ fresh: true, confidence: 'source_supported' })] }, ['confirm.new'], 'READY_WITH_CHANGES'],
+  ['a listed finding left not checked counts as open', 'CONFIRM_FIX', { findings: [S4_F({ severity: 'HIGH', status: 'not_checked' })] }, ['order'], 'NOT_READY'],
+  ['a SPEC report with proposals for new requirements only', 'SPEC', { findings: [S4_F({ severity: 'HIGH', kind: 'requirement' })] }, ['spec.requirement'], 'READY'],
+  ['a NOT_CHECKED coverage entry alone', 'CODE', { findings: [S4_F({ coverage: true, severity: 'HIGH' })] }, ['coverage'], 'READY'],
+  ['point 12: a HIGH finding that the design cannot work', 'SPEC', { findings: [S4_F({ severity: 'HIGH', kind: 'P' })] }, ['spec.otherP', 'order'], 'NOT_READY'],
+  ['point 15 (i): a blocked CODE report with no finding', 'CODE', { findings: [], complete: false }, ['incomplete'], 'NOT_READY'],
+  ['point 15 (ii): a suspected HIGH required correction', 'SPEC', { findings: [S4_F({ severity: 'HIGH', kind: 'R', suspected: true })] }, ['suspected', 'order'], 'NOT_READY'],
+]) {
+  test(`v0.4.4 S4 verdict case: ${name}`, async () => {
+    const rules = await s4VerdictRules();
+    for (const id of rests) assert.ok(rules.has(id), `the text holds ${id}`);
+    assert.equal(s4Verdict(mode, report, id => rules.has(id)), expected);
+    for (const id of rests) assert.notEqual(s4Verdict(mode, report, other => other !== id && rules.has(other)), expected, `without ${id} the verdict is another one`);
+  });
+}
+
+const s4Spec = async () => section(await s4Reviewer(), '\nMODE: SPEC\n', '\nMODE: CODE\n');
+
+test('v0.4.4 S4 R SPEC (F-13): each finding gets a recommended class, P tested first, and a correction that also moves a gate is P', async () => {
+  const text = squash(await s4Spec());
+  const classes = 'For each finding recommend a class, R or P, in the Markdown report, testing P first:';
+  const p = '- P: a new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security boundary, and whatever is not R;';
+  const r = '- R: a correction that an approved obligation, cited exactly in `contract`, settles.';
+  s4Once(text, ['Suggest the smallest correction.', classes, p, r, 'A settled correction that also moves one of the things P names is P.',
+    'An R has the type `defect`; a P has the type `decision_issue` or `scope_issue`.', 'The orchestrator classes each finding and the owner decides each P.',
+    'An optional design preference is an advisory item.', 'The sheet is reviewed as it stands: ask for no further round.', 'Do not silently rewrite owner decisions.'], 'R');
+  assert.ok(text.indexOf(p) < text.indexOf(r), 'the P test stands before the R test');
+  assert.ok(!text.includes('Distinguish required corrections from optional'));
+});
+
+const s4Confirm = async () => section(await s4Reviewer(), '\nMODE: CONFIRM_FIX\n', '\nMODE: DIGEST\n');
+
+test('v0.4.4 S4 R CONFIRM_FIX: the three steps, one status per listed finding, the new finding and the bound', async () => {
+  const text = await s4Confirm();
+  s4Once(text, [
+    '1. For each listed finding, run its saved reproduction (E6) at the fixed commit.',
+    'For one that rests on source citations and has no script, read the cited text again at the fixed commit against the contract.',
+    'A behavioural finding whose script is missing or cannot run is not checked.',
+    'A finding that was "suspected" and that the builder reports as not reproduced: try once to reproduce it yourself and say what you found.',
+    'Where that one attempt does not reproduce it, its status is `not_checked`, with what was tried.',
+    '2. Read the change.',
+    '3. Check the neighbouring behaviour that the change can affect, also outside the edited files; for anything wider, state the causal reason in the report before the result.',
+    'Give each listed finding exactly one status, under its id, in its "status" field: `fixed`, `open`, `disputed` or `not_checked`. A missing entry or two statuses fails the evidence minimum.',
+    'Where two listed findings have one id, write each as `r<N>-<id>`, N being the number of the tag of its review.',
+    'Give a new finding a new id and the status `open`, and begin its `base_commit_result` field with `regression:` (the commit before the fix does not show it) or `inherited:` (that commit shows it too), each followed by the result at that commit, or with `proposal:` (a new requirement or a design change; type `decision_issue` or `scope_issue`).',
+    'Do not search for further defects beyond steps 1 to 3.',
+  ], 'R');
+  assert.ok(!text.includes('Expand review only'));
+  assert.ok(!text.includes('r<N>:'));
+});
+
+test('v0.4.4 S4 R CONFIRM_FIX agrees with fix-rounds.md on what the ticket asks', async () => {
+  const mine = squash(await s4Confirm());
+  const theirs = squash(section(await readRef('fixRounds'), '\nWhat a REVIEWER/CONFIRM_FIX ticket asks.', '\nTaking the report up'));
+  for (const [phrase, ours = phrase] of [['saved reproduction'], ['read the cited text again at the fixed commit against the contract'], ['the one attempt', 'try once'],
+    ['the neighbouring behaviour that the change can affect, also outside the edited files'], ['r<N>-<id>'], ['`regression:` (the commit before the fix does not show it)'],
+    ['`inherited:`'], ['that commit shows it too'], ['`proposal:` (a new requirement or a design change; type `decision_issue` or `scope_issue`)']]) {
+    assert.ok(theirs.includes(phrase), `fix-rounds.md says: ${phrase}`);
+    assert.ok(mine.includes(ours), `R says: ${ours}`);
+  }
+});
+
+test('v0.4.4 S4 R REPORT (F-12): CONFIRM_FIX uses all four status values, and the sentence that read as a refusal of open is gone', async () => {
+  const report = section(await s4Reviewer(), '\nREPORT\n', '\n\u0000');
+  s4Once(report, ['"status" on a finding is "open" in CODE, AUDIT and SPEC; CONFIRM_FIX uses all four values, as its section says.'], 'R');
+  assert.ok(!squash(report).includes('use the other values in'));
+});
+
+test('v0.4.4 S4 B PREPARE (F-11): the plan sheet is short, one review round, and every unsettled choice goes to the owner', async () => {
+  const text = squash(section(await s4Builder(), '\nMODE: PREPARE\n', '\nMODE: SURVEY\n'));
+  s4Once(text, [
+    'The sheet is short: closed tables, the order of checks, the wording that moves a gate, the files, and the map from each item to its evidence.',
+    'Test lists, mutation rows and text inventories beyond the evidence map and the characterization tests that the list above asks for belong to the BUILD.',
+    'Since a sheet that needs review gets one round, and a revised or narrowed sheet is the same sheet, put every unsettled choice to the owner as a numbered question with a recommended answer.',
+  ], 'B');
+});
+
+test('v0.4.4 S4 B BUILD OR FIX: a required correction of the plan review is in scope and its check is shown', async () => {
+  const text = section(await s4Builder(), '\nMODE: BUILD OR FIX\n', '\nPlan-first (a BUILD ticket');
+  s4Once(text, ['A required correction that the ticket carries from the plan review is in scope: do it and show its named check in the report.'], 'B');
+});
+
+test('v0.4.4 S4 B: a paragraph after the block for reviewer findings names them, bounds the fix and counts no rounds', async () => {
+  const text = await s4Builder();
+  const paragraph = 'A FIX ticket names each finding `<review tag> <id>`; keep those names in `findings_addressed`. Fix the named findings and failed checks and nothing else; a further defect is an adjacent finding. You count no rounds and decide no disposition.';
+  s4Once(text, [paragraph], 'B');
+  const block = 'Do not accept your own disputed interpretation as the final decision.';
+  assert.ok(squash(text).includes(`${block} ${paragraph} VERIFICATION INFRASTRUCTURE`), 'it stands between the pinned block and the next section');
+});
