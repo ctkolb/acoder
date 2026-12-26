@@ -1585,3 +1585,14 @@ Decision (owner, 2026-12-25, "Accept all"): points 1 to 10 of the approved plan 
 The two advisory items of the plan review are not accepted and are not built. The pin change is the one of point 2, in the narrowest form written in section 8 of the sheet, and no other.
 
 Amends or supersedes: point 12 settles the reading of point 16 of D-102: only a proposal for a new requirement moves no verdict.
+
+## D-113 (2026-12-26): the dispositions of the reviews of stage S4
+
+Record of the dispositions of the S4 reviews.
+
+1. The owner chose on 2026-12-25 that both reviewers, not one, review S4 (the owner's words: "B but there's no need to wait").
+2. Deferred under the owner's LOW rule: `acoder-S4-R-CODE-r123` F-05 (the gate line's test fixes the skipped count at 129; the form is the accepted plan's).
+3. Listed and not ticketed: the older SCOPE DISCIPLINE wording of the builder text calls all work outside a ticket adjacent (LOW, byte-pinned).
+4. The advisory items of the S4 reviews are not accepted.
+
+Amends or supersedes: none.

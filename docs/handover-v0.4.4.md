@@ -25,10 +25,11 @@ Confirmation and fix count (#70): fix rounds are counted for each stage, the own
 - D-110 the helper reading of the fix-round rule (record).
 - D-111 the first fix round of S3 (answers to a fix round).
 - D-112 the plan of S4 (answers to a plan sheet).
+- D-113 the dispositions of the S4 reviews (record).
 
 ## Rounds
 
-Counts to the start of the S4 build; the closing records add the rest of S4. A finding reported by two reviewers is counted once for each.
+Counts of S4 go up to its second fix round; one more confirmation of S4 follows. A finding reported by two reviewers is counted once for each.
 
 | Count | S1 | S2 | S3 | S4 |
 | --- | --- | --- | --- | --- |
@@ -36,16 +37,17 @@ Counts to the start of the S4 build; the closing records add the rest of S4. A f
 | Plan-review rounds | 1, two reviewers | 1, two reviewers | 1, two reviewers | 1, one reviewer |
 | Plan-review findings | 6 HIGH, 11 MEDIUM | 9 HIGH, 9 MEDIUM, 1 LOW | 10 HIGH, 10 MEDIUM, 1 LOW | 3 MEDIUM, 14 LOW |
 | Classes of those findings | not in the records read | 19 R | 19 R, 2 P | 13 R, 4 P |
-| Code reviews | 2 | 2 | 2 | not yet |
-| Fix rounds | 2 | 1 | 1 | not yet |
-| Confirmations with a report | 2 | 1 | 1 | not yet |
-| Code-review findings | 1 HIGH, 5 MEDIUM, 7 LOW | 4 MEDIUM, 5 LOW | 3 MEDIUM, 5 LOW | not yet |
+| Code reviews | 2 | 2 | 2 | 2 |
+| Fix rounds | 2 | 1 | 1 | 2 |
+| Confirmations with a report | 2 | 1 | 1 | 1 |
+| Code-review findings | 1 HIGH, 5 MEDIUM, 7 LOW | 4 MEDIUM, 5 LOW | 3 MEDIUM, 5 LOW | 4 MEDIUM, 9 LOW |
 
 Routes of the code-review findings:
 
 - S1: the confirmation listed 7 findings, 6 fixed in the first fix round and 1 in the second. Of the other entries, 1 LOW was deferred and 1 needed no change (D-104); some entries are one defect reported by both reviewers, and the records read give no route for each of the rest. To the owner: the two open-state defects (D-104) and the fix that failed (D-105).
 - S2: 6 fixed, 2 deferred (LOW), 1 rejected. To the owner: 1, then fixed (D-108).
 - S3: 8 fixed, 0 deferred, 0 rejected. To the owner: the findings of both code reviews, before the fix (D-111).
+- S4: the confirmation found all 12 listed finding ids fixed; 1 deferred (LOW, `acoder-S4-R-CODE-r123` F-05, D-113), 0 rejected. One defect was reported by both reviewers. The confirmation also found 1 new LOW, which went into the second fix round.
 
 The plan-review findings were answered in the revised sheets. The proposals of S3 (2) and of S4 (4), and one part of another finding of S4, went to the owner.
 
@@ -70,7 +72,7 @@ The run was orchestrated with the installed v0.4.3 skills under its own working 
 
 ## Open questions
 
-- The deferred LOW findings of the code reviews: 1 of S1, 2 of S2 and none of S3, as the routes above count them. They can be overturned.
+- The deferred LOW findings of the code reviews: 1 of S1, 2 of S2 and none of S3, as the routes above count them. S4 has 1 more, as its route counts it. They can be overturned.
 - Also left open, none of them a deferred finding of a code review: 1 builder note and 1 advisory item of S1, with further unconfirmed items, and 5 of the 6 builder notes of S3 that S4 did not close.
 - The route of a finding, the plan-review cap and the count of fix rounds are enforced by text only (L-38, L-39, L-40).
 - No trial of the policy on a model was made.

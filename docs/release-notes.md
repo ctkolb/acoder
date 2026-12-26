@@ -6,7 +6,7 @@ Newest first.
 
 A review policy that stops review loops and keeps the required coverage, the closure rules and the owner's authority (#69, #63, #70). The rules are role text: no helper enforces them.
 
-- S1, the route of a finding (#69): the orchestrator routes each finding by the DISPOSITION section of its role text, and a severity alone decides nothing. A reproduced CRITICAL, HIGH or MEDIUM finding goes to a fix; a reproduced LOW goes to a fix unless you authorized deferral. Either the new PROJECT line `Low findings: defer` or a numbered statement of the confirmed run sheet or brief gives that authorization, each on its own; `Low findings: fix` states the default. With neither, a reproduced LOW is fixed. Where your instructions on LOW findings disagree, the orchestrator asks and writes no FIX ticket of that review until you answer. A LOW that breaks a mandatory criterion is fixed either way, and a verdict closes nothing.
+- S1, the route of a finding (#69): the orchestrator routes each finding by the DISPOSITION section of its role text, and a severity alone decides nothing. A finding that is adjacent, disputed, a decision or scope issue, a contract change or a new requirement comes to you, as does a severity disagreement that affects closure or a route. Otherwise a reproduced finding that breaks a mandatory criterion goes to a fix at any severity: no LOW label and no deferral waives it, and it stays open until the fix is confirmed or, at MEDIUM or LOW only, you accept that the criterion is not met. Of the other findings, a reproduced CRITICAL or HIGH one goes to a fix; a reproduced MEDIUM goes to a fix unless you record another disposition for that finding; a reproduced LOW goes to a fix unless you authorized deferral. Either the new PROJECT line `Low findings: defer` or a numbered statement of the confirmed run sheet or brief gives that authorization, each on its own; `Low findings: fix` states the default. With neither, a reproduced LOW is fixed. Where your instructions on LOW findings disagree, the orchestrator asks and writes no FIX ticket of that review until you answer. A verdict closes nothing.
 - S2, plan review (#63): one plan-review round per sheet. Each finding is a correction that an approved obligation settles (class R), which goes into the BUILD ticket with a check, or a proposal (class P), which you decide. Only you authorize another round or add a requirement. The BUILD ticket of a sheet waits while its round is open, a proposal has no answer or a consequential contract has been read by no round; a FIX ticket waits for such a contract that you accept from a code review.
 - S3, fix rounds (#70): fix rounds are counted for each stage, and the owner decides before a third at every tier; a LOW stage has no third. The confirmation of a fix is bounded: the reproductions, the change and the neighbouring behaviour, with one status for each listed finding and a label for each new one.
 - S4, the other texts: the reviewer has a section on severity, advisory items and the verdict of each mode, and states a default severity scale for a run that gives none. The builder writes a short plan sheet. The PROJECT block, the README, the examples and the table of skill files in [architecture.md](architecture.md) say the same.
@@ -17,7 +17,7 @@ Size: the always-read text of the orchestrator (`SKILL.md` plus `references/role
 
 To use the new rules, copy the three skill folders again: an installed older skill ignores the `Low findings:` line.
 
-Decisions: D-100 to D-112 in [decisions.md](decisions.md). Accepted limits: L-38, L-39 and L-40 in [accepted-limits.md](accepted-limits.md), the route of a finding, the plan-review cap and the count of fix rounds are enforced by text only. The hand-over note for #71 to #73 is [handover-v0.4.4.md](handover-v0.4.4.md).
+Decisions: D-100 to D-113 in [decisions.md](decisions.md). Accepted limits: L-38, L-39 and L-40 in [accepted-limits.md](accepted-limits.md), the route of a finding, the plan-review cap and the count of fix rounds are enforced by text only. The hand-over note for #71 to #73 is [handover-v0.4.4.md](handover-v0.4.4.md).
 
 No pin test was deleted or loosened. The pins that were edited were edited by the owner's decisions, D-102, D-105, D-106, D-109 and D-112, each in the narrowest form.
 
@@ -27,7 +27,7 @@ The evidence for the new rules is text, tests and reviewer reading: no trial of 
 
 Known difference: the intake question of `references/directed.md` still offers the example "fix reproduced CRITICAL and HIGH defects, ask about the rest". An answer like it is an instruction to ask, so beside `Low findings: defer` the orchestrator asks; no route changes.
 
-Gate: `npm run check`, 2345 tests, 2216 pass, 0 fail, 129 container tests skipped (L-30). These figures are not yet read from a green run of the final commit; the closing records of the release confirm them against its gate.
+Gate: `npm run check`, 2350 tests, 2221 pass, 0 fail, 129 container tests skipped (L-30).
 
 ## v0.4.3
 
