@@ -7122,7 +7122,7 @@ const S4_NOTES_PHRASES = [
   'The evidence for the new rules is text, tests and reviewer reading: no trial of the policy on a model was made.',
   '`npm run check:container` was not run in this release, and L-30 stands.',
   'Known difference: the intake question of `references/directed.md` still offers the example "fix reproduced CRITICAL and HIGH defects, ask about the rest".',
-  '[handover-v0.4.4.md](handover-v0.4.4.md)', 'These figures are not yet read from a green run of the final commit',
+  '[handover-v0.4.4.md](handover-v0.4.4.md)',
 ];
 
 test('v0.4.4 S4 notes (D-112 point 4): the pins of the notes still hold after the closing edit takes out the sentence that the figures are not final', async () => {
