@@ -4918,9 +4918,11 @@ const s5Notes = async () => {
   const notes = await read('docs/release-notes.md');
   const at = notes.indexOf(S5_HEADING_NOTES);
   assert.notEqual(at, -1, 'docs/release-notes.md has no section "## v0.4.2"');
-  const newest = notes.indexOf('\n## v0.4.3\n');
-  assert.equal(notes.indexOf('\n## '), newest, '"## v0.4.3" is the first section');
-  assert.equal(notes.indexOf('\n## ', newest + 1), at, '"## v0.4.2" is the second section, below "## v0.4.3"');
+  const newest = notes.indexOf('\n## v0.4.4\n');
+  const before = notes.indexOf('\n## v0.4.3\n');
+  assert.equal(notes.indexOf('\n## '), newest, '"## v0.4.4" is the first section');
+  assert.equal(notes.indexOf('\n## ', newest + 1), before, '"## v0.4.3" is the second section, below "## v0.4.4"');
+  assert.equal(notes.indexOf('\n## ', before + 1), at, '"## v0.4.2" is the third section, below "## v0.4.3"');
   assert.ok(at < notes.indexOf('\n## v0.4.1\n'), 'v0.4.2 stands above v0.4.1');
   return section(notes, S5_HEADING_NOTES, '\n## v0.4.1\n');
 };

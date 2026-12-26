@@ -1560,3 +1560,28 @@ Decision (owner, 2026-12-25, "Yes to all"), on the findings of the two code revi
 Correction of D-110 point 1: its last clause says that the validator checks no form of a finding id. That is not so of the report checker, which reads each value of a report outside its findings and `run` for references of the form of a finding id and refuses one that names no finding, so `r<N>:<id>` was refused where a report cited it. The rest of point 1 stands, and no helper or checker changes.
 
 Amends or supersedes: point 8 of section 13 of the approved plan sheet of S3, in the separator only; the last clause of D-110 point 1.
+
+## D-112 (2026-12-25): the owner's answers on the plan of stage S4, and the pin edit
+
+Decision (owner, 2026-12-25, "Accept all"): points 1 to 10 of the approved plan sheet of S4 are answered as the sheet recommends, and points 12 to 16 as below.
+
+1. The reviewer's text states a default severity scale, the four definitions of #69, for a ticket and run sheet that give none, and the reviewer says in its report when it used them.
+2. Pin: the two position assertions of the helper of the v0.4.2 notes become three, so that `## v0.4.4` stands first, `## v0.4.3` second and `## v0.4.2` third.
+3. The hand-over note is `docs/handover-v0.4.4.md`, in the repository, linted, pinned by a test and linked from the release notes.
+4. The release notes quote the gate figures in a fixed form, pinned by form and arithmetic and never by a literal. One closing records ticket, documents only, writes the final figures, the rounds of the stage, later decisions and deferrals.
+5. The autonomy example of the PROJECT block and the README changes, in the words of point 13.
+6. The plan-review advice of the README is replaced, and its measured figures stay as the history of the rule.
+7. A used round is shown in a second handoff fragment in the examples; the tickets, reports and ledger of the walk-through do not change for it.
+8. The builder's block for reviewer findings keeps every byte; its alignment is a paragraph after it.
+9. In SPEC the reviewer recommends a class with the existing `type` field and a letter in the Markdown report; there is no new field.
+10. These answers are recorded as D-112, and S4 adds no accepted limit.
+11. Information: no answer was needed.
+12. In SPEC only a proposal for a new requirement stays out of the verdict; every other open finding of class P counts like a required correction.
+13. The autonomy example reads: "fix reproduced CRITICAL, HIGH and MEDIUM review findings; ask me about anything disputed or out of scope".
+14. (a). `references/directed.md` is not edited: the note on the `Low findings:` line says that an autonomy answer at intake that asks about the rest is an instruction to ask, and the release notes name the difference as known.
+15. Both sentences are taken: a report whose status is not complete is never READY, and in SPEC a suspected finding counts with the severity it would have if true.
+16. A listed suspected finding that the reviewer's one attempt does not reproduce is `not_checked`, with what was tried.
+
+The two advisory items of the plan review are not accepted and are not built. The pin change is the one of point 2, in the narrowest form written in section 8 of the sheet, and no other.
+
+Amends or supersedes: point 12 settles the reading of point 16 of D-102: only a proposal for a new requirement moves no verdict.

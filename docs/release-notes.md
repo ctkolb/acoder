@@ -2,6 +2,33 @@
 
 Newest first.
 
+## v0.4.4
+
+A review policy that stops review loops and keeps the required coverage, the closure rules and the owner's authority (#69, #63, #70). The rules are role text: no helper enforces them.
+
+- S1, the route of a finding (#69): the orchestrator routes each finding by the DISPOSITION section of its role text, and a severity alone decides nothing. A reproduced CRITICAL, HIGH or MEDIUM finding goes to a fix; a reproduced LOW goes to a fix unless you authorized deferral. A new PROJECT line, `Low findings: defer` or `Low findings: fix`, or a numbered statement of the confirmed run sheet or brief, gives that authorization; with no line, a reproduced LOW is fixed. A LOW that breaks a mandatory criterion is fixed either way, and a verdict closes nothing.
+- S2, plan review (#63): one plan-review round per sheet. Each finding is a correction that an approved obligation settles (class R), which goes into the BUILD ticket with a check, or a proposal (class P), which you decide. Only you authorize another round or add a requirement, and a BUILD or FIX ticket waits while a proposal has no answer or a consequential contract has been read by no round.
+- S3, fix rounds (#70): fix rounds are counted for each stage, and the owner decides before a third at every tier; a LOW stage has no third. The confirmation of a fix is bounded: the reproductions, the change and the neighbouring behaviour, with one status for each listed finding and a label for each new one.
+- S4, the other texts: the reviewer has a section on severity, advisory items and the verdict of each mode, and states a default severity scale for a run that gives none. The builder writes a short plan sheet. The PROJECT block, the README, the examples and the table of skill files in [architecture.md](architecture.md) say the same.
+
+New reference files of the orchestrator: `references/branch.md`, `references/execution-readiness.md`, `references/fix-rounds.md`, `references/stage-close.md`, `references/usage-reading.md` and `references/wrap-up.md`. Each is read only when its event comes. The text of `fix-rounds.md` is new; the others hold text moved out of the always-read text. A missing `usage-reading.md` pauses nothing.
+
+Size: the always-read text of the orchestrator (`SKILL.md` plus `references/role.md`) is 110,855 bytes (109,901 in v0.4.3), under a ceiling of 110,925 (D-106).
+
+To use the new rules, copy the three skill folders again: an installed older skill ignores the `Low findings:` line.
+
+Decisions: D-100 to D-112 in [decisions.md](decisions.md). Accepted limits: L-38, L-39 and L-40 in [accepted-limits.md](accepted-limits.md), the route of a finding, the plan-review cap and the count of fix rounds are enforced by text only. The hand-over note for #71 to #73 is [handover-v0.4.4.md](handover-v0.4.4.md).
+
+No pin test was deleted or loosened. The pins that were edited were edited by the owner's decisions, D-102, D-105, D-106, D-109 and D-112, each in the narrowest form.
+
+The evidence for the new rules is text, tests and reviewer reading: no trial of the policy on a model was made.
+
+`npm run check:container` was not run in this release, and L-30 stands. The container tests that read the skill texts were therefore not run.
+
+Known difference: the intake question of `references/directed.md` still offers the example "fix reproduced CRITICAL and HIGH defects, ask about the rest". An answer like it is an instruction to ask, so beside `Low findings: defer` the orchestrator asks; no route changes.
+
+Gate: `npm run check`, 2345 tests, 2216 pass, 0 fail, 129 container tests skipped (L-30). These figures are not yet read from a green run of the final commit; the closing records of the release confirm them against its gate.
+
 ## v0.4.3
 
 The tests and tools of this repository are fixed where they left temporary folders behind (#79), and the gate now checks for it.
