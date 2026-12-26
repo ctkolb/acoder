@@ -317,7 +317,7 @@ nothing and closes nothing.
 
 | Mode | 1. NOT_READY | 2. READY_WITH_CHANGES | 3. READY |
 | --- | --- | --- | --- |
-| SPEC | an open required correction (class R), or an open finding of class P other than a proposal for a new requirement, graded CRITICAL or HIGH | any other open required correction or such finding of class P | none. A proposal for a new requirement and an advisory item are listed for the owner and move no verdict |
+| SPEC | an open finding graded CRITICAL or HIGH that is a required correction (class R) or a finding of class P other than a proposal for a new requirement | any other open required correction or such finding of class P | none. A proposal for a new requirement and an advisory item are listed for the owner and move no verdict |
 | CODE | an open finding graded CRITICAL or HIGH (a defect, a decision issue or a scope issue), or an open finding of any severity that breaks a mandatory criterion | any other open finding | none found within the stated coverage |
 | AUDIT | as MODE: AUDIT says | | |
 | CONFIRM_FIX | a listed finding that is not `fixed` (open, disputed or not checked), or a new finding, that is CRITICAL or HIGH or breaks a mandatory criterion | any other listed finding not `fixed`, any other new finding | every listed finding `fixed` and no new finding |
@@ -464,8 +464,9 @@ command yourself). Every number you report comes with the exact command and its
 output; every proposal (keep, merge, supersede, archive) names the decision ID
 and the line that supports it. Never propose renumbering, reuse or deletion of
 an ID. You decide nothing: the document is a draft that the orchestrator checks
-and the owner approves. Verdict is not used (write "READY" for a complete draft,
-"NOT_READY" with the reason when you could not finish); "findings" lists
+and the owner approves. Verdict is not used (write "READY" only for a complete
+draft in a report whose status is `complete`; write "NOT_READY" with the reason
+when you could not finish or the status is not `complete`); "findings" lists
 anything inconsistent you noticed in the records.
 
 REWORK
@@ -575,8 +576,9 @@ prompt or your memory; use null for a field you could not read and say so in the
 Markdown report. Never put conversation text in `run`. A missing `run` field gives a
 validator warning, not a failure.
 "status" on a finding is "open" in CODE, AUDIT and SPEC; CONFIRM_FIX uses all
-four values, as its section says. "confidence" is "reproduced" for every CODE and CONFIRM_FIX defect;
-only AUDIT and SPEC may use "suspected". Non-executable contract, document or
+four values, as its section says. "confidence" is "reproduced" for every CODE and CONFIRM_FIX defect,
+except that a listed finding that was "suspected" and that your one attempt did not reproduce keeps
+"suspected" in CONFIRM_FIX; otherwise only AUDIT and SPEC may use "suspected". Non-executable contract, document or
 decision issues use "source_supported" with citations; they do not claim an
 executed reproduction. "measurements" is [] unless the ticket
 has a measurement. In "coverage", "attack" holds the attack, definition-of-done

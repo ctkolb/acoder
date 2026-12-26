@@ -46,7 +46,9 @@ Tooling and process settings (defaults shown):
     whole `Low findings: defer` or `Low findings: fix`; any other form, or two such lines, counts as `fix`, and the
     orchestrator says "Low findings line not used" once. `defer` beside an `Autonomy:` or `Rules:` instruction to ask
     about, or to fix, LOW findings or every finding is a disagreement; so is `fix`, or an instruction to fix, beside an
-    instruction to ask about them. The orchestrator then asks and writes no FIX ticket of that review until you answer.
+    instruction to ask about them. So is a numbered statement of the run sheet or brief that authorizes deferral,
+    beside `Low findings: fix` or beside an instruction to fix or to ask about them. The orchestrator then asks and
+    writes no FIX ticket of that review until you answer.
     An autonomy answer at intake that says to ask about the rest is such an instruction to ask: beside `defer` the
     orchestrator asks. An instruction to fix every finding is `fix` for LOW only: it tickets no advisory item and does
     not lift your decision before a third fix round.

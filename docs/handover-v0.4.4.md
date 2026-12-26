@@ -70,7 +70,8 @@ The run was orchestrated with the installed v0.4.3 skills under its own working 
 
 ## Open questions
 
-- The deferred LOW findings: 2 of S1 (with further unconfirmed items and 1 advisory item), 2 of S2, and 5 of the 6 notes of S3 that S4 did not close. They can be overturned.
+- The deferred LOW findings of the code reviews: 1 of S1, 2 of S2 and none of S3, as the routes above count them. They can be overturned.
+- Also left open, none of them a deferred finding of a code review: 1 builder note and 1 advisory item of S1, with further unconfirmed items, and 5 of the 6 builder notes of S3 that S4 did not close.
 - The route of a finding, the plan-review cap and the count of fix rounds are enforced by text only (L-38, L-39, L-40).
 - No trial of the policy on a model was made.
 - What #71 to #73 may want to measure: the rounds of each stage against the ledger, the findings by route, how often a deferred LOW matters later, how often the owner orders a further plan-review round, and how often the count in a handoff differs from the ledger.

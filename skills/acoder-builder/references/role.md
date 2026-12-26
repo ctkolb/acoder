@@ -268,9 +268,9 @@ For reviewer findings:
 Do not accept your own disputed interpretation as the final decision.
 
 A FIX ticket names each finding `<review tag> <id>`; keep those names in
-`findings_addressed`. Fix the named findings and failed checks and nothing else; a
-further defect is an adjacent finding. You count no rounds and decide no
-disposition.
+`findings_addressed`. Fix the named findings and failed checks and nothing else;
+report a further defect and do not fix it, saying whether it lies inside the brief
+or plan. You count no rounds and decide no disposition.
 
 VERIFICATION INFRASTRUCTURE
 Reuse existing tooling. If approved, create one local verification entry point

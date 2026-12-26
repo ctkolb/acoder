@@ -20,11 +20,9 @@ Another round, in the owner's words: "One more plan review of the S2 sheet."; us
 demo-S2-R-SPEC-r7.
 Report of demo-S2-R-SPEC-r7: accepted, no finding.
 
-## Fix rounds
+## Open findings
 
 Fix rounds S2: 2 | demo-S2-B-FIX-r11: round 1; demo-S2-B-FIX-r13: not taken up; demo-S2-B-FIX-r14: round 2 | owner decision before round 3: "One more fix round for demo-S2-R-CONFIRM_FIX-r15 F-02.", 2026-01-15, for demo-S2-R-CONFIRM_FIX-r15 F-02, unused
-
-## Open findings
 
 - demo-S2-R-CONFIRM_FIX-r15 F-02 (MEDIUM): open after round 2; the owner decided one more fix round.
 - demo-S2-R-CODE-r9 F-03 (LOW): deferred, rule 5, authorized by the PROJECT line `Low findings: defer`.
