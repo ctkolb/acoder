@@ -6739,7 +6739,7 @@ const s4Rows = async () => new Map((await s4Scale()).split('\n').filter(line => 
   .map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).map(cells => [cells[0], cells.slice(1)]));
 
 const S4_TABLE = {
-  SPEC: ['an open required correction (class R), or an open finding of class P other than a proposal for a new requirement, graded CRITICAL or HIGH',
+  SPEC: ['an open finding graded CRITICAL or HIGH that is a required correction (class R) or a finding of class P other than a proposal for a new requirement',
     'any other open required correction or such finding of class P', 'none. A proposal for a new requirement and an advisory item are listed for the owner and move no verdict'],
   CODE: ['an open finding graded CRITICAL or HIGH (a defect, a decision issue or a scope issue), or an open finding of any severity that breaks a mandatory criterion',
     'any other open finding', 'none found within the stated coverage'],
@@ -6872,6 +6872,16 @@ test('v0.4.4 S4 R REPORT (F-12): CONFIRM_FIX uses all four status values, and th
   assert.ok(!squash(report).includes('use the other values in'));
 });
 
+test('v0.4.4 S4 R REPORT (F-5 of r122, F-01 of r123): a listed suspected finding that is not reproduced keeps a truthful confidence in CONFIRM_FIX', async () => {
+  const report = section(await s4Reviewer(), '\nREPORT\n', '\n\u0000');
+  s4Once(report, ['"confidence" is "reproduced" for every CODE and CONFIRM_FIX defect, except that a listed finding that was "suspected" and that your one attempt did not reproduce keeps "suspected" in CONFIRM_FIX; otherwise only AUDIT and SPEC may use "suspected".'], 'R');
+});
+
+test('v0.4.4 S4 R DIGEST (F-02 of r123): READY needs a complete report as well as a complete draft', async () => {
+  const digest = section(await s4Reviewer(), '\nMODE: DIGEST\n', '\nREWORK\n');
+  s4Once(digest, ['Verdict is not used (write "READY" only for a complete draft in a report whose status is `complete`; write "NOT_READY" with the reason when you could not finish or the status is not `complete`)'], 'R');
+});
+
 test('v0.4.4 S4 B PREPARE (F-11): the plan sheet is short, one review round, and every unsettled choice goes to the owner', async () => {
   const text = squash(section(await s4Builder(), '\nMODE: PREPARE\n', '\nMODE: SURVEY\n'));
   s4Once(text, [
@@ -6888,7 +6898,7 @@ test('v0.4.4 S4 B BUILD OR FIX: a required correction of the plan review is in s
 
 test('v0.4.4 S4 B: a paragraph after the block for reviewer findings names them, bounds the fix and counts no rounds', async () => {
   const text = await s4Builder();
-  const paragraph = 'A FIX ticket names each finding `<review tag> <id>`; keep those names in `findings_addressed`. Fix the named findings and failed checks and nothing else; a further defect is an adjacent finding. You count no rounds and decide no disposition.';
+  const paragraph = 'A FIX ticket names each finding `<review tag> <id>`; keep those names in `findings_addressed`. Fix the named findings and failed checks and nothing else; report a further defect and do not fix it, saying whether it lies inside the brief or plan. You count no rounds and decide no disposition.';
   s4Once(text, [paragraph], 'B');
   const block = 'Do not accept your own disputed interpretation as the final decision.';
   assert.ok(squash(text).includes(`${block} ${paragraph} VERIFICATION INFRASTRUCTURE`), 'it stands between the pinned block and the next section');
@@ -6923,6 +6933,7 @@ test('v0.4.4 S4 project-block (F-5): the note on the Low findings line, with the
     'A numbered statement of the confirmed run sheet or brief authorizes deferral as the line does.',
     'The line counts only when it is the one line above the first `CURRENT STATE` line that begins, after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any other form, or two such lines, counts as `fix`, and the orchestrator says "Low findings line not used" once.',
     '`defer` beside an `Autonomy:` or `Rules:` instruction to ask about, or to fix, LOW findings or every finding is a disagreement; so is `fix`, or an instruction to fix, beside an instruction to ask about them.',
+    'So is a numbered statement of the run sheet or brief that authorizes deferral, beside `Low findings: fix` or beside an instruction to fix or to ask about them.',
     'The orchestrator then asks and writes no FIX ticket of that review until you answer.',
     'An instruction to fix every finding is `fix` for LOW only: it tickets no advisory item and does not lift your decision before a third fix round.',
   ], 'project-block.md');
@@ -6963,7 +6974,8 @@ const S4_ROUTE = [
   '**What happens to a finding.** The reviewer only recommends a severity; the orchestrator routes a code review\'s findings by the DISPOSITION section of its role text.',
   'A finding that is adjacent, disputed, a decision or scope issue, a contract change or a new requirement comes to you, as does a severity disagreement that affects closure or a route.',
   'Otherwise a reproduced CRITICAL, HIGH or MEDIUM finding goes to a fix, a MEDIUM unless you record another disposition for it.',
-  'A reproduced LOW goes to a fix unless you authorized deferral, by your `Low findings:` line or by a numbered statement of the confirmed run sheet or brief; a LOW that breaks a mandatory criterion goes to a fix either way.',
+  'A reproduced LOW goes to a fix unless you authorized deferral, by your `Low findings: defer` line or by a numbered statement of the confirmed run sheet or brief; a MEDIUM or LOW that breaks a mandatory criterion goes to a fix either way.',
+  'Where your instructions on LOW findings disagree, the orchestrator asks you and writes no FIX ticket of that review until you answer.',
   'A suspected concern is listed and not ticketed, and is brought to you at once when it would be CRITICAL or HIGH if true.',
   'Advisory items are listed, not ticketed.',
   'Anything else comes to you.',
@@ -6978,7 +6990,8 @@ test('v0.4.4 S4 README (F-5): the paragraph on what happens to a finding stands 
 test('v0.4.4 S4 README route agrees with DISPOSITION: the rules it sums up stand in role.md', async () => {
   const rules = squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nDISPOSITION (', '\nEVIDENCE RULES\n'));
   for (const phrase of ['Reproduced CRITICAL or HIGH: FIX.', 'Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.', 'Reproduced LOW: FIX, unless the owner authorized deferral',
-    'One that would be CRITICAL or HIGH if true goes to the owner at once.', 'Anything else: the owner.', 'a report-only run orders no FIX', 'A verdict routes nothing and closes nothing']) assert.ok(rules.includes(phrase), phrase);
+    'One that would be CRITICAL or HIGH if true goes to the owner at once.', 'Anything else: the owner.',
+    'where they disagree, ask the owner and write no FIX ticket for that review until the answer', 'FIX at any severity', 'a report-only run orders no FIX', 'A verdict routes nothing and closes nothing']) assert.ok(rules.includes(phrase), phrase);
 });
 
 test('v0.4.4 S4 README (D10): the escalation triggers say what happens after two fix rounds and after one plan-review round, and keep the figures', async () => {
@@ -6989,9 +7002,9 @@ test('v0.4.4 S4 README (D10): the escalation triggers say what happens after two
     '**One plan-review round per sheet, then you decide.** A correction that an approved obligation settles and nobody disputes goes into the BUILD ticket with a check; a new requirement, a design change or anything else that is not such a correction waits for your answer; another round only on your words that name the sheet.',
     'In fourteen plans, written by Fable and by Sonnet and reviewed by Sol high or GPT-6.3 Astra medium, none reached READY in 1 to 5 rounds.',
     'on five smaller ones they reached 0 while MEDIUMs kept the verdict at NOT_READY.',
-    'The one plan that was built after round two, with each open finding fixed in the plan, carried into the BUILD ticket or accepted, drew 1 HIGH in its code review, fixed in two rounds.',
+    'One plan that was built after round five, with its open findings as required corrections, drew 1 HIGH in its code review, fixed in two rounds.',
   ]) assert.ok(triggers.includes(phrase), `README says: ${phrase}`);
-  for (const old of ['After 2 or 3 rejections', 'Stop plan reviews after two', 'After round two, choose', 'built that way']) assert.ok(!triggers.includes(old), old);
+  for (const old of ['After 2 or 3 rejections', 'Stop plan reviews after two', 'After round two, choose', 'built that way', 'after round two']) assert.ok(!triggers.includes(old), old);
 });
 
 test('v0.4.4 S4 D10: no document outside the decisions history and the older notes holds the advice of two plan-review rounds', async () => {
@@ -7016,7 +7029,7 @@ test('v0.4.4 S4 README: the Low findings row names both words, the default and t
   const rows = (await s4Readme()).split('\n').filter(line => line.startsWith('| `Low findings` |'));
   assert.equal(rows.length, 1);
   for (const phrase of ['| `fix`, `defer` |', '`Low findings: fix` or `Low findings: defer`', '`defer`: a reproduced LOW finding that breaks no mandatory criterion is recorded and not fixed, without a question',
-    '`fix` is the default', 'a LOW that breaks a mandatory criterion is fixed either way', '(see [project-block.md](project-block.md))']) assert.ok(rows[0].includes(phrase), phrase);
+    '`fix` is the default', 'a LOW that breaks a mandatory criterion is fixed either way', 'where your instructions on LOW findings disagree, the orchestrator asks first', '(see [project-block.md](project-block.md))']) assert.ok(rows[0].includes(phrase), phrase);
 });
 
 const s4ExampleBlock = async () => {
@@ -7053,6 +7066,13 @@ test('v0.4.4 S4 handoffs (F-16): both Fix rounds lines have the fixed form with 
   assert.equal(used.count, 2);
   assert.match(used.rest, /^demo-S2-B-FIX-r\d+: round 1; demo-S2-B-FIX-r\d+: not taken up; demo-S2-B-FIX-r\d+: round 2 \| owner decision before round 3: "[^"]+", \d{4}-\d{2}-\d{2}, for [^,]+, unused$/);
   assert.ok((await read('examples/handoff.md')).includes('no findings or accepted limits outstanding'));
+});
+
+test('v0.4.4 S4 second handoff (F-8 of r122): the Fix rounds line stands under the open findings', async () => {
+  const text = await read('examples/handoff-rounds.md');
+  const open = text.indexOf('\n## Open findings\n');
+  assert.notEqual(open, -1);
+  assert.ok(text.indexOf('\nFix rounds S2: ') > open, 'the record line is under the open findings');
 });
 
 test('v0.4.4 S4 second handoff: a STANDARD stage with a used plan-review round, a P, another round and the three kinds of open item', async () => {
@@ -7114,7 +7134,12 @@ const s4LastDecision = async () => Math.max(...[...(await read('docs/decisions.m
 const s4Highest = text => Math.max(...[...text.matchAll(/\bD-(\d+)\b/g)].map(match => Number(match[1])));
 
 const S4_NOTES_PHRASES = [
-  '- S1, the route of a finding (#69):', '`Low findings: defer`', 'with no line, a reproduced LOW is fixed', '- S2, plan review (#63): one plan-review round per sheet',
+  '- S1, the route of a finding (#69):', '`Low findings: defer`', '- S2, plan review (#63): one plan-review round per sheet',
+  // acoder-S4-R-CODE-r122 F-7 and r123 F-03: what authorizes deferral, the brief as a source, the default and the hold on a conflict.
+  'Either the new PROJECT line `Low findings: defer` or a numbered statement of the confirmed run sheet or brief gives that authorization, each on its own; `Low findings: fix` states the default. With neither, a reproduced LOW is fixed.',
+  'Where your instructions on LOW findings disagree, the orchestrator asks and writes no FIX ticket of that review until you answer.',
+  // acoder-S4-R-CODE-r123 F-04: the two holds are two cases.
+  'The BUILD ticket of a sheet waits while its round is open, a proposal has no answer or a consequential contract has been read by no round; a FIX ticket waits for such a contract that you accept from a code review.',
   '- S3, fix rounds (#70):', 'the owner decides before a third', '- S4, the other texts:',
   'New reference files of the orchestrator: `references/branch.md`, `references/execution-readiness.md`, `references/fix-rounds.md`, `references/stage-close.md`, `references/usage-reading.md` and `references/wrap-up.md`.',
   'is 110,855 bytes (109,901 in v0.4.3), under a ceiling of 110,925 (D-106)', 'L-38, L-39 and L-40',
@@ -7186,6 +7211,16 @@ test('v0.4.4 S4 hand-over note: one line for every decision from D-100 to the la
 test('v0.4.4 S4 hand-over note: each section says its part', async () => {
   const text = squash(await s4Handover());
   for (const phrase of ['Deferred findings that mattered later: none recorded.', 'estimate', 'L-38', 'L-39', 'L-40', 'No trial of the policy on a model was made.', 'deferred LOW findings', '#71 to #73']) assert.ok(text.includes(phrase), phrase);
+});
+
+test('v0.4.4 S4 hand-over note (F-6 of r122): the open questions count the deferred LOW findings as the routes do', async () => {
+  const text = await s4Handover();
+  const routes = squash(section(text, '\nRoutes of the code-review findings:\n', '\n## '));
+  const counted = [/- S1: .*?(\d+) LOW was deferred/, /- S2: .*?(\d+) deferred \(LOW\)/, /- S3: .*?(\d+) deferred/].map(pattern => Number(routes.match(pattern)?.[1]));
+  const open = squash(section(text, '\n## Open questions\n', '\n## '));
+  const stated = open.match(/The deferred LOW findings of the code reviews: (\d+) of S1, (\d+) of S2 and (none|\d+) of S3, as the routes above count them\./);
+  assert.ok(stated, 'the open questions give one count for each stage');
+  assert.deepEqual(stated.slice(1).map(word => (word === 'none' ? 0 : Number(word))), counted);
 });
 
 test('v0.4.4 S4 hand-over note (D11): no home or mailbox path, price, token or percentage figure, or session identifier', async () => {
