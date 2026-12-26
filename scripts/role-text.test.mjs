@@ -7130,7 +7130,8 @@ test('v0.4.4 S4 architecture (F-9): a missing usage-reading.md pauses nothing, a
 // ---- v0.4.4, S4 (D-112): the release notes, the record of the owner's answers and the hand-over note ----
 const s4Notes = async () => section(await read('docs/release-notes.md'), '\n## v0.4.4\n', '\n## v0.4.3\n');
 const s4Handover = async () => read('docs/handover-v0.4.4.md');
-const s4LastDecision = async () => Math.max(...[...(await read('docs/decisions.md')).matchAll(/^## D-(\d+) /gm)].map(match => Number(match[1])));
+// D-114: the documents of v0.4.4 end at its last decision; a later entry does not change them.
+const s4LastDecision = async () => 113;
 const s4Highest = text => Math.max(...[...text.matchAll(/\bD-(\d+)\b/g)].map(match => Number(match[1])));
 
 const S4_NOTES_PHRASES = [
@@ -7168,7 +7169,7 @@ test('v0.4.4 S4 notes: the gate line has the fixed form and its pass count and t
   assert.equal(Number(lines[0][2]) + 129, Number(lines[0][1]));
 });
 
-test('v0.4.4 S4 notes (F-8): the decisions run from D-100 to the last entry of docs/decisions.md', async () => {
+test('v0.4.4 S4 notes (F-8): the decisions run from D-100 to D-113', async () => {
   const text = squash(await s4Notes());
   const last = await s4LastDecision();
   assert.equal(s4Highest(text), last);
@@ -7198,7 +7199,7 @@ test('v0.4.4 S4 hand-over note (D11; F-15): six sections in order', async () => 
     ['Policy shipped', 'Decisions', 'Rounds', 'Exceptions and disputed grades', 'Where the new rules would have changed a route', 'Open questions']);
 });
 
-test('v0.4.4 S4 hand-over note: one line for every decision from D-100 to the last entry, and a paragraph for each issue', async () => {
+test('v0.4.4 S4 hand-over note: one line for every decision from D-100 to D-113, and a paragraph for each issue', async () => {
   const text = await s4Handover();
   const last = await s4LastDecision();
   const listed = [...section(text, '\n## Decisions\n', '\n## Rounds\n').matchAll(/^- D-(\d+) /gm)].map(match => Number(match[1]));
