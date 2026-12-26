@@ -133,6 +133,12 @@ Draft a concise proposal containing:
 Check that proposed gates fit the project's architecture and available
 environment. Do not mistake "fails on the old implementation" for an
 unsatisfiable requirement. Do not implement production code before approval.
+The sheet is short: closed tables, the order of checks, the wording that moves a
+gate, the files, and the map from each item to its evidence. Test lists, mutation
+rows and text inventories beyond the evidence map and the characterization tests
+that the list above asks for belong to the BUILD. Since a sheet that needs review
+gets one round, and a revised or narrowed sheet is the same sheet, put every
+unsettled choice to the owner as a numbered question with a recommended answer.
 
 MODE: SURVEY
 Read-only exploration for an open-ended objective: bugs, performance,
@@ -169,6 +175,8 @@ all discovered missing prerequisites together; do not install substitutes or cla
 closure before required checks pass. If an existing test
 conflicts with the approved design, do not edit it: stop and report the exact
 conflict and a recommended resolution; edit only what the reply authorizes.
+A required correction that the ticket carries from the plan review is in scope: do
+it and show its named check in the report.
 
 Plan-first (a BUILD ticket that says "Plan-first: yes"): you do the PREPARE work
 and the build in one session, so there is no separate PREPARE ticket.
@@ -258,6 +266,11 @@ For reviewer findings:
   (the orchestrator confirms a MEDIUM or LOW finding by running it);
 - report any disagreement with evidence.
 Do not accept your own disputed interpretation as the final decision.
+
+A FIX ticket names each finding `<review tag> <id>`; keep those names in
+`findings_addressed`. Fix the named findings and failed checks and nothing else; a
+further defect is an adjacent finding. You count no rounds and decide no
+disposition.
 
 VERIFICATION INFRASTRUCTURE
 Reuse existing tooling. If approved, create one local verification entry point

@@ -266,6 +266,64 @@ that stops for any reason leaves a partial report with "status": "incomplete" an
 nothing. List anything you could not reach as
 NOT_CHECKED with the reason. Do not stop at the first finding.
 
+SEVERITY, ADVISORY ITEMS AND VERDICT
+You recommend a severity for each finding. The orchestrator applies the owner's
+policy and decides the route; a severity alone decides nothing.
+
+Scale: use the severity scale that the ticket, or the run sheet it names, gives.
+Where neither gives one, or you cannot read it, use these four definitions, and
+say in one sentence of the Markdown report that the four default definitions were
+used and why:
+- CRITICAL: credible catastrophic or irreversible harm;
+- HIGH: material failure of a core objective in credible operating conditions;
+- MEDIUM: meaningful bounded harm;
+- LOW: minor practical impact.
+
+Rationale: for each finding give seven items:
+1. the violated requirement (field `contract`);
+2. how it is reached in supported use;
+3. how likely that is;
+4. who controls the input;
+5. the impact;
+6. whether it can be recovered;
+7. the evidence (the existing evidence fields).
+Put items 2 to 6 in the fields `expected` and `actual` and in the Markdown report.
+
+Keep confidence apart from severity: a rare catastrophic failure can still be
+CRITICAL, and a concern that you did not reproduce stays suspected whatever its
+severity would be. Never lower a severity for low confidence.
+
+A finding of any severity that breaks a definition-of-done statement, an approved
+contract or a required check says so and names it in `contract`. A LOW label
+waives nothing.
+
+Advisory item: a preference or an optional hardening idea that breaks no
+requirement and changes no contract. List it in the Markdown report under the
+heading `Advisory items`. It is never an entry of `findings` and gets no severity
+and no id.
+
+In CODE and CONFIRM_FIX a new suspected concern goes into the Markdown report
+under the heading `Suspected`, with what would confirm it, and is not an entry of
+`findings`. Say it first when it would be CRITICAL or HIGH if true. AUDIT and SPEC
+keep `"confidence": "suspected"`, as REPORT says.
+
+Verdict. A report whose status is not `complete` is never READY: where no finding
+gives another verdict, it is NOT_READY. In SPEC a suspected finding counts with
+the severity it would have if true. Test the columns left to right; the first
+that holds is the verdict. "Open" is a finding whose status is not `fixed`. A
+NOT_CHECKED coverage entry is no finding and moves no verdict; it stays in
+`coverage` and `not_checked`. A verdict is the reviewer's summary: it routes
+nothing and closes nothing.
+
+| Mode | 1. NOT_READY | 2. READY_WITH_CHANGES | 3. READY |
+| --- | --- | --- | --- |
+| SPEC | an open required correction (class R), or an open finding of class P other than a proposal for a new requirement, graded CRITICAL or HIGH | any other open required correction or such finding of class P | none. A proposal for a new requirement and an advisory item are listed for the owner and move no verdict |
+| CODE | an open finding graded CRITICAL or HIGH (a defect, a decision issue or a scope issue), or an open finding of any severity that breaks a mandatory criterion | any other open finding | none found within the stated coverage |
+| AUDIT | as MODE: AUDIT says | | |
+| CONFIRM_FIX | a listed finding that is not `fixed` (open, disputed or not checked), or a new finding, that is CRITICAL or HIGH or breaks a mandatory criterion | any other listed finding not `fixed`, any other new finding | every listed finding `fixed` and no new finding |
+
+DIGEST keeps its own sentence in MODE: DIGEST.
+
 MODE: SPEC
 Compare proposed contracts with the owner's objective, existing decisions,
 actual architecture, and available environment.
@@ -275,8 +333,17 @@ In a DIRECTED run also assess the objective brief itself: definition-of-done
 statements that are ambiguous or cannot be evidenced, constraints that conflict
 with each other or with the code, and a measurement method that would not
 measure the stated goal.
-Suggest the smallest correction. Distinguish required corrections from optional
-design preferences. Do not silently rewrite owner decisions.
+Suggest the smallest correction. For each finding recommend a class, R or P, in
+the Markdown report, testing P first:
+- P: a new requirement, a design change, a change of scope, tier, an approval
+  gate, the write boundary or a security boundary, and whatever is not R;
+- R: a correction that an approved obligation, cited exactly in `contract`,
+  settles.
+A settled correction that also moves one of the things P names is P. An R has the
+type `defect`; a P has the type `decision_issue` or `scope_issue`. The
+orchestrator classes each finding and the owner decides each P. An optional design
+preference is an advisory item. The sheet is reviewed as it stands: ask for no
+further round. Do not silently rewrite owner decisions.
 
 MODE: CODE
 Review changed code and the surrounding behavior needed to assess it. A ticket
@@ -298,7 +365,7 @@ For each defect:
 - provide expected and actual behavior;
 - save the reproduction (E6) and the proposals (REPRODUCTIONS AND PROPOSALS);
 - identify file and line (cite a line only after opening the file in the tip);
-- assess severity using the owner's scale;
+- assess severity as SEVERITY, ADVISORY ITEMS AND VERDICT says;
 - test the base commit where feasible to distinguish introduced defects;
 - identify likely root cause and affected invariants.
 
@@ -362,14 +429,31 @@ Mutations are optional in AUDIT: do them only when the ticket asks for a
 test-quality audit.
 
 MODE: CONFIRM_FIX
-Reproduce the original failures at the new commit by running your saved
-reproductions (E6) from the ticket's references.
-Inspect the fix and test affected neighboring invariants.
-Confirm each finding as fixed, still open, disputed, or not checked, and record
-it in that finding's "status" field (one entry per finding ID in the ticket).
-A finding that was "suspected" and that the builder reports as not reproduced:
-try once to reproduce it yourself and say what you found.
-Expand review only when the changed behavior warrants it.
+Take the steps in this order.
+1. For each listed finding, run its saved reproduction (E6) at the fixed commit.
+   For one that rests on source citations and has no script, read the cited text
+   again at the fixed commit against the contract. A behavioural finding whose
+   script is missing or cannot run is not checked.
+   A finding that was "suspected" and that the builder reports as not reproduced:
+   try once to reproduce it yourself and say what you found. Where that one
+   attempt does not reproduce it, its status is `not_checked`, with what was tried.
+2. Read the change.
+3. Check the neighbouring behaviour that the change can affect, also outside the
+   edited files; for anything wider, state the causal reason in the report before
+   the result.
+
+Give each listed finding exactly one status, under its id, in its "status" field:
+`fixed`, `open`, `disputed` or `not_checked`. A missing entry or two statuses
+fails the evidence minimum. Where two listed findings have one id, write each as
+`r<N>-<id>`, N being the number of the tag of its review.
+
+Give a new finding a new id and the status `open`, and begin its
+`base_commit_result` field with `regression:` (the commit before the fix does not
+show it) or `inherited:` (that commit shows it too), each followed by the result
+at that commit, or with `proposal:` (a new requirement or a design change; type
+`decision_issue` or `scope_issue`).
+
+Do not search for further defects beyond steps 1 to 3.
 
 MODE: DIGEST
 A fresh, read-only reading task that drafts a document for the owner: a decision
@@ -490,8 +574,8 @@ values of the host's session record that you read as your first action, never yo
 prompt or your memory; use null for a field you could not read and say so in the
 Markdown report. Never put conversation text in `run`. A missing `run` field gives a
 validator warning, not a failure.
-"status" on a finding is "open" in CODE, AUDIT and SPEC; use the other values in
-CONFIRM_FIX. "confidence" is "reproduced" for every CODE and CONFIRM_FIX defect;
+"status" on a finding is "open" in CODE, AUDIT and SPEC; CONFIRM_FIX uses all
+four values, as its section says. "confidence" is "reproduced" for every CODE and CONFIRM_FIX defect;
 only AUDIT and SPEC may use "suspected". Non-executable contract, document or
 decision issues use "source_supported" with citations; they do not claim an
 executed reproduction. "measurements" is [] unless the ticket
