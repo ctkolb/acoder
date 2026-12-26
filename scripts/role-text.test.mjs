@@ -6998,9 +6998,10 @@ test('v0.4.4 S4 D10: no document outside the decisions history and the older not
   const notes = await read('docs/release-notes.md');
   const newest = section(notes, '\n## v0.4.4\n', '\n## v0.4.3\n');
   const files = ['README.md', 'project-block.md', 'docs/architecture.md', 'docs/ci.md', 'docs/container-mode.md', 'docs/model-evidence.md', 'docs/orchestrator-baseline.md', 'docs/accepted-limits.md',
+    'docs/handover-v0.4.4.md', 'builder.md', 'reviewer.md', 'orchestrator.md', 'orchestrator-directed.md', 'COPYING.md', ...SKILL_FILES, 'skills/acoder-orchestrator/references/directed.md',
     ...Object.values(ROLE_TEXT), ...Object.values(REFS), ...(await readdir(fileURLToPath(new URL('../examples', import.meta.url)))).map(name => `examples/${name}`)];
-  for (const file of files) assert.ok(!squash(await read(file)).includes('two NOT_READY rounds'), file);
-  assert.ok(!squash(newest).includes('two NOT_READY rounds'), 'the notes of v0.4.4');
+  for (const file of files) assert.ok(!squash(await readIfThere(file)).includes('two NOT_READY rounds'), file);
+  assert.ok(newest.length > 0 && !squash(newest).includes('two NOT_READY rounds'), 'the notes of v0.4.4');
 });
 
 test('v0.4.4 S4 README (F-6): the Risk tier row has one clause for each tier, and the STANDARD clause names the plan-review round', async () => {
