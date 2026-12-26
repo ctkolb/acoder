@@ -37,6 +37,26 @@ session with a new block. The parked run resumes later from its own handoff, so
 give each run its own handoff file name.
 
 Tooling and process settings (defaults shown):
+  Low findings: optional; the line `Low findings: fix` or `Low findings: defer`, and no line is `fix`, the default.
+    With `defer`, a reproduced LOW finding that breaks no mandatory criterion (a definition-of-done statement, an
+    approved contract or a required check) is recorded and not fixed, without a question. A LOW that breaks a mandatory
+    criterion is fixed either way, and the line does not touch MEDIUM, HIGH or CRITICAL findings. A numbered statement
+    of the confirmed run sheet or brief authorizes deferral as the line does. The line counts only when it is the one
+    line above the first `CURRENT STATE` line that begins, after any spaces or tabs, with `Low findings:`, and reads
+    whole `Low findings: defer` or `Low findings: fix`; any other form, or two such lines, counts as `fix`, and the
+    orchestrator says "Low findings line not used" once. `defer` beside an `Autonomy:` or `Rules:` instruction to ask
+    about, or to fix, LOW findings or every finding is a disagreement; so is `fix`, or an instruction to fix, beside an
+    instruction to ask about them. So is a numbered statement of the run sheet or brief that authorizes deferral,
+    beside `Low findings: fix` or beside an instruction to fix or to ask about them. The orchestrator then asks and
+    writes no FIX ticket of that review until you answer.
+    An autonomy answer at intake that says to ask about the rest is such an instruction to ask: beside `defer` the
+    orchestrator asks. An instruction to fix every finding is `fix` for LOW only: it tickets no advisory item and does
+    not lift your decision before a third fix round.
+  Severity scale: your own scale goes into the run sheet: write it into the block, for example on the `Rules:` line, so
+    that the run sheet holds it. Where the ticket and the run sheet give none, or the reviewer cannot read it, the
+    reviewer uses these four definitions and says in its report that it used them: CRITICAL, credible catastrophic or
+    irreversible harm; HIGH, material failure of a core objective in credible operating conditions; MEDIUM, meaningful
+    bounded harm; LOW, minor practical impact.
   Report validator: the command that checks a reviewer report against the evidence
     minimums. The reviewer runs it on its own report before finishing, and the
     orchestrator runs it again. "none" means reports are checked by hand and a
@@ -97,9 +117,10 @@ Tooling and process settings (defaults shown):
     there and in the ticket headers whether a fallback, a follow-up or a retry names a standing start, and the
     ticket's tier. A process of that stage can write those files, and two starts at the same moment can both pass
     the count (docs/accepted-limits.md, L-26). The orchestrator still comes to you first for everything that comes
-    before a ticket: an approval of a plan or a sheet, a tier, a triage, a stage close, a model your plan does not
-    name, any question it has put to you. It asks the question above for a ticket that follows a disputed finding or
-    one that raises a severity or the tier; while a blocked or failed process of the stage has no answer from you (it
+    before a ticket: an approval of a plan or a sheet, a tier, a triage, a stage close, the decision before a third fix
+    round of a stage, a model your plan does not name, any question it has put to you. It asks the question above for a
+    ticket that follows a disputed finding or one that raises a severity or the tier; while a blocked or failed process
+    of the stage has no answer from you (it
     tells you what failed and asks how to go on, and the ticket issued in its place is not started this way); and
     when a ticket's estimate does not fit what is left or the remainder is unknown (ESTIMATE AND BUDGET in the
     orchestrator's text; that question is then put too, and it is put for a ticket that you dispatch by hand as
@@ -291,6 +312,8 @@ Objective: Resume the <version> run from the handoff and issue the next stage ti
 Definition of done: the <version> stages in docs/backlog-<version>.md are fixed, tested and
   validated per the prompt, with owner-approved limits.
 Risk tiers: <per stage or item: LOW | STANDARD | HIGH, and what raises a tier>
+Low findings: fix | defer
+  (keep one word: the line counts only when it reads "Low findings: fix" or "Low findings: defer")
 Bundles: <stages that may share one review, for example "R17 + R19 + R23 (same files)"> | none
   (never include a HIGH stage; the orchestrator announces each bundle when the plan is approved)
 
@@ -356,9 +379,11 @@ Open-ended: YES | NO | ASK
 Deliverable: code changes | report only | both | ASK
 Definition of done: <numbered statements, or leave blank to have INTAKE draft them>
 Scope and exclusions: <or leave blank>
-Autonomy: <what the run may settle without asking, for example "fix reproduced CRITICAL and HIGH;
-  ask me about the rest"> | ASK
+Autonomy: <what the run may settle without asking, for example "fix reproduced CRITICAL, HIGH and MEDIUM
+  review findings; ask me about anything disputed or out of scope"> | ASK
 Risk tier: LOW | STANDARD | HIGH | propose
+Low findings: fix | defer
+  (keep one word: the line counts only when it reads "Low findings: fix" or "Low findings: defer")
 Measurement: <command that prints the metric, from the repository root> | none | needs a tooling ticket
   (only for speed, size, memory or coverage goals; say the baseline and what counts as noise if you know them)
 
@@ -437,8 +462,8 @@ Implement a feature you define
   Objective: Implement <feature X>. Done when <XYZ>. Ask me clarifying questions in rounds
     until the definition is entirely clear.
   Expected shape: rounds of up to five questions with recommendations until nothing that
-  affects scope, behavior or evidence is open, then the brief to confirm, then PREPARE, SPEC
-  review for a new consequential contract, and BUILD stages (Plan-first for LOW and STANDARD
+  affects scope, behavior or evidence is open, then the brief to confirm, then PREPARE, one SPEC
+  review round for a new consequential contract, and BUILD stages (Plan-first for LOW and STANDARD
   stages). No survey stage.
 
 Audit only, no changes

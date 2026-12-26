@@ -100,6 +100,12 @@ Each skill is one folder under `skills/` and needs no file of another skill.
 | `references/container-dispatch.md` | orchestrator | Read before a container run is prepared, watched or reconciled, and before the question for, or the start of, a claude reviewer ticket under process dispatch. |
 | `references/provider-filter.md` | orchestrator | Read before the detection of a provider block and before any ticket that follows one. |
 | `references/release-close.md` | orchestrator | Read before the final message of a release or a run. |
+| `references/branch.md` | orchestrator | Read before a working branch is proposed. |
+| `references/execution-readiness.md` | orchestrator | Read before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing. |
+| `references/fix-rounds.md` | orchestrator | Read before the dispatch of a FIX ticket begins (before its `offer` and dispatch question) or a CONFIRM_FIX ticket is written, a CONFIRM_FIX report is taken up, the owner is sent what is left after a second fix, or the orchestrator acts after a session start in a stage that has a FIX ticket. |
+| `references/stage-close.md` | orchestrator | Read before a stage-close reply is written or its START FRESH ORCHESTRATOR line given again. |
+| `references/usage-reading.md` | orchestrator | Read before a usage reading is written or nothing is found to record. |
+| `references/wrap-up.md` | orchestrator | Read before a decision review, a run summary or a DIGEST ticket is written, or a DIGEST report is taken up. |
 | `scripts/notify.mjs` | all three skills, each its own copy | Run by the session to send a Pushover message, when the `Notify:` line turns it on. |
 | `scripts/dispatch.mjs` | orchestrator | Run by the orchestrator for process dispatch (`offer`, `run`); it starts itself again as the supervisor. |
 | `scripts/refusal.mjs` and `scripts/refusal-patterns.json` | orchestrator | Run by the orchestrator to detect a review that the provider stopped. |
@@ -107,9 +113,11 @@ Each skill is one folder under `skills/` and needs no file of another skill.
 | `agents/openai.yaml` | all three skills | Metadata for Codex: the skill is used only when it is named. |
 
 A reference file that is missing pauses the path that it serves, and the orchestrator asks the owner to restore
-it. The always-read text of the orchestrator was made smaller in v0.4.2 by moving the three rare-path files out of
-`references/role.md`; their sizes and what the move did and did not show are in
-[orchestrator-baseline.md](orchestrator-baseline.md).
+it. The one exception is `references/usage-reading.md`: a missing file pauses nothing and asks nothing; the usage
+reading is then left out. The always-read text of the orchestrator was made smaller in v0.4.2 by moving the three
+rare-path files out of `references/role.md`; their sizes and what the move did and did not show are in
+[orchestrator-baseline.md](orchestrator-baseline.md). v0.4.4 moved further rare-path text out and holds the
+always-read text at no more than 110,925 bytes (D-106).
 
 ## Launch sequence
 

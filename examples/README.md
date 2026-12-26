@@ -37,6 +37,10 @@ not a prerequisite for every acoder run.
 6. With all closure conditions met, it writes [the handoff](handoff.md). The
    owner handles any publication. This example ends here.
 
+The LOW stage has no plan-review round and no fix round; [a second handoff
+fragment](handoff-rounds.md) shows how a used plan-review round and fix rounds
+are recorded.
+
 The [final ledger](tickets.json) and [event log](ticket-events.jsonl) show the
 report lifecycle. JSON reports use the role prompts' complete object shapes;
 Markdown explains the illustrative evidence. Referenced commands, source trees,
@@ -66,6 +70,7 @@ Definition of done: 1. -1 raises ValueError. 2. 0 and 5 return unchanged. 3. Exi
 Scope and exclusions: src/limit.py and tests/test_limit.py only; no CLI redesign.
 Autonomy: Ordinary implementation choices within the approved contract.
 Risk tier: LOW
+Low findings: defer
 Measurement: none
 Builder: <owner-selected model family A>. Reviewer: <owner-selected model family B>.
 Tooling: Existing project verification and mutation commands, reviewed before use.

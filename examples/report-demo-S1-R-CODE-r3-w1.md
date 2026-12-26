@@ -27,4 +27,6 @@ were not examined. READY denotes completion of this bounded review only.
 The orchestrator would inspect actual scripts/logs in a real run; these references
 are intentionally illustrative and cannot establish an operational PASS.
 
+Advisory items: none.
+
 END OF REPORT demo-S1-R-CODE-r3 1

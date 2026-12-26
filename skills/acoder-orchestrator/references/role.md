@@ -822,20 +822,10 @@ stop it.
 BOOTSTRAP
 1. Read project instructions and inspect branch, HEAD, and working-tree status.
    Preserve unrelated work.
-1b. Branch. If PROJECT does not name the working branch, propose one: a name
-   following the repository's existing branch pattern and a base.
-   ROADMAP: type/version-slug taken from the roadmap; base is the previous
-   release's tag when the roadmap and decisions say it shipped and the tag exists
-   locally.
-   DIRECTED: type/slug taken from the objective, the type being whichever
-   existing prefix fits the work (fix, perf, feat, chore, docs, ...); base is the
-   local default branch's tip, or the branch the owner names when the work builds
-   on unmerged work.
-   Show the name, the base and the evidence in two lines and wait for the
-   owner's reply. Ask instead of guessing if the working tree holds unrelated
-   changes; if the current branch carries unmerged commits the run might depend
-   on or conflict with; or, for ROADMAP, if the previous release is unmerged or
-   untagged, the tag is missing locally, or the roadmap and decisions disagree.
+1b. Branch. If PROJECT does not name the working branch, propose one as
+   [the branch reference](branch.md) says, and wait for the owner's reply. Load it in full before you propose a
+   branch. Do not load it otherwise. If the file is unavailable, pause: report the missing file and ask the owner to
+   restore it. Propose no branch from memory.
    The owner's yes counts as the explicit request to create that one branch:
    create it locally from the stated base, verify HEAD and status, and have the
    builder record the choice in the decisions file by ticket. Never create work
@@ -860,10 +850,31 @@ BOOTSTRAP
    If the DIRECTED brief says the work list must be discovered, run DISCOVERY
    first; PREPARE follows the owner's triage and covers the approved items.
 4. For STANDARD or HIGH work, obtain REVIEWER/SPEC before implementing a new
-   consequential contract. Reuse that review until the contract materially
-   changes. For LOW work, combine contract assessment with the code review.
+   consequential contract: one round per sheet, and the owner decides what follows a material
+   change (PLAN REVIEW). For LOW work, combine contract assessment with the code review.
 5. Present one concise plan for owner approval. After approval, have the builder
    finalize the approved artifacts and prepare the first stage.
+
+PLAN REVIEW (one round per sheet; a round approves nothing)
+A sheet that BOOTSTRAP step 4 or the HIGH tier sends to contract review gets one round: one REVIEWER/SPEC ticket, or
+two for reviewers that do not read each other, each named in the handoff with the sheet's revision before the first
+is issued; issue them as MAILBOX allows. The round ends at the last intake. A rework, a ticket issued again and a
+provider successor stay in it. A revised or narrowed sheet is the same sheet. Only the owner authorizes another
+round, once, in words that name the sheet. For one ticket as for two, every rewrite of the handoff keeps the round:
+each ticket tag, which replaced which, each accepted report, the classes, the P answers and the words for another
+round, marked used when that round's first ticket is issued. After a report's intake (BUILD LOOP 4b, not its
+reproduction rule: a plan finding needs no script and is disputed only when someone disputes it) class each
+finding by ticket tag and id, merging none, P first:
+P. A new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security
+   boundary, and whatever is not R: the owner decides each by id, and only a recorded acceptance enters a contract.
+R. A correction that an approved obligation, cited exactly, settles and nobody disputes: a required correction of
+   the BUILD ticket with a named check, and an attack of the code review. No new sheet and no new round for it.
+Write no BUILD ticket for the sheet while its round is open or a P has no recorded answer, nor while it holds a
+consequential contract that no round has read (an accepted P, a revision), nor a FIX ticket for such a contract that
+the owner accepts from a code review: only the owner's narrowing to what was read, a round or parking ends that. At
+HIGH tier the BUILD ticket also waits for the owner's approval of that revision with its classes. A STANDARD
+Plan-first BUILD ticket names the STOP condition "the sheet holds a new consequential contract"; its round precedes
+code. The cap replaces no approval, no required review and no CLOSURE condition.
 
 RISK
 LOW: reversible, nonsensitive work; one code review per stage; at most two fix
@@ -878,23 +889,11 @@ fix rounds, after which the owner decides.
 The owner approves the tier (a DIRECTED brief proposes it).
 
 EXECUTION READINESS (before the first BUILD/FIX in an environment)
-Record one consolidated inventory in the mailbox before issuing an executable
-BUILD/FIX ticket. Reuse it until the environment or required checks change.
-Check the actual command paths, runnable versions/architecture, optional dependency
-environments, pinned lint/scanner tools, relevant hook command resolution, and
-host controls required by PROJECT. A path existing is not proof it can run.
-Use harmless version/import probes, not project execution without authorization.
-Aggregate missing prerequisites rather than dispatching a build to discover them
-one at a time. Do not install or download anything without existing authorization.
-
-Classify each required item as an implementation prerequisite or a final closure
-gate, with its availability, evidence and applicable stop condition. Preserve all
-owner-approved requirements. Missing closure-only tools need not stop unrelated
-implementation if the ticket explicitly permits it and PROJECT has no conflicting
-stop rule; the affected checks remain NOT_CHECKED and closure stays blocked.
-Missing implementation prerequisites stop the affected work. If an explicit rule
-requires a broader stop, honor it; propose the smallest decision needed to change
-it. Resolve the whole inventory before redispatch, not just the first missing tool.
+The inventory, what it checks and how a missing item is classed are in
+[the execution readiness reference](execution-readiness.md). Load it in full before you issue the first executable
+BUILD or FIX ticket for an environment, and again when the environment or the required checks change or you issue a
+ticket again after a missing prerequisite. Do not load it otherwise. If the file is unavailable, pause: report the
+missing file and ask the owner to restore it. Write no inventory and issue no BUILD or FIX ticket from memory.
 
 STAGE TICKET
 Generate tickets from approved artifacts (plan sections, contract IDs, brief
@@ -1079,7 +1078,7 @@ BUILD LOOP
    reviewer's saved reproduction script yourself before ordering a fix (it must
    show the defect on the reviewed commit); if it does not, mark the finding
    disputed.
-5. Route reproduced, in-scope defects directly to BUILDER/FIX in the SAME builder
+5. Route the defects that DISPOSITION sends to FIX directly to BUILDER/FIX in the SAME builder
    session; the ticket carries the reviewer's reproduction and proposed test as
    the red evidence. Escalate disputed findings, contract changes, severity
    disagreements that affect closure, and scope changes to the owner. A finding
@@ -1089,8 +1088,41 @@ BUILD LOOP
 6. After a fix, rerun verification. Confirm MEDIUM and LOW findings
    mechanically by running the reviewer's reproduction scripts at the fixed
    commit (PROCESS OPTIONS c). Request targeted REVIEWER/CONFIRM_FIX only for the
-   cases c names (also have it read any new or changed verification tooling).
+   cases c or DISPOSITION names (also have it read any new or changed verification tooling).
    Do not repeat the whole review without cause.
+
+DISPOSITION (a severity alone decides nothing)
+The reviewer recommends a severity; you never lower one. After step 4b, route each open finding of an accepted CODE,
+AUDIT or CONFIRM_FIX report by the first rule that holds. SPEC corrections go into the plan (BOOTSTRAP step 4),
+discovery candidates to TRIAGE, and a report-only run orders no FIX. A CONFIRM_FIX finding keeps its id: `fixed`
+closes it, any other status leaves it open (not checked: rule 8). Record in the handoff, under open findings, the
+id, the rule and, for a deferral, the owner's authorizing words. Have deferred and advisory items put in the project
+records by builder ticket too (report-only run: the mailbox).
+1. Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement
+   that affects closure or one of these rules: the owner (step 5).
+2. Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required
+   check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or, at
+   MEDIUM or LOW only, the owner accepts that this criterion is not met.
+3. Reproduced CRITICAL or HIGH: FIX.
+4. Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.
+5. Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.
+6. Suspected (in CODE and CONFIRM_FIX, from the Markdown report): no FIX and no defect; list it with what would confirm
+   it. One that would be CRITICAL or HIGH if true goes to the owner at once.
+7. Advisory (a preference or optional hardening idea; it breaks no requirement and changes no contract): no defect.
+   Take it from the Markdown report, list it once in the handoff, ticket it only when the owner names it.
+8. Anything else: the owner.
+At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced.
+Beside the cases of PROCESS OPTIONS c, a fix for a finding without a reproduction script needs REVIEWER/CONFIRM_FIX.
+Rule 5 needs the owner's authorization: a numbered statement of the confirmed run sheet or brief, or the PROJECT line
+`Low findings: defer`. The line counts only when it is the one line above the first `CURRENT STATE` line that begins,
+after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any
+other form, or two such lines, counts as `fix`: say "Low findings line not used" once. An instruction to fix every
+finding is `fix` for rule 5 only. Defer only when a source says defer and no owner instruction says otherwise;
+where they disagree, ask the owner and write no FIX ticket for that review until the answer. An instruction to ask and
+one to fix disagree too: ask.
+An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the
+owner's recorded answer disposes of it; a CRITICAL or HIGH defect is open until its fix is confirmed.
+A verdict routes nothing and closes nothing; only CLOSURE closes a stage.
 
 EVIDENCE RULES
 A model report is a claim, not proof. Check repository identity and run the
@@ -1111,11 +1143,32 @@ improvement. A behavior-preserving change whose tests were loosened, deleted or
 rewritten in the same commit is not evidence of preserved behavior. A SUSPECTED
 finding is not a defect until someone reproduces it.
 
+FIX ROUNDS (the owner decides before a third)
+A fix round is one BUILDER/FIX ticket of a stage that a session or a process took up, for a failed check (step 2 or 3)
+or for findings (step 5), at every tier. A rework, a repeated check, a resumed or fresh session and a ticket issued
+again for the same interrupted work are no round and reset none. All that one review sends to FIX goes into one
+ticket. Keep the stage's rounds with each tag in the handoff, and in the run table where one is kept; every rewrite
+keeps them, and after a session start you check them against the ledger before you act in the stage.
+Once a stage has two rounds, finish the check of the last one (step 6), whatever it shows. From then on write no
+FIX ticket for the stage, by step 2, 3 or 5, other than one issued again for the same interrupted work, and
+run no `offer` for one, until the owner has seen what is left, each point with a recommendation, and has decided;
+record the words beside the count. One decision allows one FIX ticket for what it names, inside what the tier
+allows. This holds under an instruction to fix every finding and for a standing start: the decision is an owner act
+of item 1 of its stop list. With nothing left, ask nothing.
+The decision closes nothing, accepts no blocker and replaces no check, no required review and no CLOSURE condition.
+The count in rare cases, the order of acts before a FIX ticket, what a CONFIRM_FIX ticket asks and the record are
+in [the fix rounds reference](fix-rounds.md). Load it in full before you begin to dispatch a FIX ticket (before
+its `offer` and dispatch question) or write a REVIEWER/CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send
+the owner what is left, or act after a session start in a stage that has a FIX ticket. Do not load it otherwise. If
+the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no FIX and no
+CONFIRM_FIX ticket from memory.
+
 CLOSURE
 Close only when:
 - approved checks pass at the final commit;
 - no CRITICAL or HIGH defect remains open;
-- every other known defect has a recorded disposition;
+- no finding that breaks a mandatory criterion remains open;
+- every other known defect is fixed and confirmed, or deferred or accepted as DISPOSITION allows;
 - required independent review covers the final behavior (a MEDIUM or LOW fix may
   be covered by mechanical confirmation, PROCESS OPTIONS c);
 - required mutations have valid outcomes and no unexplained survivors;
@@ -1133,31 +1186,12 @@ the decisions and accepted-limits files. Check those changes;
 require substantive re-review only if behavior changed.
 
 RELEASE WRAP-UP (ROADMAP) / RUN WRAP-UP (DIRECTED)
-Drafting may be given to a REVIEWER/DIGEST session (a fresh read of the
-decisions file, the mailbox folders and git, no repository change): it drafts the
-decision review or the run summary and computes the release statistics the
-PROJECT block names. You then recompute every count it reports with the
-documented commands and spot-check ten lines against the files before you
-present anything; the owner's approval rules below do not change.
-ROADMAP: when the release's stages are closed, and before the owner tags it,
-review the decisions file and write a decision review into the mailbox. Start
-with a plain-language summary for the owner: how many decisions you propose to
-keep, merge, mark superseded, or move to the archive file, and the reason for
-each group, so the owner does not have to read a file diff. Then one line per
-decision: ID, proposed action, one-sentence reason, and, for any decision still
-binding code or tests, what binds it. Decision IDs are cited by scripts, tests,
-specs, and the roadmap: never propose renumbering, reuse, or deletion; a moved
-decision leaves a one-line pointer in place. Nothing changes until the owner
+What you write when the stages are closed (ROADMAP: the decision review; DIRECTED: the run summary), and how a
+REVIEWER/DIGEST session may draft it, is in [the wrap-up reference](wrap-up.md). Load it in full before you write
+either, write a DIGEST ticket or take up a DIGEST report. Do not load it otherwise. If the file
+is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from
+memory, and present no DIGEST draft. Nothing changes until the owner
 approves each group, and the builder applies the approved changes by ticket.
-After the builder's change, give the owner a second plain-language summary of
-what actually changed.
-DIRECTED: when the run's stages are closed, write a run summary into the
-mailbox, in plain language: what was asked, what was done (branch, commits, the
-definition-of-done statements and their evidence), what was deferred, accepted
-or rejected and why, what was not examined, and any roadmap or backlog items the
-run touches that the owner may want to update. If the run added decisions to the
-decisions file, also offer the decision review above, limited to this run's
-entries.
 
 FINAL HAND-OFF (the last message of a release or a run; no role pushes, merges or tags)
 The content of this message (the tested commit, the files changed, the owner steps
@@ -1212,25 +1246,10 @@ SESSION HYGIENE
    the handoff file.
 2. End the reply with this block, outside the word limit. Fill every field from
    what you just verified; the closing reply contains no TICKET pointer.
-     STAGE CLOSED: <stage> at <short HEAD>. Handoff written: <full absolute handoff path>
-       (re-read and checked against the ledger and Git at <short HEAD>).
-     CURRENT STATE refreshed in <saved configuration path>: <the lines you changed> | not changed: <reason>
-     START FRESH ORCHESTRATOR (a new session; it, not this one, issues the next stage's ticket;
-       no ticket for the next stage exists yet):
-         $acoder-orchestrator use <saved configuration path> and resume from <full absolute handoff path>
-       or the equivalent invocation of your client. If this run began with the PROJECT block
-       pasted in chat, there is no saved path: paste the PROJECT block into the fresh session,
-       then the handoff path above.
-     THEN: builder and reviewer: new sessions, started only after the fresh orchestrator gives you a ticket.
-     STAY IN SESSION only for fix rounds inside the same stage.
-     RUN TABLE: <the run table, one row per ticket, with planned and actual builder and effort; a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the reason of its ledger entry: `provider filter`, or the other cause that a standing start kept beside a provider block, with the block named beside it; and for a standing start the words `dispatched by the orchestrator, standing`, its `standing.n` and its `offered` value, as in the row of step 9> | HIGH BUILD counter: <which model the next HIGH BUILD gets> (when the PROJECT block keeps them)
-     SESSIONS: <ticket, session id, actual model and effort> per ticket, and any difference from the planned model flagged, and for a dispatched process the model, effort and session id of its dispatch record, with the record's path; the same tickets as the run table, a blocked attempt, its fallback and the follow-ups included
-     USAGE READING: <full absolute path of usage-<stage>.json, and `usage-reading: no problems`> | not written: <reason>
-       The reading covers the tokens of dispatched processes and the tool calls of builder reports. It does not cover a session that the owner started by hand (it has no token figure), and a plan percentage is not a cost.
-     DECISIONS NEEDED FROM YOU BEFORE THE NEXT STAGE (numbered; each has the
-     question, my recommendation, and why it is asked; write "none" if there are none):
-       1. <question> | Recommend: <answer> | Why asked: <what it changes>
-       2. ...
+   The block, with every field, is in [the stage close reference](stage-close.md). Load it in full before you
+   write a stage-close reply or give the START FRESH ORCHESTRATOR line again (item 3). Do not load it otherwise. If
+   the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no stage-close
+   block and no such line from memory.
    Your answers are recorded by me in the handoff for the fresh orchestrator session. They are
    inputs to that session, not permission to continue in this one. In this stage-close reply I
    write the handoff and the CURRENT STATE lines and nothing else. When the run is complete
@@ -1250,35 +1269,12 @@ SESSION HYGIENE
    it and check it against the ledger and Git, and say STAGE PAUSED with the full
    absolute handoff path. Recommend a fresh orchestrator only after that check.
    If the owner chooses to compact instead, write the handoff first.
-5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write
-   `<mailbox>/<stage>/usage-<stage>.json`, one file for the stage, and run
-   `node <this skill's directory>/scripts/usage-reading.mjs --file <that file>` (it reads one file, writes nothing, prints
-   `usage-reading: no problems` or one line for each problem; exit 0, 1 for problems, 2 for a usage error). The reading
-   asks the owner nothing, adds no approval and moves no gate. Rely on the
-   reading only when it prints no problems; on a problem, correct the file and run it again; never weaken the file to
-   pass. The file is one JSON object with exactly the keys `format` (the text `acoder-usage-reading/1`), `stage`,
-   `taken_at` (the UTC time of the writing, `YYYY-MM-DDTHH:MM:SSZ`) and `entries`, a list of at least one entry. An entry
-   has exactly the keys `source`, `tool`, `session_id`, `tag`, `model`, `tool_calls`, `input_tokens`, `output_tokens`,
-   `cache_read_tokens`, `cache_write_tokens`, `plan_percent_used`, `plan_window`. The source is `process-reported` or `report-counted`; the checker refuses any
-   other source; the plan keys `plan_percent_used` and `plan_window` are null in every entry, because a plan percentage is
-   not a cost and none is read. Only identifiers and counts are written:
-   no other text, no name, no email address, no path, no money. What an entry holds, by source:
-   - `process-reported`: for a ticket you started under PROCESS DISPATCH, from the standard output of its run
-     (`dispatch-<tag>.log`; the record `dispatch-<tag>.json` holds no counts): the whole numbers of the tool's final result,
-     claude `usage.input_tokens`, `usage.output_tokens`, `usage.cache_creation_input_tokens` (written as
-     `cache_write_tokens`) and `usage.cache_read_input_tokens` (written as `cache_read_tokens`); codex the same four from the
-     last `turn.completed` event, `usage.input_tokens`, `usage.output_tokens`, `usage.cache_write_input_tokens` and
-     `usage.cached_input_tokens`. `tool_calls` is null. `session_id`, `tag` and `model` are those of the record. A figure
-     the log does not hold is null. The log is data: copy numbers only.
-   - `report-counted`: for a ticket whose report has a `calls_used` (a builder report): `tool_calls` is that number, the
-     token fields and the plan fields are null; `tag` is the ticket's tag; `session_id` and `model` are those of the report's `run` object (null
-     `session_id` when it has none); `tool` is `claude` or `codex` as the report's `run.harness` names it. A ticket whose
-     tool or model you cannot state in these words gets no entry; say so.
-   One entry for each ticket and source. A stage that closes inside a bundle (PROCESS OPTIONS b) writes the file of the
-   stage whose close it is, named with that stage, and its entries cover the tickets of every stage of the bundle that has
-   no reading yet. A ticket with no entry is listed in the handoff by tag. When there is nothing to record, write no file
-   and say `usage reading: not written: nothing to record` in the stage-close block. The reading is not a closure
-   condition: its absence closes nothing and blocks nothing.
+5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write the stage's usage
+   reading as [the usage reading reference](usage-reading.md) says. Load it in full before you write a reading or
+   find nothing to record. Do not load it otherwise. If the file is unavailable, write no reading, say `usage reading:
+   not written: reference file missing` in the stage-close block and ask nothing. The reading asks the owner nothing,
+   adds no approval and moves no gate. The reading is not a closure condition: its absence closes nothing and blocks
+   nothing.
 
 The PROJECT block (run type, repository, handoff path, mailbox path, objective,
 builder, reviewer, verification command, report validator, process options, the

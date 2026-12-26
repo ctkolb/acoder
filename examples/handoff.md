@@ -5,6 +5,7 @@ Branch: fix/negative-limit. Final fictional HEAD: 333333333333333333333333333333
 S1 closed: allowed files accounted for, clean tree, checks and required mutation
 passed, review revision 1 accepted, no findings or accepted limits outstanding.
 All three definition-of-done statements have illustrative evidence above.
+Fix rounds S1: 0 | none yet
 No next ticket: objective complete. No publication occurred.
 Coverage excludes other input types and CLI integration; no whole-project claim.
 Highest tag: r3. Keep the stage evidence and ledger in the mailbox.

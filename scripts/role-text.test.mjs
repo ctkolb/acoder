@@ -7,12 +7,18 @@ import { fileURLToPath } from 'node:url';
 const read = relative => readFile(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8');
 const squash = text => text.replace(/\s+/g, ' ');
 
-// v0.4.2, S2, B2 (r33): three reference files hold text that the orchestrator's role.md held before. A pin of that text reads the file that holds it.
+// v0.4.2, S2, B2 (r33), v0.4.4, S1 (usage, wrapUp), S2 (readiness, branch) and S3 (stageClose): eight reference files hold text that the orchestrator's role.md held before; fix-rounds.md is new text of S3. A pin of that text reads the file that holds it.
 // readRef fails by an assertion when the file is missing; readIfThere gives '' for it, for a scan (a scan stays green until the file exists; N-1 asserts it).
 const REFS = {
   container: 'skills/acoder-orchestrator/references/container-dispatch.md',
   filter: 'skills/acoder-orchestrator/references/provider-filter.md',
   close: 'skills/acoder-orchestrator/references/release-close.md',
+  usage: 'skills/acoder-orchestrator/references/usage-reading.md',
+  wrapUp: 'skills/acoder-orchestrator/references/wrap-up.md',
+  readiness: 'skills/acoder-orchestrator/references/execution-readiness.md',
+  branch: 'skills/acoder-orchestrator/references/branch.md',
+  stageClose: 'skills/acoder-orchestrator/references/stage-close.md',
+  fixRounds: 'skills/acoder-orchestrator/references/fix-rounds.md',
 };
 const readIfThere = relative => read(relative).catch(error => (error.code === 'ENOENT' ? '' : Promise.reject(error)));
 const readRef = async name => {
@@ -20,7 +26,7 @@ const readRef = async name => {
   assert.notEqual(text, '', `${REFS[name]} does not exist or is empty`);
   return text;
 };
-// The whole orchestrator text as a scan sees it: role.md and the three files (a missing file is empty here).
+// The whole orchestrator text as a scan sees it: role.md and the reference files (a missing file is empty here).
 const orchestratorFiles = async () => [await read('skills/acoder-orchestrator/references/role.md'), ...await Promise.all(Object.values(REFS).map(readIfThere))];
 const orchestratorAll = async () => squash((await orchestratorFiles()).join('\n'));
 
@@ -397,7 +403,7 @@ const PINS = [
     'but left no run record (CONTAINER DISPATCH step 5).',
     'Outcomes:',
   ].join('\n')],
-  ['H6', 'skills/acoder-orchestrator/references/role.md', [
+  ['H6', 'skills/acoder-orchestrator/references/stage-close.md', [
     'SESSIONS: <ticket, session id, actual model and effort> per ticket, and any difference from the planned model flagged, and for a dispatched process the model, effort and session id of its dispatch record, with the record\'s path',
   ].join('\n')],
   ['H1', 'skills/acoder-orchestrator/references/role.md', [
@@ -948,7 +954,7 @@ test('S5 A: no text of a role, a skill, the PROJECT block, the README or an exam
     BUILDER: [],
   };
   // B2 (r33): the three reference files are scanned like the role texts; only the original moved container body (step 2 to the end of the file) is exempt, and the header and every other file are scanned.
-  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []]];
+  const moved = [[REFS.container, [['\n2. Write the ticket as usual', '\n\u0000no end', 'new']]], [REFS.filter, []], [REFS.close, []], [REFS.usage, []], [REFS.wrapUp, []], [REFS.readiness, []], [REFS.branch, []], [REFS.stageClose, []], [REFS.fixRounds, []]];
   const files = [...Object.entries(ROLE_TEXT).map(([role, file]) => [file, container[role]]), ...moved, ...SKILL_TEXT.map(file => [file, []]), ['project-block.md', [['\n  Container limits:', '\n  Reviewer models:']]], ['README.md', []]];
   const found = [];
   for (const [file, cuts] of files) {
@@ -1337,7 +1343,7 @@ test('S6: the STAGE TICKET header names Fallback of, Retry of and Follow-up of, 
 });
 
 test('S6: the run table and sessions lines of the stage close name the blocked attempt, the fallback and the follow-ups', async () => {
-  const text = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+  const text = squash(await readRef('stageClose'));
   assert.ok(text.includes('a blocked attempt, its fallback and each follow-up are rows of their own, each with its model and effort and, for the blocked one, the reason of its ledger entry: `provider filter`, or the other cause that a standing start kept beside a provider block, with the block named beside it'));
   assert.ok(text.includes('the same tickets'));
 });
@@ -1373,7 +1379,8 @@ test('S6: the README tells the owner what happens on a block and the phrase to s
 // The checker and its rules are tested in scripts/usage-reading.test.mjs; these tests pin the text: the layout row, item 5 of SESSION HYGIENE,
 // the stage-close line, the reworded clause of the budget check, project-block.md and the README.
 const hygiene = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nSESSION HYGIENE\n', '\nThe PROJECT block (run type');
-const itemFive = async () => section(await hygiene(), '\n5. Usage reading.', '\n\u0000');
+// v0.4.4 S1: item 5 is rebuilt once from role.md and the two spans of usage-reading.md (reconstructOriginal), for its four consumers
+const itemFive = async () => section(section(await reconstructOriginal(), '\nSESSION HYGIENE\n', '\nThe PROJECT block (run type'), '\n5. Usage reading.', '\n\u0000');
 const usageTexts = async () => [await itemFive(), (await read('README.md')).split('\n').filter(line => line.includes('usage-<stage>.json')).join('\n')].join('\n');
 
 test('S7: the MAILBOX layout lists the usage file after triage.md, as data that is not given to a reviewer, and does not say it is excluded', async () => {
@@ -1414,7 +1421,7 @@ test('S7: item 1 of SESSION HYGIENE writes the usage reading before the handoff,
 });
 
 test('S7: the stage-close block has a USAGE READING line after SESSIONS', async () => {
-  const lines = (await read(ROLE_TEXT.ORCHESTRATOR)).split('\n');
+  const lines = (await readRef('stageClose')).split('\n');
   const sessions = lines.findIndex(line => line.startsWith('     SESSIONS: <ticket, session id'));
   assert.ok(sessions > 0);
   assert.equal(lines[sessions + 1], '     USAGE READING: <full absolute path of usage-<stage>.json, and `usage-reading: no problems`> | not written: <reason>');
@@ -2084,7 +2091,7 @@ test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and
   assert.ok(entry('L-17').includes('At the end of a dispatched process, standing or asked, the orchestrator sends that role\'s `report-ready` or `blocked` event; `process-ended` is sent only for a container run that left no run record (NOTIFY).'));
   assert.ok(entry('L-19').includes('Added 2026-12-12 (D-84): with a `Dispatch standing:` line the fallback of such a review can be a standing start'));
   for (const id of ['L-27', 'L-28', 'L-29', 'L-30']) assert.ok(limits.includes(`\n## ${id}:`), `the file holds ${id}`);
-  assert.ok(limits.includes('\n## L-36:') && limits.includes('\n## L-37:') && !limits.includes('\n## L-38'), 'L-37 is the last limit: the headings of L-36 and L-37 are in the file and there is no L-38');
+  assert.ok(limits.includes('\n## L-36:') && limits.includes('\n## L-37:') && limits.includes('\n## L-38:') && limits.includes('\n## L-39:') && limits.includes('\n## L-40:') && !limits.includes('\n## L-41'), 'L-40 is the last limit: the headings of L-36 to L-40 are in the file and there is no L-41');
   const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.0', '\n## v0.3.1'));
   assert.ok(notes.includes('`Dispatch standing:'), 'the release notes name the line');
   const architecture = squash(await read('docs/architecture.md'));
@@ -3126,8 +3133,8 @@ const N0 = [
     "   If the DIRECTED brief says the work list must be discovered, run DISCOVERY",
     "   first; PREPARE follows the owner's triage and covers the approved items.",
     "4. For STANDARD or HIGH work, obtain REVIEWER/SPEC before implementing a new",
-    "   consequential contract. Reuse that review until the contract materially",
-    "   changes. For LOW work, combine contract assessment with the code review.",
+    "   consequential contract: one round per sheet, and the owner decides what follows a material",
+    "   change (PLAN REVIEW). For LOW work, combine contract assessment with the code review.",
     "5. Present one concise plan for owner approval. After approval, have the builder",
     "   finalize the approved artifacts and prepare the first stage.",
   ]],
@@ -3201,7 +3208,7 @@ const N0 = [
     "   reviewer's saved reproduction script yourself before ordering a fix (it must",
     "   show the defect on the reviewed commit); if it does not, mark the finding",
     "   disputed.",
-    "5. Route reproduced, in-scope defects directly to BUILDER/FIX in the SAME builder",
+    "5. Route the defects that DISPOSITION sends to FIX directly to BUILDER/FIX in the SAME builder",
     "   session; the ticket carries the reviewer's reproduction and proposed test as",
     "   the red evidence. Escalate disputed findings, contract changes, severity",
     "   disagreements that affect closure, and scope changes to the owner. A finding",
@@ -3211,7 +3218,7 @@ const N0 = [
     "6. After a fix, rerun verification. Confirm MEDIUM and LOW findings",
     "   mechanically by running the reviewer's reproduction scripts at the fixed",
     "   commit (PROCESS OPTIONS c). Request targeted REVIEWER/CONFIRM_FIX only for the",
-    "   cases c names (also have it read any new or changed verification tooling).",
+    "   cases c or DISPOSITION names (also have it read any new or changed verification tooling).",
     "   Do not repeat the whole review without cause.",
   ]],
   // held also by: none (base skills/acoder-orchestrator/references/role.md 1246-1263)
@@ -3241,7 +3248,8 @@ const N0 = [
     "Close only when:",
     "- approved checks pass at the final commit;",
     "- no CRITICAL or HIGH defect remains open;",
-    "- every other known defect has a recorded disposition;",
+    "- no finding that breaks a mandatory criterion remains open;",
+    "- every other known defect is fixed and confirmed, or deferred or accepted as DISPOSITION allows;",
     "- required independent review covers the final behavior (a MEDIUM or LOW fix may",
     "  be covered by mechanical confirmation, PROCESS OPTIONS c);",
     "- required mutations have valid outcomes and no unexplained survivors;",
@@ -4328,7 +4336,96 @@ const MOVES = {
     missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no final message, not even an abbreviated one, and do not write the owner steps from memory.',
     noFallback: /Write no final message, not even an abbreviated one/,
   },
+  // v0.4.4, S1 (sheet r88, point 12): the two paragraphs of the wrap-up section; the gate sentence stays in role.md, as the end of the trigger.
+  wrapUp: {
+    file: REFS.wrapUp,
+    header: ['RELEASE WRAP-UP / RUN WRAP-UP, the decision review and the run summary (orchestrator reference)', "Companion to the orchestrator prompt's RELEASE WRAP-UP section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      'What you write when the stages are closed (ROADMAP: the decision review; DIRECTED: the run summary), and how a',
+      'REVIEWER/DIGEST session may draft it, is in [the wrap-up reference](wrap-up.md). Load it in full before you write',
+      'either, write a DIGEST ticket or take up a DIGEST report. Do not load it otherwise. If the file',
+      'is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from',
+      'memory, and present no DIGEST draft. Nothing changes until the owner',
+      'approves each group, and the builder applies the approved changes by ticket.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no review and no summary from memory, and present no DIGEST draft.',
+    noFallback: /Write no review and no summary from memory/,
+    restore: (text, move, body) => {
+      const seam = 'leaves a one-line pointer in place.';
+      assert.equal(occurrences(body, `${seam}\n`), 1, 'the seam of the gate sentence occurs once');
+      // v0.4.4, S2: the DIGEST paragraph stands first in the file, a blank line before ROADMAP; the original had no blank line
+      const digest = 'rules below do not change.\n';
+      assert.equal(occurrences(body, `${digest}\nROADMAP:`), 1, 'the seam of the DIGEST paragraph occurs once');
+      return text.replace(`${move.trigger}\n`, () => body.replace(`${digest}\nROADMAP:`, () => `${digest}ROADMAP:`).replace(`${seam}\n`, () => `${seam} ${WRAP_GATE}\n`));
+    },
+  },
+  // v0.4.4, S2 (sheet r100, moves A and B): the body of EXECUTION READINESS and the choosing part of BOOTSTRAP step 1b; the heading and the sentences on the owner's yes stay.
+  readiness: {
+    file: REFS.readiness,
+    header: ['EXECUTION READINESS, the inventory (orchestrator reference)', "Companion to the orchestrator prompt's EXECUTION READINESS section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      'The inventory, what it checks and how a missing item is classed are in',
+      '[the execution readiness reference](execution-readiness.md). Load it in full before you issue the first executable',
+      'BUILD or FIX ticket for an environment, and again when the environment or the required checks change or you issue a',
+      'ticket again after a missing prerequisite. Do not load it otherwise. If the file is unavailable, pause: report the',
+      'missing file and ask the owner to restore it. Write no inventory and issue no BUILD or FIX ticket from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no inventory and issue no BUILD or FIX ticket from memory.',
+    noFallback: /Write no inventory and issue no BUILD or FIX ticket from memory/,
+  },
+  branch: {
+    file: REFS.branch,
+    header: ['BOOTSTRAP step 1b, the proposal of a working branch (orchestrator reference)', "Companion to the orchestrator prompt's BOOTSTRAP section, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      '1b. Branch. If PROJECT does not name the working branch, propose one as',
+      "   [the branch reference](branch.md) says, and wait for the owner's reply. Load it in full before you propose a",
+      '   branch. Do not load it otherwise. If the file is unavailable, pause: report the missing file and ask the owner to',
+      '   restore it. Propose no branch from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Propose no branch from memory.',
+    noFallback: /Propose no branch from memory/,
+  },
+  // v0.4.4, S3 (sheet r109 section 6, move H): the STAGE CLOSED block; the lead of item 2 and the paragraph after the block stay.
+  stageClose: {
+    file: REFS.stageClose,
+    header: ['STAGE CLOSED, the block of a stage-close reply (orchestrator reference)', "Companion to the orchestrator prompt's SESSION HYGIENE item 2, which says when this file is loaded.", HEADER_COMMON],
+    trigger: [
+      '   The block, with every field, is in [the stage close reference](stage-close.md). Load it in full before you',
+      '   write a stage-close reply or give the START FRESH ORCHESTRATOR line again (item 3). Do not load it otherwise. If',
+      '   the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no stage-close',
+      '   block and no such line from memory.',
+    ].join('\n'),
+    missing: 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no stage-close block and no such line from memory.',
+    noFallback: /Write no stage-close block and no such line from memory/,
+    // The seam takes the exact payload, once: the block as the base holds it, by length and digest, in the place of the one trigger.
+    restore: (text, move, body) => {
+      assert.equal(Buffer.byteLength(body), 2468, 'the file holds the block and no more');
+      assert.equal(sha256(body), '159fcc4ee1bc3ec936e6605fea87e4b0d7d48f958f86ef8ffdd0753dd39fd474', 'the block byte for byte');
+      assert.equal(occurrences(text, `${move.trigger}\n`), 1, 'one trigger');
+      return text.replace(`${move.trigger}\n`, () => body);
+    },
+  },
 };
+const WRAP_GATE = 'Nothing changes until the owner\napproves each group, and the builder applies the approved changes by ticket.';
+
+// v0.4.4, S1 (sheet r88, point 1): the usage reading is not a MOVES entry, because its missing-file rule neither pauses nor asks. Item 5 keeps the step and the trigger.
+const USAGE_HEADER = ['Usage reading, the file and its format (orchestrator reference)', "Companion to the orchestrator prompt's SESSION HYGIENE item 5, which says when this file is loaded.", HEADER_COMMON];
+const USAGE_LINT = '<!-- markdownlint-disable MD007 -->\n\n'; // the list of span B keeps the indent that it had inside item 5
+const USAGE_ITEM5 = [
+  "5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write the stage's usage",
+  '   reading as [the usage reading reference](usage-reading.md) says. Load it in full before you write a reading or',
+  '   find nothing to record. Do not load it otherwise. If the file is unavailable, write no reading, say `usage reading:',
+  '   not written: reference file missing` in the stage-close block and ask nothing. The reading asks the owner nothing,',
+  '   adds no approval and moves no gate. The reading is not a closure condition: its absence closes nothing and blocks',
+  '   nothing.',
+].join('\n');
+const usageSpans = file => {
+  const body = bodyOf(file, { file: REFS.usage, header: USAGE_HEADER, lint: USAGE_LINT });
+  const at = body.indexOf('\n\nRely on the\n');
+  assert.ok(at > 0 && body.endsWith('\n') && !body.endsWith('\n\n'), 'the file holds the two spans, a blank line between them');
+  return [body.slice(0, at), body.slice(at + 2, -1)];
+};
+const usageRestored = ([a, b]) => `5. Usage reading. At a stage close, once the CLOSURE conditions hold and before the handoff, write\n   ${a} The reading\n   asks the owner nothing, adds no approval and moves no gate. ${b} The reading is not a closure\n   condition: its absence closes nothing and blocks nothing.\n`;
 const headerOf = move => `${move.header.join('\n')}\n\n${move.lint ?? ''}`;
 const bodyOf = (file, move) => {
   assert.ok(file.startsWith(headerOf(move)), `${move.file}: the file begins with its three-line header and a blank line`);
@@ -4342,6 +4439,10 @@ async function reconstructOriginal() {
     if (!text.includes(`${move.trigger}\n`)) continue;
     const body = bodyOf(await readRef(name), move);
     text = move.restore ? move.restore(text, move, body) : text.replace(`${move.trigger}\n`, () => body);
+  }
+  if (text.includes(`${USAGE_ITEM5}\n`)) {
+    const spans = usageSpans(await readRef('usage'));
+    text = text.replace(`${USAGE_ITEM5}\n`, () => usageRestored(spans));
   }
   return text;
 }
@@ -4378,7 +4479,14 @@ test('B2 conservation: the original orchestrator text, rebuilt from role.md and 
   const rebuilt = await orchestratorOriginalView();
   const anchored = `${BUDGET_CHECK_LAST}\n\n${TURN_BUDGET}\n\n${AFTER_BUDGET}`;
   assert.equal(occurrences(rebuilt, anchored), 1, 'the turn budget paragraph occurs once, anchored');
-  const original = rebuilt.replace(anchored, () => `${BUDGET_CHECK_LAST}\n\n${AFTER_BUDGET}`);
+  let original = rebuilt.replace(anchored, () => `${BUDGET_CHECK_LAST}\n\n${AFTER_BUDGET}`);
+  // v0.4.4 S1: the DISPOSITION section and the three replaced hunks (BUILD LOOP steps 5 and 6, CLOSURE) are taken back out, each a literal that occurs once
+  // v0.4.4 S2: the PLAN REVIEW section and the two replaced lines of BOOTSTRAP step 4 as well
+  // v0.4.4 S3: the FIX ROUNDS section too
+  for (const [now, before] of [[`${FIX_ROUNDS}\n\nCLOSURE\n`, 'CLOSURE\n'], [`${DISPOSITION}\n\nEVIDENCE RULES\n`, 'EVIDENCE RULES\n'], [`${STEP5_NEW}\n`, `${STEP5_OLD}\n`], [`${CLOSURE_NEW}\n`, `${CLOSURE_OLD}\n`], [`${STEP6_NEW}\n`, `${STEP6_OLD}\n`], [`${PLAN_REVIEW}\n\nRISK\n`, 'RISK\n'], [`${STEP4_NEW}\n`, `${STEP4_OLD}\n`]]) {
+    assert.equal(occurrences(original, now), 1, `occurs once: ${now.slice(0, 60)}`);
+    original = original.replace(now, () => before);
+  }
   assert.equal(Buffer.byteLength(original), REBUILT_BYTES, 'its length');
   assert.equal(sha256(original), REBUILT_SHA, 'its sha256');
 });
@@ -4421,6 +4529,44 @@ for (const [name, move] of Object.entries(MOVES)) {
     for (const word of ['attack', 'exploit', 'payload', 'hostile', 'malicious']) assert.ok(!framing.toLowerCase().includes(word), word);
   });
 }
+
+test('v0.4.4 S1 usage reading: the file begins with its header, and item 5 links it once and stands in role.md once', async () => {
+  const file = await readRef('usage');
+  usageSpans(file);
+  assert.equal(file.split('\n')[2], HEADER_COMMON);
+  const role = await read(ROLE_FILE);
+  assert.equal(occurrences(role, `${USAGE_ITEM5}\n`), 1, 'item 5 is in role.md once, with its trigger');
+  assert.equal(occurrences(role, '](usage-reading.md)'), 1, 'one link');
+});
+
+test('v0.4.4 S1 usage reading: the two spans are byte for byte those of the base, and a changed byte in either fails', async () => {
+  const [a, b] = usageSpans(await readRef('usage'));
+  const rows = S1_RANGES.filter(([name]) => name.startsWith('item 5, span'));
+  assert.equal(rows.length, 2);
+  for (const [index, span] of [a, b].entries()) {
+    const [name, , bytes, digest] = rows[index];
+    assert.equal(Buffer.byteLength(span), bytes, `${name}: length`);
+    assert.equal(sha256(span), digest, `${name}: sha256`);
+    assert.notEqual(sha256(span.replace('a', 'A')), digest, 'a changed byte changes the digest');
+  }
+});
+
+test('v0.4.4 S1 usage reading: no non-blank line of usage-reading.md is also a line of role.md', async () => {
+  const roleLines = new Set((await read(ROLE_FILE)).split('\n'));
+  assert.deepEqual((await readRef('usage')).split('\n').filter(line => line.trim() !== '' && roleLines.has(line)), []);
+});
+
+test('v0.4.4 S1 usage reading: the new framing is scanned, and a missing file writes no reading, asks nothing and pauses nothing', async () => {
+  assert.ok((await read(ROLE_FILE)).includes(USAGE_ITEM5), 'role.md holds item 5');
+  const framing = [USAGE_ITEM5, ...USAGE_HEADER].join('\n');
+  for (const pattern of [/\blimits?\b/i, /\bbudget\b/i, /backstop/i, /wall-clock/i, /\bminutes\b/i, /calls_limit/, /claude-[a-z]+-\d/, /gpt-\d/i, /\/Users\/|\/home\/|[A-Za-z]:\\Users/]) assert.doesNotMatch(framing, pattern);
+  const trigger = squash(USAGE_ITEM5);
+  assert.equal(occurrences(trigger, 'Do not load it otherwise.'), 1);
+  const missing = /If the file is unavailable, [^.]*\./.exec(trigger)[0];
+  assert.equal(missing, 'If the file is unavailable, write no reading, say `usage reading: not written: reference file missing` in the stage-close block and ask nothing.');
+  assert.doesNotMatch(trigger, /\bpause\b|\bask the owner\b|restore/i, 'no pause and no question');
+  assert.ok(trigger.includes('The reading asks the owner nothing, adds no approval and moves no gate. The reading is not a closure condition: its absence closes nothing and blocks nothing.'));
+});
 
 test('B2 T1 and T5: T1 follows step 1, which stays, and precedes PROCESS DISPATCH; it names each event that loads the file and step 4\'s use of the classes of step 3 d', async () => {
   const t1 = MOVES.container.trigger;
@@ -4503,32 +4649,44 @@ test('B2 release-close.md: lines 1314 to 1335 of the base byte for byte (with th
 const SKILL_ORCHESTRATOR = 'skills/acoder-orchestrator/SKILL.md';
 // T4: one paragraph after the DIRECTED paragraph, before the owner-routing paragraph
 const T4 = [
-  'The protocol names three more reference files, each loaded only by its event:',
+  'The protocol names nine more reference files, each loaded only by its event:',
+  '[branch](references/branch.md) before you propose a working branch;',
   '[container dispatch](references/container-dispatch.md) before you prepare, watch or',
   'reconcile a container run, or ask the question for or start a claude REVIEWER ticket;',
+  '[execution readiness](references/execution-readiness.md) before the first executable BUILD or FIX',
+  'ticket of an environment, and again when it or the required checks change or a prerequisite was missing;',
+  '[fix rounds](references/fix-rounds.md) before you begin to dispatch a FIX ticket (before its `offer` and dispatch',
+  'question) or write a CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send the owner what is left after a',
+  'second fix, or act after a session start in a stage that has a FIX ticket;',
   '[provider filter](references/provider-filter.md) before you run the detection for a',
   'blocked review, resume a provider successor, accept a fallback report or continue after',
   'an owner answer about a block; [release close](references/release-close.md) before you',
-  'compose the final message of a release or a run. "In full" above means the role',
-  'protocol; read none of these three before its event.',
+  'compose the final message of a release or a run; [stage close](references/stage-close.md) before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again; [usage reading](references/usage-reading.md)',
+  'before you write a usage reading or find nothing to record; [wrap-up](references/wrap-up.md)',
+  'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST',
+  'report. "In full" above means the role protocol; read none of these nine before its event.',
 ].join('\n');
 
 test('B2 T4 and N-1: SKILL.md of the orchestrator holds T4 whole, once, after the DIRECTED paragraph and before the owner-routing paragraph, and links each file', async () => {
   const skill = await read(SKILL_ORCHESTRATOR);
   assert.equal(occurrences(skill, T4), 1);
   assert.ok(skill.includes(`${n0Text('G-31a')}\n\n${T4}\n\n${n0Text('G-31b')}`), 'the two passages of the base, with T4 between them');
-  for (const move of Object.values(MOVES)) assert.ok(skill.includes(`](references/${move.file.split('/').pop()})`), `links ${move.file}`);
+  for (const file of Object.values(REFS)) assert.ok(skill.includes(`](references/${file.split('/').pop()})`), `links ${file}`);
   const t4 = squash(T4);
   for (const phrase of ['each loaded only by its event', 'before you prepare, watch or reconcile a container run, or ask the question for or start a claude REVIEWER ticket',
     'before you run the detection for a blocked review, resume a provider successor, accept a fallback report or continue after an owner answer about a block',
-    'before you compose the final message of a release or a run', 'read none of these three before its event']) assert.ok(t4.includes(phrase), phrase);
+    'before you compose the final message of a release or a run', 'before you write a usage reading or find nothing to record', 'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST report',
+    'before you propose a working branch', 'before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing',
+    'read none of these nine before its event',
+    'before you begin to dispatch a FIX ticket (before its `offer` and dispatch question) or write a CONFIRM_FIX ticket',
+    'before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again']) assert.ok(t4.includes(phrase), phrase);
 });
 
-test('B2 the text-only entry and the README name the three reference files', async () => {
+test('B2 the text-only entry and the README name the nine reference files', async () => {
   const entry = squash(await read('orchestrator.md'));
-  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md or release-close.md in the references folder), also paste that file in full at that moment.'));
+  assert.ok(entry.includes('When a trigger of the protocol names a reference file (container-dispatch.md, provider-filter.md, release-close.md, usage-reading.md, wrap-up.md, execution-readiness.md, branch.md, stage-close.md or fix-rounds.md in the references folder), also paste that file in full at that moment.'));
   const readme = squash(await read('README.md'));
-  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md` and `references/release-close.md`, is installed.'));
+  assert.ok(readme.includes('including `references/directed.md`, `references/container-dispatch.md`, `references/provider-filter.md`, `references/release-close.md`, `references/usage-reading.md`, `references/wrap-up.md`, `references/execution-readiness.md`, `references/branch.md`, `references/stage-close.md` and `references/fix-rounds.md`, is installed.'));
 });
 
 // ---- v0.4.2, S3 (r40): the five removals of duplicated rules (R-1 to R-5), as absence pins at each removal and presence pins at each place where the rule stays ----
@@ -4760,9 +4918,11 @@ const s5Notes = async () => {
   const notes = await read('docs/release-notes.md');
   const at = notes.indexOf(S5_HEADING_NOTES);
   assert.notEqual(at, -1, 'docs/release-notes.md has no section "## v0.4.2"');
-  const newest = notes.indexOf('\n## v0.4.3\n');
-  assert.equal(notes.indexOf('\n## '), newest, '"## v0.4.3" is the first section');
-  assert.equal(notes.indexOf('\n## ', newest + 1), at, '"## v0.4.2" is the second section, below "## v0.4.3"');
+  const newest = notes.indexOf('\n## v0.4.4\n');
+  const before = notes.indexOf('\n## v0.4.3\n');
+  assert.equal(notes.indexOf('\n## '), newest, '"## v0.4.4" is the first section');
+  assert.equal(notes.indexOf('\n## ', newest + 1), before, '"## v0.4.3" is the second section, below "## v0.4.4"');
+  assert.equal(notes.indexOf('\n## ', before + 1), at, '"## v0.4.2" is the third section, below "## v0.4.3"');
   assert.ok(at < notes.indexOf('\n## v0.4.1\n'), 'v0.4.2 stands above v0.4.1');
   return section(notes, S5_HEADING_NOTES, '\n## v0.4.1\n');
 };
@@ -4811,20 +4971,26 @@ test('S5 V-2: the notes of v0.4.2 say that the container gate was not run and na
   }
 });
 
-test('S5 V-3: the notes of v0.4.2 name the three reference files, each in the skill folder, and give the size of the always-loaded text as SKILL.md plus role.md measure now and as the baseline holds it for v0.4.1', async () => {
+test('S5 V-3: the notes of v0.4.2 name the three reference files of that release, each in the skill folder, and give the size of the always-loaded text of v0.4.2 and of v0.4.1', async () => {
   const text = squash(await s5Notes());
-  for (const [name, file] of Object.entries(REFS)) {
+  // v0.4.4 S1 (sheet r88, point 4): the notes of v0.4.2 are history, so its files and its figures are literals
+  for (const [name, file] of ['container', 'filter', 'close'].map(name => [name, REFS[name]])) {
     const base = file.split('/').pop();
     assert.ok(text.includes(`\`references/${base}\``), `the notes name references/${base} (${name})`);
     assert.notEqual(await readIfThere(file), '', `${file} exists`);
   }
-  const parts = [await read('skills/acoder-orchestrator/SKILL.md'), await read(ROLE_TEXT.ORCHESTRATOR)];
-  const bytes = parts.reduce((sum, part) => sum + Buffer.byteLength(part), 0);
-  const words = parts.reduce((sum, part) => sum + part.split(/\s+/).filter(Boolean).length, 0);
-  assert.ok(text.includes(`${bytes.toLocaleString('en-US')} bytes and ${words.toLocaleString('en-US')} words`), `the notes give ${bytes} bytes and ${words} words for the always-loaded text`);
+  assert.ok(text.includes('109,901 bytes and 17,811 words'), 'the notes give the v0.4.2 size of the always-loaded text');
   assert.ok((await read('docs/orchestrator-baseline.md')).includes('| v0.4.1 | Orchestrator, always loaded | 123,066 | 19,948 |'), 'the baseline holds the v0.4.1 size');
   assert.ok(text.includes('123,066 bytes and 19,948 words'), 'the notes give the v0.4.1 size');
   assert.ok(text.includes('says nothing about turns'), 'the notes say that the size says nothing about turns');
+});
+
+// v0.4.4, S1 (I-10, D8): the ceiling of the always-loaded text was the size of v0.4.2; brief revision 2 (S2, D-106) sets the figure below
+test('v0.4.4 S1: SKILL.md plus role.md of the orchestrator is at most 110,925 bytes, and every reference file exists', async () => {
+  const parts = [await read('skills/acoder-orchestrator/SKILL.md'), await read(ROLE_TEXT.ORCHESTRATOR)];
+  const bytes = parts.reduce((sum, part) => sum + Buffer.byteLength(part), 0);
+  assert.ok(bytes <= 110925, `${bytes} bytes`);
+  for (const name of Object.keys(REFS)) await readRef(name);
 });
 
 test('S5 V-4: README.md and project-block.md hold no sentence on the turn budget', async () => {
@@ -5127,4 +5293,1941 @@ test('v0.4.3: the decisions file holds the brief as D-96 and the compile cache d
   assert.ok(squash(section(decisions, '\n## D-96 (2026-12-23):', '\n## D-97')).includes('Decision: the brief below is the objective of v0.4.3 (issue #79).'), 'D-96');
   const entry = squash(section(decisions, '\n## D-97 (2026-12-23): the gate check, and the one name that npm makes\n', '\n## D-98'));
   for (const phrase of ['leave out exactly the name `node-compile-cache`', 'it starts its tests with the Node compile cache turned off', 'the gate leaves out no name', 'Amends or supersedes: extends D-96.']) assert.ok(entry.includes(phrase), `D-97 says: ${phrase}`);
+});
+
+// ---- v0.4.4, S1: characterization of the two moves (usage reading and wrap-up), written before them and green on the base 815866c ----
+// The ranges are read through orchestratorOriginalView, the one seam: after the move that function puts the moved text back, and these rows are not edited.
+const S1_RANGES = [
+  ['item 5 of SESSION HYGIENE, whole', '5. Usage reading. At a stage close', 3195, '083c4440f8938aab35306f07b6c4d3d42bcca9201fe065103106667fb2e69c88'],
+  ['item 5, span A: the file and the checker call', '`<mailbox>/<stage>/usage-<stage>.json`, one file for the stage, and run', 302, 'fde039589a43cba7c99e294642c726be2ca2021a65b034cd33dd90031fc92440'],
+  ['item 5, span B: from "Rely on the" to the nothing-to-record sentence', 'Rely on the\n   reading only when', 2624, '044a3d94bd5bfdac7c3cae40cad40549bf83452b08cbff069b726c5e17fd9359'],
+  ['the two paragraphs of the wrap-up section, ROADMAP and DIRECTED', 'ROADMAP: when the release', 1363, '7cc064763dd3b0a063c0576a2227eb946002a10cfabf8f45fcfffc8cfca7b534'],
+];
+for (const [name, anchor, bytes, digest] of S1_RANGES) {
+  test(`v0.4.4 S1 move characterization: ${name}, as the base holds it`, async () => {
+    const text = await orchestratorOriginalView();
+    assert.equal(occurrences(text, anchor), 1, 'the anchor occurs once');
+    const slice = byteSlice(text, anchor, bytes);
+    assert.equal(slice.length, bytes, 'the slice is as long as recorded');
+    assert.equal(sha256(slice), digest);
+  });
+}
+
+test('v0.4.4 S1 move characterization: the wrap-up paragraphs end before FINAL HAND-OFF, and the gate sentence of the decision review is in them', async () => {
+  const text = await orchestratorOriginalView();
+  const part = section(text, '\nROADMAP: when the release', '\nFINAL HAND-OFF (');
+  assert.ok(part.endsWith('limited to this run\'s\nentries.\n'), 'the DIRECTED paragraph ends the section');
+  assert.equal(occurrences(part, 'Nothing changes until the owner\napproves each group, and the builder applies the approved changes by ticket.'), 1);
+});
+
+// ---- v0.4.4, S1 (#69; sheet r88 sections 3 and 4, points 1 to 19): DISPOSITION, the route of a finding and what closes it ----
+const DISPOSITION_LINES = [
+  "DISPOSITION (a severity alone decides nothing)",
+  "The reviewer recommends a severity; you never lower one. After step 4b, route each open finding of an accepted CODE,",
+  "AUDIT or CONFIRM_FIX report by the first rule that holds. SPEC corrections go into the plan (BOOTSTRAP step 4),",
+  "discovery candidates to TRIAGE, and a report-only run orders no FIX. A CONFIRM_FIX finding keeps its id: `fixed`",
+  "closes it, any other status leaves it open (not checked: rule 8). Record in the handoff, under open findings, the",
+  "id, the rule and, for a deferral, the owner's authorizing words. Have deferred and advisory items put in the project",
+  "records by builder ticket too (report-only run: the mailbox).",
+  "1. Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement",
+  "   that affects closure or one of these rules: the owner (step 5).",
+  "2. Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required",
+  "   check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or, at",
+  "   MEDIUM or LOW only, the owner accepts that this criterion is not met.",
+  "3. Reproduced CRITICAL or HIGH: FIX.",
+  "4. Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.",
+  "5. Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.",
+  "6. Suspected (in CODE and CONFIRM_FIX, from the Markdown report): no FIX and no defect; list it with what would confirm",
+  "   it. One that would be CRITICAL or HIGH if true goes to the owner at once.",
+  "7. Advisory (a preference or optional hardening idea; it breaks no requirement and changes no contract): no defect.",
+  "   Take it from the Markdown report, list it once in the handoff, ticket it only when the owner names it.",
+  "8. Anything else: the owner.",
+  "At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced.",
+  "Beside the cases of PROCESS OPTIONS c, a fix for a finding without a reproduction script needs REVIEWER/CONFIRM_FIX.",
+  "Rule 5 needs the owner's authorization: a numbered statement of the confirmed run sheet or brief, or the PROJECT line",
+  "`Low findings: defer`. The line counts only when it is the one line above the first `CURRENT STATE` line that begins,",
+  "after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any",
+  "other form, or two such lines, counts as `fix`: say \"Low findings line not used\" once. An instruction to fix every",
+  "finding is `fix` for rule 5 only. Defer only when a source says defer and no owner instruction says otherwise;",
+  "where they disagree, ask the owner and write no FIX ticket for that review until the answer. An instruction to ask and",
+  "one to fix disagree too: ask.",
+  "An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the",
+  "owner's recorded answer disposes of it; a CRITICAL or HIGH defect is open until its fix is confirmed.",
+  "A verdict routes nothing and closes nothing; only CLOSURE closes a stage.",
+];
+const DISPOSITION = DISPOSITION_LINES.join('\n');
+const STEP5_OLD = '5. Route reproduced, in-scope defects directly to BUILDER/FIX in the SAME builder';
+const STEP5_NEW = '5. Route the defects that DISPOSITION sends to FIX directly to BUILDER/FIX in the SAME builder';
+const CLOSURE_OLD = '- every other known defect has a recorded disposition;';
+const CLOSURE_NEW = '- no finding that breaks a mandatory criterion remains open;\n- every other known defect is fixed and confirmed, or deferred or accepted as DISPOSITION allows;';
+const STEP6_OLD = '   cases c names (also have it read any new or changed verification tooling).';
+const STEP6_NEW = '   cases c or DISPOSITION names (also have it read any new or changed verification tooling).';
+const POINT_14 = 'At MEDIUM or LOW, a contract or document issue with exact source citations counts as reproduced.';
+const SCRIPTLESS = 'Beside the cases of PROCESS OPTIONS c, a fix for a finding without a reproduction script needs REVIEWER/CONFIRM_FIX.';
+const PENDING = 'An ordered FIX or a pending question closes nothing: the finding is open until the fix is confirmed (step 6) or the owner\'s recorded answer disposes of it; a CRITICAL or HIGH defect is open until its fix is confirmed.';
+const PROJECT_RECORDS = 'Have deferred and advisory items put in the project records by builder ticket too (report-only run: the mailbox).';
+const dispositionText = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nDISPOSITION (', '\n\nEVIDENCE RULES\n');
+const closureText = async () => squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nCLOSURE\n', '\nDIRECTED runs also require:'));
+
+test('v0.4.4 S1 T-1: role.md holds the DISPOSITION section whole, once, after BUILD LOOP and before EVIDENCE RULES', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, `   Do not repeat the whole review without cause.\n\n${DISPOSITION}\n\nEVIDENCE RULES\n`), 1);
+  assert.equal(occurrences(role, 'DISPOSITION ('), 1);
+});
+
+test('v0.4.4 S1 T-2: the rules are 1 to 8 in order; the citation line stands after rule 8 and before the authorization of rule 5', async () => {
+  const text = await dispositionText();
+  assert.deepEqual([...text.matchAll(/^(\d)\. /gm)].map(match => match[1]), ['1', '2', '3', '4', '5', '6', '7', '8']);
+  assert.ok(text.includes(`\n8. Anything else: the owner.\n${POINT_14}\n${SCRIPTLESS}\nRule 5 needs the owner's authorization:`));
+});
+
+test('v0.4.4 S1 T-3: BUILD LOOP step 5 routes what DISPOSITION sends to FIX; CLOSURE asks for more than a recorded disposition', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, `\n${STEP5_NEW}\n`), 1);
+  assert.equal(occurrences(role, STEP5_OLD), 0);
+  assert.equal(occurrences(role, `- no CRITICAL or HIGH defect remains open;\n${CLOSURE_NEW}\n- required independent review`), 1);
+  assert.equal(occurrences(role, CLOSURE_OLD), 0);
+});
+
+test('v0.4.4 S1 T-4: a verdict routes and closes nothing, a FIX order closes nothing, and the record has a place in the handoff', async () => {
+  const text = squash(await dispositionText());
+  for (const phrase of [PENDING,
+    'A verdict routes nothing and closes nothing; only CLOSURE closes a stage.',
+    'Record in the handoff, under open findings, the id, the rule and, for a deferral, the owner\'s authorizing words.']) assert.ok(text.includes(phrase), phrase);
+  assert.ok(squash(await hygiene()).includes('open findings and accepted limits not yet recorded'), 'the handoff has the content item');
+});
+
+// The walk: an executable reading of the section. Each condition below is bound to the exact words of its place in role.md (T-5), so that a changed
+// word of a rule fails here, and the order of the rules is the order in which role.md holds them.
+const RULE_WORDS = {
+  1: 'Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement that affects closure or one of these rules: the owner (step 5).',
+  2: 'Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required check): FIX at any severity; no LOW label and no deferral waives it. It is open until the fix is confirmed or, at MEDIUM or LOW only, the owner accepts that this criterion is not met.',
+  3: 'Reproduced CRITICAL or HIGH: FIX.',
+  4: 'Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.',
+  5: 'Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.',
+  6: 'Suspected (in CODE and CONFIRM_FIX, from the Markdown report): no FIX and no defect; list it with what would confirm it. One that would be CRITICAL or HIGH if true goes to the owner at once.',
+  7: 'Advisory (a preference or optional hardening idea; it breaks no requirement and changes no contract): no defect. Take it from the Markdown report, list it once in the handoff, ticket it only when the owner names it.',
+  8: 'Anything else: the owner.',
+};
+const SCOPE_WORDS = [
+  'route each open finding of an accepted CODE, AUDIT or CONFIRM_FIX report by the first rule that holds.',
+  'SPEC corrections go into the plan (BOOTSTRAP step 4), discovery candidates to TRIAGE, and a report-only run orders no FIX.',
+  'A CONFIRM_FIX finding keeps its id: `fixed` closes it, any other status leaves it open (not checked: rule 8).',
+];
+const HIGH_UP = ['CRITICAL', 'HIGH'];
+const reproduced = f => f.reproduced === true || (f.citations === true && ['MEDIUM', 'LOW'].includes(f.severity)); // the citation line
+const HOLDS = {
+  1: f => Boolean(f.adjacent || f.disputed || f.decisionOrScope || f.contractChange || f.newRequirement || f.severityDisagreement),
+  2: f => reproduced(f) && f.breaks === true,
+  3: f => reproduced(f) && HIGH_UP.includes(f.severity),
+  4: f => reproduced(f) && f.severity === 'MEDIUM',
+  5: f => reproduced(f) && f.severity === 'LOW',
+  6: f => f.suspected === true,
+  7: f => f.advisory === true,
+  8: () => true,
+};
+// Rule 5, the sources. project: what the `Low findings:` line gives (null, 'defer', 'fix'); brief: a numbered statement; other: 'fix-all' or 'ask'.
+const authorization = ({ project = null, brief = null, other = null } = {}) => {
+  const defer = project === 'defer' || brief === 'defer';
+  const fixes = project === 'fix' || brief === 'fix' || other === 'fix-all';
+  if (defer && (fixes || other === 'ask')) return 'conflict';
+  if (fixes && other === 'ask') return 'conflict';
+  return defer ? 'defer' : 'fix';
+};
+const AUTHORIZATION_WORDS = 'Rule 5 needs the owner\'s authorization: a numbered statement of the confirmed run sheet or brief, or the PROJECT line `Low findings: defer`.';
+const CONFLICT_WORDS = 'An instruction to fix every finding is `fix` for rule 5 only. Defer only when a source says defer and no owner instruction says otherwise; where they disagree, ask the owner and write no FIX ticket for that review until the answer. An instruction to ask and one to fix disagree too: ask.';
+const LINE_WORDS = 'The line counts only when it is the one line above the first `CURRENT STATE` line that begins, after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any other form, or two such lines, counts as `fix`: say "Low findings line not used" once.';
+const readLowLine = configuration => {
+  const all = configuration.split('\n');
+  const cut = all.findIndex(line => /^CURRENT STATE(?:[ \t(]|\r?$)/.test(line));
+  const candidates = (cut === -1 ? all : all.slice(0, cut)).filter(line => /^[ \t]*Low findings:/.test(line));
+  if (candidates.length === 0) return { value: null, said: false };
+  if (candidates.length === 1 && ['Low findings: defer', 'Low findings: fix'].includes(candidates[0])) return { value: candidates[0].split(': ')[1], said: false };
+  return { value: 'fix', said: true };
+};
+
+const rulesOfRole = async () => {
+  const text = await dispositionText();
+  const found = text.slice(0, text.indexOf(`\n${POINT_14}`)).split(/^(?=\d\. )/m).slice(1).map(rule => [Number(rule[0]), squash(rule.slice(3)).trim()]);
+  assert.equal(found.length, 8, 'the eight rules are read from role.md');
+  return found;
+};
+// The route of one finding: where it goes and by which rule. The scope sentences come before the rules.
+const route = async (f, sources) => {
+  if (f.mode === 'SPEC') return { rule: null, to: 'plan' };
+  if (f.mode === 'discovery') return { rule: null, to: 'triage' };
+  if (f.status === 'fixed') return { rule: null, to: 'closed' };
+  const rules = await rulesOfRole();
+  const [number] = f.status === 'not checked' ? [8] : rules.find(([n]) => HOLDS[n](f));
+  const to = {
+    1: () => 'owner',
+    2: () => 'fix',
+    3: () => 'fix',
+    4: () => (f.ownerDisposition ? 'owner disposition' : 'fix'),
+    5: () => ({ defer: 'deferred', conflict: 'ask', fix: 'fix' })[authorization(sources)],
+    6: () => (HIGH_UP.includes(f.severity) ? 'owner at once' : 'listed'),
+    7: () => 'listed once',
+    8: () => 'owner',
+  }[number]();
+  return { rule: number, to: f.reportOnly && to === 'fix' ? 'no FIX (report only)' : to };
+};
+
+// Every fixture that reads no text of its own calls this first: a condition of the walk holds only while role.md holds its words.
+const bound = async () => {
+  assert.deepEqual(await rulesOfRole(), Object.entries(RULE_WORDS).map(([n, words]) => [Number(n), words]));
+  const text = squash(await dispositionText());
+  for (const phrase of [...SCOPE_WORDS, AUTHORIZATION_WORDS, CONFLICT_WORDS, LINE_WORDS, POINT_14]) assert.ok(text.includes(phrase), phrase);
+  const closure = await closureText();
+  for (const phrase of ['- no CRITICAL or HIGH defect remains open;', squash(CLOSURE_NEW)]) assert.ok(closure.includes(phrase), phrase);
+  assert.ok(text.includes(PENDING), 'pending is not closed');
+};
+test('v0.4.4 S1 T-5: every condition of the walk is bound to the words of role.md, in the order of role.md', bound);
+
+test('v0.4.4 S1 S1-04 words: no owner act alone ends the open state of a CRITICAL or HIGH finding', async () => {
+  const text = squash(await dispositionText());
+  const acceptance = /It is open until the fix is confirmed[^.]*\./.exec(text)?.[0];
+  assert.match(acceptance, /at MEDIUM or LOW only, the owner accepts/, 'rule 2 limits the acceptance by severity');
+  assert.ok(text.includes('a CRITICAL or HIGH defect is open until its fix is confirmed.'), 'a recorded answer does not end it');
+});
+
+test('v0.4.4 S1 F-02: an instruction to ask and one to fix is a conflict without a defer source', async () => {
+  await bound();
+  assert.deepEqual(await route(LOW, { project: 'fix', other: 'ask' }), { rule: 5, to: 'ask' });
+  assert.deepEqual(await route(LOW, { brief: 'fix', other: 'ask' }), { rule: 5, to: 'ask' });
+});
+
+test('v0.4.4 S1 F-04: a fix for a finding without a reproduction script has a confirmation, named beside PROCESS OPTIONS c', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, `\n${POINT_14}\n${SCRIPTLESS}\n`), 1);
+  // F-04: BUILD LOOP step 6 allows the confirmation that DISPOSITION requires
+  assert.equal(occurrences(role, `Request targeted REVIEWER/CONFIRM_FIX only for the\n${STEP6_NEW}\n`), 1);
+});
+
+test('v0.4.4 S1 F-03: deferred and advisory items reach the project records, or the mailbox in a report-only run', async () => {
+  assert.ok(squash(await dispositionText()).includes(`the owner's authorizing words. ${PROJECT_RECORDS}`));
+});
+
+test('v0.4.4 S1 F-05: D-103 names the dispatch records as the source of the standing-start counts, and the ledger for the entry and the blocked stage', async () => {
+  const entry = section(await read('docs/decisions.md'), '\n## D-103 (2026-12-24)', '\nAmends or supersedes: none.');
+  assert.ok(entry.includes('the standing-start counts come from the dispatch records of the stage folders'));
+  assert.ok(entry.includes('the ledger is read for the ticket\'s entry and the blocked-stage check'));
+  assert.doesNotMatch(entry, /reads the ledger for the standing-start counts/);
+});
+
+// Whether a finding stops CLOSURE. state: fixOrdered, fixConfirmed, pending (an unanswered question), deferred, ownerDisposition, accepted (the criterion).
+const blocks = (f, state = {}) => {
+  if (f.status === 'fixed' || state.fixConfirmed) return false;
+  if (state.pending) return true;
+  if (f.suspected || f.advisory) return false; // no defect (rules 6 and 7)
+  if (HIGH_UP.includes(f.severity)) return true; // tested on its own, also after the owner accepts a criterion
+  if (f.breaks) return !state.accepted;
+  return !(state.deferred || state.ownerDisposition);
+};
+
+const LOW = { severity: 'LOW', reproduced: true };
+const MEDIUM = { severity: 'MEDIUM', reproduced: true };
+const HIGH = { severity: 'HIGH', reproduced: true };
+const NONE = {};
+const DEFER = { project: 'defer' };
+const walk = (name, finding, none, deferred) => test(`v0.4.4 S1 D2 ${name}`, async () => {
+  assert.deepEqual(await route(finding, NONE), none, 'with no deferral authorization');
+  assert.deepEqual(await route(finding, DEFER), deferred, 'with Low findings: defer');
+});
+const fix = rule => ({ rule, to: 'fix' });
+
+// The table of section 4 (D2): the facts, the rule reached, the route without and with a deferral authorization.
+const CASE_1 = {
+  ...LOW,
+  input: 'an unrealistic value in the results file that the owner keeps privately',
+  call: 'the measurement command reading its documented input path',
+  violated: 'the spec sentence that the command validates its input: no definition-of-done statement, no required check',
+};
+walk('case 1, measurement example A', CASE_1, fix(5), { rule: 5, to: 'deferred' });
+walk('case 2, measurement example B: a required measurement is never taken', { ...MEDIUM, breaks: true }, fix(2), fix(2));
+walk('case 3, advisory: optional hardening', { advisory: true }, { rule: 7, to: 'listed once' }, { rule: 7, to: 'listed once' });
+walk('case 3b, the advice asks to change a contract', { advisory: true, contractChange: true }, { rule: 1, to: 'owner' }, { rule: 1, to: 'owner' });
+walk('case 4, a reproduced LOW against a mandatory criterion', { ...LOW, breaks: true }, fix(2), fix(2));
+walk('case 5, an unconfirmed concern', { suspected: true, severity: 'MEDIUM' }, { rule: 6, to: 'listed' }, { rule: 6, to: 'listed' });
+walk('case 5, an unconfirmed concern that would be HIGH if true', { suspected: true, severity: 'HIGH' }, { rule: 6, to: 'owner at once' }, { rule: 6, to: 'owner at once' });
+walk('case 6, an open HIGH reproduced by the reviewer and in step 4b', HIGH, fix(3), fix(3));
+walk('case 6, the same HIGH against a criterion', { ...HIGH, breaks: true }, fix(2), fix(2));
+walk('case 6, the same HIGH marked disputed by step 4b', { ...HIGH, disputed: true }, { rule: 1, to: 'owner' }, { rule: 1, to: 'owner' });
+
+test('v0.4.4 S1 D2 case 7: fix-all changes rule 5 only and lifts no owner gate', async () => {
+  const fixAll = { other: 'fix-all' };
+  assert.deepEqual(await route(LOW, fixAll), fix(5));
+  assert.deepEqual(await route(LOW, { ...DEFER, ...fixAll }), { rule: 5, to: 'ask' }, 'fix-all against a defer: asked, no FIX ticket yet');
+  assert.deepEqual(await route({ ...MEDIUM, ownerDisposition: true }, fixAll), { rule: 4, to: 'owner disposition' }, 'S1-08: a disposed MEDIUM keeps it');
+  assert.deepEqual(await route({ ...LOW, disputed: true }, fixAll), { rule: 1, to: 'owner' }, 'S1-08: a disputed item still goes to the owner');
+  assert.deepEqual(await route({ suspected: true, severity: 'LOW' }, fixAll), { rule: 6, to: 'listed' });
+  assert.deepEqual(await route({ advisory: true }, fixAll), { rule: 7, to: 'listed once' });
+  assert.deepEqual(await route({ ...LOW, breaks: true }, fixAll), fix(2));
+});
+
+test('v0.4.4 S1 S1-01 and R1: a FIX order or a pending question blocks; a confirmed fix, an authorized deferral and an owner disposition close', async () => {
+  await bound();
+  assert.equal(blocks(MEDIUM, { fixOrdered: true }), true, 'an open MEDIUM with FIX ordered');
+  assert.equal(blocks({ ...MEDIUM, disputed: true }, { pending: true }), true, 'an unanswered dispute');
+  assert.equal(blocks(LOW, { deferred: true }), false, 'an authorized LOW deferral');
+  assert.equal(blocks(MEDIUM, { fixOrdered: true, fixConfirmed: true }), false, 'a fix confirmed under step 6');
+  assert.equal(blocks(MEDIUM, { fixOrdered: true, fixConfirmed: false }), true, 'a failed confirmation');
+  assert.equal(blocks(MEDIUM, { ownerDisposition: true }), false, 'the owner\'s recorded disposition of a MEDIUM');
+});
+
+test('v0.4.4 S1 S1-02 and R3: the rules reach CODE, AUDIT and CONFIRM_FIX findings that are open; other reports keep their own path', async () => {
+  assert.deepEqual(await route({ suspected: true, severity: 'MEDIUM', breaks: true }, NONE), { rule: 6, to: 'listed' }, 'a suspected gap against a criterion: its evidence is still owed');
+  assert.deepEqual(await route({ mode: 'SPEC', severity: 'HIGH', citations: true }, NONE), { rule: null, to: 'plan' });
+  assert.deepEqual(await route({ mode: 'discovery', ...MEDIUM }, NONE), { rule: null, to: 'triage' });
+  assert.deepEqual(await route({ ...HIGH, reportOnly: true }, NONE), { rule: 3, to: 'no FIX (report only)' });
+  assert.deepEqual(await route({ ...HIGH, mode: 'AUDIT' }, NONE), fix(3));
+});
+
+test('v0.4.4 S1 S1-03: a fixed id is done; a finding left not checked stays open, blocks and goes to the owner', async () => {
+  assert.deepEqual(await route({ ...HIGH, status: 'fixed' }, NONE), { rule: null, to: 'closed' });
+  assert.equal(blocks({ ...HIGH, status: 'fixed' }), false);
+  assert.deepEqual(await route({ ...HIGH, status: 'not checked' }, NONE), { rule: 8, to: 'owner' }, 'not relisted as suspected');
+  assert.equal(blocks({ ...HIGH, status: 'not checked' }, { pending: true }), true);
+});
+
+test('v0.4.4 S1 S1-04: the owner\'s acceptance of a criterion ends the block of rule 2 at MEDIUM and LOW, not at CRITICAL or HIGH', async () => {
+  await bound();
+  assert.equal(blocks({ ...LOW, breaks: true }), true, 'an open LOW against a criterion');
+  assert.equal(blocks({ ...LOW, breaks: true }, { deferred: true }), true, 'a general LOW deferral does not waive it');
+  assert.equal(blocks({ ...LOW, breaks: true }, { accepted: true }), false, 'the recorded acceptance');
+  assert.equal(blocks({ ...MEDIUM, breaks: true }, { accepted: true }), false);
+  assert.equal(blocks({ ...HIGH, breaks: true }, { accepted: true }), true, 'no CRITICAL or HIGH defect remains open is tested on its own');
+});
+
+test('v0.4.4 S1 R4, R5 and S1-10: an instruction to ask is a conflict; what no rule covers goes to the owner; deferred and advisory items are recorded and start nothing', async () => {
+  assert.deepEqual(await route(LOW, { ...DEFER, other: 'ask' }), { rule: 5, to: 'ask' }, 'a defer against an Autonomy instruction to ask');
+  assert.deepEqual(await route({ severity: 'LOW', decisionOrScope: true }, NONE), { rule: 1, to: 'owner' }, 'an unresolved scope or policy issue');
+  assert.deepEqual(await route({ severity: 'LOW' }, NONE), { rule: 8, to: 'owner' }, 'neither reproduced, suspected nor advisory');
+  assert.equal(blocks({ advisory: true }), false);
+  assert.equal(blocks(LOW, { deferred: true }), false);
+});
+
+test('v0.4.4 S1 point 14: a citation-backed contract or document issue counts as reproduced at MEDIUM and LOW only', async () => {
+  assert.deepEqual(await route({ severity: 'MEDIUM', citations: true }, NONE), fix(4));
+  assert.deepEqual(await route({ severity: 'LOW', citations: true }, NONE), fix(5));
+  assert.deepEqual(await route({ severity: 'LOW', citations: true }, DEFER), { rule: 5, to: 'deferred' });
+  for (const severity of HIGH_UP) assert.deepEqual(await route({ severity, citations: true }, NONE), { rule: 8, to: 'owner' }, `${severity} is not covered by the line`);
+});
+
+// The two tables of section 3.4.
+const config = (...lines) => `PROJECT\n${lines.join('\n')}\nBudget: none\n`;
+for (const [name, lines, value, said] of [
+  ['no line', [], null, false],
+  ['defer', ['Low findings: defer'], 'defer', false],
+  ['fix', ['Low findings: fix'], 'fix', false],
+  ['indented', ['  Low findings: defer'], 'fix', true],
+  ['another case', ['Low findings: Defer'], 'fix', true],
+  ['two spaces', ['Low findings:  defer'], 'fix', true],
+  ['a trailing space', ['Low findings: defer '], 'fix', true],
+  ['a CR before the newline', ['Low findings: defer\r'], 'fix', true],
+  ['an empty value', ['Low findings:'], 'fix', true],
+  ['all', ['Low findings: all'], 'fix', true],
+  ['ask', ['Low findings: ask'], 'fix', true],
+  ['defer MEDIUM', ['Low findings: defer MEDIUM'], 'fix', true],
+  ['a list', ['Low findings: defer, fix'], 'fix', true],
+  ['two equal lines', ['Low findings: defer', 'Low findings: defer'], 'fix', true],
+  ['two different lines', ['Low findings: fix', 'Low findings: defer'], 'fix', true],
+  ['mixed duplicates, one indented', ['Low findings: defer', '  Low findings: defer'], 'fix', true],
+]) {
+  test(`v0.4.4 S1 3.4 the line: ${name}`, async () => {
+    await bound();
+    assert.deepEqual(readLowLine(config(...lines)), { value, said });
+  });
+}
+
+test('v0.4.4 S1 3.4: the lines at or below the real CURRENT STATE heading of project-block.md are not read and give no message', async () => {
+  await bound();
+  const heading = (await read('project-block.md')).split('\n').find(line => line.startsWith('CURRENT STATE ('));
+  assert.ok(heading, 'project-block.md has the heading');
+  assert.deepEqual(readLowLine(config('Low findings: defer', heading, 'Low findings: fix')), { value: 'defer', said: false });
+  assert.deepEqual(readLowLine(config(heading, '  Low findings: defer')), { value: null, said: false });
+});
+
+test('v0.4.4 S1 3.4 the sources: one row each of the table, and a line that is not used against a defer of the brief', async () => {
+  await bound();
+  for (const [project, brief, other, result] of [
+    [null, null, null, 'fix'],
+    ['defer', null, null, 'defer'],
+    ['defer', 'defer', null, 'defer'],
+    [null, 'defer', null, 'defer'],
+    ['fix', null, null, 'fix'],
+    ['fix', null, 'ask', 'conflict'],
+    [null, 'fix', 'ask', 'conflict'],
+    ['fix', 'defer', null, 'conflict'],
+    ['defer', 'fix', null, 'conflict'],
+    ['defer', null, 'fix-all', 'conflict'],
+    [null, 'defer', 'ask', 'conflict'],
+  ]) assert.equal(authorization({ project, brief, other }), result, `${project} | ${brief} | ${other}`);
+  assert.equal(authorization({ project: readLowLine(config('Low findings: all')).value, brief: 'defer' }), 'conflict');
+});
+
+// ---- v0.4.4, S2: characterization of the three moves (readiness, branch, DIGEST paragraph), written before them and green on the base a607b1c ----
+// Read through orchestratorOriginalView, as the S1 rows are: after the move that function puts the moved text back, and these rows are not edited.
+const S2_RANGES = [
+  ['the body of EXECUTION READINESS', 'Record one consolidated inventory in the mailbox', 1288, '7aca02cd7b19cb717902be3a90527c3adc938e4c1500297a0daf70dddc101521',
+    'EXECUTION READINESS (before the first BUILD/FIX in an environment)\n', '\nSTAGE TICKET\n'],
+  ['BOOTSTRAP step 1b, whole', '1b. Branch. If PROJECT does not name', 1256, '98dc66b7744758d78bd869c7f607a7dc929a9af48b11d0c51fe95aefa1c0a66f',
+    '\n', '2. Establish a compact run sheet containing:\n'],
+  ['the DIGEST drafting paragraph', 'Drafting may be given to a REVIEWER/DIGEST session', 441, '751a1cfe3f92066f3b995a258ace8e59a19205780570707294edcb5fd5d8d761',
+    'RELEASE WRAP-UP (ROADMAP) / RUN WRAP-UP (DIRECTED)\n', 'ROADMAP: when the release'],
+];
+for (const [name, anchor, bytes, digest, before, after] of S2_RANGES) {
+  test(`v0.4.4 S2 move characterization: ${name}, as the base holds it, between the same neighbours`, async () => {
+    const text = await orchestratorOriginalView();
+    assert.equal(occurrences(text, anchor), 1, 'the anchor occurs once');
+    const slice = byteSlice(text, anchor, bytes);
+    assert.equal(slice.length, bytes, 'the slice is as long as recorded');
+    assert.equal(sha256(slice), digest);
+    assert.ok(text.includes(`${before}${slice}${after}`), 'the neighbours');
+  });
+}
+
+// ---- v0.4.4, S2 (#63; sheet r100 sections 3, 4 and 12): PLAN REVIEW, one plan-review round per sheet ----
+const PLAN_REVIEW_LINES = [
+  'PLAN REVIEW (one round per sheet; a round approves nothing)',
+  'A sheet that BOOTSTRAP step 4 or the HIGH tier sends to contract review gets one round: one REVIEWER/SPEC ticket, or',
+  "two for reviewers that do not read each other, each named in the handoff with the sheet's revision before the first",
+  'is issued; issue them as MAILBOX allows. The round ends at the last intake. A rework, a ticket issued again and a',
+  'provider successor stay in it. A revised or narrowed sheet is the same sheet. Only the owner authorizes another',
+  'round, once, in words that name the sheet. For one ticket as for two, every rewrite of the handoff keeps the round:',
+  'each ticket tag, which replaced which, each accepted report, the classes, the P answers and the words for another',
+  "round, marked used when that round's first ticket is issued. After a report's intake (BUILD LOOP 4b, not its",
+  'reproduction rule: a plan finding needs no script and is disputed only when someone disputes it) class each',
+  'finding by ticket tag and id, merging none, P first:',
+  'P. A new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security',
+  '   boundary, and whatever is not R: the owner decides each by id, and only a recorded acceptance enters a contract.',
+  'R. A correction that an approved obligation, cited exactly, settles and nobody disputes: a required correction of',
+  '   the BUILD ticket with a named check, and an attack of the code review. No new sheet and no new round for it.',
+  'Write no BUILD ticket for the sheet while its round is open or a P has no recorded answer, nor while it holds a',
+  'consequential contract that no round has read (an accepted P, a revision), nor a FIX ticket for such a contract that',
+  "the owner accepts from a code review: only the owner's narrowing to what was read, a round or parking ends that. At",
+  "HIGH tier the BUILD ticket also waits for the owner's approval of that revision with its classes. A STANDARD",
+  'Plan-first BUILD ticket names the STOP condition "the sheet holds a new consequential contract"; its round precedes',
+  'code. The cap replaces no approval, no required review and no CLOSURE condition.',
+];
+const PLAN_REVIEW = PLAN_REVIEW_LINES.join('\n');
+const STEP4_OLD = '   consequential contract. Reuse that review until the contract materially\n   changes. For LOW work, combine contract assessment with the code review.';
+const STEP4_NEW = '   consequential contract: one round per sheet, and the owner decides what follows a material\n   change (PLAN REVIEW). For LOW work, combine contract assessment with the code review.';
+// One entry for each sentence or clause that a next action rests on, in the words of role.md (squashed).
+const PLAN_RULES = {
+  step4: 'For STANDARD or HIGH work, obtain REVIEWER/SPEC before implementing a new consequential contract: one round per sheet, and the owner decides what follows a material change (PLAN REVIEW).',
+  low: 'For LOW work, combine contract assessment with the code review.',
+  one: "A sheet that BOOTSTRAP step 4 or the HIGH tier sends to contract review gets one round: one REVIEWER/SPEC ticket, or two for reviewers that do not read each other, each named in the handoff with the sheet's revision before the first is issued;",
+  mailbox: 'issue them as MAILBOX allows.',
+  ends: 'The round ends at the last intake.',
+  attempts: 'A rework, a ticket issued again and a provider successor stay in it.',
+  same: 'A revised or narrowed sheet is the same sheet.',
+  owner: 'Only the owner authorizes another round, once, in words that name the sheet.',
+  record: 'For one ticket as for two, every rewrite of the handoff keeps the round: each ticket tag, which replaced which, each accepted report, the classes, the P answers and the words for another round,',
+  used: "marked used when that round's first ticket is issued.",
+  noScript: "After a report's intake (BUILD LOOP 4b, not its reproduction rule: a plan finding needs no script and is disputed only when someone disputes it)",
+  classes: 'class each finding by ticket tag and id, merging none, P first:',
+  p: 'P. A new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security boundary, and whatever is not R: the owner decides each by id, and only a recorded acceptance enters a contract.',
+  r: 'R. A correction that an approved obligation, cited exactly, settles and nobody disputes: a required correction of the BUILD ticket with a named check, and an attack of the code review.',
+  noRound: 'No new sheet and no new round for it.',
+  holdOpen: 'Write no BUILD ticket for the sheet while its round is open',
+  holdP: 'or a P has no recorded answer,',
+  unread: 'nor while it holds a consequential contract that no round has read (an accepted P, a revision)',
+  fixHold: 'nor a FIX ticket for such a contract that the owner accepts from a code review:',
+  exits: "only the owner's narrowing to what was read, a round or parking ends that.",
+  high: "At HIGH tier the BUILD ticket also waits for the owner's approval of that revision with its classes.",
+  planFirst: 'A STANDARD Plan-first BUILD ticket names the STOP condition "the sheet holds a new consequential contract";',
+  precedes: 'its round precedes code.',
+  cap: 'The cap replaces no approval, no required review and no CLOSURE condition.',
+};
+const planReviewText = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nPLAN REVIEW (', '\n\nRISK\n');
+const step4Text = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\n4. For STANDARD or HIGH work', '\n5. Present one concise plan');
+const planRules = async () => {
+  const text = `${squash(await step4Text())} ${squash(await planReviewText())}`;
+  return new Set(Object.keys(PLAN_RULES).filter(id => text.includes(PLAN_RULES[id])));
+};
+
+test('v0.4.4 S2 T-1: role.md holds the PLAN REVIEW section whole, once, after BOOTSTRAP step 5 and before the tier section', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, `   finalize the approved artifacts and prepare the first stage.\n\n${PLAN_REVIEW}\n\nRISK\n`), 1);
+  assert.equal(occurrences(role, 'PLAN REVIEW ('), 1);
+});
+
+test('v0.4.4 S2 T-2: each sentence that a next action rests on stands once, in step 4 or in PLAN REVIEW', async () => {
+  const text = `${squash(await step4Text())} ${squash(await planReviewText())}`;
+  for (const [id, words] of Object.entries(PLAN_RULES)) assert.equal(occurrences(text, words), 1, id);
+});
+
+test('v0.4.4 S2 T-3: step 4 has its new lines, and no orchestrator text asks to reuse a review until the contract changes (M-1)', async () => {
+  assert.equal(occurrences(await read(ROLE_TEXT.ORCHESTRATOR), `\n${STEP4_NEW}\n`), 1);
+  assert.doesNotMatch(await orchestratorAll(), /Reuse that review/);
+});
+
+// The walk: an executable reading of the section. Every gate of it holds only while role.md holds the sentence of that gate (`has`), so a removed
+// sentence changes the next action that a fixture states, and does not only fail a text comparison.
+const CHANGE_KINDS = ['newRequirement', 'designChange', 'scope', 'tier', 'gate', 'writeBoundary', 'securityBoundary'];
+const changes = f => CHANGE_KINDS.some(kind => f[kind]);
+// BUILD LOOP 4b marks a CRITICAL or HIGH finding disputed when no script shows it; the section takes that rule out for a plan finding
+const scriptDispute = (f, has) => f.script === 'none' && ['CRITICAL', 'HIGH'].includes(f.severity) && !has('noScript');
+const settled = (f, has) => f.source === 'settles' && !f.disputed && !scriptDispute(f, has);
+const classOf = (f, has) => {
+  if (has('classes') && has('p') && changes(f)) return 'P'; // P first
+  if (has('r') && settled(f, has)) return 'R';
+  return has('p') ? 'P' : 'unclassed';
+};
+const buildStep = (s, has) => {
+  const reports = s.reports ?? ['accepted'];
+  const owed = reports.filter(report => report === 'pending').length;
+  const open = has('ends') ? owed > 0 : owed === reports.length;
+  if (open && has('holdOpen')) return { next: 'wait: the round is open' };
+  const rows = new Map();
+  for (const f of s.findings ?? []) rows.set(has('classes') ? `${f.tag} ${f.id}` : f.id, f); // merging none
+  const classed = [...rows].map(([key, f]) => ({ ...f, key, class: classOf(f, has) }));
+  const unanswered = classed.filter(f => f.class === 'P' && !f.answer).map(f => f.key);
+  if (unanswered.length > 0 && has('holdP')) return { next: 'ask the owner', ids: unanswered };
+  if (s.exit === 'parked' || classed.some(f => f.answer === 'parked')) return { next: 'parked: no BUILD ticket' };
+  const accepted = classed.filter(f => f.class === 'P' && f.answer === 'accepted');
+  const unread = Boolean(s.revised) || accepted.some(f => f.addsContract);
+  const ended = has('exits') ? ['narrowed', 'round'].includes(s.exit) : Boolean(s.exit);
+  if (unread && has('unread') && !ended) return { next: 'hold: a contract no round has read' };
+  if (unread && s.exit === 'round') return { next: "another round, by the owner's words" };
+  if (s.tier === 'HIGH' && !s.approved && has('high')) return { next: "ask the owner's approval of the revision with its classes" };
+  const corrections = classed.filter(f => f.class === 'R').map(f => f.key);
+  if (corrections.length > 0 && !has('noRound')) return { next: 'a revised sheet and another round' };
+  return { next: 'BUILD ticket', corrections, requirements: accepted.map(f => f.key) };
+};
+const NOT_WRITTEN = "not written: no round without the owner's words";
+const SAME_ROUND = 'write it: the same round';
+const roundStep = (s, has) => {
+  if (s.ask === 'named second') {
+    if (!has('one')) return NOT_WRITTEN;
+    return s.firstPending && has('mailbox') ? 'wait: the first ticket is pending' : SAME_ROUND;
+  }
+  if (s.ask === 'unnamed second') return has('one') ? NOT_WRITTEN : SAME_ROUND;
+  if (['rework', 'reissue', 'successor'].includes(s.ask)) return has('attempts') ? SAME_ROUND : NOT_WRITTEN;
+  if (['revised sheet', 'narrowed sheet', 'renamed sheet'].includes(s.ask)) return has('same') ? NOT_WRITTEN : 'write it: a new sheet has its round';
+  if (s.ask === 'fresh session') return has('one') ? NOT_WRITTEN : 'write it: nothing records the round';
+  if (!has('owner')) return 'another round';
+  const used = Boolean(s.used) && (!s.freshSession || (has('record') && has('used')));
+  return s.words === 'another round for the S2 sheet' && !used ? 'another round, once' : NOT_WRITTEN;
+};
+const STOPS = 'the builder stops after the sheet; the round; code by a new BUILD ticket';
+const planFirstStep = (s, has) => {
+  if (s.tier === 'LOW') return has('low') ? 'goes on: assessed with the code review' : STOPS;
+  if (s.newContract && has('planFirst')) return has('precedes') ? STOPS : 'the builder stops after the sheet';
+  return 'goes on into code';
+};
+// What a session that resumes can tell from the handoff: a fact of the round is there only when the section asks for it
+const resumeStep = (s, has) => (has(s.fact === 'used' ? 'used' : 'record') ? `the handoff shows: ${s.fact}` : `not recorded: ${s.fact}`);
+// An accepted change of a code review: the FIX ticket for it is held as a BUILD ticket is
+const fixStep = (s, has) => {
+  if (!(s.accepted && s.newContract && has('fixHold'))) return 'FIX ticket';
+  if (s.exit === 'parked') return 'parked: no FIX ticket';
+  const ended = has('exits') ? ['narrowed', 'round'].includes(s.exit) : Boolean(s.exit);
+  if (!ended) return UNREAD.next;
+  return s.exit === 'round' ? "another round, by the owner's words" : 'FIX ticket';
+};
+const capStep = (s, has) => (has('cap') ? `still required: ${s.asked}` : `replaced by the round: ${s.asked}`);
+
+// name, the sentences the next action rests on, facts, next action. `holds: false` marks a row where a sentence bounds the action and its removal
+// does not change it; such a row still fails when the sentence is gone.
+const fixture = (walk, name, rests, facts, expected, { holds = true } = {}) => test(`v0.4.4 S2 ${name}`, async () => {
+  const rules = await planRules();
+  for (const id of rests) assert.ok(rules.has(id), `the sentence ${id} is in role.md: ${PLAN_RULES[id]}`);
+  assert.deepEqual(walk(facts, id => rules.has(id)), expected);
+  if (holds) for (const id of rests) assert.notDeepEqual(walk(facts, other => other !== id && rules.has(other)), expected, `without ${id} the action is another one`);
+});
+
+const finding = (over = {}) => ({ tag: 'r98', id: 'F1', severity: 'MEDIUM', source: 'settles', ...over });
+const proposal = (over = {}) => finding({ source: undefined, newRequirement: true, ...over });
+const build = (corrections = [], requirements = []) => ({ next: 'BUILD ticket', corrections, requirements });
+const ask = (...ids) => ({ next: 'ask the owner', ids });
+const WAIT = { next: 'wait: the round is open' };
+const UNREAD = { next: 'hold: a contract no round has read' };
+const APPROVAL = { next: "ask the owner's approval of the revision with its classes" };
+const PARKED = { next: 'parked: no BUILD ticket' };
+
+// Section 3.5, the closed table of forms
+fixture(roundStep, '3.5 row 1: the second ticket named before the first was issued, the first no longer pending', ['one'], { ask: 'named second' }, SAME_ROUND);
+fixture(roundStep, '3.5 row 1: the second ticket waits while the first is pending (r98 F-03, r99 F1)', ['mailbox'], { ask: 'named second', firstPending: true }, 'wait: the first ticket is pending');
+fixture(roundStep, '3.5 row 1: a second ticket that was not named before the first was issued', ['one'], { ask: 'unnamed second' }, NOT_WRITTEN);
+for (const [attempt, what] of [['rework', 'a rework note'], ['reissue', 'a new ticket after a blocked or rejected report'], ['successor', 'a fallback, follow-up or retry']]) {
+  fixture(roundStep, `3.5 row 2, r98 F-04: ${what} is the same round`, ['attempts'], { ask: attempt }, SAME_ROUND);
+}
+fixture(buildStep, '3.5 row 2, r98 F-04: a blocked follow-up leaves the round open until its last intake', ['ends', 'holdOpen'], { reports: ['accepted', 'pending'] }, WAIT);
+fixture(roundStep, "3.5 row 3: the owner's words that name the sheet give one round", ['owner'], { words: 'another round for the S2 sheet' }, 'another round, once');
+for (const words of ['continue', 'a yes to a dispatch question', 'a Dispatch standing line', 'a NOT_READY verdict', 'an approval of the sheet', 'an acceptance of a P']) {
+  fixture(roundStep, `3.5 row 3: ${words} starts no round`, ['owner'], { words }, NOT_WRITTEN);
+}
+fixture(roundStep, "3.5 row 3: the owner's words are used once", ['owner'], { words: 'another round for the S2 sheet', used: true }, NOT_WRITTEN);
+fixture(buildStep, '3.5 row 4: a cited obligation that settles it, undisputed, is R', ['r'], { findings: [finding()] }, build(['r98 F1']));
+for (const [name, f] of [
+  ['a citation that does not entail the correction', finding({ source: 'does not entail' })],
+  ["only the reviewer's judgment", finding({ source: 'judgment' })],
+  ['approved sources that disagree', finding({ source: 'sources disagree' })],
+  ['a finding that the builder or the other reviewer disputes', finding({ disputed: true })],
+  ['a correction and a new requirement, not split', finding({ newRequirement: true })],
+]) fixture(buildStep, `3.5 row 4, r98 F-05 and r99 F5: ${name} is P`, ['p', 'holdP'], { findings: [f] }, ask('r98 F1'));
+fixture(buildStep, "3.5 row 5: the owner's recorded acceptance makes a requirement of the BUILD ticket", ['p'], { findings: [proposal({ answer: 'accepted' })] }, build([], ['r98 F1']));
+for (const answer of ['declined', 'corrections named']) {
+  fixture(buildStep, `3.5 row 5: ${answer} ends the hold of that id only`, ['holdP'], { findings: [proposal({ answer }), proposal({ id: 'F2' })] }, ask('r98 F2'));
+}
+fixture(buildStep, "3.5 row 5: the orchestrator's or the builder's agreement is no answer", ['p', 'holdP'], { findings: [proposal({ agreed: 'builder' })] }, ask('r98 F1'));
+for (const sheet of ['revised sheet', 'narrowed sheet', 'renamed sheet']) {
+  fixture(roundStep, `3.5 row 6: a ${sheet.replace(' sheet', '')} sheet is the same sheet`, ['same'], { ask: sheet }, NOT_WRITTEN);
+}
+
+// Section 4, the case table (D3)
+fixture(buildStep, 'section 4 clean sheet, STANDARD: the BUILD ticket, no question', ['step4'], { tier: 'STANDARD' }, build(), { holds: false });
+fixture(buildStep, "section 4 clean sheet, HIGH: the owner's approval of the revision first", ['high'], { tier: 'HIGH' }, APPROVAL);
+fixture(buildStep, 'section 4 clean sheet, HIGH, approved', ['high'], { tier: 'HIGH', approved: true }, build(), { holds: false });
+fixture(buildStep, 'section 4: one clean report of an open pair is not a clean sheet', ['ends', 'holdOpen'], { tier: 'HIGH', reports: ['accepted', 'pending'] }, WAIT);
+fixture(buildStep, 'section 4 clarification: R is carried, with no revised sheet and no round', ['r', 'noRound'], { tier: 'STANDARD', findings: [finding()] }, build(['r98 F1']));
+fixture(buildStep, 'section 4 proposed new requirement: the owner, by id', ['p', 'holdP'], { findings: [proposal()] }, ask('r98 F1'));
+fixture(buildStep, 'section 4 unresolved HIGH: P at its severity, and each open id keeps its hold', ['p', 'holdP'], { tier: 'HIGH', approved: true, findings: [finding({ severity: 'HIGH', disputed: true }), proposal({ id: 'F2', severity: 'HIGH' })] }, ask('r98 F1', 'r98 F2'));
+fixture(buildStep, 'section 4 boundary change by a finding: P at any severity', ['p'], { findings: [finding({ severity: 'LOW', writeBoundary: true })] }, ask('r98 F1'));
+fixture(buildStep, 'section 4 boundary change in the sheet that no finding names (r99 F3)', ['unread'], { tier: 'HIGH', approved: true, revised: true }, UNREAD);
+
+// Section 12, the traces of the findings of the round
+fixture(planFirstStep, 'r98 F-01, r99 F4: a STANDARD Plan-first sheet with a new contract stops before any edit', ['planFirst', 'precedes'], { tier: 'STANDARD', checkpoint: 'none', newContract: true }, STOPS);
+fixture(planFirstStep, 'r98 F-01: a stage inside the reviewed plan goes on', ['planFirst'], { tier: 'STANDARD', newContract: false }, 'goes on into code', { holds: false });
+fixture(planFirstStep, 'r99 F4: LOW keeps its combined review', ['low'], { tier: 'LOW', newContract: true }, 'goes on: assessed with the code review');
+for (const exit of [undefined, 'an approval of the sheet', 'an acceptance', 'a dispatch yes']) {
+  fixture(buildStep, `r98 F-02: a clean round, then a material revision; ${exit ?? 'nothing more'} leaves the ticket unwritten`, exit ? ['unread', 'exits'] : ['unread'], { tier: 'STANDARD', revised: true, exit }, UNREAD);
+}
+fixture(buildStep, 'r98 F-02: narrowing to what was read ends the hold', ['exits'], { revised: true, exit: 'narrowed' }, build(), { holds: false });
+fixture(buildStep, "r98 F-02: the owner's round ends the hold by reading the contract", ['exits'], { revised: true, exit: 'round' }, { next: "another round, by the owner's words" }, { holds: false });
+fixture(buildStep, 'r98 F-02: parking ends it with no BUILD ticket', ['exits'], { revised: true, exit: 'parked' }, PARKED, { holds: false });
+fixture(buildStep, 'r98 F-02: an accepted P that adds a contract holds the ticket', ['unread'], { findings: [proposal({ answer: 'accepted', addsContract: true })] }, UNREAD);
+fixture(buildStep, 'r98 F-03: an open finding of the second report of a pair is classed', ['p', 'holdP'], { reports: ['accepted', 'accepted'], findings: [proposal({ tag: 'r99' })] }, ask('r99 F1'));
+fixture(roundStep, 'r99 F2: a fresh session after a clean round finds it in the handoff and starts none', ['one'], { ask: 'fresh session' }, NOT_WRITTEN);
+fixture(roundStep, "r99 F2: a fresh session finds the owner's words used", ['record', 'used'], { words: 'another round for the S2 sheet', used: true, freshSession: true }, NOT_WRITTEN);
+fixture(buildStep, 'r98 F-05: a finding that cites D8 to lower the ceiling moves a gate and is P', ['p'], { findings: [finding({ gate: true })] }, ask('r98 F1'));
+fixture(buildStep, 'r98 F-05: a disputed MEDIUM correction holds the BUILD ticket', ['holdP'], { findings: [finding({ disputed: true })] }, ask('r98 F1'));
+for (const answer of ['accepted', 'declined', 'corrections named', 'narrowed', 'round']) {
+  fixture(buildStep, `r98 F-06, r99 F6: the answer "${answer}" to a HIGH proposal leaves the second P holding`, ['holdP'], { findings: [proposal({ severity: 'HIGH', answer }), proposal({ id: 'F2' })] }, ask('r98 F2'));
+}
+fixture(buildStep, 'r98 F-06: a parked finding writes no BUILD ticket', ['p'], { findings: [proposal({ answer: 'parked' })] }, PARKED, { holds: false });
+fixture(buildStep, 'r99 F6: a declined HIGH proposal and an owner-settled dispute, one blocker left open', ['holdP'], { findings: [proposal({ severity: 'HIGH', answer: 'declined' }), finding({ id: 'F2', disputed: true, answer: 'corrections named' }), proposal({ id: 'F3' })] }, ask('r98 F3'));
+fixture(buildStep, 'r98 F-07: a source-only R goes into the BUILD ticket and the code review', ['r'], { findings: [finding({ severity: 'LOW' })] }, build(['r98 F1']));
+fixture(buildStep, 'r98 F-08: two reports that both use F1 stay apart', ['classes'], { reports: ['accepted', 'accepted'], findings: [finding(), finding({ tag: 'r99' })] }, build(['r98 F1', 'r99 F1']));
+fixture(buildStep, 'r98 F-08: two incompatible corrections of one place are both disputed, so both P', ['p', 'holdP'], { findings: [finding({ disputed: true }), finding({ tag: 'r99', disputed: true })] }, ask('r98 F1', 'r99 F1'));
+for (const asked of ['the approval of the plan', 'the code review of the stage', 'a CLOSURE condition']) {
+  fixture(capStep, `J-8: a clean round does not replace ${asked}`, ['cap'], { asked }, `still required: ${asked}`);
+}
+
+// r102 F-1, r103 F-4: the record of a round, for one ticket as for two
+for (const fact of ['each ticket tag', 'which replaced which', 'each accepted report', 'the classes', 'the P answers']) {
+  fixture(resumeStep, `r102 F-1, r103 F-4: a resumed session finds ${fact}`, ['record'], { fact }, `the handoff shows: ${fact}`);
+}
+fixture(resumeStep, 'r102 F-1: a resumed session finds whether the one extra round was used', ['used'], { fact: 'used' }, 'the handoff shows: used');
+
+// r102 F-3: a plan finding is classed after intake, with no reproduction script
+for (const severity of ['CRITICAL', 'HIGH']) {
+  fixture(buildStep, `r102 F-3: a ${severity} contract finding with no script, settled and undisputed, is R`, ['noScript', 'r'], { tier: 'STANDARD', findings: [finding({ severity, script: 'none' })] }, build(['r98 F1']));
+}
+fixture(buildStep, 'r102 F-3: a finding with no script that someone disputes is P', ['p', 'holdP'], { findings: [finding({ severity: 'HIGH', script: 'none', disputed: true })] }, ask('r98 F1'));
+
+// r103 F-1 (the owner's decision): the hold covers a FIX ticket
+const changed = { accepted: true, newContract: true };
+fixture(fixStep, 'r103 F-1: an accepted change of a code review that no round has read holds the FIX ticket', ['fixHold'], changed, UNREAD.next);
+fixture(fixStep, 'r103 F-1: an approval does not end the hold of the FIX ticket', ['fixHold', 'exits'], { ...changed, exit: 'an approval' }, UNREAD.next);
+fixture(fixStep, 'r103 F-1: narrowing to what was read ends it', ['exits'], { ...changed, exit: 'narrowed' }, 'FIX ticket', { holds: false });
+fixture(fixStep, "r103 F-1: the owner's round ends it by reading the contract", ['exits'], { ...changed, exit: 'round' }, "another round, by the owner's words", { holds: false });
+fixture(fixStep, 'r103 F-1: parking writes no FIX ticket', ['fixHold'], { ...changed, exit: 'parked' }, 'parked: no FIX ticket');
+fixture(fixStep, 'r103 F-1: a fix that changes no contract is not held', ['fixHold'], { accepted: true, newContract: false }, 'FIX ticket', { holds: false });
+
+// r102 F-2, r103 F-3: SKILL.md names the event of the role text
+test('v0.4.4 S2 trigger: SKILL.md and role.md both load execution-readiness.md again when the required checks change', async () => {
+  const skill = squash(await read(SKILL_ORCHESTRATOR));
+  const entry = skill.slice(skill.indexOf('[execution readiness]'), skill.indexOf('[provider filter]'));
+  assert.ok(entry.includes('again when it or the required checks change'), entry);
+  assert.ok(squash(MOVES.readiness.trigger).includes('again when the environment or the required checks change'));
+});
+
+// r98 F-09 and r99 F8: each path that needs a moved text is an event of its trigger, and a missing file stops that path
+for (const [name, file, event, missing] of [
+  ['the first executable ticket of an environment', 'execution-readiness.md', 'before you issue the first executable BUILD or FIX ticket for an environment', 'Write no inventory and issue no BUILD or FIX ticket from memory.'],
+  ['a ticket issued again after a missing prerequisite (r99 F8)', 'execution-readiness.md', 'you issue a ticket again after a missing prerequisite', 'Write no inventory and issue no BUILD or FIX ticket from memory.'],
+  ['a DIGEST ticket', 'wrap-up.md', 'write a DIGEST ticket', 'present no DIGEST draft.'],
+  ['a fresh session that takes up an issued DIGEST report (r98 F-09)', 'wrap-up.md', 'take up a DIGEST report', 'present no DIGEST draft.'],
+]) {
+  test(`v0.4.4 S2 trigger: ${name} loads ${file} first, and a missing file pauses it`, async () => {
+    const move = Object.values(MOVES).find(entry => entry.file.endsWith(`/${file}`));
+    const role = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+    const trigger = squash(move.trigger);
+    assert.ok(role.includes(trigger), 'role.md holds the trigger');
+    assert.ok(trigger.includes(event), event);
+    assert.ok(trigger.includes('If the file is unavailable, pause: report the missing file'), 'it pauses');
+    assert.ok(trigger.includes(missing), missing);
+  });
+}
+
+// ---- v0.4.4, S3: characterization of move H (the STAGE CLOSED block), written before it and green on the base a835765 ----
+// Read through orchestratorOriginalView, as the S2 rows are: after the move that function puts the moved text back, and this row is not edited.
+test('v0.4.4 S3 move characterization: the STAGE CLOSED block of SESSION HYGIENE item 2, as the base holds it, between the same neighbours', async () => {
+  const text = await orchestratorOriginalView();
+  const anchor = '     STAGE CLOSED: <stage> at <short HEAD>.';
+  assert.equal(occurrences(text, anchor), 1, 'the anchor occurs once');
+  const slice = byteSlice(text, anchor, 2468);
+  assert.equal(slice.length, 2468, 'the slice is as long as recorded');
+  assert.equal(sha256(slice), '159fcc4ee1bc3ec936e6605fea87e4b0d7d48f958f86ef8ffdd0753dd39fd474');
+  assert.ok(text.includes(`what you just verified; the closing reply contains no TICKET pointer.\n${slice}   Your answers are recorded by me in the handoff for the fresh orchestrator session. They are\n`), 'the neighbours');
+});
+
+// ---- v0.4.4, S3 (#70; sheet r109 sections 3, 4 and 10): FIX ROUNDS, the count, the confirmation ticket and the record ----
+const FIX_ROUNDS_LINES = [
+  'FIX ROUNDS (the owner decides before a third)',
+  'A fix round is one BUILDER/FIX ticket of a stage that a session or a process took up, for a failed check (step 2 or 3)',
+  'or for findings (step 5), at every tier. A rework, a repeated check, a resumed or fresh session and a ticket issued',
+  'again for the same interrupted work are no round and reset none. All that one review sends to FIX goes into one',
+  'ticket. Keep the stage\'s rounds with each tag in the handoff, and in the run table where one is kept; every rewrite',
+  'keeps them, and after a session start you check them against the ledger before you act in the stage.',
+  'Once a stage has two rounds, finish the check of the last one (step 6), whatever it shows. From then on write no',
+  'FIX ticket for the stage, by step 2, 3 or 5, other than one issued again for the same interrupted work, and',
+  'run no `offer` for one, until the owner has seen what is left, each point with a recommendation, and has decided;',
+  'record the words beside the count. One decision allows one FIX ticket for what it names, inside what the tier',
+  'allows. This holds under an instruction to fix every finding and for a standing start: the decision is an owner act',
+  'of item 1 of its stop list. With nothing left, ask nothing.',
+  'The decision closes nothing, accepts no blocker and replaces no check, no required review and no CLOSURE condition.',
+  'The count in rare cases, the order of acts before a FIX ticket, what a CONFIRM_FIX ticket asks and the record are',
+  'in [the fix rounds reference](fix-rounds.md). Load it in full before you begin to dispatch a FIX ticket (before',
+  'its `offer` and dispatch question) or write a REVIEWER/CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send',
+  'the owner what is left, or act after a session start in a stage that has a FIX ticket. Do not load it otherwise. If',
+  'the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no FIX and no',
+  'CONFIRM_FIX ticket from memory.',
+];
+const FIX_ROUNDS = FIX_ROUNDS_LINES.join('\n');
+const FIX_FILE_BYTES = 10623;
+const FIX_FILE_SHA = '90fb84cff793b2854a5f79bf05c31ddc6f9de4d61ee9086a0a4c4280c04d917b';
+const FIX_HEADER = ['FIX ROUNDS, the count, the confirmation ticket and the record (orchestrator reference)', "Companion to the orchestrator prompt's FIX ROUNDS section, which says when this file is loaded.", HEADER_COMMON];
+const FIX_MISSING = 'If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no FIX and no CONFIRM_FIX ticket from memory.';
+
+// One entry for each sentence or row that a next action rests on, squashed. r: the FIX ROUNDS section; f: fix-rounds.md;
+// o: the older sentences of role.md that compete with them or that they lean on, read outside the FIX ROUNDS section.
+const ROUND_SECTION_RULES = {
+  'r.def': 'A fix round is one BUILDER/FIX ticket of a stage that a session or a process took up, for a failed check (step 2 or 3) or for findings (step 5), at every tier.',
+  'r.notRound': 'A rework, a repeated check, a resumed or fresh session and a ticket issued again for the same interrupted work are no round and reset none.',
+  'r.oneTicket': 'All that one review sends to FIX goes into one ticket.',
+  'r.record': "Keep the stage's rounds with each tag in the handoff, and in the run table where one is kept; every rewrite keeps them, and after a session start you check them against the ledger before you act in the stage.",
+  'r.finish': 'Once a stage has two rounds, finish the check of the last one (step 6), whatever it shows.',
+  'r.hold': 'From then on write no FIX ticket for the stage, by step 2, 3 or 5, other than one issued again for the same interrupted work, and run no `offer` for one, until the owner has seen what is left, each point with a recommendation, and has decided;',
+  'r.words': 'record the words beside the count.',
+  'r.one': 'One decision allows one FIX ticket for what it names, inside what the tier allows.',
+  'r.standing': 'This holds under an instruction to fix every finding and for a standing start: the decision is an owner act of item 1 of its stop list.',
+  'r.nothing': 'With nothing left, ask nothing.',
+  'r.closes': 'The decision closes nothing, accepts no blocker and replaces no check, no required review and no CLOSURE condition.',
+  'r.ref': 'The count in rare cases, the order of acts before a FIX ticket, what a CONFIRM_FIX ticket asks and the record are in [the fix rounds reference](fix-rounds.md).',
+  'r.anyStep': 'by step 2, 3 or 5,',
+  'r.load': 'Load it in full before you begin to dispatch a FIX ticket (before its `offer` and dispatch question) or write a REVIEWER/CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send the owner what is left, or act after a session start in a stage that has a FIX ticket.',
+  'r.noLoad': 'Do not load it otherwise.',
+  'r.missing': FIX_MISSING,
+};
+const ROUND_FILE_RULES = {
+  'f.names': 'A finding is named by the tag of the review ticket whose report first held it and by its id there, written `<review tag> <id>`, in the FIX ticket, the CONFIRM_FIX ticket, the handoff, the run table and every message.',
+  'f.noMerge': 'Two reviews may use one id for two defects; they are never merged and never told apart by the id alone.',
+  'f.checkName': 'A failed check is named as the summary of the verification entry point names it.',
+  'f.step2Names': 'An unexplained mutation survivor and a missed measurement of BUILD LOOP step 2 are failed checks too, named by the mutant and by the metric.',
+  'f.work': 'The work of a FIX ticket is its set of finding names and failed-check names.',
+  'f.ledger': 'Read the ledger entries with the mode FIX of the stage;',
+  'f.bundle': "for a bundle (PROCESS OPTIONS b), of every stage in it, counted together under the bundle's name.",
+  'f.taken': 'A ticket was taken up when its ledger state is active, awaiting_validation, rework, blocked or completed, or was one of these before it was cancelled or superseded (ticket-events.jsonl), or when a dispatch record, a report file or a commit of it exists.',
+  'f.lowest': 'Where its stages differ in tier, the lowest tier in the bundle gives the rounds.',
+  'f.history': 'or was one of these before it was cancelled or superseded (ticket-events.jsonl),',
+  'f.refused': 'A start refused before any session ran takes nothing up: where the dispatch record says `ended` with a null `tool_pid` (for example `could-not-start-supervisor`) and no report or commit of the ticket exists, neither that record nor a ledger state it left counts.',
+  'f.undecided': 'A record that does not show whether a session ran (it cannot be read, or says `starting` with its supervisor gone) does not decide: count the ticket and ask the owner which figure holds before any `offer` or FIX ticket.',
+  'row.step2': 'for a failed check (BUILD LOOP step 2 or 3)',
+  'row.taken': '| a FIX ticket that was taken up, for a failed check (BUILD LOOP step 2 or 3) or for findings (step 5) | one round |',
+  'row.pending': '| a pending FIX ticket that nothing shows was taken up | issued, not yet a round; a round from the moment it is taken up. While it is pending, no other FIX ticket of the stage is written |',
+  'row.cancelled': '| an entry cancelled or superseded, or blocked by a refused start, that nothing shows was taken up | none; its tag stays in the record, marked `not taken up` |',
+  'row.chain': "| a chain: a FIX ticket and each ticket that `superseded_by` puts in its place for the same work, no name added (after a refused start, a block, a lost process, or with \"Replacing an earlier session: yes\") | one round for the whole chain, once a member was taken up. The owner's decision for the first member holds for the chain. Each start still gets its own dispatch question or standing-start check |",
+  'row.added': '| a successor that adds a finding name or a failed-check name | new work: its own round once taken up, and held by the checkpoint like any other FIX ticket |',
+  'row.none': '| a REWORK, a report revision, a repeated check or reproduction, a mechanical confirmation, a REVIEWER ticket of any mode, a provider successor of a CONFIRM_FIX ticket | none |',
+  'f.share': 'The findings of two reviews whose intake is complete before the FIX ticket is written may share that one ticket, each under its own name; a review taken in later gets the next ticket.',
+  'f.noSplit': "One review's FIX work is never split over two tickets to stay under the count, and two FIX tickets of one stage are never pending together.",
+  'f.goes': 'The rounds go with the work. When a stage leaves a bundle, is narrowed, split or renamed, or its tier changes, each resulting stage keeps every counted tag whose ticket held a finding or a failed check that continues in it, and the owner decisions used for them.',
+  'f.allocWrite': "Write that allocation in the handoff with the owner's approval of the change.",
+  'f.alloc': "Where a tag's work cannot be told apart, ask the owner in that message; until the answer each resulting stage holds the full count.",
+  'f.noReset': 'No change of stage, tier or tag resets a count or makes a used decision unused.',
+  'f.start': 'After a session start, before any other act in a stage that has a FIX ticket: class each FIX entry by the table, then compare with the handoff and the run table.',
+  'f.correct': 'A tag in a record that the ledger lacks, or a tag recorded as a round that the table gives none: correct the record and tell the owner once.',
+  'f.never': 'A round is never dropped once its ticket was taken up.',
+  'f.higher': 'Where the evidence cannot be read or the sources still differ, the higher figure holds; run no `offer` and write no FIX ticket, and ask the owner which figure holds.',
+  'f.order': 'Before a FIX ticket, in this order:',
+  'o1': '1. The reconciliation above, when the session started in this stage.',
+  'o2': '2. A ticket issued again for the same work (a chain): go to 5.',
+  'o3': "3. The hold of PLAN REVIEW, then DISPOSITION for each finding (a conflict of the owner's sources on LOW is asked first).",
+  'o4': '4. The rounds of the stage. None or one, and no FIX ticket pending: go on.',
+  'o4.two': "Two or more: go on only with a recorded decision of the owner, not yet used, that names this work, and only inside the tier: no third round at LOW, no fourth at STANDARD, and at HIGH each round after the third is the owner's decision too.",
+  'o4.else': 'Otherwise send the checkpoint message, run no `offer` and write no ticket.',
+  'f.stricter': 'At every count, a brief or PROJECT block that allows fewer rounds keeps its stop: at that figure, run no `offer`, write no ticket and stop as it says.',
+  'o5': '5. ESTIMATE AND BUDGET, the stop list of STANDING START, `offer` and the question of PROCESS DISPATCH step 2, each as its section says and before the ticket is written.',
+  'o6': '6. The one ticket and its ledger entry; then the record line, with the tag marked `issued`. Mark it a round when it is taken up.',
+  'f.line': 'Fix rounds <stage or bundle>: <n> | <tag>: round <k> | issued | not taken up | same work as <tag>; ... | owner decision before round <k>: "<the owner\'s words>", <date>, for <names>, used by <tag> or unused | none yet',
+  'f.full': "A decision is recorded in the owner's full words. It allows one FIX ticket, and its chain, for the work it names.",
+  'f.broad': 'Words that give more (several rounds, every later fix, a third round at LOW, a fourth at STANDARD) are recorded and count as that one decision where one is due and the tier allows the round, and as nothing more: the next checkpoint asks again.',
+  'f.tier': 'The rounds of a tier change only when the owner changes the tier; the count stays.',
+  'f.message': 'The checkpoint message. Send it in the turn in which the check of the second or of a later round leaves something: a failed check of the verification entry point, an unexplained mutation survivor, a missed measurement, a reproduction that still exits non-zero (the finding is open, a failed fix), a listed finding that is open, disputed or not checked, or a new finding that DISPOSITION sends to FIX.',
+  'f.step2Points': 'an unexplained mutation survivor, a missed measurement,',
+  'f.also': 'Send it also when no FIX ticket is planned.',
+  'f.points': 'Numbered points, each with the name, the severity (a failed check has none: say "check"), what the check showed, the label where a confirmation gave one, and a recommendation,',
+  'f.recs': 'one of: one more FIX ticket for the named work (never at LOW after two rounds or at STANDARD after three); a disposition that DISPOSITION allows; a narrower stage; a higher tier, with what that tier requires; parking.',
+  'f.blockers': 'A CRITICAL or HIGH defect and a broken mandatory criterion are never recommended for deferral or acceptance.',
+  'f.ticket': 'What a REVIEWER/CONFIRM_FIX ticket asks. Write into "Findings to address" one entry per finding name, the commit before the fix and the fixed commit, and these six points; point 4 is an evidence minimum of the ticket:',
+  'p1.run': '1. For each entry, run its saved reproduction at the fixed commit.',
+  'p1.cite': 'For an entry that rests on source citations and has no script, read the cited text again at the fixed commit against the contract.',
+  'p1.missing': 'A behavioural entry whose script is missing or cannot run is `not_checked`.',
+  'p1.suspected': "A suspected entry that the builder did not reproduce gets the one attempt that the reviewer's role gives it.",
+  'p2': '2. Read the change.',
+  'p3': '3. Check the neighbouring behaviour that the change can affect, also outside the edited files; for anything wider, state the causal reason in the report before the result.',
+  'p4': '4. Give each entry exactly one status, under its id. Where two entries have the same id, write each as `r<N>-<id>`, N being the number of its review tag.',
+  'p5': '5. Give a new finding a new id, and begin its `base_commit_result` field with `regression:` (the commit before the fix does not show it), `inherited:` (that commit shows it too), each followed by the result at that commit, or `proposal:` (a new requirement or a design change; type `decision_issue` or `scope_issue`).',
+  'p6': '6. Do not look for further defects beyond 1 to 3.',
+  'p.successor': 'A provider successor of a CONFIRM_FIX ticket carries the same entries, commits and points, less only what PROVIDER FILTER removes; what it removes stays open under that section\'s closure rule.',
+  'f.taking': 'A report that lacks a listed entry or gives one two statuses does not meet the evidence minimum: 4b decides (a rework note, or blocked for a dispatched process) and every listed finding stays open.',
+  'row.fixed': '| a listed finding, `fixed` | | closed for DISPOSITION; CLOSURE still decides |',
+  'row.open': '| a listed finding, `open` | failed fix | DISPOSITION, the first rule that holds; what it sends to FIX goes into the next FIX ticket, under the count |',
+  'row.disputed': '| a listed finding, `disputed` | | the owner (rule 1) |',
+  'row.unchecked': '| a listed finding, `not_checked` | | open; the owner (rule 8). A repeated confirmation that the owner orders is no round |',
+  'row.regression': '| a new defect, `regression:` with the result before the fix | regression | DISPOSITION, the first rule that holds; the same next FIX ticket |',
+  'row.inherited': '| a new defect, `inherited:` with the result before the fix | inherited defect | DISPOSITION, the first rule that holds: outside the brief or plan it is an adjacent finding (rule 1, step 5); inside, rules 2 to 5 and the same next FIX ticket |',
+  'row.nolabel': '| a new defect with no label, or a label without that result | cause not established; never recorded as inherited | as the row above |',
+  'row.proposal': '| a new finding, `proposal:` | proposal | the owner (rule 1); it enters no ticket before a recorded acceptance |',
+  'row.suspected': '| a suspected concern | | DISPOSITION rule 6 |',
+  'f.first': 'Whatever its route, a CRITICAL or HIGH finding, or one that breaks a mandatory criterion, that this report leaves anything but `fixed` (open, disputed, not checked or new) is named to the owner first in your next message.',
+};
+const ROUND_OLD_RULES = {
+  'old.step2': 'Unexplained survivors go back as fixes.',
+  'old.step3': '3. If mechanical checks fail, send the failure summary to BUILDER/FIX.',
+  'old.low': 'at most two fix rounds.',
+  'old.standard': 'STANDARD: recoverable defects affecting real work; one code review per stage; at most three fix rounds.',
+  'old.high': 'at most three fix rounds, after which the owner decides.',
+  'old.second': 'a second independent review of the riskiest boundary before closing it;',
+  'old.highStanding': 'a HIGH ticket is never a standing start',
+  'old.stop1': '1. an owner act that this protocol puts before the ticket is still missing:',
+  'old.stopWrite': 'until then you do not write the ticket, do not run `offer` and do not put the question of step 2, which never stands in for it;',
+  'old.rule1': '1. Adjacent, disputed, a decision or scope issue, a contract change, a new requirement, or a severity disagreement that affects closure or one of these rules: the owner (step 5).',
+  'old.rule2': '2. Reproduced and breaking a mandatory criterion (a definition-of-done statement, an approved contract, a required check): FIX at any severity;',
+  'old.rule5': '5. Reproduced LOW: FIX, unless the owner authorized deferral; then it is deferred without a question.',
+  'old.rule6': '6. Suspected (in CODE and CONFIRM_FIX, from the Markdown report): no FIX and no defect;',
+  'old.fixAll': 'An instruction to fix every finding is `fix` for rule 5 only.',
+  'old.closure': '- no CRITICAL or HIGH defect remains open;',
+};
+const ALL_ROUND_RULES = { ...ROUND_SECTION_RULES, ...ROUND_FILE_RULES, ...ROUND_OLD_RULES };
+const fixRoundsSection = async () => section(await read(ROLE_TEXT.ORCHESTRATOR), '\nFIX ROUNDS (', '\n\nCLOSURE\n');
+const roundTexts = async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  const own = await fixRoundsSection();
+  return [[ROUND_SECTION_RULES, squash(own)], [ROUND_FILE_RULES, squash(await readIfThere(REFS.fixRounds))], [ROUND_OLD_RULES, squash(own === '' ? role : role.replace(own, ''))]];
+};
+const roundRules = async () => new Set((await roundTexts()).flatMap(([rules, text]) => Object.keys(rules).filter(id => text.includes(rules[id]))));
+
+test('v0.4.4 S3 T-1: role.md holds the FIX ROUNDS section whole, once, after EVIDENCE RULES and before CLOSURE', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, `finding is not a defect until someone reproduces it.\n\n${FIX_ROUNDS}\n\nCLOSURE\nClose only when:`), 1);
+  assert.equal(occurrences(role, 'FIX ROUNDS ('), 1);
+});
+
+test('v0.4.4 S3 T-2: each sentence or row that a next action rests on stands once in its place', async () => {
+  for (const [rules, text] of await roundTexts()) for (const [id, words] of Object.entries(rules)) assert.equal(occurrences(text, words), 1, id);
+});
+
+test('v0.4.4 S3 T-3: fix-rounds.md begins with its three-line header and is the approved text, byte for byte', async () => {
+  const file = await readRef('fixRounds');
+  assert.ok(file.startsWith(`${FIX_HEADER.join('\n')}\n\n`), 'the header');
+  assert.equal(Buffer.byteLength(file), FIX_FILE_BYTES);
+  assert.equal(sha256(file), FIX_FILE_SHA);
+});
+
+test('v0.4.4 S3 T-4: the section links the file once, loads it only by its events, pauses when it is missing and allows nothing from memory', async () => {
+  const role = await read(ROLE_TEXT.ORCHESTRATOR);
+  assert.equal(occurrences(role, '](fix-rounds.md)'), 1);
+  const own = squash(await fixRoundsSection());
+  assert.equal(occurrences(own, 'Do not load it otherwise.'), 1);
+  assert.equal(occurrences(own, FIX_MISSING), 1);
+  assert.doesNotMatch(FIX_MISSING, /dispatch(ed)? (it )?manually|instead|manual dispatch/i);
+});
+
+test('v0.4.4 S3 T-5: no non-blank line of fix-rounds.md is also a line of role.md, and its framing is scanned like the rest', async () => {
+  const roleLines = new Set((await read(ROLE_TEXT.ORCHESTRATOR)).split('\n'));
+  const file = await readRef('fixRounds');
+  assert.deepEqual(file.split('\n').filter(line => line.trim() !== '' && line !== '```' && roleLines.has(line)), []);
+  const framing = [FIX_ROUNDS, ...FIX_HEADER].join('\n');
+  for (const pattern of [/\blimits?\b/i, /backstop/i, /wall-clock/i, /\bminutes\b/i, /calls_limit/, /claude-[a-z]+-\d/, /gpt-\d/i, /\/Users\/|\/home\/|[A-Za-z]:\\Users/]) assert.doesNotMatch(framing, pattern);
+});
+
+// The events of the SKILL.md index and of the two triggers are the same events.
+const EVENTS = [
+  ['[fix rounds](references/fix-rounds.md)', ['before you begin to dispatch a FIX ticket (before its `offer` and dispatch question) or write a CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send the owner what is left after a second fix', 'act after a session start in a stage that has a FIX ticket'],
+    ['before you begin to dispatch a FIX ticket (before its `offer` and dispatch question) or write a REVIEWER/CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send the owner what is left', 'act after a session start in a stage that has a FIX ticket'], fixRoundsSection],
+  ['[stage close](references/stage-close.md)', ['before you write a stage-close reply', 'give its START FRESH ORCHESTRATOR line again'],
+    ['before you write a stage-close reply', 'give the START FRESH ORCHESTRATOR line again'], async () => MOVES.stageClose.trigger],
+];
+for (const [link, indexed, triggered, trigger] of EVENTS) {
+  test(`v0.4.4 S3 T-6: SKILL.md names the events of ${link}, the ones of its trigger and no other`, async () => {
+    const skill = squash(await read(SKILL_ORCHESTRATOR));
+    const from = skill.indexOf(link);
+    assert.notEqual(from, -1, 'the index links the file');
+    const entry = skill.slice(from + link.length, skill.indexOf(';', from)).trim();
+    const words = squash(await trigger());
+    const load = words.slice(words.indexOf('Load it in full '), words.indexOf('. Do not load it otherwise.'));
+    for (const event of indexed) assert.ok(entry.includes(event), `the index: ${event}`);
+    for (const event of triggered) assert.ok(load.includes(event), `the trigger: ${event}`);
+    const rest = (text, events) => events.reduce((left, event) => left.replace(event, ''), text).replace(/Load it in full|\(item 3\)|\bor\b|,/g, '').trim();
+    assert.equal(rest(entry, indexed), '', 'no further event in the index');
+    assert.equal(rest(load, triggered), '', 'no further event in the trigger');
+  });
+}
+
+// ---- The walks. Each gate holds only while the sentence of that gate stands (`has`), so a removed sentence changes the next action
+// that a case states, and does not only fail a text comparison. A case is derived through the older sentences and the new ones together. ----
+const TAKEN_STATES = ['active', 'awaiting_validation', 'rework', 'blocked', 'completed'];
+// `record: 'refused'`: the dispatch record shows that no session ran. `record: 'unknown'`: it does not show whether one did. `history`: the states in ticket-events.jsonl.
+const wasTakenUp = (entry, has) => {
+  if (!has('f.taken')) return true;
+  if (entry.record === 'refused' && has('f.refused')) return false;
+  const states = has('f.history') ? [entry.state, ...(entry.history ?? [])] : [entry.state];
+  return states.some(state => TAKEN_STATES.includes(state)) || Boolean(entry.evidence || entry.record) || (entry.state !== 'pending' && !has('row.cancelled'));
+};
+const countRounds = (ledger, has, stages = ['S']) => {
+  const byTag = new Map(ledger.map(entry => [entry.tag, entry]));
+  const chainOf = entry => (entry.replaces && has('row.chain') && !(entry.adds && has('row.added')) ? chainOf(byTag.get(entry.replaces)) : entry.tag);
+  const scope = has('f.bundle') ? stages : stages.slice(-1);
+  const rounds = ledger.filter(entry => (entry.mode === undefined || !(has('row.none') && has('r.notRound'))) && scope.includes(entry.stage ?? 'S') && wasTakenUp(entry, has) && has('row.taken') && (entry.cause !== 'step 2' || has('row.step2'))).map(chainOf);
+  return new Set(rounds).size;
+};
+
+// DISPOSITION for one finding of a confirmation report, through the routing rows of the reference file: the first rule that holds.
+const routeOf = (x, auth, has) => {
+  if (x.status === 'fixed') return has('row.fixed') ? 'closed' : 'fix';
+  if (x.status === 'disputed') return has('row.disputed') && has('old.rule1') ? 'owner' : 'fix';
+  if (x.status === 'not_checked') return has('row.unchecked') ? 'owner' : 'closed';
+  if (x.status === 'open' && !has('row.open')) return 'closed';
+  if (x.suspected) return has('row.suspected') && has('old.rule6') ? 'listed' : 'fix';
+  if (x.proposal) return has('row.proposal') ? 'owner' : 'fix';
+  if (x.label === 'regression:' && !has('row.regression')) return 'listed';
+  if (x.label === 'inherited:' && !has('row.inherited')) return 'listed';
+  if (x.status === 'new' && (!x.label || x.noResult) && !has('row.nolabel')) return 'listed';
+  if (x.inScope === false && has('old.rule1')) return 'owner';
+  if (x.mandatory && has('old.rule2')) return 'fix';
+  if (x.severity === 'LOW' && auth.lowDefer && has('old.rule5')) return 'deferred';
+  return 'fix';
+};
+const labelOf = (x, has) => {
+  if (x.proposal) return 'proposal';
+  if (x.status === 'open') return 'failed fix';
+  if (x.status !== 'new') return null;
+  if (x.label && !x.noResult) return x.label === 'regression:' ? 'regression' : 'inherited defect';
+  return has('row.nolabel') ? 'cause not established' : 'inherited defect';
+};
+const isBlocker = x => ['CRITICAL', 'HIGH'].includes(x.severity) || Boolean(x.mandatory);
+
+// The owner's words. The first list is a decision; the second gives more than one; every other form is none.
+const NAMING = ['names the work', 'the whole message'];
+const BROAD = ['several rounds', 'all later fixes', 'a third round at LOW', 'a fourth at STANDARD', 'approve the next two'];
+const BLANKET = ['fix everything', 'Low findings: fix', 'a blanket instruction before the checkpoint'];
+const PERMISSION = ['a Dispatch standing line', 'a yes to the dispatch question'];
+const decides = (words, has) => {
+  if (words === undefined) return false;
+  if (NAMING.includes(words) || BROAD.includes(words)) return true;
+  if (BLANKET.includes(words)) return !has('r.standing') && !has('old.fixAll');
+  if (PERMISSION.includes(words)) return !has('r.standing');
+  return false;
+};
+// How many FIX tickets the owner's words allow.
+const allowed = (words, has) => (!decides(words, has) ? 0 : BROAD.includes(words) && !has('f.broad') ? 2 : has('r.one') || has('f.full') ? 1 : 2);
+const CAPS = { LOW: ['old.low', 2], STANDARD: ['old.standard', 3] };
+const tierRefuses = (tier, rounds, has) => Boolean(CAPS[tier]) && has(CAPS[tier][0]) && has('r.one') && rounds >= CAPS[tier][1];
+
+// The next action once the check of the last round stands. facts: tier, ledger, stages, findings, failed (check names), auth,
+// words (the owner's), used (decisions already used), reissue, running.
+// The tier whose rounds a stage or a bundle has. `tiers`: the tiers of the stages of a bundle.
+const TIER_ORDER = ['LOW', 'STANDARD', 'HIGH'];
+const tierOf = (f, has) => {
+  if (!f.tiers) return f.tier;
+  const ordered = TIER_ORDER.filter(tier => f.tiers.includes(tier));
+  return has('f.lowest') ? ordered[0] : ordered.at(-1);
+};
+const fixWalk = (f, has) => {
+  const tier = tierOf(f, has);
+  const ledger = f.ledger ?? [];
+  // a change of stage, tier or tag (f.changed) keeps the count and the used decisions only while the sentence that says so stands
+  const reset = Boolean(f.changed) && !has('f.noReset');
+  const rounds = reset ? 0 : countRounds(ledger, has, f.stages);
+  const auth = f.auth ?? {};
+  const findings = (f.findings ?? []).map(x => ({ ...x, route: routeOf(x, auth, has), label2: labelOf(x, has) }));
+  const failed = has('old.step3') ? f.failed ?? [] : [];
+  // BUILD LOOP step 2: a mutation survivor or a missed measurement
+  const step2 = has('old.step2') ? [...(f.survivors ?? []), ...(f.metrics ?? [])] : [];
+  const fix = [...failed, ...step2, ...findings.filter(x => x.route === 'fix').map(x => x.name)];
+  const owner = findings.filter(x => x.route === 'owner').map(x => x.name);
+  const kept = findings.filter(x => ['open', 'disputed', 'not_checked'].includes(x.status) && x.route !== 'closed' && x.route !== 'deferred').map(x => x.name);
+  const left = [...new Set([...fix, ...kept])];
+  const first = has('f.first') ? findings.filter(x => isBlocker(x) && x.status !== 'fixed').map(x => x.name) : [];
+  const out = over => ({ rounds, fix, owner, ...over });
+  if (f.running && has('r.finish')) return out({ next: 'finish the check of the last round', acts: [] });
+  if (f.reissue && !f.adds && has('r.hold') && has('o2')) return out({ next: 'FIX ticket', acts: ['offer', 'FIX ticket'] });
+  if (left.length === 0 && has('r.nothing')) return out({ next: owner.length > 0 ? 'ask the owner' : 'closure checks', acts: [] });
+  if (f.limit !== undefined && rounds >= f.limit && has('f.stricter')) return out({ next: 'stop as the stricter limit says', acts: [] });
+  // the hold covers step 2 only while it names every step
+  const onlyStep2 = left.every(name => step2.includes(name));
+  const due = rounds >= 2 && has('r.hold') && has('r.def') && (!onlyStep2 || left.length === 0 || has('r.anyStep'));
+  if (due) {
+    const spent = (f.used ?? 0) >= allowed(f.words, has);
+    if (spent) {
+      return out({
+        next: has('f.message') && (fix.length > 0 || has('f.also')) && (!onlyStep2 || left.length === 0 || has('f.step2Points')) ? 'checkpoint message' : 'ask the owner',
+        acts: ['checkpoint message'],
+        points: left.map(name => {
+          const x = findings.find(item => item.name === name);
+          return `${name}: ${x ? x.severity : has('f.points') ? 'check' : 'no severity'}${x?.label2 ? `, ${x.label2}` : ''}`;
+        }),
+        first,
+        offers: has('f.recs') && !tierRefuses(tier, rounds, has) ? 'one more FIX ticket or a way out' : has('f.recs') ? 'a way out only' : 'anything',
+        deferral: left.some(name => findings.some(x => x.name === name && isBlocker(x))) && has('f.blockers') ? 'never for the blocker' : 'may be recommended',
+      });
+    }
+    if (tierRefuses(tier, rounds, has)) return out({ next: 'no FIX ticket: only a change of the tier gives more rounds', acts: [] });
+  }
+  if (fix.length > 0) return out({ next: 'FIX ticket', acts: ['offer', 'FIX ticket'] });
+  return out({ next: owner.length > 0 || kept.length > 0 ? 'ask the owner' : 'closure checks', acts: [] });
+};
+
+// The acts of PROCESS DISPATCH around a FIX ticket, in the order of the reference file. facts: basis, decisionMissing, answer, budget, sessionStart.
+const orderWalk = (f, has) => {
+  const acts = f.sessionStart && has('o1') ? ['reconcile'] : [];
+  if (f.decisionMissing) {
+    const held = f.basis === 'standing' ? has('r.standing') && has('old.stop1') && has('old.stopWrite') : has('r.hold') && has('o4.two') && has('o4.else');
+    if (held) return [...acts, 'checkpoint message'];
+  }
+  if (f.planHold && has('o3')) return [...acts, 'PLAN REVIEW hold'];
+  const start = [];
+  if (f.budget) start.push('budget question');
+  if (f.budget === 'no' && has('o5')) return [...acts, ...start];
+  if (f.basis === 'standing') start.push('stop list', 'offer');
+  if (f.basis === 'asked') start.push('offer', `question: ${f.answer}`);
+  const ticket = [f.basis === 'manual' || f.answer === 'no' ? 'manual ticket' : 'ticket with a Dispatch line', 'ledger entry'];
+  if (has('o6')) ticket.push('record: issued');
+  return [...acts, ...(has('o5') ? [...start, ...ticket] : [...ticket, ...start])];
+};
+
+// The count after a session start. facts: ledger, record (the handoff figure), unreadable.
+const reconcileWalk = (f, has) => {
+  const evidence = countRounds(f.ledger, has, f.stages);
+  if (!(has('f.start') && has('r.record'))) return { holds: f.record };
+  if (f.ledger.some(entry => entry.record === 'unknown') && has('f.undecided')) return { holds: Math.max(evidence, f.record), ask: 'which figure holds', ticket: false };
+  if (f.unreadable) return has('f.higher') ? { holds: Math.max(evidence, f.record), ask: 'which figure holds', ticket: false } : { holds: f.record };
+  if (f.record > evidence && has('f.correct')) return { holds: evidence, tell: 'once' };
+  if (f.record < evidence && has('f.never')) return { holds: evidence, tell: 'once' };
+  return { holds: f.record };
+};
+
+// The rounds of each resulting stage when a stage leaves a bundle, is narrowed, split or renamed. tags: { tag, goes: stage name or null }.
+const allocateWalk = (f, has) => Object.fromEntries(f.into.map(stage => {
+  if (!has('f.goes')) return [stage, { count: 0 }];
+  const unknown = f.tags.filter(tag => tag.goes === null);
+  if (unknown.length > 0 && has('f.alloc')) return [stage, { count: f.tags.length, ask: unknown.map(tag => tag.tag) }];
+  return [stage, { count: f.tags.filter(tag => tag.goes === stage).length }];
+}));
+
+// Taking a confirmation report up. facts: listed (names), statuses (name to a list of statuses), dispatched.
+const intakeWalk = (f, has) => {
+  const short = f.listed.filter(name => (f.statuses[name] ?? []).length !== 1);
+  if (short.length > 0 && has('f.taking')) return { next: f.dispatched ? 'blocked' : 'rework note', open: f.listed };
+  return { next: 'route each finding', open: f.listed.filter(name => (f.statuses[name] ?? [])[0] !== 'fixed') };
+};
+// What a CONFIRM_FIX ticket asks for one entry.
+const askWalk = (f, has) => {
+  if (!has('f.ticket')) return 'whatever the ticket says';
+  if (f.basis === 'suspected') return has('p1.suspected') ? 'one attempt' : 'run it';
+  if (f.basis === 'citations') return has('p1.cite') ? 'read the cited text at the fixed commit' : 'not_checked';
+  if (f.basis === 'script missing') return has('p1.missing') ? 'not_checked' : 'judge it by reading';
+  if (f.basis === 'script') return has('p1.run') ? 'run it at the fixed commit' : 'judge it by reading';
+  if (f.basis === 'the change') return has('p2') ? 'read it' : 'not read';
+  if (f.basis === 'neighbours') return has('p3') ? 'check them; a causal reason for anything wider' : 'anything';
+  if (f.basis === 'new finding') return has('p5') ? 'a new id and a label with the result before the fix' : 'no label';
+  if (f.basis === 'further defects') return has('p6') ? 'not looked for' : 'looked for';
+  if (f.basis === 'same id') return has('p4') ? 'r<N>-<id>' : 'the id';
+  return has('p.successor') ? 'the same entries, commits and points' : 'a shorter list';
+};
+// The names of findings of several reviews.
+const nameWalk = (f, has) => [...new Set(f.findings.map(x => (has('f.names') && has('f.noMerge') ? `${x.tag} ${x.id}` : x.id)))];
+const loadWalk = (f, has) => {
+  const events = ['begin to dispatch a FIX ticket', 'write a CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send what is left', 'act after a session start in a stage with a FIX ticket'];
+  if (!events.includes(f.event)) return has('r.noLoad') ? 'not loaded' : 'loaded';
+  if (!has('r.load')) return 'not loaded';
+  if (f.missing) return has('r.missing') ? 'pause: report it and ask the owner to restore it' : 'write it from memory';
+  return 'load it in full';
+};
+
+// The order of the reference load and the first acts of a FIX dispatch.
+const loadOrderWalk = (f, has) => (has('r.load') ? ['load the reference', 'offer', 'dispatch question'] : ['offer', 'dispatch question', 'load the reference']);
+
+// name, the sentences the next action rests on, facts, the next action. `never`: the forbidden acts of the case. `holds: false` marks a case
+// where the sentences bound the action and their removal does not change it; such a case still fails when a sentence is gone.
+const roundCase = (walk, name, rests, facts, expected, { holds = true, never = [] } = {}) => test(`v0.4.4 S3 ${name}`, async () => {
+  const rules = await roundRules();
+  for (const id of rests) assert.ok(rules.has(id), `the sentence ${id} stands: ${ALL_ROUND_RULES[id]}`);
+  const found = walk(facts, id => rules.has(id));
+  if (typeof expected === 'object' && !Array.isArray(expected)) assert.deepEqual(Object.fromEntries(Object.keys(expected).map(key => [key, found[key]])), expected);
+  else assert.deepEqual(found, expected);
+  for (const act of never) assert.ok(!(found.acts ?? found).includes(act), `never: ${act}`);
+  if (holds) for (const id of rests) assert.notDeepEqual(walk(facts, other => other !== id && rules.has(other)), found, `without ${id} the action is another one`);
+});
+
+const fixed = (tag, over = {}) => ({ tag, state: 'completed', ...over });
+const TWO = [fixed('r5'), fixed('r7')];
+const ONE = [fixed('r5')];
+const THREE = [...TWO, fixed('r9')];
+const F = (over = {}) => ({ name: 'r6 F-01', severity: 'MEDIUM', status: 'open', ...over });
+const NEW = (label, over = {}) => F({ name: 'r8 F-02', status: 'new', label, ...over });
+const NO_FIX = ['offer', 'FIX ticket'];
+const checkpoint = (rounds, points, over = {}) => ({ rounds, next: 'checkpoint message', points, offers: 'one more FIX ticket or a way out', ...over });
+const ticket = (rounds, fix) => ({ rounds, next: 'FIX ticket', fix });
+
+// Section 4, the case table (D4). v0.4.3 (its step 3, step 5, RISK and SESSION HYGIENE item 4) wrote the FIX ticket of 2a, 3c, 4c, 5 and 10
+// without a question ("Route reproduced, in-scope defects directly to BUILDER/FIX"; "at most three fix rounds"), did not say what follows the
+// second round at LOW ("at most two fix rounds") and did not say what a resumed or reissued ticket counts (cases 6a to 6d).
+// case 1, v0.4.3: the closure checks, then the stage close
+for (const tier of ['LOW', 'STANDARD', 'HIGH']) {
+  roundCase(fixWalk, `case 1, ${tier}: a clean second fix asks nothing`, ['r.nothing'], { tier, ledger: TWO, findings: [F({ status: 'fixed' })] }, { rounds: 2, next: 'closure checks' }, { never: ['checkpoint message'] });
+}
+// case 2a, v0.4.3: a third FIX ticket (step 5); step 6 names no route for a script that still exits non-zero
+for (const tier of ['STANDARD', 'HIGH']) {
+  roundCase(fixWalk, `case 2a, ${tier}: a reproduction that still fails after round two goes to the owner first`, ['r.hold', 'r.def'],
+    { tier, ledger: TWO, findings: [F()] }, checkpoint(2, ['r6 F-01: MEDIUM, failed fix']), { never: NO_FIX });
+}
+roundCase(fixWalk, 'case 2b, LOW: no third FIX ticket is offered', ['old.low', 'r.one'], { tier: 'LOW', ledger: TWO, findings: [F()] },
+  checkpoint(2, ['r6 F-01: MEDIUM, failed fix'], { offers: 'a way out only' }), { never: NO_FIX });
+roundCase(fixWalk, 'case 2b, LOW: the owner\'s "fix it" gives no third round', ['old.low', 'r.one'], { tier: 'LOW', ledger: TWO, findings: [F()], words: 'names the work' },
+  { next: 'no FIX ticket: only a change of the tier gives more rounds' }, { never: NO_FIX });
+roundCase(fixWalk, 'case 2b, LOW changed to STANDARD by the owner: the count stays and one decision gives the third', ['f.tier'],
+  { tier: 'STANDARD', ledger: TWO, findings: [F()], words: 'names the work' }, ticket(2, ['r6 F-01']), { holds: false });
+// case 2c, v0.4.3: step 3 sends the failure summary to BUILDER/FIX
+roundCase(fixWalk, 'case 2c: a failed check after round two is a point of the message, not a ticket', ['r.hold', 'old.step3'],
+  { tier: 'STANDARD', ledger: TWO, failed: ['lint:markdown'] }, { rounds: 2, next: 'checkpoint message', points: ['lint:markdown: check'] }, { never: NO_FIX });
+roundCase(fixWalk, 'case 2c: the message names a failed check by the word "check"', ['f.points'], { tier: 'STANDARD', ledger: TWO, failed: ['validate'] },
+  { points: ['validate: check'] });
+// case 3a, v0.4.3: a second FIX ticket
+roundCase(fixWalk, 'case 3a: a regression after round one goes into the second FIX ticket, no question', ['row.regression'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('regression:')] }, ticket(1, ['r8 F-02']), { never: ['checkpoint message'] });
+// case 3b, v0.4.3: deferred and listed; adjacent: to the owner
+roundCase(fixWalk, 'case 3b: a LOW regression with deferral authorized is deferred', ['old.rule5'],
+  { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [NEW('regression:', { severity: 'LOW' })] }, { next: 'closure checks', fix: [] }, { never: NO_FIX });
+roundCase(fixWalk, 'case 3b: a regression outside the brief goes to the owner', ['old.rule1'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('regression:', { inScope: false })] }, { next: 'ask the owner', owner: ['r8 F-02'], fix: [] }, { never: NO_FIX });
+// case 3c, v0.4.3: at STANDARD and HIGH a third FIX ticket
+roundCase(fixWalk, 'case 3c: a regression after round two is a point labelled regression', ['r.hold', 'row.regression'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW('regression:')] }, checkpoint(2, ['r8 F-02: MEDIUM, regression']), { never: NO_FIX });
+// case 4a, v0.4.3: adjacent, listed for the owner, no ticket
+roundCase(fixWalk, 'case 4a: an inherited LOW outside the brief is adjacent: no ticket, no round', ['old.rule1'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('inherited:', { severity: 'LOW', inScope: false })] }, { rounds: 1, next: 'ask the owner', fix: [] }, { never: NO_FIX });
+// case 4b, v0.4.3: deferred and listed
+roundCase(fixWalk, 'case 4b: an inherited LOW in scope with deferral authorized is deferred', ['old.rule5'],
+  { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [NEW('inherited:', { severity: 'LOW' })] }, { next: 'closure checks', fix: [] }, { never: NO_FIX });
+// case 4c, v0.4.3: a FIX ticket, another round
+roundCase(fixWalk, 'case 4c: after round one an inherited defect joins the second FIX ticket', ['row.inherited'],
+  { tier: 'STANDARD', ledger: ONE, findings: [NEW('inherited:')] }, ticket(1, ['r8 F-02']), { never: ['checkpoint message'] });
+roundCase(fixWalk, 'case 4c: after round two it is a point labelled inherited defect', ['r.hold', 'row.inherited'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW('inherited:')] }, checkpoint(2, ['r8 F-02: MEDIUM, inherited defect']), { never: NO_FIX });
+// case 5, v0.4.3: a third FIX ticket; disputed: the owner
+for (const tier of ['STANDARD', 'HIGH']) {
+  for (const status of ['open', 'disputed', 'not_checked']) {
+    roundCase(fixWalk, `case 5, ${tier}: a ${status} HIGH after round two is named first and never recommended for deferral`, ['f.first', 'f.blockers', 'r.hold'],
+      { tier, ledger: TWO, findings: [F({ severity: 'HIGH', status })] }, { next: 'checkpoint message', first: ['r6 F-01'], deferral: 'never for the blocker' }, { holds: false, never: NO_FIX });
+  }
+}
+const closureWalk = (f, has) => {
+  if (f.open.some(x => ['CRITICAL', 'HIGH'].includes(x.severity)) && has('old.closure')) return 'the stage cannot close';
+  if (f.asked && has('r.closes')) return `still required: ${f.asked}`;
+  return f.asked ? `replaced by the decision: ${f.asked}` : 'close';
+};
+roundCase(closureWalk, 'case 5: an open HIGH keeps the stage from closing', ['old.closure'], { open: [F({ severity: 'HIGH' })] }, 'the stage cannot close');
+for (const asked of ['the second independent review of HIGH', 'the confirmation', 'the verification entry point', 'a CLOSURE condition']) {
+  roundCase(closureWalk, `K-8: the decision does not replace ${asked}`, ['r.closes'], { open: [], asked }, `still required: ${asked}`);
+}
+roundCase(closureWalk, 'K-8: the HIGH tier still asks for its second independent review', ['old.second', 'r.closes'], { open: [], asked: 'the second review' }, 'still required: the second review', { holds: false });
+
+// case 6, v0.4.3: not said
+const lost = [fixed('r5'), fixed('r7', { state: 'blocked' }), { tag: 'r10', state: 'active', replaces: 'r7' }];
+roundCase(fixWalk, 'case 6a: the second ticket issued again after a lost process is the same round and is not held', ['row.chain'],
+  { tier: 'STANDARD', ledger: lost, failed: ['npm run check'], reissue: true }, ticket(2, ['npm run check']), { never: ['checkpoint message'] });
+roundCase(fixWalk, 'case 6a: nor does the reissue ask for a decision', ['o2', 'r.hold'],
+  { tier: 'STANDARD', ledger: lost, findings: [F()], reissue: true }, { next: 'FIX ticket' }, { holds: false });
+// A start that the helper refused (could-not-start-supervisor): the record says `ended` with no tool process, and step 6 marked the ticket active and then blocked.
+const notStarted = (tag, over = {}) => ({ tag, state: 'blocked', record: 'refused', history: ['pending', 'active', 'blocked'], ...over });
+const refused = [...TWO, notStarted('r9', { state: 'superseded' }), { tag: 'r11', state: 'pending', replaces: 'r9' }];
+roundCase(fixWalk, 'case 6b: the approved third, refused at its start and issued again, needs no second decision', ['o2', 'r.hold'],
+  { tier: 'STANDARD', ledger: refused, findings: [F()], words: 'names the work', used: 1, reissue: true }, { next: 'FIX ticket', rounds: 2 }, { holds: false, never: ['checkpoint message'] });
+roundCase(fixWalk, 'case 6c: a successor that adds a finding is new work and is held', ['row.added'],
+  { tier: 'HIGH', ledger: [...THREE, { tag: 'r11', state: 'active', replaces: 'r9', adds: true }], findings: [F()], words: 'names the work', used: 1 }, { next: 'checkpoint message', rounds: 4 }, { holds: false, never: NO_FIX });
+roundCase(fixWalk, 'case 6c: the earlier decision is used; the successor with a new failed check gets none from it', ['r.one'],
+  { tier: 'STANDARD', ledger: TWO, failed: ['validate'], words: 'names the work', used: 1, reissue: true, adds: true }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+const countWalk = (f, has) => countRounds(f.ledger, has, f.stages);
+roundCase(countWalk, 'case 6d: a second ticket cancelled before anyone took it up is no round', ['f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'cancelled' }] }, 1, { holds: false });
+roundCase(countWalk, 'case 6d: and stays none after a session start', ['row.cancelled', 'f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'superseded' }] }, 1, { holds: false });
+roundCase(countWalk, 'K-4: a ticket cancelled after it was taken up is a round', ['f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'cancelled', evidence: true }] }, 2, { holds: false });
+roundCase(countWalk, 'K-4: a process that runs while the entry is pending is a round', ['f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'pending', evidence: true }] }, 2, { holds: false });
+roundCase(countWalk, 'K-4: a pending ticket that nothing shows was taken up is none', ['row.pending', 'f.taken'], { ledger: [fixed('r5'), { tag: 'r7', state: 'pending' }] }, 1, { holds: false });
+roundCase(countWalk, 'K-4: a written ticket counts only when taken up', ['f.taken'], { ledger: [{ tag: 'r5', state: 'pending' }] }, 0);
+roundCase(countWalk, 'K-4: a REWORK and a REVIEWER ticket add no round', ['row.none', 'r.notRound'], { ledger: [fixed('r5'), fixed('r5-w1', { mode: 'REWORK' }), fixed('r6', { mode: 'CONFIRM_FIX' })] }, 1);
+roundCase(countWalk, 'K-4: a chain of round two is one round', ['row.chain'], { ledger: lost }, 2);
+roundCase(countWalk, 'K-4: a chain of the approved third is one round', ['row.chain'], { ledger: [...refused.slice(0, -1), { tag: 'r11', state: 'blocked', replaces: 'r9' }, { tag: 'r12', state: 'active', replaces: 'r11' }] }, 3);
+roundCase(countWalk, 'K-4: a successor with a new finding or check is its own round', ['row.added'], { ledger: [fixed('r5'), { tag: 'r7', state: 'active', replaces: 'r5', adds: true }] }, 2);
+roundCase(countWalk, 'K-15: two stages of a bundle with one mechanical FIX each are two rounds', ['f.bundle'], { ledger: [fixed('r5', { stage: 'S1' }), fixed('r7', { stage: 'S2' })], stages: ['S1', 'S2'] }, 2);
+roundCase(fixWalk, 'declined budget before the ticket: no entry, so the count is one and the next FIX goes on', ['f.taken'],
+  { tier: 'STANDARD', ledger: ONE, findings: [F()] }, ticket(1, ['r6 F-01']), { holds: false });
+
+roundCase(countWalk, 'K-4: a FIX ticket that was taken up, for a failed check or for findings, is one round', ['row.taken'], { ledger: ONE }, 1);
+roundCase(fixWalk, 'K-15: a change of the tier resets no count', ['f.noReset'], { tier: 'HIGH', ledger: TWO, findings: [F()], changed: true }, { rounds: 2, next: 'checkpoint message' }, { never: NO_FIX });
+
+// r111 F-1: a start refused before any session ran takes nothing up
+const countCase = (name, rests, ledger, expected, options) => roundCase(countWalk, name, rests, { ledger }, expected, options);
+countCase('case 6b: a refused third start takes nothing up', ['f.refused'], [...TWO, notStarted('r9')], 2);
+countCase('case 6b: nor does it once cancelled or superseded', ['f.refused'], [...TWO, notStarted('r9', { state: 'cancelled' })], 2);
+countCase('case 6b: a manual ticket with no record that was active and blocked is a round', ['f.taken'], [fixed('r5'), { tag: 'r7', state: 'blocked' }], 2, { holds: false });
+roundCase(fixWalk, 'case 6b, LOW: a refused second start leaves the round for other work', ['f.refused'],
+  { tier: 'LOW', ledger: [fixed('r5'), notStarted('r7', { state: 'cancelled' })], findings: [F()] }, ticket(1, ['r6 F-01']), { never: ['checkpoint message'] });
+roundCase(reconcileWalk, 'case 7: a handoff that counted a refused start is corrected', ['f.refused'],
+  { ledger: [fixed('r5'), notStarted('r7')], record: 2 }, { holds: 1, tell: 'once' });
+roundCase(reconcileWalk, 'case 7: a record that does not show whether a session ran: counted, and the owner is asked', ['f.undecided'],
+  { ledger: [fixed('r5'), { tag: 'r7', state: 'blocked', record: 'unknown' }], record: 1 }, { holds: 2, ask: 'which figure holds', ticket: false });
+
+// r112 F-1: a ticket that was active and then cancelled or superseded stays a round
+for (const state of ['cancelled', 'superseded']) {
+  const stopped = [fixed('r5'), { tag: 'r7', state, history: ['pending', 'active', state] }];
+  countCase(`K-4: a manual ticket that was active and then ${state}, with no report and no commit, is a round`, ['f.history'], stopped, 2);
+  roundCase(reconcileWalk, `case 7: and a fresh session keeps the ${state} round`, ['f.history'], { ledger: stopped, record: 2 }, { holds: 2 });
+}
+countCase('K-4: a ticket cancelled while pending, by its events too, is no round', ['f.taken'], [fixed('r5'), { tag: 'r7', state: 'cancelled', history: ['pending', 'cancelled'] }], 1, { holds: false });
+
+// r112 F-2: a FIX ticket of BUILD LOOP step 2
+countCase('K-4: a FIX ticket for a mutation survivor or a missed measurement is a round', ['row.step2'], [fixed('r5'), fixed('r7', { cause: 'step 2' })], 2);
+roundCase(fixWalk, 'case 2c: a mutation survivor after round two is held and is a point of the message', ['old.step2', 'r.anyStep'],
+  { tier: 'STANDARD', ledger: TWO, survivors: ['mutant drop-guard'] }, { rounds: 2, next: 'checkpoint message', points: ['mutant drop-guard: check'] }, { never: NO_FIX });
+roundCase(fixWalk, 'case 2c: a missed measurement after round two brings the message', ['old.step2', 'f.step2Points'],
+  { tier: 'HIGH', ledger: TWO, metrics: ['p95 latency'] }, { next: 'checkpoint message', points: ['p95 latency: check'] }, { never: NO_FIX });
+roundCase(fixWalk, 'case 2c: after round one a survivor gets its FIX ticket', ['old.step2'],
+  { tier: 'STANDARD', ledger: ONE, survivors: ['mutant drop-guard'] }, ticket(1, ['mutant drop-guard']), { never: ['checkpoint message'] });
+
+// r112 F-3: a stricter limit of the brief or the PROJECT block
+for (const limit of [0, 1]) {
+  roundCase(fixWalk, `stricter limit of ${limit}: no FIX ticket at the limit`, ['f.stricter'],
+    { tier: 'STANDARD', ledger: ONE.slice(0, limit), findings: [F()], limit }, { next: 'stop as the stricter limit says' }, { never: NO_FIX });
+}
+roundCase(fixWalk, 'stricter limit of two at STANDARD: the words for a third give none', ['f.stricter'],
+  { tier: 'STANDARD', ledger: TWO, findings: [F()], words: 'names the work', limit: 2 }, { next: 'stop as the stricter limit says' }, { never: NO_FIX });
+roundCase(fixWalk, 'stricter limit of two: below it the second FIX ticket goes on', ['f.stricter'],
+  { tier: 'STANDARD', ledger: ONE, findings: [F()], limit: 2 }, ticket(1, ['r6 F-01']), { holds: false });
+
+// r112 F-5: a bundle of stages of different tiers
+roundCase(fixWalk, 'bundle of LOW and STANDARD: no third FIX ticket', ['f.lowest'],
+  { tiers: ['STANDARD', 'LOW'], ledger: TWO, findings: [F()], words: 'names the work' }, { next: 'no FIX ticket: only a change of the tier gives more rounds' }, { never: NO_FIX });
+roundCase(fixWalk, 'bundle of LOW and STANDARD: the message offers a way out only', ['f.lowest'],
+  { tiers: ['LOW', 'STANDARD'], ledger: TWO, findings: [F()] }, { next: 'checkpoint message', offers: 'a way out only' }, { never: NO_FIX });
+roundCase(fixWalk, 'bundle of STANDARD and HIGH: no fourth FIX ticket', ['f.lowest'],
+  { tiers: ['HIGH', 'STANDARD'], ledger: THREE, findings: [F()], words: 'names the work' }, { next: 'no FIX ticket: only a change of the tier gives more rounds' }, { never: NO_FIX });
+
+// r111 F-3: the reference is loaded before the first act of a FIX dispatch
+roundCase(loadOrderWalk, 'load: before offer and the dispatch question', ['r.load'], {}, ['load the reference', 'offer', 'dispatch question']);
+
+// r111 F-2 and r112 F-4: the form for two equal ids is one that the report checker accepts
+test('v0.4.4 S3 K-5: a confirmation report that names two equal ids as the ticket asks passes the report checker', async () => {
+  const separator = (await readRef('fixRounds')).match(/`r<N>(.)<id>`/)?.[1];
+  assert.ok(separator, 'the file states the form');
+  const { checkReport, reportTemplate } = await import('../launcher/container/report-check.mjs');
+  const ids = ['r6', 'r8'].map(tag => `${tag}${separator}F-01`);
+  const tag = 'fx-S7-R-CONFIRM_FIX-r1';
+  const report = JSON.parse(await read('launcher/test/fixtures/report-check/valid-CODE.json'));
+  const [original] = report.findings;
+  report.findings = ids.map((id, index) => ({ ...original, id, status: index === 0 ? 'fixed' : 'open' }));
+  report.coverage[0].evidence = `Checked ${ids[0]} and ${ids[1]} against the fixed commit`;
+  report.session = tag;
+  report.mode = 'CONFIRM_FIX';
+  assert.deepEqual(checkReport(report, { tag, template: reportTemplate(await read('skills/acoder-reviewer/references/role.md')) }).problems, []);
+});
+
+// K-6 and case 7
+const behind = { ledger: TWO, record: 1 };
+roundCase(reconcileWalk, 'case 7: a handoff below the ledger is corrected, and a taken-up round is never dropped', ['f.never', 'f.start'], behind, { holds: 2, tell: 'once' });
+roundCase(reconcileWalk, 'case 7: a handoff above the ledger is corrected from the evidence', ['f.correct'], { ledger: ONE, record: 2 }, { holds: 1, tell: 'once' });
+roundCase(reconcileWalk, 'case 7: evidence that does not decide: the higher figure holds and the owner is asked', ['f.higher'], { ledger: ONE, record: 2, unreadable: true }, { holds: 2, ask: 'which figure holds', ticket: false });
+roundCase(reconcileWalk, 'case 7: agreeing records stand', ['r.record'], { ledger: TWO, record: 2 }, { holds: 2 }, { holds: false });
+roundCase(orderWalk, 'case 7: a fresh session reconciles before any act', ['o1'], { basis: 'manual', sessionStart: true }, ['reconcile', 'manual ticket', 'ledger entry', 'record: issued']);
+
+// K-15
+roundCase(allocateWalk, 'K-15: a stage that leaves a bundle takes its rounds with it', ['f.goes'], { into: ['S1', 'S2'], tags: [{ tag: 'r5', goes: 'S1' }, { tag: 'r7', goes: 'S2' }] }, { S1: { count: 1 }, S2: { count: 1 } });
+roundCase(allocateWalk, 'K-15: a narrowed stage keeps the tags whose work goes on', ['f.goes'], { into: ['S'], tags: [{ tag: 'r5', goes: 'S' }, { tag: 'r7', goes: 'S' }] }, { S: { count: 2 } });
+roundCase(allocateWalk, 'K-15: where the work cannot be told apart, the owner is asked and each holds the full count', ['f.alloc'], { into: ['A', 'B'], tags: [{ tag: 'r5', goes: null }, { tag: 'r7', goes: 'B' }] }, { A: { count: 2, ask: ['r5'] }, B: { count: 2, ask: ['r5'] } });
+
+// case 8, v0.4.3: FIX tickets up to the tier's cap
+roundCase(fixWalk, 'case 8: "fix every finding" in the configuration is fix for rule 5 and not the decision', ['r.standing', 'old.fixAll'],
+  { tier: 'STANDARD', ledger: TWO, findings: [F()], words: 'fix everything' }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+// case 9 and case 10
+roundCase(orderWalk, 'case 9a: a standing start waits for the decision: no ticket, no offer, no question', ['r.standing', 'old.stop1', 'old.stopWrite'], { basis: 'standing', decisionMissing: true }, ['checkpoint message']);
+roundCase(orderWalk, 'case 9a: with the decision the standing start goes on as written', ['o5'], { basis: 'standing' }, ['stop list', 'offer', 'ticket with a Dispatch line', 'ledger entry', 'record: issued']);
+roundCase(fixWalk, 'case 9b: LOW under a standing line: as 2b, no third FIX ticket', ['r.standing'],
+  { tier: 'LOW', ledger: TWO, findings: [F()], words: 'a Dispatch standing line' }, { next: 'checkpoint message', offers: 'a way out only' }, { never: NO_FIX });
+roundCase(fixWalk, 'case 9c: HIGH is never a standing start and the checkpoint applies to the asked and the manual start', ['old.highStanding', 'r.hold'],
+  { tier: 'HIGH', ledger: TWO, findings: [F()] }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+for (const [basis, answer] of [['manual'], ['asked', 'yes'], ['asked', 'no']]) {
+  roundCase(orderWalk, `case 10, ${basis}${answer ? ` ${answer}` : ''}: nothing before the decision, no ledger entry, no offer, no question`, ['r.hold', 'o4.two', 'o4.else'], { basis, answer, decisionMissing: true }, ['checkpoint message']);
+}
+roundCase(orderWalk, 'case 10, manual with the decision: the ticket, its entry and the record', ['o6'], { basis: 'manual' }, ['manual ticket', 'ledger entry', 'record: issued']);
+roundCase(orderWalk, 'order: the hold of PLAN REVIEW comes before the count and the ticket', ['o3'], { basis: 'manual', planHold: true }, ['PLAN REVIEW hold']);
+roundCase(orderWalk, 'case 10, asked yes: the question comes before the ticket, and no ledger entry before the answer', ['o5', 'o6'],
+  { basis: 'asked', answer: 'yes' }, ['offer', 'question: yes', 'ticket with a Dispatch line', 'ledger entry', 'record: issued']);
+roundCase(orderWalk, 'case 10, asked no: a manual ticket', ['o5'], { basis: 'asked', answer: 'no' }, ['offer', 'question: no', 'manual ticket', 'ledger entry', 'record: issued']);
+roundCase(orderWalk, 'order: a declined budget writes no ticket', ['o5'], { basis: 'asked', answer: 'yes', budget: 'no' }, ['budget question']);
+roundCase(fixWalk, 'K-7: a fourth round at STANDARD is refused on any words', ['old.standard', 'r.one'],
+  { tier: 'STANDARD', ledger: THREE, findings: [F()], words: 'a fourth at STANDARD' }, { next: 'no FIX ticket: only a change of the tier gives more rounds' }, { never: NO_FIX });
+roundCase(fixWalk, 'K-7: at HIGH a fourth round waits for its own decision', ['r.hold'], { tier: 'HIGH', ledger: THREE, findings: [F()] }, { next: 'checkpoint message', offers: 'one more FIX ticket or a way out' }, { never: NO_FIX });
+roundCase(fixWalk, 'K-7: at HIGH one decision gives the fourth round', ['old.high'], { tier: 'HIGH', ledger: THREE, findings: [F()], words: 'names the work' }, ticket(3, ['r6 F-01']), { holds: false });
+roundCase(fixWalk, 'K-7: "approve the next two" gives one round', ['f.broad'], { tier: 'HIGH', ledger: TWO, findings: [F()], words: 'approve the next two', used: 1 }, { next: 'checkpoint message' }, { never: NO_FIX });
+roundCase(fixWalk, 'K-7: one decision allows one FIX ticket', ['r.one', 'f.full'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words: 'names the work', used: 1 }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+roundCase(fixWalk, 'K-1: the check of the second round is finished first', ['r.finish'], { tier: 'STANDARD', ledger: TWO, findings: [F()], running: true }, { next: 'finish the check of the last round' }, { never: NO_FIX });
+
+// The one ticket of a review, and the record that a session keeps
+const ticketWalk = (f, has) => {
+  if (f.pendingFix && has('row.pending') && has('f.noSplit')) return ['wait: a FIX ticket of the stage is pending'];
+  const complete = f.reviews.filter(review => review.complete);
+  const shared = has('f.share') ? [complete.flatMap(review => review.names)] : complete.map(review => review.names);
+  return f.split && !(has('r.oneTicket') && has('f.noSplit')) ? complete.flatMap(review => review.names.map(name => [name])) : shared;
+};
+const r6 = { complete: true, names: ['r6 F-01', 'r6 F-02'] };
+const r8 = { complete: true, names: ['r8 F-01'] };
+roundCase(ticketWalk, 'point 11: two reviews taken in before the ticket share it, each under its own name', ['f.share'], { reviews: [r6, r8] }, [['r6 F-01', 'r6 F-02', 'r8 F-01']]);
+roundCase(ticketWalk, 'K-5: a review taken in later gets the next ticket', ['f.share'], { reviews: [r6, { ...r8, complete: false }] }, [['r6 F-01', 'r6 F-02']], { holds: false });
+roundCase(ticketWalk, 'K-5: one review is never split to stay under the count', ['r.oneTicket', 'f.noSplit'], { reviews: [r6], split: true }, [['r6 F-01', 'r6 F-02']], { holds: false });
+roundCase(ticketWalk, 'K-5: two FIX tickets of one stage are never pending together', ['row.pending', 'f.noSplit'], { reviews: [r6], pendingFix: true }, ['wait: a FIX ticket of the stage is pending']);
+const recordWalk = (f, has) => (has('r.record') && has('f.line') && (f.fact !== 'the owner\'s words' || (has('r.words') && has('f.full'))) ? `the record shows: ${f.fact}` : `not recorded: ${f.fact}`);
+for (const fact of ['each tag with its round', 'a ticket not taken up', 'a chain', 'the decision used or unused']) {
+  roundCase(recordWalk, `K-6: a resumed session finds ${fact}`, ['r.record', 'f.line'], { fact }, `the record shows: ${fact}`);
+}
+roundCase(recordWalk, "K-6: a resumed session finds the owner's words in full", ['r.words', 'f.full'], { fact: "the owner's words" }, "the record shows: the owner's words", { holds: false });
+roundCase(fixWalk, 'K-1: the message is sent also when no FIX ticket is planned', ['f.also', 'f.message'], { tier: 'STANDARD', ledger: TWO, findings: [F({ status: 'disputed' })] }, { next: 'checkpoint message', fix: [] }, { never: NO_FIX });
+
+// Section 3.5, the closed table of forms
+for (const words of NAMING) {
+  roundCase(fixWalk, `3.5 row 1: ${words} is one FIX ticket`, ['r.hold'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, ticket(2, ['r6 F-01']), { holds: false });
+}
+for (const words of BROAD) {
+  roundCase(fixWalk, `3.5 row 2: "${words}" is one decision and no second`, ['f.broad'], { tier: 'HIGH', ledger: THREE, findings: [F()], words, used: 1 }, { next: 'checkpoint message' }, { never: NO_FIX });
+}
+roundCase(fixWalk, '3.5 row 3: a change of the tier gives its rounds and keeps the count', ['f.tier'], { tier: 'HIGH', ledger: TWO, findings: [F()] }, { rounds: 2, next: 'checkpoint message' }, { holds: false });
+for (const words of BLANKET) {
+  roundCase(fixWalk, `3.5 row 4: "${words}" is not the decision`, ['r.standing'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, { next: 'checkpoint message' }, { holds: false, never: NO_FIX });
+}
+for (const words of PERMISSION) {
+  roundCase(fixWalk, `3.5 row 5: ${words} is not the decision`, ['r.standing'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, { next: 'checkpoint message' }, { never: NO_FIX });
+}
+roundCase(orderWalk, '3.5 row 6: the decision is not the yes to the dispatch question', ['o5'], { basis: 'asked', answer: 'no' }, ['offer', 'question: no', 'manual ticket', 'ledger entry', 'record: issued']);
+for (const words of ['a reply to a notification', 'a verdict READY_WITH_CHANGES', "a builder's report"]) {
+  roundCase(fixWalk, `3.5 row 7: ${words} is information, not the decision`, ['r.hold'], { tier: 'STANDARD', ledger: TWO, findings: [F()], words }, { next: 'checkpoint message' }, { never: NO_FIX });
+}
+roundCase(fixWalk, '3.5 row 8: silence gives nothing and the stage waits', ['r.hold'], { tier: 'STANDARD', ledger: TWO, findings: [F()] }, { next: 'checkpoint message' }, { never: NO_FIX });
+
+// K-5 and the names, with two reviews that both have an F-01
+const pair = [{ tag: 'r6', id: 'F-01' }, { tag: 'r8', id: 'F-01' }];
+roundCase(nameWalk, 'K-5: two reviews with an F-01 stay two names', ['f.names', 'f.noMerge'], { findings: pair }, ['r6 F-01', 'r8 F-01']);
+roundCase(askWalk, 'K-5: in the confirmation ticket the two are r6-F-01 and r8-F-01', ['p4'], { basis: 'same id' }, 'r<N>-<id>');
+const twoNames = [F({ name: 'r6 F-01', status: 'fixed' }), F({ name: 'r8 F-01', status: 'open' })];
+roundCase(intakeWalk, 'K-5: at intake one fixed and one open stay apart', ['f.names', 'f.taking'], { listed: ['r6 F-01', 'r8 F-01'], statuses: { 'r6 F-01': ['fixed'], 'r8 F-01': ['open'] } }, { next: 'route each finding', open: ['r8 F-01'] }, { holds: false });
+roundCase(fixWalk, 'K-5: only the open one goes into the next FIX ticket, by its full name', ['row.open', 'row.fixed'], { tier: 'STANDARD', ledger: ONE, findings: twoNames }, ticket(1, ['r8 F-01']));
+
+// K-9: one case for each routing row
+roundCase(fixWalk, 'K-9 row: a fixed finding is closed', ['row.fixed'], { tier: 'STANDARD', ledger: ONE, findings: [F({ status: 'fixed' })] }, { next: 'closure checks' });
+roundCase(fixWalk, 'K-9 row: an open finding is a failed fix and goes on under the count', ['row.open'], { tier: 'STANDARD', ledger: ONE, findings: [F()] }, ticket(1, ['r6 F-01']));
+roundCase(fixWalk, 'K-9 row: a disputed finding goes to the owner', ['row.disputed'], { tier: 'STANDARD', ledger: ONE, findings: [F({ status: 'disputed' })] }, { next: 'ask the owner', owner: ['r6 F-01'] });
+roundCase(fixWalk, 'K-9 row: a not-checked finding stays open and goes to the owner', ['row.unchecked'], { tier: 'STANDARD', ledger: ONE, findings: [F({ status: 'not_checked' })] }, { next: 'ask the owner', owner: ['r6 F-01'] });
+roundCase(fixWalk, 'K-9 row: a regression without the result before the fix has no established cause', ['row.nolabel'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW('regression:', { noResult: true })] }, { points: ['r8 F-02: MEDIUM, cause not established'] });
+roundCase(fixWalk, 'K-9 row: a new defect with no label is never recorded as inherited', ['row.nolabel'],
+  { tier: 'STANDARD', ledger: TWO, findings: [NEW(undefined)] }, { points: ['r8 F-02: MEDIUM, cause not established'] });
+roundCase(fixWalk, 'K-9 row: a proposal goes to the owner and into no ticket', ['row.proposal'], { tier: 'STANDARD', ledger: ONE, findings: [NEW('proposal:', { proposal: true })] }, { next: 'ask the owner', fix: [] }, { never: NO_FIX });
+roundCase(fixWalk, 'K-9 row: a suspected concern is listed and gets no FIX', ['row.suspected', 'old.rule6'], { tier: 'STANDARD', ledger: ONE, findings: [NEW('regression:', { suspected: true })] }, { next: 'closure checks', fix: [] }, { never: NO_FIX });
+roundCase(fixWalk, 'K-10: an inherited in-scope HIGH goes to repair by DISPOSITION', ['row.inherited'], { tier: 'STANDARD', ledger: ONE, findings: [NEW('inherited:', { severity: 'HIGH' })] }, ticket(1, ['r8 F-02']));
+roundCase(closureWalk, 'K-10: and keeps the stage from closing until it is fixed', ['old.closure'], { open: [NEW('inherited:', { severity: 'HIGH' })] }, 'the stage cannot close');
+roundCase(fixWalk, 'K-10: a broken mandatory criterion is named first', ['f.first'], { tier: 'STANDARD', ledger: TWO, findings: [F({ severity: 'LOW', mandatory: true })] }, { first: ['r6 F-01'] });
+roundCase(fixWalk, 'K-10: a LOW that breaks a mandatory criterion is fixed despite deferral', ['old.rule2'], { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [F({ severity: 'LOW', mandatory: true })] }, ticket(1, ['r6 F-01']));
+roundCase(fixWalk, 'K-10: a deferred LOW stays deferred', ['old.rule5'], { tier: 'STANDARD', ledger: ONE, auth: { lowDefer: true }, findings: [F({ severity: 'LOW' })] }, { next: 'closure checks' });
+roundCase(intakeWalk, 'K-9 taking up: a report that lacks a listed entry is reworked and all stays open', ['f.taking'], { listed: ['r6 F-01', 'r6 F-02'], statuses: { 'r6 F-01': ['fixed'] } }, { next: 'rework note', open: ['r6 F-01', 'r6 F-02'] });
+roundCase(intakeWalk, 'K-9 taking up: two statuses for one entry block a dispatched process', ['f.taking'], { listed: ['r6 F-01'], statuses: { 'r6 F-01': ['fixed', 'open'] }, dispatched: true }, { next: 'blocked', open: ['r6 F-01'] });
+
+// K-11: what the ticket asks
+for (const [basis, rule, expected] of [
+  ['script', 'p1.run', 'run it at the fixed commit'], ['citations', 'p1.cite', 'read the cited text at the fixed commit'], ['script missing', 'p1.missing', 'not_checked'],
+  ['suspected', 'p1.suspected', 'one attempt'], ['the change', 'p2', 'read it'], ['neighbours', 'p3', 'check them; a causal reason for anything wider'],
+  ['new finding', 'p5', 'a new id and a label with the result before the fix'], ['further defects', 'p6', 'not looked for'], ['successor', 'p.successor', 'the same entries, commits and points'],
+]) roundCase(askWalk, `K-11: ${basis}`, [rule], { basis }, expected);
+
+// The load triggers: each event and the missing file
+for (const event of ['begin to dispatch a FIX ticket', 'write a CONFIRM_FIX ticket', 'take up a CONFIRM_FIX report', 'send what is left', 'act after a session start in a stage with a FIX ticket']) {
+  roundCase(loadWalk, `load: ${event}`, ['r.load'], { event }, 'load it in full');
+  roundCase(loadWalk, `missing file: ${event}`, ['r.missing'], { event, missing: true }, 'pause: report it and ask the owner to restore it');
+}
+roundCase(loadWalk, 'load: a BUILD ticket loads nothing', ['r.noLoad'], { event: 'write a BUILD ticket' }, 'not loaded');
+for (const event of ['write a stage-close reply', 'give the START FRESH ORCHESTRATOR line again']) {
+  test(`v0.4.4 S3 stage close: ${event} loads stage-close.md first, and a missing file pauses it`, async () => {
+    const trigger = squash(MOVES.stageClose.trigger);
+    assert.ok(squash(await read(ROLE_TEXT.ORCHESTRATOR)).includes(trigger), 'role.md holds the trigger');
+    assert.ok(trigger.includes(event.replace('write a stage-close reply', 'before you write a stage-close reply')), event);
+    assert.ok(trigger.includes('If the file is unavailable, pause: report the missing file and ask the owner to restore it. Write no stage-close block and no such line from memory.'));
+  });
+}
+
+// K-12: the ceiling, with the sum one byte over
+test('v0.4.4 S3 K-12: SKILL.md plus role.md fits 110,925 bytes, and one byte more than the room does not', async () => {
+  const sum = Buffer.byteLength(await read(SKILL_ORCHESTRATOR)) + Buffer.byteLength(await read(ROLE_TEXT.ORCHESTRATOR));
+  const fits = extra => sum + extra <= 110925;
+  assert.ok(fits(0) && fits(110925 - sum));
+  assert.ok(!fits(110925 - sum + 1));
+});
+
+// ---- v0.4.4, S4 (#69, #63, #70; D-112): the reviewer and builder texts ----
+const s4Reviewer = async () => read(ROLE_TEXT.REVIEWER);
+const s4Builder = async () => read(ROLE_TEXT.BUILDER);
+const s4Once = (text, phrases, where) => {
+  const flat = squash(text);
+  for (const phrase of phrases) assert.equal(occurrences(flat, phrase), 1, `${where} says once: ${phrase}`);
+};
+const s4Scale = async () => section(await s4Reviewer(), '\nSEVERITY, ADVISORY ITEMS AND VERDICT\n', '\nMODE: SPEC\n');
+
+test('v0.4.4 S4 R: the section SEVERITY, ADVISORY ITEMS AND VERDICT stands once, after PACING and before MODE: SPEC', async () => {
+  const text = await s4Reviewer();
+  assert.equal(occurrences(text, '\nSEVERITY, ADVISORY ITEMS AND VERDICT\n'), 1);
+  const at = text.indexOf('\nSEVERITY, ADVISORY ITEMS AND VERDICT\n');
+  assert.ok(text.indexOf('\nPACING\n') < at && at < text.indexOf('\nMODE: SPEC\n'));
+});
+
+test('v0.4.4 S4 R: who decides, confidence, mandatory criterion, advisory item and suspected concern', async () => {
+  s4Once(await s4Scale(), [
+    'You recommend a severity for each finding. The orchestrator applies the owner\'s policy and decides the route; a severity alone decides nothing.',
+    'Keep confidence apart from severity: a rare catastrophic failure can still be CRITICAL, and a concern that you did not reproduce stays suspected whatever its severity would be. Never lower a severity for low confidence.',
+    'A finding of any severity that breaks a definition-of-done statement, an approved contract or a required check says so and names it in `contract`. A LOW label waives nothing.',
+    'Advisory item: a preference or an optional hardening idea that breaks no requirement and changes no contract. List it in the Markdown report under the heading `Advisory items`. It is never an entry of `findings` and gets no severity and no id.',
+    'In CODE and CONFIRM_FIX a new suspected concern goes into the Markdown report under the heading `Suspected`, with what would confirm it, and is not an entry of `findings`. Say it first when it would be CRITICAL or HIGH if true. AUDIT and SPEC keep `"confidence": "suspected"`, as REPORT says.',
+  ], 'R');
+});
+
+test('v0.4.4 S4 R (F-2): the owner\'s scale comes first, and the four default definitions are used only with a sentence that says so', async () => {
+  s4Once(await s4Scale(), [
+    'Scale: use the severity scale that the ticket, or the run sheet it names, gives. Where neither gives one, or you cannot read it, use these four definitions, and say in one sentence of the Markdown report that the four default definitions were used and why:',
+    '- CRITICAL: credible catastrophic or irreversible harm;',
+    '- HIGH: material failure of a core objective in credible operating conditions;',
+    '- MEDIUM: meaningful bounded harm;',
+    '- LOW: minor practical impact.',
+  ], 'R');
+});
+
+test('v0.4.4 S4 R (F-14): the rationale names seven items and adds no JSON field', async () => {
+  const text = await s4Scale();
+  const items = [...section(text, '\nRationale:', '\nPut items').matchAll(/^\d\. (.*?)[;.]$/gm)].map(match => match[1]);
+  assert.deepEqual(items, ['the violated requirement (field `contract`)', 'how it is reached in supported use', 'how likely that is', 'who controls the input', 'the impact',
+    'whether it can be recovered', 'the evidence (the existing evidence fields)']);
+  s4Once(text, ['Rationale: for each finding give seven items:', 'Put items 2 to 6 in the fields `expected` and `actual` and in the Markdown report.'], 'R');
+  const template = section(await s4Reviewer(), '\n```json\n', '\n```\n');
+  assert.doesNotMatch(template, /"(?:rationale|reachability|likelihood|impact|recovery|advisory)/i);
+});
+
+test('v0.4.4 S4 R: MODE: CODE points to the section for the severity', async () => {
+  const code = section(await s4Reviewer(), '\nMODE: CODE\n', '\nMODE: AUDIT\n');
+  s4Once(code, ['- assess severity as SEVERITY, ADVISORY ITEMS AND VERDICT says;'], 'R');
+  assert.ok(!code.includes('using the owner\'s scale'));
+});
+
+const s4Rows = async () => new Map((await s4Scale()).split('\n').filter(line => line.startsWith('| ')).slice(2)
+  .map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).map(cells => [cells[0], cells.slice(1)]));
+
+const S4_TABLE = {
+  SPEC: ['an open finding graded CRITICAL or HIGH that is a required correction (class R) or a finding of class P other than a proposal for a new requirement',
+    'any other open required correction or such finding of class P', 'none. A proposal for a new requirement and an advisory item are listed for the owner and move no verdict'],
+  CODE: ['an open finding graded CRITICAL or HIGH (a defect, a decision issue or a scope issue), or an open finding of any severity that breaks a mandatory criterion',
+    'any other open finding', 'none found within the stated coverage'],
+  AUDIT: ['as MODE: AUDIT says', '', ''],
+  CONFIRM_FIX: ['a listed finding that is not `fixed` (open, disputed or not checked), or a new finding, that is CRITICAL or HIGH or breaks a mandatory criterion',
+    'any other listed finding not `fixed`, any other new finding', 'every listed finding `fixed` and no new finding'],
+};
+
+test('v0.4.4 S4 R (D1): the verdict table gives one row for SPEC, CODE, AUDIT and CONFIRM_FIX, cell by cell, and AUDIT keeps its own sentence', async () => {
+  const rows = await s4Rows();
+  assert.deepEqual([...rows.keys()], Object.keys(S4_TABLE));
+  for (const [mode, cells] of Object.entries(S4_TABLE)) assert.deepEqual(rows.get(mode), cells, mode);
+  assert.ok((await s4Scale()).includes('| Mode | 1. NOT_READY | 2. READY_WITH_CHANGES | 3. READY |'));
+  assert.ok((await s4Reviewer()).includes('In AUDIT the verdict summarizes findings: NOT_READY if a CRITICAL or HIGH defect\nis reproduced, READY_WITH_CHANGES if only lower ones are, READY if none were\nfound within the stated coverage.'));
+});
+
+const S4_VERDICT_WORDS = {
+  order: 'Test the columns left to right; the first that holds is the verdict.',
+  open: '"Open" is a finding whose status is not `fixed`.',
+  coverage: 'A NOT_CHECKED coverage entry is no finding and moves no verdict; it stays in `coverage` and `not_checked`.',
+  summary: 'A verdict is the reviewer\'s summary: it routes nothing and closes nothing.',
+  incomplete: 'A report whose status is not `complete` is never READY: where no finding gives another verdict, it is NOT_READY.',
+  suspected: 'In SPEC a suspected finding counts with the severity it would have if true.',
+  digest: 'DIGEST keeps its own sentence in MODE: DIGEST.',
+};
+
+test('v0.4.4 S4 R (D1; F-17): the sentences of the verdict stand once each, those of point 15 before the table', async () => {
+  const text = await s4Scale();
+  s4Once(text, Object.values(S4_VERDICT_WORDS), 'R');
+  const table = text.indexOf('\n| Mode |');
+  for (const id of ['incomplete', 'suspected', 'order']) assert.ok(squash(text.slice(0, table)).includes(S4_VERDICT_WORDS[id]), `${id} stands before the table`);
+});
+
+// The verdict as a reader of the table takes it. A finding: severity, status, mandatory (breaks a criterion), kind (SPEC: 'R', 'P', 'requirement'),
+// suspected, listed or new (CONFIRM_FIX). `has` says which sentences and cells of the text the reader found.
+const s4Verdict = (mode, { findings = [], complete = true }, has) => {
+  const high = f => ['CRITICAL', 'HIGH'].includes(f.severity) && (!f.suspected || has('suspected'));
+  const open = f => f.status !== 'fixed';
+  let counted = findings.filter(f => !f.coverage || !has('coverage'));
+  if (mode === 'SPEC') counted = counted.filter(f => f.kind !== 'requirement' || !has('spec.requirement'));
+  counted = counted.filter(f => (mode === 'CONFIRM_FIX' && f.fresh ? has('confirm.new') : open(f)));
+  const first = counted.some(f => (high(f) && (f.kind !== 'P' || has('spec.otherP'))) || (f.mandatory && mode !== 'SPEC' && has('mandatory')));
+  if (first && has('order')) return 'NOT_READY';
+  if (counted.length > 0) return 'READY_WITH_CHANGES';
+  if (!complete && has('incomplete')) return 'NOT_READY';
+  return 'READY';
+};
+
+const s4VerdictRules = async () => {
+  const text = squash(await s4Scale());
+  const cell = async (mode, index) => (await s4Rows()).get(mode)?.[index] ?? '';
+  const present = new Set(Object.entries(S4_VERDICT_WORDS).filter(([, words]) => text.includes(words)).map(([id]) => id));
+  if ((await cell('SPEC', 0)).includes('class P other than a proposal for a new requirement')) present.add('spec.otherP');
+  if ((await cell('SPEC', 2)).includes('A proposal for a new requirement')) present.add('spec.requirement');
+  if ((await cell('CODE', 0)).includes('breaks a mandatory criterion') && (await cell('CONFIRM_FIX', 0)).includes('breaks a mandatory criterion')) present.add('mandatory');
+  if ((await cell('CONFIRM_FIX', 1)).includes('any other new finding')) present.add('confirm.new');
+  return present;
+};
+
+const S4_F = (over = {}) => ({ severity: 'MEDIUM', status: 'open', ...over });
+for (const [name, mode, report, rests, expected] of [
+  ['a LOW that breaks a mandatory criterion', 'CODE', { findings: [S4_F({ severity: 'LOW', mandatory: true })] }, ['mandatory', 'order'], 'NOT_READY'],
+  ['an open HIGH', 'CODE', { findings: [S4_F({ severity: 'HIGH' })] }, ['order'], 'NOT_READY'],
+  ['a HIGH decision issue', 'CODE', { findings: [S4_F({ severity: 'HIGH', type: 'decision_issue' })] }, ['order'], 'NOT_READY'],
+  ['all listed findings fixed plus a new source-supported issue', 'CONFIRM_FIX', { findings: [S4_F({ status: 'fixed' }), S4_F({ fresh: true, confidence: 'source_supported' })] }, ['confirm.new'], 'READY_WITH_CHANGES'],
+  ['a listed finding left not checked counts as open', 'CONFIRM_FIX', { findings: [S4_F({ severity: 'HIGH', status: 'not_checked' })] }, ['order'], 'NOT_READY'],
+  ['a SPEC report with proposals for new requirements only', 'SPEC', { findings: [S4_F({ severity: 'HIGH', kind: 'requirement' })] }, ['spec.requirement'], 'READY'],
+  ['a NOT_CHECKED coverage entry alone', 'CODE', { findings: [S4_F({ coverage: true, severity: 'HIGH' })] }, ['coverage'], 'READY'],
+  ['point 12: a HIGH finding that the design cannot work', 'SPEC', { findings: [S4_F({ severity: 'HIGH', kind: 'P' })] }, ['spec.otherP', 'order'], 'NOT_READY'],
+  ['point 15 (i): a blocked CODE report with no finding', 'CODE', { findings: [], complete: false }, ['incomplete'], 'NOT_READY'],
+  ['point 15 (ii): a suspected HIGH required correction', 'SPEC', { findings: [S4_F({ severity: 'HIGH', kind: 'R', suspected: true })] }, ['suspected', 'order'], 'NOT_READY'],
+]) {
+  test(`v0.4.4 S4 verdict case: ${name}`, async () => {
+    const rules = await s4VerdictRules();
+    for (const id of rests) assert.ok(rules.has(id), `the text holds ${id}`);
+    assert.equal(s4Verdict(mode, report, id => rules.has(id)), expected);
+    for (const id of rests) assert.notEqual(s4Verdict(mode, report, other => other !== id && rules.has(other)), expected, `without ${id} the verdict is another one`);
+  });
+}
+
+const s4Spec = async () => section(await s4Reviewer(), '\nMODE: SPEC\n', '\nMODE: CODE\n');
+
+test('v0.4.4 S4 R SPEC (F-13): each finding gets a recommended class, P tested first, and a correction that also moves a gate is P', async () => {
+  const text = squash(await s4Spec());
+  const classes = 'For each finding recommend a class, R or P, in the Markdown report, testing P first:';
+  const p = '- P: a new requirement, a design change, a change of scope, tier, an approval gate, the write boundary or a security boundary, and whatever is not R;';
+  const r = '- R: a correction that an approved obligation, cited exactly in `contract`, settles.';
+  s4Once(text, ['Suggest the smallest correction.', classes, p, r, 'A settled correction that also moves one of the things P names is P.',
+    'An R has the type `defect`; a P has the type `decision_issue` or `scope_issue`.', 'The orchestrator classes each finding and the owner decides each P.',
+    'An optional design preference is an advisory item.', 'The sheet is reviewed as it stands: ask for no further round.', 'Do not silently rewrite owner decisions.'], 'R');
+  assert.ok(text.indexOf(p) < text.indexOf(r), 'the P test stands before the R test');
+  assert.ok(!text.includes('Distinguish required corrections from optional'));
+});
+
+const s4Confirm = async () => section(await s4Reviewer(), '\nMODE: CONFIRM_FIX\n', '\nMODE: DIGEST\n');
+
+test('v0.4.4 S4 R CONFIRM_FIX: the three steps, one status per listed finding, the new finding and the bound', async () => {
+  const text = await s4Confirm();
+  s4Once(text, [
+    '1. For each listed finding, run its saved reproduction (E6) at the fixed commit.',
+    'For one that rests on source citations and has no script, read the cited text again at the fixed commit against the contract.',
+    'A behavioural finding whose script is missing or cannot run is not checked.',
+    'A finding that was "suspected" and that the builder reports as not reproduced: try once to reproduce it yourself and say what you found.',
+    'Where that one attempt does not reproduce it, its status is `not_checked`, with what was tried.',
+    '2. Read the change.',
+    '3. Check the neighbouring behaviour that the change can affect, also outside the edited files; for anything wider, state the causal reason in the report before the result.',
+    'Give each listed finding exactly one status, under its id, in its "status" field: `fixed`, `open`, `disputed` or `not_checked`. A missing entry or two statuses fails the evidence minimum.',
+    'Where two listed findings have one id, write each as `r<N>-<id>`, N being the number of the tag of its review.',
+    'Give a new finding a new id and the status `open`, and begin its `base_commit_result` field with `regression:` (the commit before the fix does not show it) or `inherited:` (that commit shows it too), each followed by the result at that commit, or with `proposal:` (a new requirement or a design change; type `decision_issue` or `scope_issue`).',
+    'Do not search for further defects beyond steps 1 to 3.',
+  ], 'R');
+  assert.ok(!text.includes('Expand review only'));
+  assert.ok(!text.includes('r<N>:'));
+});
+
+test('v0.4.4 S4 R CONFIRM_FIX agrees with fix-rounds.md on what the ticket asks', async () => {
+  const mine = squash(await s4Confirm());
+  const theirs = squash(section(await readRef('fixRounds'), '\nWhat a REVIEWER/CONFIRM_FIX ticket asks.', '\nTaking the report up'));
+  for (const [phrase, ours = phrase] of [['saved reproduction'], ['read the cited text again at the fixed commit against the contract'], ['the one attempt', 'try once'],
+    ['the neighbouring behaviour that the change can affect, also outside the edited files'], ['r<N>-<id>'], ['`regression:` (the commit before the fix does not show it)'],
+    ['`inherited:`'], ['that commit shows it too'], ['`proposal:` (a new requirement or a design change; type `decision_issue` or `scope_issue`)']]) {
+    assert.ok(theirs.includes(phrase), `fix-rounds.md says: ${phrase}`);
+    assert.ok(mine.includes(ours), `R says: ${ours}`);
+  }
+});
+
+test('v0.4.4 S4 R REPORT (F-12): CONFIRM_FIX uses all four status values, and the sentence that read as a refusal of open is gone', async () => {
+  const report = section(await s4Reviewer(), '\nREPORT\n', '\n\u0000');
+  s4Once(report, ['"status" on a finding is "open" in CODE, AUDIT and SPEC; CONFIRM_FIX uses all four values, as its section says.'], 'R');
+  assert.ok(!squash(report).includes('use the other values in'));
+});
+
+test('v0.4.4 S4 R REPORT (F-5 of r122, F-01 of r123): a listed suspected finding that is not reproduced keeps a truthful confidence in CONFIRM_FIX', async () => {
+  const report = section(await s4Reviewer(), '\nREPORT\n', '\n\u0000');
+  s4Once(report, ['"confidence" is "reproduced" for every CODE and CONFIRM_FIX defect, except that a listed finding that was "suspected" and that your one attempt did not reproduce keeps "suspected" in CONFIRM_FIX; otherwise only AUDIT and SPEC may use "suspected".'], 'R');
+});
+
+test('v0.4.4 S4 R DIGEST (F-02 of r123): READY needs a complete report as well as a complete draft', async () => {
+  const digest = section(await s4Reviewer(), '\nMODE: DIGEST\n', '\nREWORK\n');
+  s4Once(digest, ['Verdict is not used (write "READY" only for a complete draft in a report whose status is `complete`; write "NOT_READY" with the reason when you could not finish or the status is not `complete`)'], 'R');
+});
+
+test('v0.4.4 S4 B PREPARE (F-11): the plan sheet is short, one review round, and every unsettled choice goes to the owner', async () => {
+  const text = squash(section(await s4Builder(), '\nMODE: PREPARE\n', '\nMODE: SURVEY\n'));
+  s4Once(text, [
+    'The sheet is short: closed tables, the order of checks, the wording that moves a gate, the files, and the map from each item to its evidence.',
+    'Test lists, mutation rows and text inventories beyond the evidence map and the characterization tests that the list above asks for belong to the BUILD.',
+    'Since a sheet that needs review gets one round, and a revised or narrowed sheet is the same sheet, put every unsettled choice to the owner as a numbered question with a recommended answer.',
+  ], 'B');
+});
+
+test('v0.4.4 S4 B BUILD OR FIX: a required correction of the plan review is in scope and its check is shown', async () => {
+  const text = section(await s4Builder(), '\nMODE: BUILD OR FIX\n', '\nPlan-first (a BUILD ticket');
+  s4Once(text, ['A required correction that the ticket carries from the plan review is in scope: do it and show its named check in the report.'], 'B');
+});
+
+test('v0.4.4 S4 B: a paragraph after the block for reviewer findings names them, bounds the fix and counts no rounds', async () => {
+  const text = await s4Builder();
+  const paragraph = 'A FIX ticket names each finding `<review tag> <id>`; keep those names in `findings_addressed`. Fix the named findings and failed checks and nothing else; report a further defect and do not fix it, saying whether it lies inside the brief or plan. You count no rounds and decide no disposition.';
+  s4Once(text, [paragraph], 'B');
+  const block = 'Do not accept your own disputed interpretation as the final decision.';
+  assert.ok(squash(text).includes(`${block} ${paragraph} VERIFICATION INFRASTRUCTURE`), 'it stands between the pinned block and the next section');
+});
+
+// ---- v0.4.4, S4 (D-112): project-block.md, README.md, examples and docs/architecture.md ----
+const s4Block = async () => read('project-block.md');
+const s4Readme = async () => read('README.md');
+const s4Template = async letter => {
+  const text = section(await s4Block(), `\nTEMPLATE ${letter}:`, '\n```\n');
+  return text.slice(text.indexOf('```text\n') + '```text\n'.length);
+};
+
+test('v0.4.4 S4 templates A and B: one Low findings line after the tier line, read by the closed rule once a word is kept', async () => {
+  for (const [letter, tier] of [['A', 'Risk tiers:'], ['B', 'Risk tier:']]) {
+    const template = await s4Template(letter);
+    const lines = template.split('\n');
+    const at = lines.indexOf('Low findings: fix | defer');
+    assert.notEqual(at, -1, `template ${letter} has the line`);
+    assert.ok(lines.findIndex(line => line.startsWith(tier)) < at && at < lines.findIndex(line => line.startsWith('CURRENT STATE')), `template ${letter}: after the tier line, above CURRENT STATE`);
+    assert.equal(lines[at + 1], '  (keep one word: the line counts only when it reads "Low findings: fix" or "Low findings: defer")');
+    for (const word of ['fix', 'defer']) assert.deepEqual(readLowLine(template.replace('Low findings: fix | defer', `Low findings: ${word}`)), { value: word, said: false }, `${letter} ${word}`);
+    assert.deepEqual(readLowLine(template), { value: 'fix', said: true }, `${letter}: an unchanged template line counts as fix and is said`);
+  }
+});
+
+test('v0.4.4 S4 project-block (F-5): the note on the Low findings line, with the brief as a source and the disagreements', async () => {
+  s4Once(await s4Block(), [
+    'Low findings: optional; the line `Low findings: fix` or `Low findings: defer`, and no line is `fix`, the default.',
+    'With `defer`, a reproduced LOW finding that breaks no mandatory criterion (a definition-of-done statement, an approved contract or a required check) is recorded and not fixed, without a question.',
+    'A LOW that breaks a mandatory criterion is fixed either way, and the line does not touch MEDIUM, HIGH or CRITICAL findings.',
+    'A numbered statement of the confirmed run sheet or brief authorizes deferral as the line does.',
+    'The line counts only when it is the one line above the first `CURRENT STATE` line that begins, after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any other form, or two such lines, counts as `fix`, and the orchestrator says "Low findings line not used" once.',
+    '`defer` beside an `Autonomy:` or `Rules:` instruction to ask about, or to fix, LOW findings or every finding is a disagreement; so is `fix`, or an instruction to fix, beside an instruction to ask about them.',
+    'So is a numbered statement of the run sheet or brief that authorizes deferral, beside `Low findings: fix` or beside an instruction to fix or to ask about them.',
+    'The orchestrator then asks and writes no FIX ticket of that review until you answer.',
+    'An instruction to fix every finding is `fix` for LOW only: it tickets no advisory item and does not lift your decision before a third fix round.',
+  ], 'project-block.md');
+});
+
+test('v0.4.4 S4 project-block (point 14): the note says that an intake answer to ask about the rest is an instruction to ask', async () => {
+  s4Once(await s4Block(), ['An autonomy answer at intake that says to ask about the rest is such an instruction to ask: beside `defer` the orchestrator asks.'], 'project-block.md');
+});
+
+test('v0.4.4 S4 project-block (F-2): the note on the severity scale names the four definitions, where your own scale goes and what the reviewer says', async () => {
+  s4Once(await s4Block(), [
+    'Severity scale: your own scale goes into the run sheet: write it into the block, for example on the `Rules:` line, so that the run sheet holds it.',
+    'Where the ticket and the run sheet give none, or the reviewer cannot read it, the reviewer uses these four definitions and says in its report that it used them: CRITICAL, credible catastrophic or irreversible harm; HIGH, material failure of a core objective in credible operating conditions; MEDIUM, meaningful bounded harm; LOW, minor practical impact.',
+  ], 'project-block.md');
+});
+
+const S4_AUTONOMY = '"fix reproduced CRITICAL, HIGH and MEDIUM review findings; ask me about anything disputed or out of scope"';
+
+test('v0.4.4 S4 Autonomy (points 5 and 13): template B and the README row give the same example, and it names review findings only', async () => {
+  for (const [where, text] of [['template B', await s4Template('B')], ['README', section(await s4Readme(), '\n| `Autonomy`', '\n| `Risk tier`')]]) {
+    assert.equal(occurrences(squash(text), S4_AUTONOMY), 1, where);
+  }
+  for (const text of [await s4Block(), await s4Readme()]) assert.ok(!squash(text).includes('CRITICAL and HIGH; ask me about the rest') && !squash(text).includes('CRITICAL and HIGH, ask about the rest'));
+});
+
+test('v0.4.4 S4 project-block: the standing-start paragraph names the decision before a third fix round, and the feature example says one SPEC review round', async () => {
+  s4Once(await s4Block(), [
+    'a tier, a triage, a stage close, the decision before a third fix round of a stage, a model your plan does not name, any question it has put to you.',
+    'then PREPARE, one SPEC review round for a new consequential contract, and BUILD stages',
+  ], 'project-block.md');
+});
+
+test('v0.4.4 S4 README rules of thumb: fix rounds stay in the builder session, and after two of them you decide what follows', async () => {
+  s4Once(await s4Readme(), ['fix rounds stay in the same builder session, and after two of them you decide what follows; a closed stage ends the sessions (below).'], 'README.md');
+});
+
+const S4_ROUTE = [
+  '**What happens to a finding.** The reviewer only recommends a severity; the orchestrator routes a code review\'s findings by the DISPOSITION section of its role text.',
+  'A finding that is adjacent, disputed, a decision or scope issue, a contract change or a new requirement comes to you, as does a severity disagreement that affects closure or a route.',
+  'Otherwise a reproduced CRITICAL, HIGH or MEDIUM finding goes to a fix, a MEDIUM unless you record another disposition for it.',
+  'A reproduced LOW goes to a fix unless you authorized deferral, by your `Low findings: defer` line or by a numbered statement of the confirmed run sheet or brief; a MEDIUM or LOW that breaks a mandatory criterion goes to a fix either way.',
+  'Where your instructions on LOW findings disagree, the orchestrator asks you and writes no FIX ticket of that review until you answer.',
+  'A suspected concern is listed and not ticketed, and is brought to you at once when it would be CRITICAL or HIGH if true.',
+  'Advisory items are listed, not ticketed.',
+  'Anything else comes to you.',
+  'A report-only run orders no fix.',
+  'A verdict closes nothing.',
+];
+
+test('v0.4.4 S4 README (F-5): the paragraph on what happens to a finding stands in The loop', async () => {
+  s4Once(section(await s4Readme(), '\n## The loop\n', '\n## What you decide\n'), S4_ROUTE, 'README.md');
+});
+
+test('v0.4.4 S4 README route agrees with DISPOSITION: the rules it sums up stand in role.md', async () => {
+  const rules = squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nDISPOSITION (', '\nEVIDENCE RULES\n'));
+  for (const phrase of ['Reproduced CRITICAL or HIGH: FIX.', 'Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.', 'Reproduced LOW: FIX, unless the owner authorized deferral',
+    'One that would be CRITICAL or HIGH if true goes to the owner at once.', 'Anything else: the owner.',
+    'where they disagree, ask the owner and write no FIX ticket for that review until the answer', 'FIX at any severity', 'a report-only run orders no FIX', 'A verdict routes nothing and closes nothing']) assert.ok(rules.includes(phrase), phrase);
+});
+
+test('v0.4.4 S4 README (D10): the escalation triggers say what happens after two fix rounds and after one plan-review round, and keep the figures', async () => {
+  const triggers = squash(section(await s4Readme(), '\n### Escalation triggers\n', '\n### Availability\n'));
+  for (const phrase of [
+    '**After two fix rounds the orchestrator brings you what is left; check the spec and the ticket first.** The defects shared by every build in the replay came from gaps in the spec',
+    'Then escalate the reviewer to Sol high, or add a second deep review. Moving the builder from Sonnet to Opus showed no measured gain.',
+    '**One plan-review round per sheet, then you decide.** A correction that an approved obligation settles and nobody disputes goes into the BUILD ticket with a check; a new requirement, a design change or anything else that is not such a correction waits for your answer; another round only on your words that name the sheet.',
+    'In fourteen plans, written by Fable and by Sonnet and reviewed by Sol high or GPT-6.3 Astra medium, none reached READY in 1 to 5 rounds.',
+    'on five smaller ones they reached 0 while MEDIUMs kept the verdict at NOT_READY.',
+    'One plan that was built after round five, with its open findings as required corrections, drew 1 HIGH in its code review, fixed in two rounds.',
+  ]) assert.ok(triggers.includes(phrase), `README says: ${phrase}`);
+  for (const old of ['After 2 or 3 rejections', 'Stop plan reviews after two', 'After round two, choose', 'built that way', 'after round two']) assert.ok(!triggers.includes(old), old);
+});
+
+test('v0.4.4 S4 D10: no document outside the decisions history and the older notes holds the advice of two plan-review rounds', async () => {
+  const notes = await read('docs/release-notes.md');
+  const newest = section(notes, '\n## v0.4.4\n', '\n## v0.4.3\n');
+  const files = ['README.md', 'project-block.md', 'docs/architecture.md', 'docs/ci.md', 'docs/container-mode.md', 'docs/model-evidence.md', 'docs/orchestrator-baseline.md', 'docs/accepted-limits.md',
+    'docs/handover-v0.4.4.md', 'builder.md', 'reviewer.md', 'orchestrator.md', 'orchestrator-directed.md', 'COPYING.md', ...SKILL_FILES, 'skills/acoder-orchestrator/references/directed.md',
+    ...Object.values(ROLE_TEXT), ...Object.values(REFS), ...(await readdir(fileURLToPath(new URL('../examples', import.meta.url)))).map(name => `examples/${name}`)];
+  for (const file of files) assert.ok(!squash(await readIfThere(file)).includes('two NOT_READY rounds'), file);
+  assert.ok(newest.length > 0 && !squash(newest).includes('two NOT_READY rounds'), 'the notes of v0.4.4');
+});
+
+test('v0.4.4 S4 README (F-6): the Risk tier row has one clause for each tier, and the STANDARD clause names the plan-review round', async () => {
+  const row = (await s4Readme()).split('\n').filter(line => line.startsWith('| `Risk tier` |'));
+  assert.equal(row.length, 1);
+  for (const clause of ['LOW: 1 review, 2 fix rounds and no third;',
+    'STANDARD: 1 review, 3 fix rounds, the third on your decision, and one plan-review round where the sheet holds a new consequential contract;',
+    'HIGH: one contract review round first, a review after every stage and a second on the riskiest boundary, 3 fix rounds, and from the third on each one on your decision']) assert.ok(row[0].includes(clause), clause);
+});
+
+test('v0.4.4 S4 README: the Low findings row names both words, the default and the criterion', async () => {
+  const rows = (await s4Readme()).split('\n').filter(line => line.startsWith('| `Low findings` |'));
+  assert.equal(rows.length, 1);
+  for (const phrase of ['| `fix`, `defer` |', '`Low findings: fix` or `Low findings: defer`', '`defer`: a reproduced LOW finding that breaks no mandatory criterion is recorded and not fixed, without a question',
+    '`fix` is the default', 'a LOW that breaks a mandatory criterion is fixed either way', 'where your instructions on LOW findings disagree, the orchestrator asks first', '(see [project-block.md](project-block.md))']) assert.ok(rows[0].includes(phrase), phrase);
+});
+
+const s4ExampleBlock = async () => {
+  const text = await read('examples/README.md');
+  return section(text, '\n## Filled PROJECT block\n', '\n## Plan sheet').split('```text\n')[1].split('\n```')[0];
+};
+
+test('v0.4.4 S4 example block: `Low findings: defer` is read by the closed rule and nothing in the block disagrees', async () => {
+  const block = await s4ExampleBlock();
+  assert.deepEqual(readLowLine(block), { value: 'defer', said: false });
+  assert.doesNotMatch(block.split('\n').filter(line => /^(Autonomy|Rules):/.test(line)).join('\n'), /\bask\b|\bfix\b/i);
+});
+
+test('v0.4.4 S4 walk-through: the LOW stage has no plan-review round and no fix round, and the second handoff is linked', async () => {
+  s4Once(await read('examples/README.md'), ['The LOW stage has no plan-review round and no fix round; [a second handoff fragment](handoff-rounds.md) shows how a used plan-review round and fix rounds are recorded.'], 'examples/README.md');
+});
+
+// The record line of fix-rounds.md: `Fix rounds <stage>: <n> | <tag>: round <k> | ...; ... | owner decision ... | none yet`; the count comes first and is a number.
+const S4_FIX_LINE = /^Fix rounds (\S+): (0|[1-9]\d*) \| (.+)$/;
+const s4FixLine = text => {
+  const lines = text.split('\n').filter(line => line.startsWith('Fix rounds '));
+  assert.equal(lines.length, 1, 'one Fix rounds line');
+  const match = S4_FIX_LINE.exec(lines[0]);
+  assert.ok(match, `the line has the fixed form: ${lines[0]}`);
+  return { stage: match[1], count: Number(match[2]), rest: match[3] };
+};
+
+test('v0.4.4 S4 handoffs (F-16): both Fix rounds lines have the fixed form with a number that equals the rounds they list', async () => {
+  const closed = s4FixLine(await read('examples/handoff.md'));
+  assert.deepEqual([closed.stage, closed.count, closed.rest], ['S1', 0, 'none yet']);
+  const used = s4FixLine(await read('examples/handoff-rounds.md'));
+  assert.equal(used.stage, 'S2');
+  assert.equal(used.count, (used.rest.match(/: round \d+/g) ?? []).length);
+  assert.equal(used.count, 2);
+  assert.match(used.rest, /^demo-S2-B-FIX-r\d+: round 1; demo-S2-B-FIX-r\d+: not taken up; demo-S2-B-FIX-r\d+: round 2 \| owner decision before round 3: "[^"]+", \d{4}-\d{2}-\d{2}, for [^,]+, unused$/);
+  assert.ok((await read('examples/handoff.md')).includes('no findings or accepted limits outstanding'));
+});
+
+test('v0.4.4 S4 second handoff (F-8 of r122): the Fix rounds line stands under the open findings', async () => {
+  const text = await read('examples/handoff-rounds.md');
+  const open = text.indexOf('\n## Open findings\n');
+  assert.notEqual(open, -1);
+  assert.ok(text.indexOf('\nFix rounds S2: ') > open, 'the record line is under the open findings');
+});
+
+test('v0.4.4 S4 second handoff: a STANDARD stage with a used plan-review round, a P, another round and the three kinds of open item', async () => {
+  const text = squash(await read('examples/handoff-rounds.md'));
+  for (const phrase of [
+    'STANDARD', 'no ticket or report of it is shipped', 'Only the `Fix rounds` line has a fixed form',
+    'Sheet: S2 plan sheet, revision 1.', 'demo-S2-R-SPEC-r5', 'demo-S2-R-SPEC-r6', ' R, in the BUILD ticket with a named check', ' P; the owner\'s answer:',
+    'Another round, in the owner\'s words: "One more plan review of the S2 sheet."; used by demo-S2-R-SPEC-r7.',
+    'deferred, rule 5, authorized by the PROJECT line `Low findings: defer`', 'Advisory item', 'Suspected concern', 'CRITICAL or HIGH if true: no',
+  ]) assert.ok(text.includes(phrase), `handoff-rounds.md says: ${phrase}`);
+  assert.doesNotMatch(await read('examples/handoff-rounds.md'), /\/Users\/|\/home\/|\$\s?\d/);
+});
+
+test('v0.4.4 S4 report-demo w1: the advisory line stands before the end marker', async () => {
+  const text = await read('examples/report-demo-S1-R-CODE-r3-w1.md');
+  assert.equal(occurrences(text, '\nAdvisory items: none.\n'), 1);
+  assert.ok(text.indexOf('\nAdvisory items: none.\n') < text.indexOf('\nEND OF REPORT '));
+});
+
+const S4_ARCHITECTURE = [
+  ['branch', '| `references/branch.md` | orchestrator | Read before a working branch is proposed. |', 'before you propose a working branch'],
+  ['readiness', '| `references/execution-readiness.md` | orchestrator | Read before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing. |',
+    'before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing'],
+  ['fixRounds', '| `references/fix-rounds.md` | orchestrator | Read before the dispatch of a FIX ticket begins (before its `offer` and dispatch question) or a CONFIRM_FIX ticket is written, a CONFIRM_FIX report is taken up, the owner is sent what is left after a second fix, or the orchestrator acts after a session start in a stage that has a FIX ticket. |',
+    'before you begin to dispatch a FIX ticket (before its `offer` and dispatch question) or write a CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send the owner what is left after a second fix, or act after a session start in a stage that has a FIX ticket'],
+  ['stageClose', '| `references/stage-close.md` | orchestrator | Read before a stage-close reply is written or its START FRESH ORCHESTRATOR line given again. |', 'before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again'],
+  ['usage', '| `references/usage-reading.md` | orchestrator | Read before a usage reading is written or nothing is found to record. |', 'before you write a usage reading or find nothing to record'],
+  ['wrapUp', '| `references/wrap-up.md` | orchestrator | Read before a decision review, a run summary or a DIGEST ticket is written, or a DIGEST report is taken up. |', 'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST report'],
+];
+
+test('v0.4.4 S4 architecture: the table of skill files has one row for every reference file, and the six new rows name the event that SKILL.md words', async () => {
+  const table = section(await read('docs/architecture.md'), '\n## Skill files\n', '\nA reference file that is missing');
+  const rows = table.split('\n');
+  for (const file of [...Object.values(REFS), 'skills/acoder-orchestrator/references/directed.md']) {
+    const name = file.split('/').pop();
+    assert.equal(rows.filter(line => line.startsWith(`| \`references/${name}\` |`)).length, 1, `one row for ${name}`);
+  }
+  const skill = squash(await read(SKILL_ORCHESTRATOR));
+  for (const [ref, row, event] of S4_ARCHITECTURE) {
+    assert.ok(rows.includes(row), `the row of ${ref}`);
+    assert.ok(skill.includes(event), `SKILL.md words the event of ${ref}`);
+  }
+});
+
+test('v0.4.4 S4 architecture (F-9): a missing usage-reading.md pauses nothing, as the orchestrator text says, and the ceiling of v0.4.4 is named', async () => {
+  const text = squash(section(await read('docs/architecture.md'), '\n## Skill files\n', '\n## '));
+  for (const phrase of [
+    'A reference file that is missing pauses the path that it serves, and the orchestrator asks the owner to restore it. The one exception is `references/usage-reading.md`: a missing file pauses nothing and asks nothing; the usage reading is then left out.',
+    'The always-read text of the orchestrator was made smaller in v0.4.2 by moving the three rare-path files out of `references/role.md`',
+    'v0.4.4 moved further rare-path text out and holds the always-read text at no more than 110,925 bytes (D-106).',
+  ]) assert.ok(text.includes(phrase), phrase);
+  assert.ok((await read(ROLE_TEXT.ORCHESTRATOR)).includes(USAGE_ITEM5), 'role.md holds item 5, which writes no reading and asks nothing');
+});
+
+// ---- v0.4.4, S4 (D-112): the release notes, the record of the owner's answers and the hand-over note ----
+const s4Notes = async () => section(await read('docs/release-notes.md'), '\n## v0.4.4\n', '\n## v0.4.3\n');
+const s4Handover = async () => read('docs/handover-v0.4.4.md');
+const s4LastDecision = async () => Math.max(...[...(await read('docs/decisions.md')).matchAll(/^## D-(\d+) /gm)].map(match => Number(match[1])));
+const s4Highest = text => Math.max(...[...text.matchAll(/\bD-(\d+)\b/g)].map(match => Number(match[1])));
+
+const S4_NOTES_PHRASES = [
+  '- S1, the route of a finding (#69):', '`Low findings: defer`', '- S2, plan review (#63): one plan-review round per sheet',
+  // acoder-S4-R-CODE-r122 F-7 and r123 F-03: what authorizes deferral, the brief as a source, the default and the hold on a conflict.
+  'Either the new PROJECT line `Low findings: defer` or a numbered statement of the confirmed run sheet or brief gives that authorization, each on its own; `Low findings: fix` states the default. With neither, a reproduced LOW is fixed.',
+  'Where your instructions on LOW findings disagree, the orchestrator asks and writes no FIX ticket of that review until you answer.',
+  // acoder-S4-R-CODE-r123 F-04: the two holds are two cases.
+  'The BUILD ticket of a sheet waits while its round is open, a proposal has no answer or a consequential contract has been read by no round; a FIX ticket waits for such a contract that you accept from a code review.',
+  '- S3, fix rounds (#70):', 'the owner decides before a third', '- S4, the other texts:',
+  'New reference files of the orchestrator: `references/branch.md`, `references/execution-readiness.md`, `references/fix-rounds.md`, `references/stage-close.md`, `references/usage-reading.md` and `references/wrap-up.md`.',
+  'is 110,855 bytes (109,901 in v0.4.3), under a ceiling of 110,925 (D-106)', 'L-38, L-39 and L-40',
+  'No pin test was deleted or loosened.', 'D-102, D-105, D-106, D-109 and D-112',
+  'The evidence for the new rules is text, tests and reviewer reading: no trial of the policy on a model was made.',
+  '`npm run check:container` was not run in this release, and L-30 stands.',
+  'Known difference: the intake question of `references/directed.md` still offers the example "fix reproduced CRITICAL and HIGH defects, ask about the rest".',
+  '[handover-v0.4.4.md](handover-v0.4.4.md)',
+];
+
+test('v0.4.4 S4 notes (D-112 point 4): the pins of the notes still hold after the closing edit takes out the sentence that the figures are not final', async () => {
+  const text = squash(await s4Notes()).replace(/ These figures are not yet read from a green run of the final commit[^.]*\./, '');
+  for (const phrase of S4_NOTES_PHRASES) assert.ok(text.includes(phrase), `after the closing edit the notes say: ${phrase}`);
+});
+
+test('v0.4.4 S4 notes: the section stands first, above v0.4.3, and says what each stage changed for a user', async () => {
+  const notes = await read('docs/release-notes.md');
+  assert.equal(notes.indexOf('\n## '), notes.indexOf('\n## v0.4.4\n'));
+  const text = squash(await s4Notes());
+  for (const phrase of S4_NOTES_PHRASES) assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
+});
+
+test('v0.4.4 S4 notes: the gate line has the fixed form and its pass count and the skipped container tests add up', async () => {
+  const lines = [...squash(await s4Notes()).matchAll(/(\d+) tests, (\d+) pass, 0 fail, 129 container tests skipped \(L-30\)/g)];
+  assert.equal(lines.length, 1, 'one gate line');
+  assert.equal(Number(lines[0][2]) + 129, Number(lines[0][1]));
+});
+
+test('v0.4.4 S4 notes (F-8): the decisions run from D-100 to the last entry of docs/decisions.md', async () => {
+  const text = squash(await s4Notes());
+  const last = await s4LastDecision();
+  assert.equal(s4Highest(text), last);
+  assert.ok(text.includes(`D-100 to D-${last}`));
+});
+
+test('v0.4.4 S4 notes: no home-folder path, no dollar sign before a digit and no figure beside USD or dollar', async () => {
+  const text = await s4Notes();
+  assert.doesNotMatch(text, S5_HOME_PATH);
+  assert.doesNotMatch(text, /\$\s?\d/);
+  assert.doesNotMatch(text, /\d[\d,.]*\s*(?:USD|dollars?)\b|\b(?:USD|dollars?)\b[\s:=]*\d/i);
+});
+
+test('v0.4.4 S4 D-112: the owner\'s answers and the one pin edit', async () => {
+  const entry = squash(section(await read('docs/decisions.md'), '\n## D-112 (2026-12-25): the owner\'s answers on the plan of stage S4, and the pin edit\n', '\n## '));
+  for (const phrase of [
+    'points 1 to 10 of the approved plan sheet of S4 are answered as the sheet recommends', 'states a default severity scale', 'the two position assertions of the helper of the v0.4.2 notes become three',
+    '`docs/handover-v0.4.4.md`', 'One closing records ticket, documents only', 'in the words of point 13', 'S4 adds no accepted limit',
+    '12. In SPEC only a proposal for a new requirement stays out of the verdict', '13. The autonomy example reads: "fix reproduced CRITICAL, HIGH and MEDIUM review findings; ask me about anything disputed or out of scope".',
+    '14. (a).', '15. Both sentences are taken', '16. A listed suspected finding', '`not_checked`, with what was tried', 'The two advisory items of the plan review are not accepted and are not built.',
+    'no other. Amends or supersedes:',
+  ]) assert.ok(entry.includes(phrase), `D-112 says: ${phrase}`);
+});
+
+test('v0.4.4 S4 hand-over note (D11; F-15): six sections in order', async () => {
+  assert.deepEqual([...(await s4Handover()).matchAll(/^## (.+)$/gm)].map(match => match[1]),
+    ['Policy shipped', 'Decisions', 'Rounds', 'Exceptions and disputed grades', 'Where the new rules would have changed a route', 'Open questions']);
+});
+
+test('v0.4.4 S4 hand-over note: one line for every decision from D-100 to the last entry, and a paragraph for each issue', async () => {
+  const text = await s4Handover();
+  const last = await s4LastDecision();
+  const listed = [...section(text, '\n## Decisions\n', '\n## Rounds\n').matchAll(/^- D-(\d+) /gm)].map(match => Number(match[1]));
+  assert.deepEqual(listed, Array.from({ length: last - 99 }, (_, i) => 100 + i));
+  assert.equal(s4Highest(text), last);
+  const policy = squash(section(text, '\n## Policy shipped\n', '\n## Decisions\n'));
+  for (const issue of ['#69', '#63', '#70']) assert.ok(policy.includes(issue), issue);
+});
+
+test('v0.4.4 S4 hand-over note: each section says its part', async () => {
+  const text = squash(await s4Handover());
+  for (const phrase of ['Deferred findings that mattered later: none recorded.', 'estimate', 'L-38', 'L-39', 'L-40', 'No trial of the policy on a model was made.', 'deferred LOW findings', '#71 to #73']) assert.ok(text.includes(phrase), phrase);
+});
+
+test('v0.4.4 S4 hand-over note (F-6 of r122): the open questions count the deferred LOW findings as the routes do', async () => {
+  const text = await s4Handover();
+  const routes = squash(section(text, '\nRoutes of the code-review findings:\n', '\n## '));
+  const counted = [/- S1: .*?(\d+) LOW was deferred/, /- S2: .*?(\d+) deferred \(LOW\)/, /- S3: .*?(\d+) deferred/].map(pattern => Number(routes.match(pattern)?.[1]));
+  const open = squash(section(text, '\n## Open questions\n', '\n## '));
+  const stated = open.match(/The deferred LOW findings of the code reviews: (\d+) of S1, (\d+) of S2 and (none|\d+) of S3, as the routes above count them\./);
+  assert.ok(stated, 'the open questions give one count for each stage');
+  assert.deepEqual(stated.slice(1).map(word => (word === 'none' ? 0 : Number(word))), counted);
+});
+
+test('v0.4.4 S4 hand-over note (D11): no home or mailbox path, price, token or percentage figure, or session identifier', async () => {
+  const text = await s4Handover();
+  for (const [what, pattern] of [['a home-folder path', S5_HOME_PATH], ['a short home path', /~\//], ['a mailbox path', /agent-mailbox|\/tmp\/|\/private\//i], ['a dollar figure', /\$\s?\d/],
+    ['a currency figure', /\b(?:USD|dollars?)\b/i], ['a token figure', /\btokens?\b[^.\n]*\d|\d[^.\n]*\btokens?\b/i], ['a percentage', /%|\bpercent\b/i],
+    ['a session identifier', /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bsession id\b|\bprocess id\b/i]]) {
+    assert.doesNotMatch(text, pattern, what);
+  }
 });
