@@ -7113,21 +7113,28 @@ const s4Handover = async () => read('docs/handover-v0.4.4.md');
 const s4LastDecision = async () => Math.max(...[...(await read('docs/decisions.md')).matchAll(/^## D-(\d+) /gm)].map(match => Number(match[1])));
 const s4Highest = text => Math.max(...[...text.matchAll(/\bD-(\d+)\b/g)].map(match => Number(match[1])));
 
+const S4_NOTES_PHRASES = [
+  '- S1, the route of a finding (#69):', '`Low findings: defer`', 'with no line, a reproduced LOW is fixed', '- S2, plan review (#63): one plan-review round per sheet',
+  '- S3, fix rounds (#70):', 'the owner decides before a third', '- S4, the other texts:',
+  'New reference files of the orchestrator: `references/branch.md`, `references/execution-readiness.md`, `references/fix-rounds.md`, `references/stage-close.md`, `references/usage-reading.md` and `references/wrap-up.md`.',
+  'is 110,855 bytes (109,901 in v0.4.3), under a ceiling of 110,925 (D-106)', 'L-38, L-39 and L-40',
+  'No pin test was deleted or loosened.', 'D-102, D-105, D-106, D-109 and D-112',
+  'The evidence for the new rules is text, tests and reviewer reading: no trial of the policy on a model was made.',
+  '`npm run check:container` was not run in this release, and L-30 stands.',
+  'Known difference: the intake question of `references/directed.md` still offers the example "fix reproduced CRITICAL and HIGH defects, ask about the rest".',
+  '[handover-v0.4.4.md](handover-v0.4.4.md)', 'These figures are not yet read from a green run of the final commit',
+];
+
+test('v0.4.4 S4 notes (D-112 point 4): the pins of the notes still hold after the closing edit takes out the sentence that the figures are not final', async () => {
+  const text = squash(await s4Notes()).replace(/ These figures are not yet read from a green run of the final commit[^.]*\./, '');
+  for (const phrase of S4_NOTES_PHRASES) assert.ok(text.includes(phrase), `after the closing edit the notes say: ${phrase}`);
+});
+
 test('v0.4.4 S4 notes: the section stands first, above v0.4.3, and says what each stage changed for a user', async () => {
   const notes = await read('docs/release-notes.md');
   assert.equal(notes.indexOf('\n## '), notes.indexOf('\n## v0.4.4\n'));
   const text = squash(await s4Notes());
-  for (const phrase of [
-    '- S1, the route of a finding (#69):', '`Low findings: defer`', 'with no line, a reproduced LOW is fixed', '- S2, plan review (#63): one plan-review round per sheet',
-    '- S3, fix rounds (#70):', 'the owner decides before a third', '- S4, the other texts:',
-    'New reference files of the orchestrator: `references/branch.md`, `references/execution-readiness.md`, `references/fix-rounds.md`, `references/stage-close.md`, `references/usage-reading.md` and `references/wrap-up.md`.',
-    'is 110,855 bytes (109,901 in v0.4.3), under a ceiling of 110,925 (D-106)', 'L-38, L-39 and L-40',
-    'No pin test was deleted or loosened.', 'D-102, D-105, D-106, D-109 and D-112',
-    'The evidence for the new rules is text, tests and reviewer reading: no trial of the policy on a model was made.',
-    '`npm run check:container` was not run in this release, and L-30 stands.',
-    'Known difference: the intake question of `references/directed.md` still offers the example "fix reproduced CRITICAL and HIGH defects, ask about the rest".',
-    '[handover-v0.4.4.md](handover-v0.4.4.md)', 'These figures are not yet read from a green run of the final commit',
-  ]) assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
+  for (const phrase of S4_NOTES_PHRASES) assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
 });
 
 test('v0.4.4 S4 notes: the gate line has the fixed form and its pass count and the skipped container tests add up', async () => {
