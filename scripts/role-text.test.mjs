@@ -7103,3 +7103,86 @@ test('v0.4.4 S4 architecture (F-9): a missing usage-reading.md pauses nothing, a
   ]) assert.ok(text.includes(phrase), phrase);
   assert.ok((await read(ROLE_TEXT.ORCHESTRATOR)).includes(USAGE_ITEM5), 'role.md holds item 5, which writes no reading and asks nothing');
 });
+
+// ---- v0.4.4, S4 (D-112): the release notes, the record of the owner's answers and the hand-over note ----
+const s4Notes = async () => section(await read('docs/release-notes.md'), '\n## v0.4.4\n', '\n## v0.4.3\n');
+const s4Handover = async () => read('docs/handover-v0.4.4.md');
+const s4LastDecision = async () => Math.max(...[...(await read('docs/decisions.md')).matchAll(/^## D-(\d+) /gm)].map(match => Number(match[1])));
+const s4Highest = text => Math.max(...[...text.matchAll(/\bD-(\d+)\b/g)].map(match => Number(match[1])));
+
+test('v0.4.4 S4 notes: the section stands first, above v0.4.3, and says what each stage changed for a user', async () => {
+  const notes = await read('docs/release-notes.md');
+  assert.equal(notes.indexOf('\n## '), notes.indexOf('\n## v0.4.4\n'));
+  const text = squash(await s4Notes());
+  for (const phrase of [
+    '- S1, the route of a finding (#69):', '`Low findings: defer`', 'with no line, a reproduced LOW is fixed', '- S2, plan review (#63): one plan-review round per sheet',
+    '- S3, fix rounds (#70):', 'the owner decides before a third', '- S4, the other texts:',
+    'New reference files of the orchestrator: `references/branch.md`, `references/execution-readiness.md`, `references/fix-rounds.md`, `references/stage-close.md`, `references/usage-reading.md` and `references/wrap-up.md`.',
+    'is 110,855 bytes (109,901 in v0.4.3), under a ceiling of 110,925 (D-106)', 'L-38, L-39 and L-40',
+    'No pin test was deleted or loosened.', 'D-102, D-105, D-106, D-109 and D-112',
+    'The evidence for the new rules is text, tests and reviewer reading: no trial of the policy on a model was made.',
+    '`npm run check:container` was not run in this release, and L-30 stands.',
+    'Known difference: the intake question of `references/directed.md` still offers the example "fix reproduced CRITICAL and HIGH defects, ask about the rest".',
+    '[handover-v0.4.4.md](handover-v0.4.4.md)', 'These figures are not yet read from a green run of the final commit',
+  ]) assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
+});
+
+test('v0.4.4 S4 notes: the gate line has the fixed form and its pass count and the skipped container tests add up', async () => {
+  const lines = [...squash(await s4Notes()).matchAll(/(\d+) tests, (\d+) pass, 0 fail, 129 container tests skipped \(L-30\)/g)];
+  assert.equal(lines.length, 1, 'one gate line');
+  assert.equal(Number(lines[0][2]) + 129, Number(lines[0][1]));
+});
+
+test('v0.4.4 S4 notes (F-8): the decisions run from D-100 to the last entry of docs/decisions.md', async () => {
+  const text = squash(await s4Notes());
+  const last = await s4LastDecision();
+  assert.equal(s4Highest(text), last);
+  assert.ok(text.includes(`D-100 to D-${last}`));
+});
+
+test('v0.4.4 S4 notes: no home-folder path, no dollar sign before a digit and no figure beside USD or dollar', async () => {
+  const text = await s4Notes();
+  assert.doesNotMatch(text, S5_HOME_PATH);
+  assert.doesNotMatch(text, /\$\s?\d/);
+  assert.doesNotMatch(text, /\d[\d,.]*\s*(?:USD|dollars?)\b|\b(?:USD|dollars?)\b[\s:=]*\d/i);
+});
+
+test('v0.4.4 S4 D-112: the owner\'s answers and the one pin edit', async () => {
+  const entry = squash(section(await read('docs/decisions.md'), '\n## D-112 (2026-12-25): the owner\'s answers on the plan of stage S4, and the pin edit\n', '\n## '));
+  for (const phrase of [
+    'points 1 to 10 of the approved plan sheet of S4 are answered as the sheet recommends', 'states a default severity scale', 'the two position assertions of the helper of the v0.4.2 notes become three',
+    '`docs/handover-v0.4.4.md`', 'One closing records ticket, documents only', 'in the words of point 13', 'S4 adds no accepted limit',
+    '12. In SPEC only a proposal for a new requirement stays out of the verdict', '13. The autonomy example reads: "fix reproduced CRITICAL, HIGH and MEDIUM review findings; ask me about anything disputed or out of scope".',
+    '14. (a).', '15. Both sentences are taken', '16. A listed suspected finding', '`not_checked`, with what was tried', 'The two advisory items of the plan review are not accepted and are not built.',
+    'no other. Amends or supersedes:',
+  ]) assert.ok(entry.includes(phrase), `D-112 says: ${phrase}`);
+});
+
+test('v0.4.4 S4 hand-over note (D11; F-15): six sections in order', async () => {
+  assert.deepEqual([...(await s4Handover()).matchAll(/^## (.+)$/gm)].map(match => match[1]),
+    ['Policy shipped', 'Decisions', 'Rounds', 'Exceptions and disputed grades', 'Where the new rules would have changed a route', 'Open questions']);
+});
+
+test('v0.4.4 S4 hand-over note: one line for every decision from D-100 to the last entry, and a paragraph for each issue', async () => {
+  const text = await s4Handover();
+  const last = await s4LastDecision();
+  const listed = [...section(text, '\n## Decisions\n', '\n## Rounds\n').matchAll(/^- D-(\d+) /gm)].map(match => Number(match[1]));
+  assert.deepEqual(listed, Array.from({ length: last - 99 }, (_, i) => 100 + i));
+  assert.equal(s4Highest(text), last);
+  const policy = squash(section(text, '\n## Policy shipped\n', '\n## Decisions\n'));
+  for (const issue of ['#69', '#63', '#70']) assert.ok(policy.includes(issue), issue);
+});
+
+test('v0.4.4 S4 hand-over note: each section says its part', async () => {
+  const text = squash(await s4Handover());
+  for (const phrase of ['Deferred findings that mattered later: none recorded.', 'estimate', 'L-38', 'L-39', 'L-40', 'No trial of the policy on a model was made.', 'deferred LOW findings', '#71 to #73']) assert.ok(text.includes(phrase), phrase);
+});
+
+test('v0.4.4 S4 hand-over note (D11): no home or mailbox path, price, token or percentage figure, or session identifier', async () => {
+  const text = await s4Handover();
+  for (const [what, pattern] of [['a home-folder path', S5_HOME_PATH], ['a short home path', /~\//], ['a mailbox path', /agent-mailbox|\/tmp\/|\/private\//i], ['a dollar figure', /\$\s?\d/],
+    ['a currency figure', /\b(?:USD|dollars?)\b/i], ['a token figure', /\btokens?\b[^.\n]*\d|\d[^.\n]*\btokens?\b/i], ['a percentage', /%|\bpercent\b/i],
+    ['a session identifier', /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bsession id\b|\bprocess id\b/i]]) {
+    assert.doesNotMatch(text, pattern, what);
+  }
+});
