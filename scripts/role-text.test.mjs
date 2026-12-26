@@ -6891,3 +6891,215 @@ test('v0.4.4 S4 B: a paragraph after the block for reviewer findings names them,
   const block = 'Do not accept your own disputed interpretation as the final decision.';
   assert.ok(squash(text).includes(`${block} ${paragraph} VERIFICATION INFRASTRUCTURE`), 'it stands between the pinned block and the next section');
 });
+
+// ---- v0.4.4, S4 (D-112): project-block.md, README.md, examples and docs/architecture.md ----
+const s4Block = async () => read('project-block.md');
+const s4Readme = async () => read('README.md');
+const s4Template = async letter => {
+  const text = section(await s4Block(), `\nTEMPLATE ${letter}:`, '\n```\n');
+  return text.slice(text.indexOf('```text\n') + '```text\n'.length);
+};
+
+test('v0.4.4 S4 templates A and B: one Low findings line after the tier line, read by the closed rule once a word is kept', async () => {
+  for (const [letter, tier] of [['A', 'Risk tiers:'], ['B', 'Risk tier:']]) {
+    const template = await s4Template(letter);
+    const lines = template.split('\n');
+    const at = lines.indexOf('Low findings: fix | defer');
+    assert.notEqual(at, -1, `template ${letter} has the line`);
+    assert.ok(lines.findIndex(line => line.startsWith(tier)) < at && at < lines.findIndex(line => line.startsWith('CURRENT STATE')), `template ${letter}: after the tier line, above CURRENT STATE`);
+    assert.equal(lines[at + 1], '  (keep one word: the line counts only when it reads "Low findings: fix" or "Low findings: defer")');
+    for (const word of ['fix', 'defer']) assert.deepEqual(readLowLine(template.replace('Low findings: fix | defer', `Low findings: ${word}`)), { value: word, said: false }, `${letter} ${word}`);
+    assert.deepEqual(readLowLine(template), { value: 'fix', said: true }, `${letter}: an unchanged template line counts as fix and is said`);
+  }
+});
+
+test('v0.4.4 S4 project-block (F-5): the note on the Low findings line, with the brief as a source and the disagreements', async () => {
+  s4Once(await s4Block(), [
+    'Low findings: optional; the line `Low findings: fix` or `Low findings: defer`, and no line is `fix`, the default.',
+    'With `defer`, a reproduced LOW finding that breaks no mandatory criterion (a definition-of-done statement, an approved contract or a required check) is recorded and not fixed, without a question.',
+    'A LOW that breaks a mandatory criterion is fixed either way, and the line does not touch MEDIUM, HIGH or CRITICAL findings.',
+    'A numbered statement of the confirmed run sheet or brief authorizes deferral as the line does.',
+    'The line counts only when it is the one line above the first `CURRENT STATE` line that begins, after any spaces or tabs, with `Low findings:`, and reads whole `Low findings: defer` or `Low findings: fix`; any other form, or two such lines, counts as `fix`, and the orchestrator says "Low findings line not used" once.',
+    '`defer` beside an `Autonomy:` or `Rules:` instruction to ask about, or to fix, LOW findings or every finding is a disagreement; so is `fix`, or an instruction to fix, beside an instruction to ask about them.',
+    'The orchestrator then asks and writes no FIX ticket of that review until you answer.',
+    'An instruction to fix every finding is `fix` for LOW only: it tickets no advisory item and does not lift your decision before a third fix round.',
+  ], 'project-block.md');
+});
+
+test('v0.4.4 S4 project-block (point 14): the note says that an intake answer to ask about the rest is an instruction to ask', async () => {
+  s4Once(await s4Block(), ['An autonomy answer at intake that says to ask about the rest is such an instruction to ask: beside `defer` the orchestrator asks.'], 'project-block.md');
+});
+
+test('v0.4.4 S4 project-block (F-2): the note on the severity scale names the four definitions, where your own scale goes and what the reviewer says', async () => {
+  s4Once(await s4Block(), [
+    'Severity scale: your own scale goes into the run sheet: write it into the block, for example on the `Rules:` line, so that the run sheet holds it.',
+    'Where the ticket and the run sheet give none, or the reviewer cannot read it, the reviewer uses these four definitions and says in its report that it used them: CRITICAL, credible catastrophic or irreversible harm; HIGH, material failure of a core objective in credible operating conditions; MEDIUM, meaningful bounded harm; LOW, minor practical impact.',
+  ], 'project-block.md');
+});
+
+const S4_AUTONOMY = '"fix reproduced CRITICAL, HIGH and MEDIUM review findings; ask me about anything disputed or out of scope"';
+
+test('v0.4.4 S4 Autonomy (points 5 and 13): template B and the README row give the same example, and it names review findings only', async () => {
+  for (const [where, text] of [['template B', await s4Template('B')], ['README', section(await s4Readme(), '\n| `Autonomy`', '\n| `Risk tier`')]]) {
+    assert.equal(occurrences(squash(text), S4_AUTONOMY), 1, where);
+  }
+  for (const text of [await s4Block(), await s4Readme()]) assert.ok(!squash(text).includes('CRITICAL and HIGH; ask me about the rest') && !squash(text).includes('CRITICAL and HIGH, ask about the rest'));
+});
+
+test('v0.4.4 S4 project-block: the standing-start paragraph names the decision before a third fix round, and the feature example says one SPEC review round', async () => {
+  s4Once(await s4Block(), [
+    'a tier, a triage, a stage close, the decision before a third fix round of a stage, a model your plan does not name, any question it has put to you.',
+    'then PREPARE, one SPEC review round for a new consequential contract, and BUILD stages',
+  ], 'project-block.md');
+});
+
+test('v0.4.4 S4 README rules of thumb: fix rounds stay in the builder session, and after two of them you decide what follows', async () => {
+  s4Once(await s4Readme(), ['fix rounds stay in the same builder session, and after two of them you decide what follows; a closed stage ends the sessions (below).'], 'README.md');
+});
+
+const S4_ROUTE = [
+  '**What happens to a finding.** The reviewer only recommends a severity; the orchestrator routes a code review\'s findings by the DISPOSITION section of its role text.',
+  'A finding that is adjacent, disputed, a decision or scope issue, a contract change or a new requirement comes to you, as does a severity disagreement that affects closure or a route.',
+  'Otherwise a reproduced CRITICAL, HIGH or MEDIUM finding goes to a fix, a MEDIUM unless you record another disposition for it.',
+  'A reproduced LOW goes to a fix unless you authorized deferral, by your `Low findings:` line or by a numbered statement of the confirmed run sheet or brief; a LOW that breaks a mandatory criterion goes to a fix either way.',
+  'A suspected concern is listed and not ticketed, and is brought to you at once when it would be CRITICAL or HIGH if true.',
+  'Advisory items are listed, not ticketed.',
+  'Anything else comes to you.',
+  'A report-only run orders no fix.',
+  'A verdict closes nothing.',
+];
+
+test('v0.4.4 S4 README (F-5): the paragraph on what happens to a finding stands in The loop', async () => {
+  s4Once(section(await s4Readme(), '\n## The loop\n', '\n## What you decide\n'), S4_ROUTE, 'README.md');
+});
+
+test('v0.4.4 S4 README route agrees with DISPOSITION: the rules it sums up stand in role.md', async () => {
+  const rules = squash(section(await read(ROLE_TEXT.ORCHESTRATOR), '\nDISPOSITION (', '\nEVIDENCE RULES\n'));
+  for (const phrase of ['Reproduced CRITICAL or HIGH: FIX.', 'Reproduced MEDIUM: FIX, unless the owner records another disposition for that finding.', 'Reproduced LOW: FIX, unless the owner authorized deferral',
+    'One that would be CRITICAL or HIGH if true goes to the owner at once.', 'Anything else: the owner.', 'a report-only run orders no FIX', 'A verdict routes nothing and closes nothing']) assert.ok(rules.includes(phrase), phrase);
+});
+
+test('v0.4.4 S4 README (D10): the escalation triggers say what happens after two fix rounds and after one plan-review round, and keep the figures', async () => {
+  const triggers = squash(section(await s4Readme(), '\n### Escalation triggers\n', '\n### Availability\n'));
+  for (const phrase of [
+    '**After two fix rounds the orchestrator brings you what is left; check the spec and the ticket first.** The defects shared by every build in the replay came from gaps in the spec',
+    'Then escalate the reviewer to Sol high, or add a second deep review. Moving the builder from Sonnet to Opus showed no measured gain.',
+    '**One plan-review round per sheet, then you decide.** A correction that an approved obligation settles and nobody disputes goes into the BUILD ticket with a check; a new requirement, a design change or anything else that is not such a correction waits for your answer; another round only on your words that name the sheet.',
+    'In fourteen plans, written by Fable and by Sonnet and reviewed by Sol high or GPT-6.3 Astra medium, none reached READY in 1 to 5 rounds.',
+    'on five smaller ones they reached 0 while MEDIUMs kept the verdict at NOT_READY.',
+    'The one plan that was built after round two, with each open finding fixed in the plan, carried into the BUILD ticket or accepted, drew 1 HIGH in its code review, fixed in two rounds.',
+  ]) assert.ok(triggers.includes(phrase), `README says: ${phrase}`);
+  for (const old of ['After 2 or 3 rejections', 'Stop plan reviews after two', 'After round two, choose', 'built that way']) assert.ok(!triggers.includes(old), old);
+});
+
+test('v0.4.4 S4 D10: no document outside the decisions history and the older notes holds the advice of two plan-review rounds', async () => {
+  const notes = await read('docs/release-notes.md');
+  const newest = section(notes, '\n## v0.4.4\n', '\n## v0.4.3\n');
+  const files = ['README.md', 'project-block.md', 'docs/architecture.md', 'docs/ci.md', 'docs/container-mode.md', 'docs/model-evidence.md', 'docs/orchestrator-baseline.md', 'docs/accepted-limits.md',
+    ...Object.values(ROLE_TEXT), ...Object.values(REFS), ...(await readdir(fileURLToPath(new URL('../examples', import.meta.url)))).map(name => `examples/${name}`)];
+  for (const file of files) assert.ok(!squash(await read(file)).includes('two NOT_READY rounds'), file);
+  assert.ok(!squash(newest).includes('two NOT_READY rounds'), 'the notes of v0.4.4');
+});
+
+test('v0.4.4 S4 README (F-6): the Risk tier row has one clause for each tier, and the STANDARD clause names the plan-review round', async () => {
+  const row = (await s4Readme()).split('\n').filter(line => line.startsWith('| `Risk tier` |'));
+  assert.equal(row.length, 1);
+  for (const clause of ['LOW: 1 review, 2 fix rounds and no third;',
+    'STANDARD: 1 review, 3 fix rounds, the third on your decision, and one plan-review round where the sheet holds a new consequential contract;',
+    'HIGH: one contract review round first, a review after every stage and a second on the riskiest boundary, 3 fix rounds, and from the third on each one on your decision']) assert.ok(row[0].includes(clause), clause);
+});
+
+test('v0.4.4 S4 README: the Low findings row names both words, the default and the criterion', async () => {
+  const rows = (await s4Readme()).split('\n').filter(line => line.startsWith('| `Low findings` |'));
+  assert.equal(rows.length, 1);
+  for (const phrase of ['| `fix`, `defer` |', '`Low findings: fix` or `Low findings: defer`', '`defer`: a reproduced LOW finding that breaks no mandatory criterion is recorded and not fixed, without a question',
+    '`fix` is the default', 'a LOW that breaks a mandatory criterion is fixed either way', '(see [project-block.md](project-block.md))']) assert.ok(rows[0].includes(phrase), phrase);
+});
+
+const s4ExampleBlock = async () => {
+  const text = await read('examples/README.md');
+  return section(text, '\n## Filled PROJECT block\n', '\n## Plan sheet').split('```text\n')[1].split('\n```')[0];
+};
+
+test('v0.4.4 S4 example block: `Low findings: defer` is read by the closed rule and nothing in the block disagrees', async () => {
+  const block = await s4ExampleBlock();
+  assert.deepEqual(readLowLine(block), { value: 'defer', said: false });
+  assert.doesNotMatch(block.split('\n').filter(line => /^(Autonomy|Rules):/.test(line)).join('\n'), /\bask\b|\bfix\b/i);
+});
+
+test('v0.4.4 S4 walk-through: the LOW stage has no plan-review round and no fix round, and the second handoff is linked', async () => {
+  s4Once(await read('examples/README.md'), ['The LOW stage has no plan-review round and no fix round; [a second handoff fragment](handoff-rounds.md) shows how a used plan-review round and fix rounds are recorded.'], 'examples/README.md');
+});
+
+// The record line of fix-rounds.md: `Fix rounds <stage>: <n> | <tag>: round <k> | ...; ... | owner decision ... | none yet`; the count comes first and is a number.
+const S4_FIX_LINE = /^Fix rounds (\S+): (0|[1-9]\d*) \| (.+)$/;
+const s4FixLine = text => {
+  const lines = text.split('\n').filter(line => line.startsWith('Fix rounds '));
+  assert.equal(lines.length, 1, 'one Fix rounds line');
+  const match = S4_FIX_LINE.exec(lines[0]);
+  assert.ok(match, `the line has the fixed form: ${lines[0]}`);
+  return { stage: match[1], count: Number(match[2]), rest: match[3] };
+};
+
+test('v0.4.4 S4 handoffs (F-16): both Fix rounds lines have the fixed form with a number that equals the rounds they list', async () => {
+  const closed = s4FixLine(await read('examples/handoff.md'));
+  assert.deepEqual([closed.stage, closed.count, closed.rest], ['S1', 0, 'none yet']);
+  const used = s4FixLine(await read('examples/handoff-rounds.md'));
+  assert.equal(used.stage, 'S2');
+  assert.equal(used.count, (used.rest.match(/: round \d+/g) ?? []).length);
+  assert.equal(used.count, 2);
+  assert.match(used.rest, /^demo-S2-B-FIX-r\d+: round 1; demo-S2-B-FIX-r\d+: not taken up; demo-S2-B-FIX-r\d+: round 2 \| owner decision before round 3: "[^"]+", \d{4}-\d{2}-\d{2}, for [^,]+, unused$/);
+  assert.ok((await read('examples/handoff.md')).includes('no findings or accepted limits outstanding'));
+});
+
+test('v0.4.4 S4 second handoff: a STANDARD stage with a used plan-review round, a P, another round and the three kinds of open item', async () => {
+  const text = squash(await read('examples/handoff-rounds.md'));
+  for (const phrase of [
+    'STANDARD', 'no ticket or report of it is shipped', 'Only the `Fix rounds` line has a fixed form',
+    'Sheet: S2 plan sheet, revision 1.', 'demo-S2-R-SPEC-r5', 'demo-S2-R-SPEC-r6', ' R, in the BUILD ticket with a named check', ' P; the owner\'s answer:',
+    'Another round, in the owner\'s words: "One more plan review of the S2 sheet."; used by demo-S2-R-SPEC-r7.',
+    'deferred, rule 5, authorized by the PROJECT line `Low findings: defer`', 'Advisory item', 'Suspected concern', 'CRITICAL or HIGH if true: no',
+  ]) assert.ok(text.includes(phrase), `handoff-rounds.md says: ${phrase}`);
+  assert.doesNotMatch(await read('examples/handoff-rounds.md'), /\/Users\/|\/home\/|\$\s?\d/);
+});
+
+test('v0.4.4 S4 report-demo w1: the advisory line stands before the end marker', async () => {
+  const text = await read('examples/report-demo-S1-R-CODE-r3-w1.md');
+  assert.equal(occurrences(text, '\nAdvisory items: none.\n'), 1);
+  assert.ok(text.indexOf('\nAdvisory items: none.\n') < text.indexOf('\nEND OF REPORT '));
+});
+
+const S4_ARCHITECTURE = [
+  ['branch', '| `references/branch.md` | orchestrator | Read before a working branch is proposed. |', 'before you propose a working branch'],
+  ['readiness', '| `references/execution-readiness.md` | orchestrator | Read before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing. |',
+    'before the first executable BUILD or FIX ticket of an environment, and again when it or the required checks change or a prerequisite was missing'],
+  ['fixRounds', '| `references/fix-rounds.md` | orchestrator | Read before the dispatch of a FIX ticket begins (before its `offer` and dispatch question) or a CONFIRM_FIX ticket is written, a CONFIRM_FIX report is taken up, the owner is sent what is left after a second fix, or the orchestrator acts after a session start in a stage that has a FIX ticket. |',
+    'before you begin to dispatch a FIX ticket (before its `offer` and dispatch question) or write a CONFIRM_FIX ticket, take up a CONFIRM_FIX report, send the owner what is left after a second fix, or act after a session start in a stage that has a FIX ticket'],
+  ['stageClose', '| `references/stage-close.md` | orchestrator | Read before a stage-close reply is written or its START FRESH ORCHESTRATOR line given again. |', 'before you write a stage-close reply or give its START FRESH ORCHESTRATOR line again'],
+  ['usage', '| `references/usage-reading.md` | orchestrator | Read before a usage reading is written or nothing is found to record. |', 'before you write a usage reading or find nothing to record'],
+  ['wrapUp', '| `references/wrap-up.md` | orchestrator | Read before a decision review, a run summary or a DIGEST ticket is written, or a DIGEST report is taken up. |', 'before you write a decision review, a run summary or a DIGEST ticket, or take up a DIGEST report'],
+];
+
+test('v0.4.4 S4 architecture: the table of skill files has one row for every reference file, and the six new rows name the event that SKILL.md words', async () => {
+  const table = section(await read('docs/architecture.md'), '\n## Skill files\n', '\nA reference file that is missing');
+  const rows = table.split('\n');
+  for (const file of [...Object.values(REFS), 'skills/acoder-orchestrator/references/directed.md']) {
+    const name = file.split('/').pop();
+    assert.equal(rows.filter(line => line.startsWith(`| \`references/${name}\` |`)).length, 1, `one row for ${name}`);
+  }
+  const skill = squash(await read(SKILL_ORCHESTRATOR));
+  for (const [ref, row, event] of S4_ARCHITECTURE) {
+    assert.ok(rows.includes(row), `the row of ${ref}`);
+    assert.ok(skill.includes(event), `SKILL.md words the event of ${ref}`);
+  }
+});
+
+test('v0.4.4 S4 architecture (F-9): a missing usage-reading.md pauses nothing, as the orchestrator text says, and the ceiling of v0.4.4 is named', async () => {
+  const text = squash(section(await read('docs/architecture.md'), '\n## Skill files\n', '\n## '));
+  for (const phrase of [
+    'A reference file that is missing pauses the path that it serves, and the orchestrator asks the owner to restore it. The one exception is `references/usage-reading.md`: a missing file pauses nothing and asks nothing; the usage reading is then left out.',
+    'The always-read text of the orchestrator was made smaller in v0.4.2 by moving the three rare-path files out of `references/role.md`',
+    'v0.4.4 moved further rare-path text out and holds the always-read text at no more than 110,925 bytes (D-106).',
+  ]) assert.ok(text.includes(phrase), phrase);
+  assert.ok((await read(ROLE_TEXT.ORCHESTRATOR)).includes(USAGE_ITEM5), 'role.md holds item 5, which writes no reading and asks nothing');
+});
