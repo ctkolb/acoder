@@ -6,7 +6,7 @@ import path from 'node:path';
 import nodeTest from 'node:test';
 const ROOT = path.join(import.meta.dirname, '..');
 
-// L2 (statement 5, #28; D-30 to D-36): the report checker that ships in the container payload. The module is loaded inside each case, so
+// L2 (statement 5, #28; D-30 to D-36): the report checker. The module is loaded inside each case, so
 // every case passes or fails on its own. The template is the reviewer role text of this repository, read as the checker reads it.
 const t = (name, fn, timeout = 30000) => nodeTest(name, { timeout }, async (...args) => {
   // A failure that is not an assertion (a TypeError from a broken checker) is reported as an assertion failure.
@@ -657,9 +657,9 @@ t('report-check CLI (r22 F4, D-39): a reference-shaped token outside findings an
   assert.equal(out.stderr, '', 'a valid run has no warning');
 }));
 
-// r22 F5 (r19 F-3): the checker reads the report as the launcher does (reportFacts of launcher/lib/run.mjs): lstat, a no-follow open, fstat of
+// r22 F5 (r19 F-3): how the checker reads the report: lstat, a no-follow open, fstat of
 // the opened descriptor (a regular file), and at most the bound plus one byte through the descriptor. A file that is swapped or that grows
-// after the pathname check is still refused. `io` and `maxBytes` of main are test seams, as they are for reportFacts.
+// after the pathname check is still refused. `io` and `maxBytes` of main are test seams.
 async function inProcess(args, options = {}) {
   const { main } = await load();
   let stdout = '';
@@ -731,7 +731,7 @@ t('report-check (r22 F5): a report swapped for a directory after the pathname ch
   assert.match(out.stderr, /^report-check: the report .* is not a regular file/);
 }));
 
-t('report-check (r22 F5): a report over the bound is not read at all, as the launcher records it by size only', () => withTempAsync(async dir => {
+t('report-check (r22 F5): a report over the bound is not read at all', () => withTempAsync(async dir => {
   const file = writeJson(dir, 'report.json', fixture('valid-CODE'));
   const size = fs.statSync(file).size;
   const requested = [];

@@ -1,11 +1,10 @@
-// The reviewer report checker (statement 5, #28; D-30 to D-36): `node report-check.mjs --report <file> [--tag <tag>] [--role <file>]`.
-// It only verifies; it never writes the report. The template is the JSON block of the reviewer role text (`--role`, else the skill copy in
-// the container at /acoder/skill/references/role.md, else the reviewer role of the checkout this file is in). The tag is `--tag`, else
-// ACODER_TAG. Exit codes: 0 no problem, 1 at least one problem (one line each on standard output: `<rule>: <json path>: <message>`),
-// 2 usage error. Warnings (`run`) go to standard error and never change the exit code. Only node built-ins are imported: this file ships
-// alone in the container payload (/acoder/container/report-check.mjs). The report is read as the launcher reads it (r19 F-3, r22 F5): lstat,
-// a no-follow open, fstat of the opened descriptor and a read of at most the bound plus one byte through it. A report that is not a regular
-// file (a symbolic link, a directory) is a usage error, and one over the launcher's report bound is the problem too_large.
+// The reviewer report checker (statement 5, #28; D-30 to D-36): `node report-check.mjs --report <file> --tag <tag> [--role <file>]`.
+// It only verifies; it never writes the report. The template is the JSON block of the reviewer role text (`--role`, else the reviewer role
+// of the checkout this file is in). Exit codes: 0 no problem, 1 at least one problem (one line each on standard output:
+// `<rule>: <json path>: <message>`), 2 usage error. Warnings (`run`) go to standard error and never change the exit code. Only node
+// built-ins are imported. How the report is read (r19 F-3, r22 F5): lstat, a no-follow open, fstat of the opened descriptor and a read of at
+// most the bound plus one byte through it. A report that is not a regular file (a symbolic link, a directory) is a usage error, and one over
+// the report bound is the problem too_large.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,10 +23,8 @@ const NULLABLE = new Set([
 const NOT_WALKED = new Set(['session', 'run']);
 const RUN_FIELDS = ['harness', 'session_id', 'model', 'effort', 'started_at', 'finished_at'];
 const STATUS_OPEN_MODES = new Set(['CODE', 'AUDIT', 'SPEC']);
-const ROLE_IN_CONTAINER = '/acoder/skill/references/role.md';
-const USAGE = 'usage: node report-check.mjs --report <file> [--tag <tag>] [--role <file>]';
-// The launcher's report bound (SCAN_BOUNDS.reportMaxBytes of launcher/lib/redact.mjs, A8.6): a JSON report of more bytes is recorded as not
-// parsing (report_invalid). This file cannot import it (it ships alone); the test report-check.test.mjs keeps the two values equal.
+const USAGE = 'usage: node report-check.mjs --report <file> --tag <tag> [--role <file>]';
+// The report bound (A8.6): a JSON report of more bytes counts as not parsing.
 export const REPORT_MAX_BYTES = 16777216;
 // r19 F-2: a key of the template's form is printed dotted; any other key as its JSON string in brackets, so a key never adds a line. The
 // line separators that JSON.stringify leaves as they are (U+0085, U+2028, U+2029) are escaped too.
@@ -214,19 +211,20 @@ function parseArguments(argv) {
 
 function roleFile(given, here) {
   if (given !== undefined) return given;
-  for (const candidate of [ROLE_IN_CONTAINER, path.resolve(here, '..', 'skills', 'acoder-reviewer', 'references', 'role.md')]) if (fs.existsSync(candidate)) return candidate;
+  const own = path.resolve(here, '..', 'skills', 'acoder-reviewer', 'references', 'role.md');
+  if (fs.existsSync(own)) return own;
   throw new UsageError('no reviewer role text found; give --role');
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-// r19 F-3, r22 F5: the report as the launcher reads it (reportFacts of launcher/lib/run.mjs): lstat, an open with no-follow, fstat of the
+// r19 F-3, r22 F5: the read of the report: lstat, an open with no-follow, fstat of the
 // opened descriptor (a regular file), then at most one byte more than the bound through that descriptor, so a file that grows or is swapped
 // after the pathname check is still refused. Returns {text}, or {bytes} for a report over the bound (not read whole); a file that is not a
 // regular file is a usage error. io and maxBytes are test seams (the file system functions used, the bound).
 function readReport(file, { io = fs, maxBytes = REPORT_MAX_BYTES } = {}) {
   const unreadable = error => new UsageError(`the report ${file} cannot be read: ${error.code ?? error.message}`);
-  const notRegular = () => new UsageError(`the report ${file} is not a regular file; the launcher records it as missing`);
+  const notRegular = () => new UsageError(`the report ${file} is not a regular file; it counts as missing`);
   let info;
   try { info = io.lstatSync(file); } catch (error) { throw unreadable(error); }
   if (!info.isFile()) throw notRegular();
@@ -248,14 +246,14 @@ function readReport(file, { io = fs, maxBytes = REPORT_MAX_BYTES } = {}) {
   } catch (error) { throw error instanceof UsageError ? error : unreadable(error); } finally { io.closeSync(fd); }
 }
 
-export function main(argv, { env = process.env, stdout = process.stdout, stderr = process.stderr, here = HERE, io = fs, maxBytes = REPORT_MAX_BYTES } = {}) {
+export function main(argv, { stdout = process.stdout, stderr = process.stderr, here = HERE, io = fs, maxBytes = REPORT_MAX_BYTES } = {}) {
   let tag;
   let template;
   let read;
   try {
     const values = parseArguments(argv);
-    tag = values.tag ?? env.ACODER_TAG;
-    if (typeof tag !== 'string' || tag === '') throw new UsageError('no tag; give --tag or set ACODER_TAG');
+    tag = values.tag;
+    if (typeof tag !== 'string' || tag === '') throw new UsageError('no tag; give --tag');
     const role = roleFile(values.role, here);
     try { template = reportTemplate(fs.readFileSync(role, 'utf8')); } catch (error) { throw new UsageError(`the role text ${role} cannot be used: ${error.code ?? error.message}`); }
     read = readReport(values.report, { io, maxBytes });
@@ -265,7 +263,7 @@ export function main(argv, { env = process.env, stdout = process.stdout, stderr 
     return 2;
   }
   const result = read.text === undefined
-    ? { problems: [problem('too_large', 'report', `the file has ${read.bytes} bytes; the launcher reads at most ${maxBytes} and records a larger report as not parsing`)], warnings: [] }
+    ? { problems: [problem('too_large', 'report', `the file has ${read.bytes} bytes; the report bound is ${maxBytes} bytes and a larger report counts as not parsing`)], warnings: [] }
     : checkText(read.text, { tag, template });
   for (const warning of result.warnings) stderr.write(`${warning}\n`);
   if (result.problems.length === 0) { stdout.write('report-check: no problems\n'); return 0; }
