@@ -99,7 +99,7 @@ A test or script that makes a temporary folder or file removes it itself when it
 ends, whether it passed or failed: in an `after` hook or a `finally` that is in place
 as soon as the path exists, before anything else that can fail. It removes only what
 it made, by the paths that it holds, never by a name pattern over a shared folder.
-For tests, `launcher/test/helpers/test-temp.mjs` holds the common forms of this.
+For tests, `scripts/test-helpers/test-temp.mjs` holds the common forms of this.
 
 The test step of `npm run check` is `node scripts/check-temp.mjs`. It runs `npm test`
 with a new folder `a-XXXXXX` in the temporary folder as `TMPDIR`, and with the Node
