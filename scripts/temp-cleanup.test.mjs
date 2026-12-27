@@ -13,17 +13,12 @@ import { makeTemp, tempList, withCleanup } from './test-helpers/test-temp.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 // Loaded into the child with --import. TEMP_FAULT names the module function, the argument that is compared, the text it has to contain,
-// and the file that records each call that was made to fail. `listen` fails a Unix socket server instead of a module function.
-// `noPipes` makes a failed spawn answer as Node does without file descriptors: a child with no stdio that emits `error`. `redirect`
-// sends a folder of a fixed prefix into the temporary folder. `kills` records each signal that is sent to a child process.
+// and the file that records each call that was made to fail. `kills` records each signal that is sent to a child process.
 const FAULT = `import cp from 'node:child_process';
-import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
 
 const fault = JSON.parse(process.env.TEMP_FAULT);
 const record = fs.appendFileSync;
@@ -34,10 +29,6 @@ const hit = value => {
 };
 const failure = () => new Error(fault.message);
 let used = false;
-if (fault.redirect) {
-  const mkdtemp = fs.mkdtempSync;
-  fs.mkdtempSync = (prefix, ...rest) => mkdtemp(prefix.startsWith(fault.redirect) ? path.join(os.tmpdir(), path.basename(prefix)) : prefix, ...rest);
-}
 if (fault.kills) {
   const kill = cp.ChildProcess.prototype.kill;
   cp.ChildProcess.prototype.kill = function (signal) {
@@ -52,39 +43,17 @@ for (const { module, name } of fault.calls ?? []) {
     if (!(fault.once && used) && hit(args[fault.at ?? 0])) {
       used = true;
       if (module === 'fsp') return Promise.reject(failure());
-      if (fault.noPipes) {
-        const child = new EventEmitter();
-        process.nextTick(() => child.emit('error', Object.assign(failure(), { code: 'EMFILE' })));
-        return Object.assign(child, { pid: undefined, kill: () => false });
-      }
       throw failure();
     }
     return real.apply(this, args);
   }, real);
-}
-if (fault.listen) {
-  const listen = net.Server.prototype.listen;
-  const close = net.Server.prototype.close;
-  const faulty = new WeakSet();
-  net.Server.prototype.listen = function (...args) {
-    if (typeof args[0] !== 'string' || !hit(args[0])) return listen.apply(this, args);
-    faulty.add(this);
-    if (fault.listen === 'throw') throw failure();
-    if (fault.listen === 'error') process.nextTick(() => this.emit('error', failure()));
-    else process.nextTick(args.at(-1));
-    return this;
-  };
-  net.Server.prototype.close = function (...args) {
-    if (fault.listen === 'close' && faulty.has(this)) throw failure();
-    return close.apply(this, args);
-  };
 }
 syncBuiltinESMExports();
 `;
 
 // The tests of \`file\` whose names match \`names\`, in a child whose temporary folder is new and empty. \`left\` is what stayed in it.
 function childTests(t, file, names, fault = null) {
-  // Under fixtureBase() and with a short name: the launcher's fixtures refuse a folder under /tmp, and a socket path has a short limit.
+  // Under fixtureBase() and with a short name: fixtureBase() is never under /tmp, and a socket path has a short limit.
   const made = fs.mkdtempSync(path.join(fixtureBase(), 'tcl-'));
   // A child that fails to clean up may leave read-only export trees: forceRemove takes those too.
   t.after(() => forceRemove(made));
@@ -126,43 +95,11 @@ test('temp-cleanup: real replay tests that make temporary folders pass and leave
   assert.deepEqual(run.left, []);
 });
 
-// relay.test.mjs listens on a Unix socket in its own folder; the fault is on that listen only.
-const RELAY = ['launcher/test/relay.test.mjs', ['^relay: arbitrary bytes']];
-
-for (const [label, listen] of [['an error event', 'error'], ['a synchronous throw', 'throw'], ['a close that throws', 'close']]) {
-  test(`temp-cleanup: relay.test fails and leaves nothing when its echo server meets ${label}`, t => {
-    const run = childTests(t, ...RELAY, { match: '/arl-', listen });
-    assert.equal(run.reached.length, 1, run.stdout);
-    assert.equal(path.dirname(path.dirname(run.reached[0])), run.tmp, 'the arl- folder was made inside the temporary folder of the child');
-    assert.match(path.basename(path.dirname(run.reached[0])), /^arl-/);
-    assert.equal(run.code, 1, run.stdout);
-    // Only the listen faults reach the test as their own error; after a failing close the test may fail for its own reason first.
-    if (listen !== 'close') assert.match(run.stdout, /injected by temp-cleanup\.test/);
-    assert.deepEqual(run.left, []);
-  });
-}
-
 // One fault for each place where a folder could be made and not yet be protected. `match` is part of the path that the failing call gets.
 const fsCall = name => ({ module: 'fs', name });
 const FAULTS = [
   ['dispatch.test, the real path of a new world', 'scripts/dispatch.test.mjs', '^2: offer for a reviewer names', { calls: [fsCall('realpathSync')], match: '/acoder-dispatch-' }],
   ['orchestrator-cost.test, the constructor of a stub', 'scripts/orchestrator-cost.test.mjs', '^usage: a missing command', { calls: [fsCall('mkdirSync')], match: '/acoder-cost-' }],
-  ['makeFixture, the real path of its base', 'launcher/test/payload.test.mjs', '^S4-AC3: the agent payload', { calls: [fsCall('realpathSync')], match: '/acoder-t-' }],
-  ['makeFixture, a write of its set-up', 'launcher/test/payload.test.mjs', '^S4-AC3: the agent payload', { calls: [fsCall('writeFileSync')], match: '/skill/SKILL.md' }],
-  ['payload.test, a release that fails', 'launcher/test/payload.test.mjs', '^S4-AC3: the agent payload', { calls: [fsCall('rmSync')], match: '/acoder-staging-', once: true }],
-  ['payload.test, the write of the sidecar double', 'launcher/test/payload.test.mjs', '^S4-AC3: a sidecar double', { calls: [fsCall('writeFileSync')], match: '/double.mjs' }],
-  ['makeFakeRuntime, a step of its set-up', 'launcher/test/runtime.test.mjs', '^runtime: a daemon that does not answer', { calls: [fsCall('chmodSync')], match: '/afr-', once: true }],
-  ['the sidecar harness, the real path of its folder', 'launcher/test/proxy-phase.test.mjs', '^spec14-phase: the probe header', { calls: [fsCall('realpathSync')], match: '/acs-' }],
-  ['sidecar-start.test, the real path of its folder', 'launcher/test/sidecar-start.test.mjs', '^sidecar-start: ready', { calls: [fsCall('realpathSync')], match: '/acm-' }],
-  ['probe.test, the real path of the P1 folder', 'launcher/test/probe.test.mjs', '^p1-sources: the sources are read', { calls: [fsCall('realpathSync')], match: '/ap1-' }],
-  ['probe.test, the real path of the P3 folder', 'launcher/test/probe.test.mjs', '^P3: ', { calls: [fsCall('realpathSync')], match: '/ap3-' }],
-  ['probe.test, the real path of the P7 folder', 'launcher/test/probe.test.mjs', '^P7: the read-only places refuse', { calls: [fsCall('realpathSync')], match: '/ap7-' }],
-  ['supervisor.test, a spawn that throws', 'launcher/test/supervisor.test.mjs', '^supervisor: the relay starts before', { calls: [{ module: 'cp', name: 'spawn' }], at: 1, match: 'entry-main.mjs' }],
-  ['supervisor.test, a spawn that gives a child without pipes', 'launcher/test/supervisor.test.mjs', '^supervisor: the relay starts before', { calls: [{ module: 'cp', name: 'spawn' }], at: 1, match: 'entry-main.mjs', noPipes: true }],
-  ['relay.test, the construction of its echo server', 'launcher/test/relay.test.mjs', '^relay: arbitrary bytes', { calls: [{ module: 'net', name: 'createServer' }], match: '', once: true }],
-  // The socket folder of this test has a fixed place in /tmp; the redirect puts it where this case can see it.
-  ['snapshot.test, the construction of its socket server', 'launcher/test/snapshot.test.mjs', '^spec27-special-files: a Unix socket in the mailbox', { calls: [{ module: 'net', name: 'createServer' }], match: '', once: true, redirect: '/tmp/ac-s-' }],
-  ['synthetic-load.test, the link to the helpers', 'launcher/test/synthetic-load.test.mjs', '^synthetic-load: the program starts when it is run through', { calls: [fsCall('symlinkSync')], at: 1, match: '/acr-load-' }],
 ];
 
 for (const [label, file, name, fault] of FAULTS) {

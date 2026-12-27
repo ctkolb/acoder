@@ -1,10 +1,9 @@
-// The fixture folder helpers that the tests of scripts/ share with the launcher tests. Node built-ins only.
+// The fixture folder helpers of the tests of scripts/. Node built-ins only.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// `/tmp` is a reserved container target (A2.4.5), so a mailbox cannot live there: use the temporary directory when it is
-// elsewhere (macOS) and `/var/tmp` otherwise (Linux).
+// The base is never under `/tmp`: use the temporary directory when it is elsewhere (macOS) and `/var/tmp` otherwise (Linux).
 export function fixtureBase() {
   for (const candidate of [os.tmpdir(), '/var/tmp']) {
     try {

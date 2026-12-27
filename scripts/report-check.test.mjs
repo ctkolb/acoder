@@ -490,13 +490,10 @@ t('report-check CLI (r19 F-2): a key holding a line break prints exactly one pro
   for (const line of printed) assert.match(line, /^finding_ref_missing: report[^\n\u0085\u2028\u2029]*: F-?[89] is not the id of a finding$/u, line);
 }));
 
-// r19 F-3 (brief statement 5): the checker never says "no problems" where the launcher refuses the report. A report that is not a regular
-// file (a symbolic link, a directory) is a usage error (exit 2, the file unchanged); one over the launcher's report bound (A8.6, the scan's
-// reportMaxBytes) is one named problem `too_large` (exit 1). At the bound itself the file is read, as the launcher reads it.
-t('report-check (r19 F-3): the checker\'s report bound is the launcher\'s', async () => {
+// r19 F-3 (brief statement 5): a report that is not a regular file (a symbolic link, a directory) is a usage error (exit 2, the file
+// unchanged); one over the report bound is one named problem `too_large` (exit 1). At the bound itself the file is read.
+t('report-check (r19 F-3): the checker\'s report bound is 16 MiB', async () => {
   const { REPORT_MAX_BYTES } = await load();
-  const { SCAN_BOUNDS } = await import('../launcher/lib/redact.mjs');
-  assert.equal(REPORT_MAX_BYTES, SCAN_BOUNDS.reportMaxBytes);
   assert.equal(REPORT_MAX_BYTES, 16777216);
 });
 
@@ -518,8 +515,7 @@ t('report-check CLI (r19 F-3): a symbolic link or other non-regular report is a 
   assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the link is unchanged');
 }));
 
-t('report-check CLI (r19 F-3): a report of exactly the bound is checked; one byte more is the single problem too_large, as the launcher records it', async () => {
-  const { reportFacts } = await import('../launcher/lib/run.mjs');
+t('report-check CLI (r19 F-3): a report of exactly the bound is checked; one byte more is the single problem too_large', async () => {
   const bound = 16777216;
   const padded = bytes => { const empty = JSON.stringify({ ...fixture('valid-CODE'), isolation_note: '' }); return JSON.stringify({ ...fixture('valid-CODE'), isolation_note: 'x'.repeat(bytes - empty.length) }); };
   withTemp(dir => {
@@ -533,8 +529,6 @@ t('report-check CLI (r19 F-3): a report of exactly the bound is checked; one byt
     assert.match(out.stdout, /^too_large: report: [^\n]+\n$/);
     assert.equal(out.stderr, '');
     assert.ok(fs.readFileSync(over).equals(before), 'the report is never written');
-    const facts = file => reportFacts({ reportMd: path.join(dir, 'absent.md'), reportJson: file }, TAG).json;
-    assert.deepEqual([facts(at).parses, facts(over).parses], [true, false], 'the launcher reads the same bound');
   });
 }, 120000);
 
