@@ -3343,3 +3343,43 @@ test('r30 F2: stage-blocked: a standing start is refused, and offer says ask, wh
   await refusedIn(w, { tag: 'demo-S4-B-BUILD-r3' }, 'standing-refused: stage-blocked', 'a full count and a rework entry');
   assert.equal((await offerIn(w, { role: 'BUILDER', tag: 'demo-S4-B-BUILD-r3' })).stdout, askBlocked(), 'offer: a full count and a rework entry');
 });
+
+// v0.4.5, S3-C3: the two exclusion classes of a claude reviewer stand in step 4 of PROCESS DISPATCH, legacy files included. This pins what the helper did at v0.4.4 with
+// one `--forbid` for each path of the classes: a mailbox that still holds the records of the removed container path (`run-<tag>*`, `launch-<tag>.md`), for a tag of the
+// stage that another attempt replaced, and a `Container limits:` line left in the configuration. Both bases start, and the settings deny every one of the paths.
+test('v0.4.5 S3-C3: an asked and a standing start of a claude reviewer accept one --forbid for each path of the two classes, legacy records included, and deny every one', async t => {
+  const old = 'demo-S4-R-CODE-r20';
+  const limits = 'Container limits: 30 minutes, 150 calls, 20000000 tokens';
+  for (const [basis, make] of [['asked', options => world(t, { configExtra: [limits], ...options })],
+    ['standing', options => standingWorld(t, { configExtra: ['Dispatch standing: REVIEWER LOW', limits], ...options })]]) {
+    const w = make({ role: 'REVIEWER', tool: 'claude' });
+    const file = (folder, name) => {
+      writeFileSync(path.join(folder, name), `FORBIDDEN ${name}\n`);
+      return path.join(folder, name);
+    };
+    const folder = (...parts) => {
+      mkdirSync(path.join(...parts), { recursive: true });
+      writeFileSync(path.join(...parts, 'note.txt'), 'FORBIDDEN\n');
+      return path.join(...parts);
+    };
+    const attempts = [`run-${old}.json`, `run-${old}.started.json`, `run-${old}.log`, `run-${old}.notstarted-1a2b.json`, `run-${old}.crashed.json`,
+      `launch-${old}.md`, `dispatch-${old}.json`, `dispatch-${old}.log`].map(name => file(w.stage, name));
+    attempts.push(folder(w.stage, `scratch-${old}`), folder(w.mailbox, `review-${old}`));
+    const builderMaterial = [w.builderReport, w.builderScratch, file(w.stage, `ticket-${BUILDER_TAG}.md`), file(w.stage, `dispatch-${BUILDER_TAG}.json`),
+      file(w.stage, `dispatch-${BUILDER_TAG}.log`), file(w.other, 'sheet-demo-S3-B-PREPARE-r4.md'), path.join(w.other, 'report-demo-S3-B-BUILD-r5.md')];
+    // The legacy names of the role text, as the glob it gives: every such file of the stage folder is in the list.
+    const legacy = readdirSync(w.stage).filter(name => name.startsWith(`run-${old}`) || name === `launch-${old}.md`).map(name => path.join(w.stage, name));
+    assert.equal(legacy.length, 6, `${basis}: the legacy records, the started record included`);
+    for (const record of legacy) assert.ok(attempts.includes(record), `${basis}: ${record}`);
+    const forbid = [...builderMaterial, ...attempts];
+    w.forbid = forbid;
+    if (basis === 'asked') await w.start();
+    else assert.equal((await inProcess(w)).code, 0, 'standing: the start');
+    await w.ended();
+    assert.equal(w.readRecord().start_basis, basis);
+    const settings = readSettings(w);
+    assert.deepEqual(settings.permissions.deny, [`Edit(${abs(w.repo)}/**)`, 'NotebookEdit', 'WebFetch', 'WebSearch',
+      ...forbid.flatMap(p => [`Read(${abs(p)})`, `Read(${abs(p)}/**)`, `Edit(${abs(p)})`, `Edit(${abs(p)}/**)`])], basis);
+    assert.deepEqual(settings.sandbox.filesystem.denyRead, forbid, basis);
+  }
+});
