@@ -63,22 +63,19 @@ Tooling and process settings (defaults shown):
     tooling ticket should create one. `npm run validate` in this repository checks
     only the example reports that ship with the skills (the completion marker and a
     `run` warning); it is not a report validator for your project, so name your own
-    command or "none". The container payload ships a checker for the reviewer's JSON
-    report, `launcher/container/report-check.mjs`, which a container reviewer runs
-    before it finishes. It checks the report against the reviewer role's REPORT
+    command or "none". The checker for the reviewer's JSON report is
+    `scripts/report-check.mjs`. It checks the report against the reviewer role's REPORT
     template and named rules (keys, types, allowed values, null and SHA form,
     finding references, the E1 to E6 labels that other sections decide) and judges
     nothing that depends on the ticket. It can be named here as
-    `node <acoder checkout>/launcher/container/report-check.mjs --report <file> --tag <tag>`.
+    `node <acoder checkout>/scripts/report-check.mjs --report <file> --tag <tag>`.
   Review exports: how the orchestrator makes them. Default is `git archive` (never a
     git worktree); a project export tool that wraps it may be named here.
   Process options: Plan-first, Bundled review, Mechanical confirmation, each yes or
     no. Defaults: yes for LOW and STANDARD work; for HIGH work the first three are
     no unless you say otherwise. Rework (a rejected review report is fixed in the
     same reviewer session instead of a new ticket) is always on.
-  Reviewer dispatch: manual (the default) or container. For container, also give
-    "Container launcher: <command>", the model endpoint and the provider. The
-    orchestrator then prepares one launch command per reviewer ticket and you run it.
+  Reviewer dispatch: removed in v0.4.5 with the container path. A saved `Reviewer dispatch: container` is not used and the orchestrator says so once; `manual` needs nothing. Delete the line.
   Dispatch: optional, `manual` (the default; also `none` or no line), `ask`, or
     `<base>; <ROLE>: <manual|ask>[; <ROLE>: <manual|ask>]...`, where base is `manual`
     or `ask`, and ROLE is BUILDER or REVIEWER (upper case, each at most once). With
@@ -201,16 +198,7 @@ Tooling and process settings (defaults shown):
     after the `offered:` line of a `dispatch: ask <tool>` or `dispatch: standing <tool>` answer (a version that equals the recorded one counts as `built-in`, even when your line
     repeats it), the dispatch record holds `tool_version_source`, `model_source` and `owner_lines` (`none`, `used` or
     `declined: <reason id>` for `tools` and for `models`), and the orchestrator's run table row gives the same two sources.
-  Container limits: optional, `<minutes> minutes, <calls> calls, <tokens> tokens`
-    (positive whole numbers), for container dispatch only. With the line, the
-    orchestrator uses these values for every container ticket without a question.
-    Without it (or with the value `none`), it omits the three budget flags (the launcher applies its defaults:
-    30 minutes, 150 calls, 20,000,000 tokens), says "limits: launcher defaults" in
-    the launch file, and asks you only when a ticket needs something different; its
-    recommendation draws on earlier run records and never falls below 1,000,000
-    tokens. Limits are a backstop, not an approval point. The scratch limit, image
-    and model and effort stay launch decisions, offered as "same as <tag>" when
-    unchanged from the previous container ticket.
+  Container limits: removed in v0.4.5 with the container path. A saved line with values is not used and the orchestrator says so once; `none` needs nothing. Delete the line.
   Budget: optional, `<scope> <amount> <unit>[; <scope> <amount> <unit>]`, where scope is
     `project` or `stage`, amount is a positive whole number written in digits with no leading zero, and unit is
     `tokens` or `tool calls`; each scope and unit pair appears at most once, and `Budget: none`
@@ -227,12 +215,12 @@ Tooling and process settings (defaults shown):
     remainder is unknown, so every dispatch is asked.
   Reviewer models: optional, `<tiers>: <model> <effort>; <tiers>: <model> <effort>`,
     where `<tiers>` is one or more of LOW, STANDARD, HIGH joined by " and ",
-    `<model>` follows the launcher's model-id rule, `<effort>` is lower-case
+    `<model>` is one or more "/"-separated segments of ASCII letters, digits and
+    `. _ : -`, with no `..` anywhere and no `.` segment, 1 to 64 characters, `<effort>` is lower-case
     letters, and each tier appears at most once. For example:
     `Reviewer models: LOW and STANDARD: gpt-6.2-sol medium; HIGH: gpt-6.2-sol high`.
-    The orchestrator uses the mapped value in launch commands and next-action text
-    and still asks you once per ticket, with the mapped value as its
-    recommendation. A tier with no entry, or a missing line (or the value `none`), changes nothing. The
+    The orchestrator uses the mapped value in its next-action text for a manual reviewer dispatch.
+    A tier with no entry, or a missing line (or the value `none`), changes nothing. The
     line maps a tier to one reviewer: it cannot express a different choice per mode
     or a paired second review.
   Follow-up reviewer: optional, `<model> <effort>` (the grammar of one `Reviewer models:` entry). It names the model
@@ -287,8 +275,7 @@ Tooling and process settings (defaults shown):
     `shell_environment_policy.ignore_default_excludes=false` is switched on: then
     `ACODER_PUSHOVER_TOKEN` is removed and `ACODER_PUSHOVER_USER` is kept, and the helper
     reports "not set". Do not switch it on in a configuration where a codex session should
-    send. A container-dispatched reviewer never sends; the orchestrator sends its
-    event when the run record lands. A notification is information only, never an
+    send. A notification is information only, never an
     approval.
 
 -----------------------------------------------------------------------------
@@ -324,8 +311,6 @@ Verification entry point (run once per builder report, from the repository root)
 Report validator (the reviewer and the orchestrator run it on a review report):
   <command with its arguments> | none
 Review exports: git archive (never a git worktree) | <export tool command>
-Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
-Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
 Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: project, stage; unit: tokens, tool calls; see Tooling and process settings)
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)
@@ -393,8 +378,6 @@ Verification entry point (run once per builder report, from the repository root)
   <command with its arguments>
 Report validator: <command with its arguments> | none
 Review exports: git archive (never a git worktree) | <export tool command>
-Reviewer dispatch: manual | container (Container launcher: <command>; model endpoint; provider)
-Container limits: <minutes> minutes, <calls> calls, <tokens> tokens | none   (container dispatch only)
 Budget: <scope> <amount> <unit>[; <scope> <amount> <unit>] | none   (scope: project, stage; unit: tokens, tool calls; see Tooling and process settings)
 Reviewer models: <tiers>: <model> <effort>; <tiers>: <model> <effort> | none
 Notify: off | pushover | pushover; <ROLE>: <setting>[; <ROLE>: <setting>]...   (ROLE: ORCHESTRATOR, BUILDER, REVIEWER; setting: off, needs-owner, needs-owner+done)

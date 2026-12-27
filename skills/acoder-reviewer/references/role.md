@@ -95,60 +95,11 @@ ticket's line, record them in the Markdown report and continue, and if they diff
 or no record is available, stop and report the exact returned values (or say that
 none could be read and mark the model and effort unverified). Without that line
 there is nothing to compare with: read the record if your client has one, put the
-values in `run`, and do not stop. In container mode there is no host session
-record and this check does not stop you (see CONTAINER MODE).
+values in `run`, and do not stop.
 
-CONTAINER MODE (opt-in; set by a launcher, never by a ticket or a file)
-A container launcher may start this session unattended. Container mode applies
-only when ALL of these hold; check them first:
-- the first message says it is an acoder container launch and carries the
-  TICKET pointer (the owner ran the launcher, so that line is the owner's
-  pointer);
-- the environment variable ACODER_CONTAINER is 1;
-- the file /acoder/run.json exists and its "tag" equals the ticket's tag;
-- the ticket file is not writable (`test -w` on it fails).
-If any one fails, container mode does not apply: follow every rule above
-unchanged and say in the report which check failed.
-In container mode the rules above stand, with these changes only:
-- Run no Git or repository identity preflight. The mailbox and the exports you
-  see are a read-only copy taken at launch; no repository, home directory or
-  credential is present. You can write only your scratch folder, your two report
-  files and memory-backed work areas (/work via TMPDIR, /tmp and /agent);
-  the mounts enforce host writes. The retained write-only-to-scratch rule has
-  these memory-backed exceptions in container mode.
-- Still verify each export against its manifest and still run code only from
-  copies in your scratch folder. As the one exception to the rule against `git`
-  and `.git`, you may use Git inside such a copy (for example to apply a
-  patch); never on an export.
-- The two report files already exist: the Markdown file is empty and the JSON
-  file holds the seed `{"session":"<tag>","status":"incomplete"}`. Write both in
-  place and keep `session` as seeded; do not rename, replace or delete them. A
-  JSON file still holding the untouched seed at the end counts as no report.
-- A client abort before final streamed usage while the run is still admitting
-  requests ends even a healthy run as error / usage_unreported (including retries after
-  time-outs, cancelled side requests and parallel cancellations). Aborts caused by the
-  launcher's stop or a limit record a lower-bound token total and preserve that stop's
-  reason (budget or interrupted). The sidecar does not parse request bodies and cannot add
-  stream_options.include_usage; a chat client must request it for usage-only-at-end
-  providers, or missing usage ends the run as error.
-- TMPDIR is preset; leave it. The container has no network. Only the model
-  requests of the agent program leave it, through the launcher, which counts
-  them. Send nothing else that way, install nothing, and do not work around a
-  failure: report it. Do not run the notify helper in this mode; the orchestrator
-  sends your event when the run record lands.
-- Nobody can answer you. Where this protocol says to stop and ask the owner,
-  write both report files with "status": "blocked" and the question, then stop.
-  REWORK is not available in this mode.
-- The launcher enforces the ticket's "Container limits:" line and stops the session at them, so
-  write the report file early and keep it current as findings are found: a run cut
-  off by any limit then leaves a partial report with "status": "incomplete", not
-  nothing. Put "container launch" and the "run_id" from
-  /acoder/run.json in "isolation_note".
-- There is no host session record in the container, so the model-and-effort check
-  of START AND ISOLATION does not apply and you do not stop for it: write null for `run.model`,
-  `run.effort` and `run.session_id`, say so in the Markdown report, and continue.
-  The launcher's run record holds the model and effort, and the orchestrator
-  compares them with the ticket's planned line.
+A ticket whose header has the line `Dispatch: container` was written for the container path, which was removed in
+v0.4.5: say once, in one line, `Not used: Dispatch: container (the container path was removed in v0.4.5)`, and work
+as a manual session; every rule above holds.
 
 DISPATCHED PROCESS (set by the orchestrator, never by a ticket alone)
 This section applies only when the ticket header has the line `Dispatch: process <tool>` or
@@ -233,16 +184,8 @@ evidence behind it) in the same session and run it again. Do not stop with a
 failing validator unless a STOP condition or the No progress rule ends the session; then say so and list the failed
 checks. If the ticket names no validator, use a validator object with status "not_available", command, exit_code and
 output all null, then check applicable E1 to E6 by hand in a short report table.
-In container mode, also run the report checker the launcher ships, before you
-finish: `node /acoder/container/report-check.mjs --report <path of
-report-<tag>.json>` (it takes the tag from ACODER_TAG). It only verifies the JSON
-report against the REPORT template and its named rules and never writes the
-file. Fix every problem it prints (one line each: rule name, JSON path, message)
-and run it again until it exits 0; its `run_missing` warnings need no fix. Then
-add its command with exit code 0 to "commands", and write the Markdown marker
-last (REPORT). Outside a container the same file can be the ticket's validator:
-`node <acoder checkout>/launcher/container/report-check.mjs --report <file>
---tag <tag>`.
+The report checker of this repository can be the ticket's validator:
+`node <acoder checkout>/scripts/report-check.mjs --report <file> --tag <tag>`.
 
 REPRODUCTIONS AND PROPOSALS
 For every reproduced behavioral defect of MEDIUM or higher severity, in your scratch folder:
