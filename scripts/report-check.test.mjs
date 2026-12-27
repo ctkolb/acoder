@@ -35,6 +35,7 @@ function cli(args, { env = {}, checker = CHECKER } = {}) {
   const result = spawnSync(process.execPath, [checker, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
+const NO_TAG = { code: 2, stdout: '', stderr: 'report-check: no tag; give --tag\nusage: node report-check.mjs --report <file> --tag <tag> [--role <file>]\n' };
 function withTemp(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acoder-report-check-'));
   try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -385,7 +386,7 @@ t('report-check: the fixtures carry no path, name or content of the runs they ar
 t('report-check CLI: exit 0 with one ok line; exit 1 with one line per problem; warnings on standard error only', () => withTemp(dir => {
   const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
   assert.deepEqual(cli(['--report', good, '--tag', TAG, '--role', ROLE]), { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
-  assert.deepEqual(cli(['--report', good, '--role', ROLE], { env: { ACODER_TAG: TAG } }), { code: 0, stdout: 'report-check: no problems\n', stderr: '' }, 'the tag from ACODER_TAG');
+  assert.deepEqual(cli(['--report', good, '--role', ROLE], { env: { ACODER_TAG: TAG } }), NO_TAG, 'ACODER_TAG alone is not a tag');
   const bad = writeJson(dir, 'bad.json', variant(report => { report.verdict = 'PASS'; report.coverage[0].evidence = 'F9'; delete report.run; }));
   const out = cli(['--report', bad, '--tag', TAG, '--role', ROLE]);
   assert.equal(out.code, 1, out.stderr);
@@ -428,14 +429,46 @@ t('report-check CLI (A14): without --role the template is the reviewer role besi
   const copy = path.join(root, 'scripts', 'report-check.mjs');
   fs.copyFileSync(CHECKER, copy);
   const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
-  assert.equal(cli(['--report', good, '--tag', TAG], { checker: copy }).code, 2, 'no role text beside the checker and none in /acoder/skill');
+  assert.equal(cli(['--report', good, '--tag', TAG], { checker: copy }).code, 2, 'no role text beside the checker');
   fs.copyFileSync(ROLE, path.join(root, 'skills', 'acoder-reviewer', 'references', 'role.md'));
   assert.deepEqual(cli(['--report', good, '--tag', TAG], { checker: copy }), { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
   const bad = writeJson(dir, 'bad.json', variant(report => { report.verdict = 'PASS'; }));
   assert.equal(cli(['--report', bad, '--tag', TAG], { checker: copy }).code, 1);
 }));
 
-t('report-check: the checker imports only node built-ins, so it runs alone in the container payload', () => {
+t('report-check CLI (S2-C4): without --tag the call is a usage error and the report is left unchanged', () => withTemp(dir => {
+  const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
+  const before = fs.readFileSync(good);
+  assert.deepEqual(cli(['--report', good]), NO_TAG);
+  assert.deepEqual(cli(['--report', good, '--role', ROLE]), NO_TAG);
+  assert.ok(fs.readFileSync(good).equals(before), 'the report is unchanged');
+}));
+
+t('report-check (S2-C4): the role default is the checkout\'s reviewer role text, also where the old container copy would be present', () => withTempAsync(async dir => {
+  const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
+  const bad = writeJson(dir, 'bad.json', variant(report => { report.verdict = 'PASS'; }));
+  const original = fs.existsSync;
+  fs.existsSync = file => file === '/acoder/skill/references/role.md' || original(file);
+  let accepted;
+  let refused;
+  try {
+    accepted = await inProcess(['--report', good, '--tag', TAG]);
+    refused = await inProcess(['--report', bad, '--tag', TAG]);
+  } finally { fs.existsSync = original; }
+  assert.deepEqual(accepted, { code: 0, stdout: 'report-check: no problems\n', stderr: '' });
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.match(refused.stdout, /^value_not_allowed: report\.verdict: /);
+}));
+
+t('report-check CLI (S2-C4): --role gives the template in place of the checkout\'s role text', () => withTemp(dir => {
+  const good = writeJson(dir, 'good.json', fixture('valid-CODE'));
+  const role = writeJson(dir, 'role-other.md', 'report-<tag>.json: ONE valid JSON object\n```json\n{ "only_in_this_role": "" }\n```\n');
+  const out = cli(['--report', good, '--tag', TAG, '--role', role]);
+  assert.equal(out.code, 1, out.stderr);
+  assert.match(out.stdout, /^key_missing: report\.only_in_this_role: [^\n]+\n$/);
+}));
+
+t('report-check: the checker imports only node built-ins, so it runs alone', () => {
   const source = fs.readFileSync(CHECKER, 'utf8');
   const imports = [...source.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)].map(match => match[1]);
   assert.ok(imports.length > 0 && imports.every(name => name.startsWith('node:')), imports.join(', '));
@@ -661,7 +694,7 @@ t('report-check (r22 F5): the byte bound is enforced on what is read through the
   assert.deepEqual(stable, { code: 0, stdout: 'report-check: no problems\n', stderr: '' }, 'exactly the bound is read');
   const over = await inProcess(['--report', file, '--tag', TAG, '--role', ROLE], { maxBytes: size - 1 });
   assert.equal(over.code, 1, over.stderr);
-  assert.match(over.stdout, new RegExp(`^too_large: report: the file has ${size} bytes; the launcher reads at most ${size - 1} `));
+  assert.match(over.stdout, new RegExp(`^too_large: report: the file has ${size} bytes; the report bound is ${size - 1} bytes `));
   assert.equal(over.stderr, '');
 }));
 
@@ -678,7 +711,7 @@ t('report-check (r22 F5): a file that has grown since the descriptor was examine
   assert.ok(requested.length > 0, 'the report is read through the opened descriptor');
   assert.ok(requested.every(length => length <= 16777217), `no read asks for more than the bound plus one: ${requested}`);
   assert.equal(out.code, 1, `${out.stdout}${out.stderr}`);
-  assert.match(out.stdout, /^too_large: report: the file has \d+ bytes; the launcher reads at most 16777216 and records a larger report as not parsing\n$/);
+  assert.match(out.stdout, /^too_large: report: the file has \d+ bytes; the report bound is 16777216 bytes and a larger report counts as not parsing\n$/);
 }));
 
 t('report-check (r22 F5): a report swapped for a directory after the pathname check is a usage error naming a non-regular file', () => withTempAsync(async dir => {
