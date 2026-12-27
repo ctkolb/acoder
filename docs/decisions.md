@@ -1630,6 +1630,8 @@ Definition of done:
 
 Scope: from `launcher/` the report validator (to `scripts/report-check.mjs`), the two shared test helpers (to `scripts/test-helpers/`) and what they need are kept, and the rest is removed. A saved setting that selects a container (`Reviewer dispatch: container`, real `Container limits`, `Dispatch: container`) gets one line saying that it was removed in v0.4.5; `manual` and `none` stay silent, and `Reviewer models:` stays. The helper of #76 is `scripts/mailbox.mjs`; its item 5, a temporary folder per process, waits, and #76 stays open for its v0.5.0 part. Excluded: review policy, autonomy, what process dispatch may do, the wrap-up step of #76 in role text, benchmarking, the research of #71 to #73, #54, #55, #56, #74, dependency upgrades and unrelated cleanup. Nothing is pushed, tagged, merged or installed by a role, tests use stubs, no role edits GitHub issues, and no tracked file quotes a home-folder path or a money amount.
 
+Two further constraints of the confirmed brief: nothing is published, and the installed v0.4.4 skills are used throughout the run.
+
 Owner's answers of 2026-12-27 to the questions of plan review round 1 ("Accept all", yes to all 11):
 
 1. Every reviewer exclusion class is kept, inlined, with the legacy names.
