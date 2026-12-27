@@ -1606,3 +1606,61 @@ Why: the documents of a released version do not change when a later decision is 
 The pin change is that one fixed number and the names of the two tests, and no other. The change was made without a separate builder or reviewer session, with the owner's approval.
 
 Amends or supersedes: none.
+
+## D-115 (2026-12-27): v0.4.5, the removal of the container path, one tag limit and a mailbox helper
+
+Record of the objective, the scope and the owner's answers for v0.4.5.
+
+Objective: less to carry. Remove the container functionality (#81), one tag limit for the three helpers (#68), a standalone mailbox helper (#76). The release delivers code changes, decisions and accepted-limits entries, and release notes. The confirmed brief is revision 3, which supersedes revision 2 in statement D10.
+
+Definition of done:
+
+- D1: no container path remains in role text, helpers or the PROJECT template; shown by search and review.
+- D2: process dispatch and manual sessions behave as in v0.4.4; every owner gate and the write boundary are unchanged; tests and review.
+- D3: `npm run check` passes at the final commit, with no skipped container test and the temporary-folder gate intact; the orchestrator runs it.
+- D4: the rows of the dispatch mutant file are repaired, or retired with a reason; no survivor; a mutant run.
+- D5: each pin edit has a recorded decision and takes the narrowest form; no pin of remaining text is loosened; decisions and review.
+- D6: a new decision records the removal; limits that only concerned the container are marked retired without renumbering; records are not rewritten; review.
+- D7: the release notes say what was removed, why, and that the tag v0.4.4 holds the last version with the container; review.
+- D8: the size of the orchestrator `SKILL.md` plus `role.md` before (110,855 bytes) and after is reported, with `wc -c`.
+- D9: the three helpers, their tests and the documents use one tag limit of 41; tests.
+- D10: the helper of #76 gives a dry run with sizes per class and stage, packs, verifies the archive against the originals, gives a restore command and lists mailboxes; it works on closed runs only; it removes no original and writes no cleanup note in this release, the owner deletes by hand; it never writes outside the named mailbox; tests use stub folders; no role text changes; tests and review.
+- D11: the report validator works from its new place; tests and a sample run.
+- D12: a sanitized run record for #73 is kept; the owner inspects it.
+
+Scope: from `launcher/` the report validator (to `scripts/report-check.mjs`), the two shared test helpers (to `scripts/test-helpers/`) and what they need are kept, and the rest is removed. A saved setting that selects a container (`Reviewer dispatch: container`, real `Container limits`, `Dispatch: container`) gets one line saying that it was removed in v0.4.5; `manual` and `none` stay silent, and `Reviewer models:` stays. The helper of #76 is `scripts/mailbox.mjs`; its item 5, a temporary folder per process, waits, and #76 stays open for its v0.5.0 part. Excluded: review policy, autonomy, what process dispatch may do, the wrap-up step of #76 in role text, benchmarking, the research of #71 to #73, #54, #55, #56, #74, dependency upgrades and unrelated cleanup. Nothing is pushed, tagged, merged or installed by a role, tests use stubs, no role edits GitHub issues, and no tracked file quotes a home-folder path or a money amount.
+
+Owner's answers of 2026-12-27 to the questions of plan review round 1 ("Accept all", yes to all 11):
+
+1. Every reviewer exclusion class is kept, inlined, with the legacy names.
+2. Old blocked and rework tags of 42 to 100 characters still stop a standing start; new ones are refused.
+3. The digest of the role text is re-based by an exact old and new hunk list, checked in stages S3 and S4.
+4. The mailbox helper works on closed runs only; no packing of one stage during a run in this release. This narrows D10.
+5. Closure is a veto by the ledger plus the owner naming the mailbox; the list says "no open ticket", not "closed".
+6. Everything removed is archived and hashed first: no drop without an archive, no mode change to read, a durable record before a deletion, and a refusal of hard links, linked or nested folders, unreadable files and socket files.
+7. Compression is gzip only, and the restore is tested with the system `tar`.
+8. D7 and the release notes name v0.4.4 as the last version with the container.
+9. The run record for #73 is `orchestrator/record-73.md` in the mailbox.
+10. The recommendations of the plan sheet for its questions 1 and 4 to 12 are taken as written, with the required corrections of the reviews.
+11. The plan sheet is revised and gets one more review round.
+
+Owner's answers of 2026-12-27 to the 10 open questions of the revised sheet ("Accept all"; they override the sheet where they differ):
+
+1. No extra sentence that pauses a dispatch.
+2. The legacy files of the exclusion classes are named in brackets.
+3. An old ticket with `Dispatch: container` gets the one line and is then a manual session with every manual gate.
+4. The words about a run that ends without its final record stay.
+5. The limit of 41 applies at line 275 of `dispatch.mjs` and line 188 of `usage-reading.mjs` too; the release notes say so.
+6. The helper refuses unless every entry is completed, superseded or cancelled, or blocked or rework with `superseded_by`; an empty ledger vetoes.
+7. Links inside the material to be packed are archived as links and never followed.
+8. Write permission for the owner is added on a folder of the packed material only, at the moment its verified members are removed; never on a file and never on a kept path. This narrows answer 6 of round 1.
+9. One archive per run.
+10. The manifest records the full source commits read from the export manifests. This differs from the sheet's recommendation and follows item 2 of #76.
+
+Later narrowing by the owner on 2026-12-27 (brief revision 3): the mailbox helper removes nothing in this release and writes no cleanup note. The parts of the answers above that govern a removal have nothing to apply to in v0.4.5.
+
+Stages and tiers: S1 moves the validator and the test helpers (STANDARD); S2 removes the launcher and its tests (STANDARD); S3 changes role text and pins (HIGH); S4 changes the dispatch helper and its mutant rows and carries #68 (HIGH); S5 covers documents, records and release notes (STANDARD); S6 builds the mailbox helper (HIGH). S1 and S2 are reviewed together. The work is on the branch `feat/v0.4.5-remove-container`, from commit `4d6b3bd9`.
+
+Pin change of stage S1: the pin K-5 of `scripts/role-text.test.mjs` reads the validator and its valid fixture at their new paths. Only the two paths change, and no other pin.
+
+Amends or supersedes: D10 of brief revision 2, by brief revision 3. No earlier entry of this file is edited.
