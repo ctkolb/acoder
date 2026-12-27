@@ -38,11 +38,17 @@ function cli(args, { env = {}, checker = CHECKER } = {}) {
 const NO_TAG = { code: 2, stdout: '', stderr: 'report-check: no tag; give --tag\nusage: node report-check.mjs --report <file> --tag <tag> [--role <file>]\n' };
 function withTemp(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acoder-report-check-'));
-  try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try { return fn(dir); } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(dir), false, 'withTemp: the temporary folder is gone');
+  }
 }
 async function withTempAsync(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acoder-report-check-'));
-  try { return await fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try { return await fn(dir); } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(dir), false, 'withTempAsync: the temporary folder is gone');
+  }
 }
 const writeJson = (dir, name, value) => { const file = path.join(dir, name); fs.writeFileSync(file, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`); return file; };
 
