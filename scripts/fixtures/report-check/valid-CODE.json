@@ -1,0 +1,114 @@
+{
+  "session": "fx-S7-R-CODE-r1",
+  "stage": "S1",
+  "reviewed_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reviewed_exports": [
+    {
+      "role": "tip",
+      "path": "<mailbox>/exports/tip",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "mode": "CODE",
+  "verdict": "NOT_READY",
+  "coverage": [
+    {
+      "attack": "1",
+      "stage": "S1",
+      "result": "FAIL",
+      "depth": "executed",
+      "evidence": "F1 reproduced, see <scratch>/out/f1.txt"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "type": "defect",
+      "confidence": "reproduced",
+      "contract": "statement 1",
+      "severity": "HIGH",
+      "status": "open",
+      "file": "src/app.js",
+      "line": 12,
+      "expected": "rejects an empty name",
+      "actual": "accepts it",
+      "reproduction": "node <scratch>/repro-f1.mjs",
+      "reproduction_output": "<scratch>/out/f1.txt",
+      "base_commit_result": "same failure at the base",
+      "proposed_test": "<scratch>/proposals.md",
+      "proposed_fix": "<scratch>/proposals.md"
+    }
+  ],
+  "measurements": [],
+  "mutations": [
+    {
+      "name": "m1",
+      "file": "src/app.js",
+      "anchor": "name.length > 0",
+      "replacement": "true",
+      "modules": [
+        "test/app.test.js"
+      ],
+      "expect": "KILLED",
+      "why": "the empty-name check",
+      "result": "KILLED"
+    }
+  ],
+  "builder_mutants": [
+    {
+      "file": "<mailbox>/mutants.json",
+      "rows": 4,
+      "killed": 4,
+      "survived": [],
+      "invalid": 0
+    }
+  ],
+  "corpora": [],
+  "commands": [
+    {
+      "command": "npm test",
+      "exit_code": 1
+    }
+  ],
+  "scripts": [
+    {
+      "path": "<scratch>/repro-f1.mjs",
+      "output": "<scratch>/out/f1.txt"
+    }
+  ],
+  "versions": {
+    "language": "Node.js 22",
+    "tests_run": 12
+  },
+  "evidence_minimums": {
+    "E1": "not_required",
+    "E2": "met",
+    "E3": "met",
+    "E4": "met",
+    "E5": "met",
+    "E6": "met"
+  },
+  "validator": {
+    "status": "not_available",
+    "command": null,
+    "exit_code": null,
+    "output": null
+  },
+  "isolation_note": "container launch; run_id 20260101T000000Z-abcdef",
+  "riskiest_points": [
+    "input validation"
+  ],
+  "not_checked": [],
+  "verification_tooling": "unchanged",
+  "run": {
+    "harness": "acoder container",
+    "session_id": "20260101T000000Z-abcdef",
+    "model": "model-a",
+    "effort": "high",
+    "started_at": "2026-01-01T00:00:00Z",
+    "finished_at": "2026-01-01T00:10:00Z"
+  },
+  "report_path": "<mailbox>/S1/report.md",
+  "repository_unchanged": true,
+  "status": "complete"
+}

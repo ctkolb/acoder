@@ -11,7 +11,7 @@ const markdown = new MarkdownIt();
 const requireThat = (condition, message) => assert.ok(condition, message);
 const json = async file => JSON.parse(await readFile(file, 'utf8'));
 const runFields = ['harness', 'session_id', 'model', 'effort', 'started_at', 'finished_at'];
-// #44 (C1.1): the mode comes from the reviewer ticket's tag, with the pattern of launcher/container/report-check.mjs. The verdicts are the
+// #44 (C1.1): the mode comes from the reviewer ticket's tag, with the pattern of scripts/report-check.mjs. The verdicts are the
 // reviewer template's; only DIGEST leaves out READY_WITH_CHANGES (the reviewer role text, REPORT and the DIGEST paragraph).
 const reviewMode = /^.+-R-(SPEC|CODE|AUDIT|CONFIRM_FIX|DIGEST)-r[0-9]+$/;
 const verdictsByMode = {

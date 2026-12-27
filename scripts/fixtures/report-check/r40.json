@@ -1,0 +1,111 @@
+{
+  "session": "fx-S7-R-CODE-r40",
+  "reviewed_exports": [
+    {
+      "role": "tip",
+      "path": "<mailbox>/exports/tip",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "mode": "CODE",
+  "verdict": "NOT_READY",
+  "coverage": [
+    {
+      "attack": "1",
+      "stage": "S1",
+      "result": "FAIL",
+      "depth": "executed",
+      "evidence": "F1 reproduced, see <scratch>/out/f1.txt"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "type": "behavioral_defect",
+      "confidence": "reproduced",
+      "contract": "statement 1",
+      "severity": "HIGH",
+      "status": "OPEN",
+      "file": "src/app.js",
+      "line": 12,
+      "expected": "rejects an empty name",
+      "actual": "accepts it",
+      "reproduction": null,
+      "reproduction_output": "{\"exit\":1}",
+      "base_commit_result": "same failure at the base",
+      "proposed_test": "<scratch>/proposals.md",
+      "proposed_fix": "<scratch>/proposals.md"
+    },
+    {
+      "id": "F2",
+      "type": "defect",
+      "confidence": "reproduced",
+      "contract": "statement 1",
+      "severity": "HIGH",
+      "status": "open",
+      "file": "src/app.js",
+      "line": 12,
+      "expected": "rejects an empty name",
+      "actual": "accepts it",
+      "reproduction": null,
+      "reproduction_output": null,
+      "base_commit_result": "same failure at the base",
+      "proposed_test": "<scratch>/proposals.md",
+      "proposed_fix": "<scratch>/proposals.md"
+    }
+  ],
+  "mutations": [
+    {
+      "name": "m1",
+      "file": "src/app.js",
+      "anchor": "name.length > 0",
+      "replacement": "true",
+      "modules": [
+        "test/app.test.js"
+      ],
+      "expect": "KILLED",
+      "why": "the empty-name check",
+      "result": "KILLED"
+    }
+  ],
+  "builder_mutants": {
+    "file": "<mailbox>/mutants.json",
+    "rows": 2
+  },
+  "commands": [
+    {
+      "command": "npm test",
+      "exit_code": 1
+    }
+  ],
+  "versions": {
+    "language": "Node.js 22",
+    "tests_run": [
+      12
+    ]
+  },
+  "evidence_minimums": {
+    "E1": "met",
+    "E2": "met",
+    "E3": "not_met",
+    "E4": "met",
+    "E5": "met",
+    "E6": "not_required"
+  },
+  "validator": {
+    "status": "not_available",
+    "command": null,
+    "exit_code": null,
+    "output": null
+  },
+  "verification_tooling": "node",
+  "run": {
+    "harness": "acoder container",
+    "session_id": "20260101T000000Z-abcdef",
+    "model": "model-a",
+    "effort": "high",
+    "started_at": "2026-01-01T00:00:00Z",
+    "finished_at": "2026-01-01T00:10:00Z"
+  },
+  "report_path": "<mailbox>/S1/report.md"
+}

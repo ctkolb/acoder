@@ -1,0 +1,88 @@
+{
+  "ticket": "fx-S1-R-SPEC-r4",
+  "stage": "S1",
+  "reviewed_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reviewed_exports": [
+    {
+      "role": "tip",
+      "path": "<mailbox>/exports/tip",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "mode": "SPEC",
+  "verdict": "NOT_READY",
+  "coverage": [
+    {
+      "attack": "1",
+      "stage": "S1",
+      "result": "FAIL",
+      "depth": "executed",
+      "evidence": "F1 reproduced, see <scratch>/out/f1.txt"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "type": "decision_issue",
+      "confidence": "source_supported",
+      "contract": "statement 1",
+      "severity": "HIGH",
+      "status": "open",
+      "file": "src/app.js",
+      "line": null,
+      "expected": "rejects an empty name",
+      "actual": "accepts it",
+      "reproduction": null,
+      "reproduction_output": null,
+      "base_commit_result": null,
+      "proposed_test": null,
+      "proposed_fix": "<scratch>/proposals.md"
+    }
+  ],
+  "measurements": [],
+  "mutations": [],
+  "builder_mutants": [],
+  "corpora": [],
+  "commands": [
+    {
+      "command": "npm run check",
+      "exit_code": 0
+    }
+  ],
+  "scripts": [],
+  "versions": {
+    "language": "Node.js 22",
+    "tests_run": 12
+  },
+  "evidence_minimums": {
+    "E1": "not_required",
+    "E2": "not_required",
+    "E3": "met",
+    "E4": "met",
+    "E5": "not_required",
+    "E6": "not_required"
+  },
+  "validator": {
+    "status": "not_available",
+    "command": null,
+    "exit_code": null,
+    "output": null
+  },
+  "isolation_note": "container launch; run_id 20260101T000000Z-abcdef",
+  "riskiest_points": [
+    "input validation"
+  ],
+  "not_checked": [],
+  "verification_tooling": "unchanged",
+  "run": {
+    "harness": "acoder container",
+    "session_id": "20260101T000000Z-abcdef",
+    "model": "model-a",
+    "effort": "high",
+    "started_at": "2026-01-01T00:00:00Z",
+    "finished_at": "2026-01-01T00:10:00Z"
+  },
+  "report_path": "<mailbox>/S1/report.md",
+  "repository_unchanged": true,
+  "status": "complete"
+}

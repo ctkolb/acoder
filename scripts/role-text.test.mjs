@@ -6534,10 +6534,10 @@ roundCase(loadOrderWalk, 'load: before offer and the dispatch question', ['r.loa
 test('v0.4.4 S3 K-5: a confirmation report that names two equal ids as the ticket asks passes the report checker', async () => {
   const separator = (await readRef('fixRounds')).match(/`r<N>(.)<id>`/)?.[1];
   assert.ok(separator, 'the file states the form');
-  const { checkReport, reportTemplate } = await import('../launcher/container/report-check.mjs');
+  const { checkReport, reportTemplate } = await import('./report-check.mjs');
   const ids = ['r6', 'r8'].map(tag => `${tag}${separator}F-01`);
   const tag = 'fx-S7-R-CONFIRM_FIX-r1';
-  const report = JSON.parse(await read('launcher/test/fixtures/report-check/valid-CODE.json'));
+  const report = JSON.parse(await read('scripts/fixtures/report-check/valid-CODE.json'));
   const [original] = report.findings;
   report.findings = ids.map((id, index) => ({ ...original, id, status: index === 0 ? 'fixed' : 'open' }));
   report.coverage[0].evidence = `Checked ${ids[0]} and ${ids[1]} against the fixed commit`;
