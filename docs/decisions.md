@@ -1666,3 +1666,13 @@ Stages and tiers: S1 moves the validator and the test helpers (STANDARD); S2 rem
 Pin change of stage S1: the pin K-5 of `scripts/role-text.test.mjs` reads the validator and its valid fixture at their new paths. Only the two paths change, and no other pin.
 
 Amends or supersedes: D10 of brief revision 2, by brief revision 3. No earlier entry of this file is edited.
+
+## D-116 (2026-12-27): v0.4.5 stage S3, the role text without the container path, and the pin edits
+
+The pin changes are those of section 5 of the approved plan sheet of the run, in the narrowest form, with the required corrections of the plan review, and no other. The corrections add: the README line and both counts of the reference files are in the hunk list; the pins that named a deleted heading or sentence are anchored to the text that stays (the order of the process section, the end of the ledger section, the model-and-effort gate of the reviewer, the command of an asked start, the scan of the hand-over texts); and each hunk is checked against its exact transformation, so that a changed retained byte inside a hunk is rejected.
+
+The one change of wording against the sheet follows its review: the notice of the orchestrator holds back only a reviewer ticket that itself selects the removed path, and a saved `Container limits:` line gets the notice and changes no dispatch.
+
+The digest of the rebuilt orchestrator text, base to S3: 120,492 bytes, sha256 `f18bb23f4a9e0c81f3332f869eacd76585a860ac4e56fc36137397c8e936427f`, to 108,052 bytes, sha256 `6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664`. The hunk list of the stage, kept in the mailbox, has sha256 `f55f6ed84ed47ab847f6d341381284cceb126b88166911c2429d354080fda021`.
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.
