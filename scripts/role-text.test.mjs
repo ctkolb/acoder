@@ -449,8 +449,11 @@ const PINS = [
     '   `dispatch.mjs run --config <path> --ticket <absolute ticket path> --tag <tag> --model "<name>" --effort <word>',
     '   --basis asked --offered "<the offered: value>"` and, for a reviewer, the `--forbid <absolute path>` flags of its tool.',
     '   STANDING START c gives the complete command of a standing start; no command has `--basis` twice. For a claude reviewer, one for',
-    '   each path of the exclusion classes of CONTAINER DISPATCH step 3 d (a file or a folder); never the ticket, the ledger,',
-    '   the report folder, the scratch folder or an export. For a codex reviewer, folders only: one for every folder directly in',
+    '   each path of these two classes: "builder material" (every builder ticket, report, sheet and scratch folder of other',
+    '   tags, and every dispatch record and dispatch log of a builder tag) and "earlier reviewer attempts" (every run record,',
+    '   run log, launch file (files `run-<tag>*` and `launch-<tag>.md` that a version before v0.4.5 wrote), dispatch record,',
+    '   dispatch log, review folder and scratch folder of other or superseded reviewer tags) (a file or a folder); never the',
+    '   ticket, the ledger, the report folder, the scratch folder or an export. For a codex reviewer, folders only: one for every folder directly in',
     '   the mailbox folder (each stage folder, `orchestrator`, each `review-<other tag>` folder and any other), never',
     '   `checkouts`, which holds the exports a codex reviewer reads, and never its own `review-<tag>` folder; the helper',
     '   refuses a list that lacks one (`forbid-missing-required`). For a codex reviewer the',
@@ -4410,9 +4413,9 @@ test('S3 R-1: the orchestrator role.md no longer tells the receiving role how to
 
 test('S3 R-1: the entry keeps the manual-session rule and the process exception byte for byte', async () => {
   const entry = await planned();
-  assert.ok(entry.includes('A manual session whose client has no session record stops and reports; the owner then confirms the model and effort in chat and the session continues, or issues a new ticket. A ticket with a "Dispatch: process <tool>" line is the exception: the process may have no host session record, so it does not stop for it (DISPATCHED PROCESS), and you compare the dispatch record\'s model and effort with the planned line (PROCESS DISPATCH step 8).'));
+  assert.ok(entry.includes('A manual session whose client has no session record stops and reports; the owner then confirms the model and effort in chat and the session continues, or issues a new ticket.'));
   const role = squash(await read(ROLE_S3));
-  assert.ok(role.includes('A ticket with a "Dispatch: process <tool>" line'), 'the process exception');
+  assert.equal(occurrences(role, 'or issues a new ticket. A ticket with a "Dispatch: process <tool>" line is the exception: the process may have no host session record, so it does not stop for it (DISPATCHED PROCESS), and you compare the dispatch record\'s model and effort with the planned line (PROCESS DISPATCH step 8).'), 1, 'the process exception follows the manual-session rule');
 });
 
 test('S3 R-1: the builder START and the reviewer START AND ISOLATION each keep their own comparison with the host session record', async () => {
