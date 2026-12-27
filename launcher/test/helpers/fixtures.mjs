@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { adapters } from '../../adapters/index.mjs';
 import { providers } from '../../providers/index.mjs';
 import * as stub from './stub-adapter.mjs';
+import { fixtureBase, forceRemove } from '../../../scripts/test-helpers/fixtures.mjs';
 import { makeTemp } from './test-temp.mjs';
 
 // The result of a call, or a failed assertion (never a bare Error) when it throws: tests of modules under test call them through this.
@@ -21,33 +21,10 @@ export const thrownOf = fn => { try { fn(); return null; } catch (error) { retur
 export const parseJson = text => { try { return JSON.parse(text); } catch { assert.fail(`not one JSON document: ${String(text).slice(0, 120)}`); } };
 // Removes a prepared run's staging directory; a failure is an assertion failure.
 export const release = result => { try { result?.cleanup?.(); } catch (error) { assert.fail(`cleanup failed: ${error.message}`); } };
+export { fixtureBase, forceRemove };
 export const sha = data => createHash('sha256').update(data).digest('hex');
 export const BIN = new URL('../../bin/acoder.mjs', import.meta.url).pathname;
 export const LAUNCHER = new URL('../..', import.meta.url).pathname;
-
-// `/tmp` is a reserved container target (A2.4.5), so a mailbox cannot live there: use the temporary directory when it is
-// elsewhere (macOS) and `/var/tmp` otherwise (Linux).
-export function fixtureBase() {
-  for (const candidate of [os.tmpdir(), '/var/tmp']) {
-    try {
-      const real = fs.realpathSync(candidate);
-      if (real !== '/tmp' && !real.startsWith('/tmp/')) return real;
-    } catch { /* try the next candidate */ }
-  }
-  throw new Error('no fixture base outside the reserved container targets');
-}
-
-export function forceRemove(dir) {
-  const open = directory => {
-    let st;
-    try { st = fs.lstatSync(directory); } catch { return; }
-    if (!st.isDirectory()) return;
-    fs.chmodSync(directory, 0o700);
-    for (const name of fs.readdirSync(directory)) open(path.join(directory, name));
-  };
-  open(dir);
-  fs.rmSync(dir, { recursive: true, force: true });
-}
 
 // Recursive listing with modes, link counts, link targets and content hashes: the "before and after" comparison of the
 // refusal tests (no effect means the listing is equal).

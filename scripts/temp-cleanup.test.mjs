@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fixtureBase, forceRemove } from '../launcher/test/helpers/fixtures.mjs';
-import { makeTemp, tempList, withCleanup } from '../launcher/test/helpers/test-temp.mjs';
+import { fixtureBase, forceRemove } from './test-helpers/fixtures.mjs';
+import { makeTemp, tempList, withCleanup } from './test-helpers/test-temp.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -198,7 +198,7 @@ for (const [label, file, name, prefix] of [
   });
 }
 
-// ---- The helper (launcher/test/helpers/test-temp.mjs) ----
+// ---- The helper (scripts/test-helpers/test-temp.mjs) ----
 
 // A folder of this file for one helper test, with a file outside of what the helper is given to remove.
 function arena(t) {

@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { forceRemove } from '../launcher/test/helpers/fixtures.mjs';
-import { makeTemp } from '../launcher/test/helpers/test-temp.mjs';
+import { forceRemove } from './test-helpers/fixtures.mjs';
+import { makeTemp } from './test-helpers/test-temp.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // The third command of `npm run check`: the one that runs the tests.

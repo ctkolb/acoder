@@ -15,7 +15,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ACTIONS, ENDPOINT, REASONS, SEND_LIMIT_MS, errorLabel, parseNotifyLine, run } from '../skills/acoder-builder/scripts/notify.mjs';
 import * as helper from '../skills/acoder-builder/scripts/notify.mjs';
-import { tempList } from '../launcher/test/helpers/test-temp.mjs';
+import { tempList } from './test-helpers/test-temp.mjs';
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-builder/scripts/notify.mjs', import.meta.url));
 const TOKEN_NAME = 'ACODER_PUSHOVER_TOKEN';

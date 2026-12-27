@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkReading } from '../skills/acoder-orchestrator/scripts/usage-reading.mjs';
-import { tempList } from '../launcher/test/helpers/test-temp.mjs';
+import { tempList } from './test-helpers/test-temp.mjs';
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-orchestrator/scripts/usage-reading.mjs', import.meta.url));
 // #59 (v0.4.1): the source `owner-pasted` is gone. The entry that stood first in the base file is now a second process-reported entry (a claude one),

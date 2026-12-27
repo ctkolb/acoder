@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { makeTemp } from '../launcher/test/helpers/test-temp.mjs';
+import { makeTemp } from './test-helpers/test-temp.mjs';
 
 const TOOL = fileURLToPath(new URL('./orchestrator-cost.mjs', import.meta.url));
 const RELEASE = 'acoder-v9.9.9';

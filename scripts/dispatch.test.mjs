@@ -18,7 +18,7 @@ import {
 } from '../skills/acoder-orchestrator/scripts/dispatch.mjs';
 
 import * as helperModule from '../skills/acoder-orchestrator/scripts/dispatch.mjs';
-import { makeTemp } from '../launcher/test/helpers/test-temp.mjs';
+import { makeTemp } from './test-helpers/test-temp.mjs';
 
 // The functions of v0.3.1 (D-76): named through the module so that a missing export is a failed assertion, not a load error.
 const exported = name => helperModule[name] ?? (() => assert.fail(`${name} is not exported by the helper`));
