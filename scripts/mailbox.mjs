@@ -13,10 +13,12 @@ import { createGunzip, createGzip } from 'node:zlib';
 const HELP = `Usage: node scripts/mailbox.mjs [plan] --mailbox <absolute path>
        node scripts/mailbox.mjs pack --mailbox <absolute path> --confirm <name of the mailbox folder>
        node scripts/mailbox.mjs verify --mailbox <absolute path>
+       node scripts/mailbox.mjs list --parent <absolute path>
 
   plan     (the default) files and bytes per class and per stage; writes nothing
   pack     writes archive/<name>.tar.gz and archive/<name>.manifest.json of the pack class, then verifies them
   verify   compares the archive, and the originals, with the manifest; writes nothing
+  list     each mailbox below a folder: size, newest file date, open tickets, archive; writes nothing
 
 The helper removes nothing. You delete the originals by hand after verify.
 `;
@@ -630,10 +632,70 @@ function plan(mailbox) {
   ];
 }
 
+// ---- list --------------------------------------------------------------------------------------------------------
+
+// Sizes and dates of one mailbox, by lstat only. The helper's own archive is no sign that a run was active.
+function measure(mailbox, now) {
+  const found = { bytes: 0, newest: null, future: 0, unread: false };
+  const visit = rel => {
+    let names;
+    try { names = fs.readdirSync(path.join(mailbox, rel)); } catch { found.unread = true; return; }
+    for (const name of names) {
+      const child = rel === '' ? name : `${rel}/${name}`;
+      let info;
+      try { info = fs.lstatSync(path.join(mailbox, child)); } catch { found.unread = true; continue; }
+      if (info.isDirectory()) visit(child);
+      if (!info.isFile()) continue;
+      found.bytes += info.size;
+      if (child.startsWith('archive/')) continue;
+      if (info.mtimeMs > now) found.future++;
+      else if (found.newest === null || info.mtimeMs > found.newest) found.newest = info.mtimeMs;
+    }
+  };
+  visit('');
+  return found;
+}
+
+const isKind = (file, kind) => {
+  try { return typeOf(fs.lstatSync(file)) === kind; } catch { return false; }
+};
+
+export function listMailboxes(parent) {
+  const no = what => refuse(`the --parent path ${quoted(parent)} ${what}`);
+  if (!path.isAbsolute(parent)) no('is not an absolute path');
+  let real;
+  try { real = fs.realpathSync.native(parent); } catch { no('does not exist or cannot be read'); }
+  if (real !== parent) no('is not its own real path (a link, "." or "..", or a trailing separator)');
+  if (!isKind(real, 'dir')) no('is not a folder');
+  const now = Date.now();
+  const rows = [];
+  for (const name of fs.readdirSync(real).sort()) {
+    const mailbox = path.join(real, name);
+    if (isKind(mailbox, 'link')) { rows.push(`${quoted(name)}: not a mailbox`); continue; }
+    if (!isKind(mailbox, 'dir')) continue;
+    if (!isKind(path.join(mailbox, 'orchestrator'), 'dir') || !isKind(path.join(mailbox, 'orchestrator', 'tickets.json'), 'file')) {
+      rows.push(`${quoted(name)}: not a mailbox`);
+      continue;
+    }
+    const { bytes, newest, future, unread } = measure(mailbox, now);
+    const ledger = ledgerState(mailbox);
+    const files = archiveFiles(mailbox);
+    rows.push([
+      `${quoted(name)}: ${bytes} bytes`,
+      `newest file ${newest === null ? 'none' : new Date(newest).toISOString().slice(0, 10)}`,
+      !ledger.readable ? 'ledger not readable' : ledger.veto === null ? 'no open ticket' : 'open ticket',
+      `archive: ${isKind(files.folder, 'dir') && isKind(files.archive, 'file') && isKind(files.manifest, 'file') ? 'yes' : 'no'}`,
+      ...(future > 0 ? [`${future} file(s) dated in the future and not used`] : []),
+      ...(unread ? ['not all of it can be read'] : []),
+    ].join(', '));
+  }
+  return [`Mailboxes below ${real}:`, ...rows];
+}
+
 // ---- The command line --------------------------------------------------------------------------------------------
 
 // The flags of each command; the first is required.
-const COMMANDS = { plan: ['--mailbox'], pack: ['--mailbox', '--confirm'], verify: ['--mailbox'] };
+const COMMANDS = { plan: ['--mailbox'], pack: ['--mailbox', '--confirm'], verify: ['--mailbox'], list: ['--parent'] };
 
 export function parseArguments(argv) {
   const usage = message => { throw new Usage(message); };
@@ -659,6 +721,7 @@ export async function main(argv) {
   try {
     const { command, values } = parseArguments(argv);
     if (command === 'help') process.stdout.write(HELP);
+    else if (command === 'list') out(listMailboxes(values['--parent']).join('\n'));
     else {
       const mailbox = identify(values['--mailbox']);
       const said = command === 'pack' ? await pack(mailbox, { confirm: values['--confirm'] })
