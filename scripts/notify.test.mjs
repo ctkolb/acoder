@@ -50,7 +50,6 @@ const EXPECTED_ACTIONS = {
   'stage-closed': { phrase: 'stage closed', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(null), cause: false },
   'run-complete': { phrase: 'run complete', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(null), cause: false },
   answer: { phrase: 'answer needed', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(QUESTIONS), cause: false },
-  'process-ended': { phrase: 'process ended without report', roles: ['ORCHESTRATOR'], event: 'needs-owner', count: only(null), cause: false },
   'model-gate': { phrase: 'blocked: model gate', roles: WORKERS, event: 'needs-owner', count: workers(null), cause: false },
   blocked: { phrase: 'blocked', roles: WORKERS, event: 'needs-owner', count: workers(null), cause: true },
   sheet: { phrase: 'plan sheet ready', roles: WORKERS, event: 'needs-owner', count: workers(QUESTIONS), cause: false },
@@ -349,7 +348,6 @@ const DETAIL_ROWS = [
   ['ORCHESTRATOR', 'dispatch', [], 'dispatch a ticket', null],
   ['ORCHESTRATOR', 'stage-closed', [], 'stage closed', null],
   ['ORCHESTRATOR', 'run-complete', [], 'run complete', null],
-  ['ORCHESTRATOR', 'process-ended', [], 'process ended without report', null],
   ...WORKERS.flatMap(role => [
     [role, 'model-gate', [], 'blocked: model gate', null],
     [role, 'blocked', ['--cause', 'question'], 'blocked', 'question'],
@@ -633,7 +631,7 @@ test('the limit is on the tag, whatever its shape and whatever its message: 41 c
 // The longest message of each role and action with a tag of the usual shape at its longest usual size: a project of 16
 // characters, stage S12, the longest mode, round 999, the largest count and the longest cause (the sheet of r10 shows it).
 const LONGEST = {
-  ORCHESTRATOR: { decision: 61, dispatch: 51, 'stage-closed': 46, 'run-complete': 46, answer: 63, 'process-ended': 62 },
+  ORCHESTRATOR: { decision: 61, dispatch: 51, 'stage-closed': 46, 'run-complete': 46, answer: 63 },
   BUILDER: { 'model-gate': 90, blocked: 96, sheet: 103, 'no-progress': 91, 'past-estimate': 84, 'report-ready': 83 },
   REVIEWER: { 'model-gate': 91, blocked: 97, sheet: 104, 'no-progress': 92, 'past-estimate': 85, 'report-ready': 99 },
 };
@@ -657,7 +655,18 @@ test('the longest message of every role and action, with the longest usual tag, 
       assert.ok(Math.max(...longest) <= 120, `${role} ${action} is within the bound`);
     }
   }
-  assert.deepEqual(Object.fromEntries(Object.entries(LONGEST).map(([role, table]) => [role, Object.keys(table).length])), { ORCHESTRATOR: 6, BUILDER: 6, REVIEWER: 6 });
+  assert.deepEqual(Object.fromEntries(Object.entries(LONGEST).map(([role, table]) => [role, Object.keys(table).length])), { ORCHESTRATOR: 5, BUILDER: 6, REVIEWER: 6 });
+});
+
+test('v0.4.5 S4 (Q5): the id of a container run without a run record left with the container path: it is a usage error that sends nothing', async () => {
+  for (const role of ['ORCHESTRATOR', 'BUILDER', 'REVIEWER']) {
+    const argv = role === 'ORCHESTRATOR'
+      ? orchestrator('process-ended', await config({ notify: ALL_DUE }), role, [])
+      : worker(role, 'process-ended', await ticket({ tag: `demo-S1-${role === 'BUILDER' ? 'B' : 'R'}-BUILD-r1`, notify: ALL_DUE }), []);
+    const { result, forms } = await offline(argv);
+    assert.deepEqual(result, REFUSED, role);
+    assert.equal(forms.length, 0, role);
+  }
 });
 
 // ---- #61 (DoD-7): the refusal of two `Notify:` lines names where they are ---------------------------------------------
