@@ -2,11 +2,12 @@
 // no real mailbox is read. The tests run the script as a process; the few cases that a process cannot reach import the module.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { forceRemove } from './test-helpers/fixtures.mjs';
 import { makeTemp, tempList } from './test-helpers/test-temp.mjs';
 
@@ -248,4 +249,369 @@ test('identity: linked control paths, a linked archive, an archive that is a fil
   linked(/archive is not a real folder/, (mailbox, outside) => { fs.mkdirSync(outside); fs.symlinkSync(outside, path.join(mailbox, 'archive')); });
   linked(/archive is not a real folder/, mailbox => write(mailbox, 'archive', 'x'));
   linked(/lies inside another run/, mailbox => write(mailbox, '../orchestrator/tickets.json', '{}'));
+});
+
+// ---- pack and verify ---------------------------------------------------------------------------------------------
+
+const packArgs = (mailbox, confirm = path.basename(mailbox)) => ['pack', '--mailbox', mailbox, '--confirm', confirm];
+const archiveOf = mailbox => path.join(mailbox, 'archive', `${path.basename(mailbox)}.tar.gz`);
+const manifestOf = mailbox => path.join(mailbox, 'archive', `${path.basename(mailbox)}.manifest.json`);
+const readManifest = mailbox => JSON.parse(fs.readFileSync(manifestOf(mailbox), 'utf8'));
+const writeManifest = (mailbox, value) => fs.writeFileSync(manifestOf(mailbox), JSON.stringify(value));
+const gate = 'S1/gate.log';
+const scratch = 'S1/scratch-demo-S1-B-BUILD-r1';
+const EXPORTS = [
+  { manifest: 'S2/manifest-demo-S2-R-CODE-r4-tip.json', commits: [commit('d')] },
+  { manifest: 'checkouts/S1-code-aaaaaaa.manifest.txt', commits: [commit('a')] },
+  { manifest: 'checkouts/S2-code-bbbbbbb.manifest.txt', commits: [commit('c'), commit('b')] },
+];
+
+function packed() {
+  const made = stub();
+  expectStatus(run(packArgs(made.mailbox)), 0);
+  return made;
+}
+// The lines of a refusal that name what is wrong.
+const named = result => lines(result.stderr).filter(line => line.startsWith('  ')).map(line => line.slice(2));
+function verifyFails(mailbox, expected) {
+  const result = expectStatus(run(['verify', '--mailbox', mailbox]), 1);
+  assert.match(result.stderr, /^mailbox: refused: verification failed:\n/);
+  assert.deepEqual(named(result).sort(), [...expected].sort());
+}
+// `pack` refuses, and everything beside and inside the mailbox is as it was.
+function packRefused({ parent, mailbox }, message, confirm) {
+  const before = snapshot(parent);
+  const result = expectStatus(run(packArgs(mailbox, confirm)), 1);
+  assert.match(result.stderr, message);
+  assert.deepEqual(snapshot(parent), before);
+  return result;
+}
+
+test('pack writes only the archive pair, and the printed restore command restores the pack class with the system tar', async () => {
+  const { classOf } = await load();
+  const { parent, mailbox } = stub();
+  write(mailbox, `${scratch}/${'d'.repeat(90)}/${'é'.repeat(60)}/long-name.txt`, 'deep\n');
+  fs.symlinkSync(`${'x/'.repeat(80)}end`, path.join(mailbox, scratch, 'long-link'));
+  assert.equal(spawnSync('mkfifo', [path.join(mailbox, scratch, 'pipe')]).status, 0);
+  write(mailbox, `${scratch}/literal`, 'data\n');
+  write(mailbox, `${scratch}/._literal`, 'a file of this name, not metadata\n');
+  write(mailbox, `${scratch}/empty`, '');
+  write(mailbox, `${scratch}/one-block`, 'b'.repeat(512));
+  write(mailbox, `${scratch}/big.bin`, randomBytes(3 * 1024 * 1024 + 7));
+  write(mailbox, `${scratch}/tool.sh`, '#!/bin/sh\n', 0o755);
+  fs.mkdirSync(path.join(mailbox, scratch, 'empty-folder'));
+  write(mailbox, `${scratch}/read-only/file`, 'frozen\n', 0o444);
+  fs.chmodSync(path.join(mailbox, scratch, 'read-only'), 0o555);
+  stub('other-v1', parent);
+  write(parent, 'sentinel', 'beside the mailbox\n');
+  const before = snapshot(parent);
+
+  const result = expectStatus(run(packArgs(mailbox)), 0);
+  const after_ = snapshot(parent);
+  const added = Object.keys(after_).filter(rel => !(rel in before));
+  assert.deepEqual(added.sort(), ['demo-v1/archive', 'demo-v1/archive/demo-v1.manifest.json', 'demo-v1/archive/demo-v1.tar.gz']);
+  for (const rel of added) delete after_[rel];
+  assert.deepEqual(after_, before);
+
+  const inside = snapshot(mailbox);
+  const expected = Object.fromEntries(Object.entries(inside).filter(([rel, item]) => classOf(rel, item.type) === 'pack'));
+  const manifest = readManifest(mailbox);
+  assert.equal(manifest.format, 'acoder-mailbox-archive/1');
+  assert.deepEqual(manifest.members.map(member => member.path).sort(), Object.keys(expected).sort());
+  assert.deepEqual(manifest.members.find(member => member.path === `${scratch}/pipe`),
+    { path: `${scratch}/pipe`, type: 'fifo', size: 0, mode: expected[`${scratch}/pipe`].mode, sha256: sha(''), link: null });
+  assert.deepEqual(manifest.source_commits, EXPORTS);
+  const archive = fs.readFileSync(archiveOf(mailbox));
+  assert.deepEqual(manifest.archive, { name: 'demo-v1.tar.gz', size: archive.length, sha256: sha(archive) });
+
+  hasLine(result.stdout, 'Extended attributes are not kept.');
+  hasLine(result.stdout, 'Nothing was removed. Delete the originals by hand only after `verify` passes.');
+  assert.match(result.stdout, /^Archive: .*demo-v1\.tar\.gz \(\d+ bytes, ratio \d+\.\d to 1\)$/m);
+  const command = lines(result.stdout).find(line => line.startsWith('  mkdir ')).trim();
+  const into = temp();
+  // The system `tar`, run for real: without one this fails; it is never skipped.
+  const restore = spawnSync('sh', ['-c', command], { cwd: into, encoding: 'utf8', timeout: 60000 });
+  assert.equal(restore.status, 0, restore.stderr);
+  assert.deepEqual(snapshot(path.join(into, 'restored-demo-v1')), expected);
+});
+
+test('verify passes on a fresh archive and after a new keep file, and changes nothing', () => {
+  const { mailbox } = packed();
+  write(mailbox, 'S1/report-demo-S1-R-CODE-r9.md', 'written after pack\n');
+  const before = snapshot(mailbox);
+  const result = expectStatus(run(['verify', '--mailbox', mailbox]), 0);
+  assert.match(result.stdout, /^Verified: the archive and the originals match the manifest: \d+ members /);
+  assert.match(result.stdout, /^ {2}mkdir .* tar .*-xzpf /m);
+  assert.deepEqual(snapshot(mailbox), before);
+});
+
+test('verify: each change of an original after pack is named', () => {
+  const cases = [
+    [mailbox => write(mailbox, gate, 'gate log of stage onE\n'), [`original: "${gate}": sha256 differs`]],
+    [mailbox => write(mailbox, gate, 'short\n'), [`original: "${gate}": sha256 differs`, `original: "${gate}": size differs`]],
+    [mailbox => fs.chmodSync(path.join(mailbox, gate), 0o600), [`original: "${gate}": mode differs`]],
+    [mailbox => fs.rmSync(path.join(mailbox, gate)), [`original: "${gate}": is missing`]],
+    [mailbox => write(mailbox, 'S1/new', 'x'), ['original: "S1/new": is not in the manifest']],
+    [mailbox => { fs.rmSync(path.join(mailbox, scratch, 'link')); fs.symlinkSync('other', path.join(mailbox, scratch, 'link')); },
+      [`original: "${scratch}/link": link differs`]],
+    [mailbox => fs.linkSync(path.join(mailbox, gate), path.join(mailbox, '../twin')), [`original: "${gate}": a file with more than one link`]],
+    [mailbox => fs.chmodSync(path.join(mailbox, gate), 0), [
+      `original: "${gate}": a file that cannot be read`, `original: "${gate}": sha256 differs`, `original: "${gate}": mode differs`,
+    ]],
+    [mailbox => write(mailbox, 'S2/manifest-demo-S2-R-CODE-r4-tip.json', JSON.stringify({ source_commit: commit('f') })),
+      ['original: source commits of "S2/manifest-demo-S2-R-CODE-r4-tip.json" differ']],
+  ];
+  for (const [change, expected] of cases) {
+    const { mailbox } = packed();
+    change(mailbox);
+    verifyFails(mailbox, expected);
+  }
+});
+
+test('verify: a corrupted or lengthened archive file is named by its size and sha256', () => {
+  const corrupt = packed().mailbox;
+  const bytes = fs.readFileSync(archiveOf(corrupt));
+  bytes[Math.floor(bytes.length / 2)] ^= 1;
+  fs.writeFileSync(archiveOf(corrupt), bytes);
+  verifyFails(corrupt, ['archive: the archive file\'s sha256 differs']);
+  const longer = packed().mailbox;
+  fs.appendFileSync(archiveOf(longer), 'x');
+  verifyFails(longer, ['archive: the archive file\'s sha256 differs', 'archive: the archive file\'s size differs']);
+});
+
+test('verify: each field of a member, its path, and a missing or doubled member are compared on both sides', () => {
+  const both = text => [`archive: ${text}`, `original: ${text}`];
+  const member = (manifest, rel) => manifest.members.find(one => one.path === rel);
+  const cases = [
+    [m => { member(m, gate).type = 'fifo'; }, both(`"${gate}": type differs`)],
+    [m => { member(m, gate).size++; }, both(`"${gate}": size differs`)],
+    [m => { member(m, gate).mode ^= 0o001; }, both(`"${gate}": mode differs`)],
+    [m => { member(m, gate).sha256 = 'f'.repeat(64); }, both(`"${gate}": sha256 differs`)],
+    [m => { member(m, `${scratch}/link`).link = 'elsewhere'; }, both(`"${scratch}/link": link differs`)],
+    [m => { member(m, gate).path = 'S1/other'; }, [...both('"S1/other": is missing'), ...both(`"${gate}": is not in the manifest`)]],
+    [m => { m.members = m.members.filter(one => one.path !== gate); }, both(`"${gate}": is not in the manifest`)],
+    [m => { m.members.push({ ...member(m, gate) }); }, [`manifest: "${gate}": appears twice`]],
+  ];
+  for (const [tamper, expected] of cases) {
+    const { mailbox } = packed();
+    const manifest = readManifest(mailbox);
+    tamper(manifest);
+    writeManifest(mailbox, manifest);
+    verifyFails(mailbox, expected);
+  }
+});
+
+test('verify: a missing, altered or invented source commit association fails', () => {
+  const first = EXPORTS[1].manifest;
+  const json = EXPORTS[0].manifest;
+  const cases = [
+    [m => { m.source_commits.splice(1, 1); }, [`archive: source commits of "${first}" are not in the manifest`, `original: source commits of "${first}" are not in the manifest`]],
+    [m => { m.source_commits[1].commits = [commit('9')]; }, [`archive: source commits of "${first}" differ`, `original: source commits of "${first}" differ`]],
+    [m => { m.source_commits.splice(0, 1); }, [`original: source commits of "${json}" are not in the manifest`]],
+    [m => { m.source_commits.push({ manifest: 'checkouts/none.manifest.txt', commits: [commit('a')] }); },
+      ['original: source commits of "checkouts/none.manifest.txt" are listed, but there is no such export manifest']],
+  ];
+  for (const [tamper, expected] of cases) {
+    const { mailbox } = packed();
+    const manifest = readManifest(mailbox);
+    tamper(manifest);
+    writeManifest(mailbox, manifest);
+    verifyFails(mailbox, expected);
+  }
+});
+
+// The archive with other tar bytes, and a manifest that fits the new file: only reading the members can find the difference.
+function retar(mailbox, change) {
+  const tar = change(gunzipSync(fs.readFileSync(archiveOf(mailbox))));
+  const bytes = gzipSync(tar);
+  fs.writeFileSync(archiveOf(mailbox), bytes);
+  const manifest = readManifest(mailbox);
+  Object.assign(manifest.archive, { size: bytes.length, sha256: sha(bytes) });
+  writeManifest(mailbox, manifest);
+}
+// The offset of the header block of a member.
+function headerAt(tar, name) {
+  for (let at = 0; at < tar.length; at += 512) {
+    if (tar.toString('utf8', at, at + 100).replace(/\0.*$/s, '') === name) return at;
+  }
+  throw new Error(`no header ${name}`);
+}
+
+test('verify: the members of the archive are read and compared, whatever its size and sha256 say', () => {
+  const failsWith = (change, expected) => {
+    const { mailbox } = packed();
+    retar(mailbox, change);
+    verifyFails(mailbox, expected);
+  };
+  failsWith(tar => { tar[headerAt(tar, gate) + 512] ^= 1; return tar; }, [`archive: "${gate}": sha256 differs`]);
+  failsWith(tar => tar.subarray(0, headerAt(tar, gate) + 512), ['archive: cannot be read: the tar stream ends early']);
+  failsWith(tar => { tar[headerAt(tar, gate) + 140] ^= 1; return tar; }, ['archive: cannot be read: a header with a wrong checksum']);
+  failsWith(tar => { tar[tar.length - 1] = 1; return tar; }, ['archive: cannot be read: data after the end of the tar stream']);
+  failsWith(tar => {
+    const at = headerAt(tar, gate);
+    return Buffer.concat([tar.subarray(0, at), tar.subarray(at, at + 1024), tar.subarray(at)]);
+  }, [`archive: "${gate}": appears twice`]);
+  failsWith(tar => {
+    const at = headerAt(tar, gate);
+    return Buffer.concat([tar.subarray(0, at), tar.subarray(at + 1024)]);
+  }, [`archive: "${gate}": is missing`]);
+});
+
+test('verify: a missing or unusable archive or manifest is refused', () => {
+  const one = (change, message) => {
+    const { mailbox } = packed();
+    change(mailbox);
+    const result = expectStatus(run(['verify', '--mailbox', mailbox]), 1);
+    assert.match(result.stderr, message);
+  };
+  const edit = change => mailbox => { const manifest = readManifest(mailbox); change(manifest); writeManifest(mailbox, manifest); };
+  one(mailbox => fs.rmSync(manifestOf(mailbox)), /manifest: cannot be read/);
+  one(mailbox => fs.writeFileSync(manifestOf(mailbox), '{'), /manifest: cannot be read/);
+  one(mailbox => { fs.renameSync(manifestOf(mailbox), path.join(mailbox, '../m')); fs.symlinkSync(path.join(mailbox, '../m'), manifestOf(mailbox)); }, /manifest: cannot be read/);
+  one(mailbox => fs.rmSync(archiveOf(mailbox)), /archive: cannot be read/);
+  one(mailbox => { fs.renameSync(archiveOf(mailbox), path.join(mailbox, '../a')); fs.symlinkSync(path.join(mailbox, '../a'), archiveOf(mailbox)); }, /archive: cannot be read/);
+  one(edit(m => { m.format = 'acoder-mailbox-archive/2'; }), /manifest: does not have the expected shape/);
+  one(edit(m => { delete m.archive; }), /manifest: does not have the expected shape/);
+  one(edit(m => { m.members = {}; }), /manifest: does not have the expected shape/);
+  one(edit(m => { m.members[0] = null; }), /manifest: does not have the expected shape/);
+  one(edit(m => { delete m.source_commits; }), /manifest: does not have the expected shape/);
+  one(edit(m => { m.source_commits = [{ manifest: 'x' }]; }), /manifest: does not have the expected shape/);
+});
+
+test('pack: an open, unknown, empty or unreadable ledger vetoes with nothing written', () => {
+  const vetoed = (tickets, message) => {
+    const made = stub();
+    if (typeof tickets === 'string') write(made.mailbox, 'orchestrator/tickets.json', tickets);
+    else writeLedger(made.mailbox, tickets(made.mailbox));
+    packRefused(made, message);
+  };
+  const states = [['pending'], ['active'], ['awaiting_validation'], ['rework'], ['blocked'], ['on-hold'],
+    ['blocked', { superseded_by: '' }], ['pending', { superseded_by: 'demo-S1-B-BUILD-r9' }]];
+  for (const [state, over] of states) {
+    vetoed(mailbox => [ledgerEntry(mailbox, 'demo-S1-B-BUILD-r1', 'S1'), ledgerEntry(mailbox, 'demo-S2-B-BUILD-r2', 'S2', { state, ...over })],
+      new RegExp(`the ledger vetoes: open entries: "demo-S2-B-BUILD-r2" \\(${state}\\)`));
+  }
+  vetoed(() => [], /the ledger vetoes: the ledger has no entry/);
+  vetoed('{"tickets": [', /the ledger vetoes: the ledger cannot be read/);
+  for (const text of ['{"tickets": {}}', '{"entries": []}', '{"tickets": [{"tag": "a"}]}', '{"tickets": [{"state": "completed"}]}', '[]', 'null']) {
+    vetoed(text, /the ledger vetoes: the ledger does not have the documented shape/);
+  }
+});
+
+test('pack: completed, superseded and cancelled entries, and answered blocked and rework entries, do not veto', () => {
+  for (const [state, over] of [['completed'], ['superseded'], ['cancelled'], ['blocked', { superseded_by: 'b' }], ['rework', { superseded_by: 'b' }]]) {
+    const { mailbox } = stub();
+    writeLedger(mailbox, [ledgerEntry(mailbox, 'demo-S1-B-BUILD-r1', 'S1', { state, ...over })]);
+    expectStatus(run(packArgs(mailbox)), 0);
+  }
+});
+
+test('pack: --confirm must be the name of the mailbox folder', () => {
+  const made = stub();
+  const before = snapshot(made.parent);
+  assert.match(expectStatus(run(['pack', '--mailbox', made.mailbox]), 1).stderr, /pack needs --confirm "demo-v1"/);
+  assert.deepEqual(snapshot(made.parent), before);
+  for (const wrong of ['demo', 'demo-v1/', made.mailbox]) packRefused(made, /--confirm is not the name of the mailbox folder/, wrong);
+});
+
+test('pack: each path of the pack class that it cannot take is named, and nothing is written or changed', () => {
+  const one = (change, expected) => {
+    const made = stub();
+    change(made.mailbox);
+    const result = packRefused(made, /^mailbox: refused: pack cannot take these paths:\n/);
+    assert.deepEqual(named(result).sort(), [...expected].sort());
+  };
+  one(mailbox => fs.linkSync(path.join(mailbox, gate), path.join(mailbox, 'S1/twin')),
+    [`"${gate}": a file with more than one link`, '"S1/twin": a file with more than one link']);
+  one(mailbox => fs.linkSync(write(mailbox, '../sentinel', 'outside\n'), path.join(mailbox, 'S1/outside')),
+    ['"S1/outside": a file with more than one link']);
+  one(mailbox => fs.chmodSync(path.join(mailbox, gate), 0), [`"${gate}": a file that cannot be read`]);
+  one(mailbox => fs.chmodSync(write(mailbox, 'S1/locked/file', 'x'), 0o644) ?? fs.chmodSync(path.join(mailbox, 'S1/locked'), 0),
+    ['"S1/locked": a folder that cannot be read']);
+  one(mailbox => { fs.mkdirSync(path.join(mailbox, 'inputs/locked')); fs.chmodSync(path.join(mailbox, 'inputs/locked'), 0); },
+    ['"inputs/locked": a folder that cannot be read']);
+  one(mailbox => fs.symlinkSync(Buffer.from([0x61, 0xff]), path.join(mailbox, 'S1/bytes')),
+    ['"S1/bytes": a link target that the archive format cannot hold (not UTF-8)']);
+  one(mailbox => write(mailbox, 'S1/scratch-demo-S1-B-BUILD-r1/stub/orchestrator/tickets.json', '{}'),
+    [`"${scratch}/stub": holds a run of its own (orchestrator/tickets.json)`]);
+});
+
+test('plan names the paths that make pack refuse', () => {
+  const { mailbox } = stub();
+  fs.linkSync(path.join(mailbox, gate), path.join(mailbox, '../twin'));
+  const result = expectStatus(run(['--mailbox', mailbox]), 0);
+  hasLine(result.stdout, 'Pack would refuse these paths:');
+  hasLine(result.stdout, `  "${gate}": a file with more than one link`);
+});
+
+test('a socket, a device and an unknown type are refused; a name that is not UTF-8 is refused', async t => {
+  const { scanMailbox } = await load();
+  const made = stub();
+  const folder = path.join(made.mailbox, 'S1');
+  const listening = spawnSync(process.execPath, ['-e', 'require("node:net").createServer().listen("s", () => process.exit(0))'], { cwd: folder, timeout: 20000 });
+  if (listening.status === 0) {
+    assert.deepEqual(named(packRefused(made, /pack cannot take these paths/)), ['"S1/s": a socket cannot be packed']);
+    fs.rmSync(path.join(folder, 's'));
+  } else t.diagnostic('this host lets no test make a socket: the socket is shown through the stat function only');
+  const as = kind => file => {
+    const info = fs.lstatSync(file);
+    if (!file.endsWith('gate.log')) return info;
+    const is = name => () => name === kind;
+    return { isSymbolicLink: is('link'), isDirectory: is('dir'), isFile: is('file'), isFIFO: is('fifo'), isSocket: is('socket'),
+      isBlockDevice: is('block'), isCharacterDevice: is('character'), size: 0, mode: info.mode, mtimeMs: 0, nlink: 1 };
+  };
+  for (const [kind, type] of [['socket', 'socket'], ['block', 'device'], ['character', 'device'], ['door', 'unknown']]) {
+    assert.deepEqual(scanMailbox(made.mailbox, { stat: as(kind) }).problems, [{ path: gate, reason: `a ${type} cannot be packed` }]);
+  }
+  const list = dir => [...fs.readdirSync(dir, { encoding: 'buffer' }), ...(dir === folder ? [Buffer.from([0x62, 0xff])] : [])];
+  assert.deepEqual(scanMailbox(made.mailbox, { list }).problems,
+    [{ path: 'S1/b�', reason: 'a name that the archive format cannot hold (not UTF-8)' }]);
+});
+
+test('pack creates both files exclusively: what exists is preserved and a failed pack leaves nothing of its own', () => {
+  const folder = stub();
+  write(folder.mailbox, 'archive/older.txt', 'kept\n');
+  expectStatus(run(packArgs(folder.mailbox)), 0);
+  assert.equal(fs.readFileSync(path.join(folder.mailbox, 'archive/older.txt'), 'utf8'), 'kept\n');
+  packRefused(folder, /already exists; nothing is overwritten/);
+  for (const name of ['demo-v1.tar.gz', 'demo-v1.manifest.json']) {
+    const made = stub();
+    write(made.mailbox, `archive/${name}`, 'in the way\n');
+    packRefused(made, new RegExp(`${name.replaceAll('.', '\\.')}" already exists; nothing is overwritten`));
+  }
+});
+
+test('pack: an archive folder that cannot be written refuses, and its mode stays', () => {
+  const made = stub();
+  fs.mkdirSync(path.join(made.mailbox, 'archive'));
+  fs.chmodSync(path.join(made.mailbox, 'archive'), 0o500);
+  packRefused(made, /^mailbox: failed: /);
+});
+
+test('pack: a file that changes while it is packed, or before the verification, fails the pack and removes what it created', async () => {
+  const { pack } = await load();
+  const change = [
+    [{ member: entry => { if (entry.path === gate) fs.truncateSync(entry.file, 3); } }, /"S1\/gate\.log" changed while it was packed/],
+    [{ member: entry => { if (entry.path === gate) fs.appendFileSync(entry.file, 'more\n'); } }, /"S1\/gate\.log" changed while it was packed/],
+    [{ written: mailbox => write(mailbox, gate, 'gate log of stage onE\n') }, /verification failed:\n {2}original: "S1\/gate\.log": sha256 differs/],
+  ];
+  for (const [hooks, message] of change) {
+    for (const existing of [false, true]) {
+      const { mailbox } = stub();
+      if (existing) write(mailbox, 'archive/older.txt', 'kept\n');
+      await assert.rejects(pack(mailbox, { confirm: 'demo-v1', hooks }), message);
+      if (existing) assert.deepEqual(fs.readdirSync(path.join(mailbox, 'archive')), ['older.txt']);
+      else assert.ok(!fs.existsSync(path.join(mailbox, 'archive')));
+    }
+  }
+});
+
+test('the header of a member of 8 GiB or more carries its size in a pax record, and the reader takes it', async () => {
+  const { memberHeader, readTar } = await load();
+  const header = memberHeader({ path: 'big', type: 'file', size: 9_000_000_000, mode: 0o644, mtimeMs: 0, link: null });
+  assert.equal(header.toString('latin1', 156, 157), 'x');
+  assert.match(header.toString('latin1', 512, 1024), /^21 hdrcharset=BINARY\n19 size=9000000000\n/);
+  let size;
+  await assert.rejects(readTar((async function* () { yield header; })(), member => { size = member.size; }), /the tar stream ends early/);
+  assert.equal(size, 9_000_000_000);
 });
