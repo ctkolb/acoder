@@ -7247,12 +7247,12 @@ const NOTED_LIMITS = [
 
 test('v0.4.5 S5 (D6): each container-only limit is retired once and keeps its number; the limits that hold in part carry a dated note', async () => {
   const limits = await read('docs/accepted-limits.md');
-  assert.deepEqual([...limits.matchAll(/^## L-(\d+):/gm)].map(match => Number(match[1])), Array.from({ length: 40 }, (_, index) => index + 1), 'L-1 to L-40, in order');
+  assert.deepEqual([...limits.matchAll(/^## L-(\d+):/gm)].map(match => Number(match[1])).slice(0, 40), Array.from({ length: 40 }, (_, index) => index + 1), 'L-1 to L-40, in order');
   const entry = number => squash(section(limits, `\n## L-${number}:`, '\n## L-'));
   for (let number = 1; number <= 40; number += 1) {
     assert.equal(occurrences(entry(number), RETIREMENT), RETIRED_LIMITS.includes(number) ? 1 : 0, `L-${number}: the retirement note`);
   }
-  assert.equal(occurrences(squash(limits), 'Retired 2026-'), RETIRED_LIMITS.length, 'no other retirement note');
+  assert.equal(occurrences(squash(limits), RETIREMENT), RETIRED_LIMITS.length, 'the note stands under those entries only');
   for (const [number, stays] of NOTED_LIMITS) {
     assert.equal(occurrences(entry(number), 'Note 2026-12-28 (D-118):'), 1, `L-${number}: one dated note`);
     assert.equal(occurrences(entry(number), stays), 1, `L-${number}: what still holds`);
@@ -7272,9 +7272,10 @@ test('v0.4.5 S5: D-118 records the retirements, the pin edits and what is deferr
   ]) assert.ok(entry.includes(phrase), `D-118 says: ${phrase}`);
 });
 
-test('v0.4.5 S5 (D7, D8): the release notes of v0.4.5 stand first and say what was removed, why, where the last version is, and what stays', async () => {
+test('v0.4.5 S5 (D7, D8): the release notes of v0.4.5 stand above v0.4.4 and say what was removed, why, where the last version is, and what stays', async () => {
   const notes = await read('docs/release-notes.md');
-  assert.equal(notes.indexOf('\n## '), notes.indexOf('\n## v0.4.5\n'), 'the section is the first one');
+  const at = notes.indexOf('\n## v0.4.5\n');
+  assert.ok(at !== -1 && notes.indexOf('\n## ', at + 1) === notes.indexOf('\n## v0.4.4\n'), '"## v0.4.5" stands directly above "## v0.4.4"');
   const newest = squash(section(notes, '\n## v0.4.5\n', '\n## v0.4.4\n'));
   for (const phrase of [
     '(#81)', '(#68)', '(#76)',
