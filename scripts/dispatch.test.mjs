@@ -3383,3 +3383,112 @@ test('v0.4.5 S3-C3: an asked and a standing start of a claude reviewer accept on
     assert.deepEqual(settings.sandbox.filesystem.denyRead, forbid, basis);
   }
 });
+
+// ---- v0.4.5 S4 (#68, D9): one limit of 41 for every tag that comes in ----
+// A tag of exactly `length` characters in the run's form: the round number takes the padding.
+const tagOfLength = (length, letter = 'R', mode = 'CODE') => {
+  const head = `demo-S4-${letter}-${mode}-r1`;
+  return head + '0'.repeat(length - head.length);
+};
+const USAGE_EXIT = 2;
+const HELPER_SOURCES = ['dispatch.mjs', 'notify.mjs', 'usage-reading.mjs'];
+const helperSource = name => readFileSync(new URL(`../skills/acoder-orchestrator/scripts/${name}`, import.meta.url), 'utf8');
+
+test('v0.4.5 S4 (#68): the three helpers hold one input pattern of 41 characters; the pattern of 100 is the ledger reading of dispatch alone', () => {
+  for (const name of HELPER_SOURCES) assert.equal(helperSource(name).split('const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;').length - 1, 1, name);
+  for (const name of HELPER_SOURCES) assert.equal(helperSource(name).split('{1,100}').length - 1, name === 'dispatch.mjs' ? 1 : 0, `${name}: patterns of 100`);
+  const source = helperSource('dispatch.mjs');
+  assert.ok(source.includes('const LEDGER_TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;'), 'the ledger pattern has its own name');
+  assert.equal(source.split('LEDGER_TAG_CHARACTERS').length - 1, 2, 'its definition and one use');
+});
+
+test('v0.4.5 S4 (#68): offer takes a tag of 41 characters and refuses 42 as a usage error, for --tag and for each named tag', async t => {
+  for (const [role, letter, mode] of [['BUILDER', 'B', 'BUILD'], ['REVIEWER', 'R', 'CODE']]) {
+    const w = world(t, { role });
+    const accepted = await offerIn(w, { tag: tagOfLength(41, letter, mode) });
+    assert.deepEqual([accepted.code, accepted.stdout.split('\n')[0]], [0, 'dispatch: ask claude'], `${role}: 41`);
+    const before = snapshot(w.mailbox);
+    const calls = w.calls().length;
+    const refused = await offerIn(w, { tag: tagOfLength(42, letter, mode) });
+    assert.equal(refused.code, USAGE_EXIT, `${role}: 42`);
+    assert.deepEqual(snapshot(w.mailbox), before, `${role}: 42 changes nothing`);
+    assert.equal(w.calls().length, calls, `${role}: 42 runs nothing`);
+  }
+  const w = world(t, { role: 'REVIEWER' });
+  for (const flag of ['--fallback-of', '--follow-up-of', '--retry-of']) {
+    const accepted = await offerIn(w, { extra: [flag, tagOfLength(41)] });
+    assert.deepEqual([accepted.code, accepted.stdout.split('\n')[0]], [0, 'dispatch: ask claude'], `${flag}: 41`);
+    const before = snapshot(w.mailbox);
+    const calls = w.calls().length;
+    assert.equal((await offerIn(w, { extra: [flag, tagOfLength(42)] })).code, USAGE_EXIT, `${flag}: 42`);
+    assert.deepEqual(snapshot(w.mailbox), before, `${flag}: 42 changes nothing`);
+    assert.equal(w.calls().length, calls, `${flag}: 42 runs nothing`);
+  }
+});
+
+test('v0.4.5 S4 (#68): run starts a tag of 41 characters, asked and standing, and refuses 42 as a usage error', async t => {
+  for (const basis of ['asked', 'standing']) {
+    const tag = tagOfLength(41, 'B', 'BUILD');
+    const w = standingWorld(t, { tag });
+    assert.equal(tag.length, 41);
+    assert.equal((await inProcess(w, basis)).code, 0, `${basis}: 41`);
+    await w.ended();
+    const over = standingWorld(t, { tag: tagOfLength(42, 'B', 'BUILD') });
+    const before = snapshot(over.mailbox);
+    assert.equal((await inProcess(over, basis)).code, USAGE_EXIT, `${basis}: 42`);
+    assert.deepEqual(snapshot(over.mailbox), before, `${basis}: 42 changes nothing`);
+    assert.equal(over.calls().length, 0, `${basis}: 42 runs nothing`);
+  }
+});
+
+test('v0.4.5 S4 (#68): a header line that names a tag of 42 characters or more starts nothing, for an asked and a standing run, an asked retry over a standing header included', async t => {
+  for (const line of ['Fallback of:', 'Follow-up of:', 'Retry of:']) {
+    for (const length of [42, 100, 101]) {
+      const headerExtra = [`${line} ${tagOfLength(length)}`];
+      const label = `${line} ${length}`;
+      await refusedIn(world(t, { role: 'REVIEWER', headerExtra }), { basis: 'asked' }, 'ticket-header', `asked: ${label}`);
+      await refusedIn(standingWorld(t, { role: 'REVIEWER', headerExtra }), { basis: 'asked' }, 'ticket-header', `asked over a standing header: ${label}`);
+      await refusedIn(standingWorld(t, { role: 'REVIEWER', headerExtra }), {}, 'standing-refused: header-lines', `standing: ${label}`);
+    }
+    // 41 is a link: the standing run reads it and asks for the record of the named start, and the asked run starts.
+    const headerExtra = [`${line} ${tagOfLength(41)}`];
+    await refusedIn(standingWorld(t, { role: 'REVIEWER', headerExtra }), {}, 'standing-refused: original-not-standing', `standing: ${line} 41`);
+    const asked = standingWorld(t, { role: 'REVIEWER', headerExtra });
+    assert.equal((await inProcess(asked, 'asked')).code, 0, `asked: ${line} 41`);
+    await asked.ended();
+  }
+});
+
+test('v0.4.5 S4 (#68): an asked run over another malformed link, or on a builder ticket, starts as before', async t => {
+  const long = tagOfLength(42);
+  for (const [label, options] of [
+    ['another stage', { role: 'REVIEWER', headerExtra: [`Retry of: ${long.replace('-S4-', '-S5-')}`] }],
+    ['another project part', { role: 'REVIEWER', headerExtra: [`Retry of: other-${long}`] }],
+    ['two provider lines', { role: 'REVIEWER', headerExtra: [`Retry of: ${long}`, `Fallback of: ${long}`] }],
+    ['a builder ticket', { headerExtra: [`Retry of: ${long}`] }],
+  ]) {
+    const w = world(t, options);
+    assert.equal((await inProcess(w, 'asked')).code, 0, label);
+    await w.ended();
+  }
+});
+
+test('v0.4.5 S4 (#68): a saved blocked or rework entry of 42 or 100 characters still stops a standing start of its stage', async t => {
+  for (const role of ['BUILDER', 'REVIEWER']) {
+    for (const state of ['blocked', 'rework']) {
+      for (const length of [42, 100]) {
+        const label = `${role} ${state} ${length}`;
+        const w = standingWorld(t, { role });
+        const book = JSON.parse(readFileSync(w.ledger, 'utf8'));
+        book.tickets.push({ tag: tagOfLength(length, 'B', 'BUILD'), role: 'BUILDER', state, revision: 0, superseded_by: null });
+        writeFileSync(w.ledger, JSON.stringify(book, null, 1));
+        const before = snapshot(w.mailbox);
+        assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: ask claude', role, standing: 'standing: no stage-blocked\n' }), `offer: ${label}`);
+        assert.deepEqual(snapshot(w.mailbox), before, `offer: ${label} changes nothing`);
+        await refusedIn(w, {}, 'standing-refused: stage-blocked', `run: ${label}`);
+        assert.equal(w.runs().length, 0, `${label}: no process`);
+        assert.equal(existsSync(w.record), false, `${label}: no dispatch record`);
+      }
+    }
+  }
+});

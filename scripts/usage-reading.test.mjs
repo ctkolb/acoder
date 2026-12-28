@@ -176,6 +176,13 @@ test('tag follows the tag rule of the notify helper; a space, @, a path or prose
   single(withEntry(1, { tag: 7 }), '$.entries[1].tag');
 });
 
+test('v0.4.5 S4 (#68): a tag of 41 characters is taken and one of 42 is refused', () => {
+  const tagOfLength = length => { const head = 'demo-S7-B-BUILD-r1'; return head + '0'.repeat(length - head.length); };
+  assert.equal(tagOfLength(41).length, 41);
+  assert.deepEqual(problems(withEntry(1, { tag: tagOfLength(41) })), []);
+  single(withEntry(1, { tag: tagOfLength(42) }), '$.entries[1].tag', 'tag');
+});
+
 test('model follows the model-id rule: segments of [A-Za-z0-9._:-], no .. and no . segment, 1 to 64 characters', () => {
   for (const good of ['demo', 'vendor/demo-model:1.5', 'a/b/c', 'A.b_c-d:e']) assert.deepEqual(problems(withEntry(1, { model: good })), [], good);
   for (const bad of ['', 'a'.repeat(65), 'demo model', 'a@b', 'a..b', '..', './x', 'a/./b', '/a', 'a/', 'a//b', 'a\\b', 'a,b', 'a;b', 'a\nb']) single(withEntry(1, { model: bad }), '$.entries[1].model', 'model');
