@@ -203,6 +203,8 @@ When a stage meets the closure conditions the orchestrator writes the handoff, r
 
 At the end the orchestrator writes a wrap-up in plain language: for ROADMAP runs a decision review before you tag; for DIRECTED runs a run summary of what was asked, done, deferred and not examined.
 
+A closed run's mailbox stays on disk. From a checkout of this repository, `node scripts/mailbox.mjs --mailbox <absolute path>` shows its files and bytes by class and stage; `pack` with `--confirm <mailbox folder name>` writes one archive and a manifest into `<mailbox>/archive/` and verifies them against the originals, and refuses while a ticket is open; `verify` checks them again and prints the restore command; `list --parent <folder>` lists mailboxes. The helper removes nothing: you delete the originals by hand after `verify`. See [Mailbox helper](docs/ci.md#mailbox-helper).
+
 ## Troubleshooting
 
 - *Tag mismatch or "stop and report":* the pointer, the card and the ticket header must agree. Ask the orchestrator to reissue the ticket (a new `rN`).
