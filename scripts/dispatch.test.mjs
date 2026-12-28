@@ -3535,11 +3535,12 @@ test('v0.4.5 S4: a ticket header with `Dispatch: container` is refused container
   await refusedIn(world(t, { role: 'REVIEWER', dispatchLine: 'Dispatch: container', configDispatch: 'Dispatch: manual' }), { basis: 'asked' }, 'config-not-ask', 'manual configuration');
   await refusedIn(world(t, { role: 'REVIEWER', dispatchLine: 'Dispatch: container', configReviewerDispatch: 'Reviewer dispatch: container' }), { basis: 'asked' }, 'container-removed', 'both selectors');
   // Every other header without a `Dispatch: process` line is refused as before, and so is a builder ticket with the old line.
+  // A helper that lets one of these lines through throws; that is reported as a failed assertion, so that a mutation run can judge it.
+  const stillNoLine = (w, label) => assert.doesNotReject(refusedIn(w, { basis: 'asked' }, 'no-dispatch-line', label), label);
   for (const dispatchLine of [null, 'Dispatch: containers', 'Dispatch: container standing', 'Dispatch: Container', ' Dispatch: container']) {
-    await refusedIn(world(t, { role: 'REVIEWER', dispatchLine }), { basis: 'asked' }, 'no-dispatch-line', String(dispatchLine));
+    await stillNoLine(world(t, { role: 'REVIEWER', dispatchLine }), String(dispatchLine));
   }
-  // A helper that lets the builder's line through throws here; that is reported as a failed assertion, so that a mutation run can judge it.
-  await assert.doesNotReject(refusedIn(world(t, { dispatchLine: 'Dispatch: container' }), { basis: 'asked' }, 'no-dispatch-line', 'a builder ticket'), 'a builder ticket');
+  await stillNoLine(world(t, { dispatchLine: 'Dispatch: container' }), 'a builder ticket');
 });
 
 test('v0.4.5 S4: `manual`, no line and `Container limits: none` give no extra line, and `Container limits:` with values is not read by the helper', async t => {
