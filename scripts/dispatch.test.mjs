@@ -3538,7 +3538,8 @@ test('v0.4.5 S4: a ticket header with `Dispatch: container` is refused container
   for (const dispatchLine of [null, 'Dispatch: containers', 'Dispatch: container standing', 'Dispatch: Container', ' Dispatch: container']) {
     await refusedIn(world(t, { role: 'REVIEWER', dispatchLine }), { basis: 'asked' }, 'no-dispatch-line', String(dispatchLine));
   }
-  await refusedIn(world(t, { dispatchLine: 'Dispatch: container' }), { basis: 'asked' }, 'no-dispatch-line', 'a builder ticket');
+  // A helper that lets the builder's line through throws here; that is reported as a failed assertion, so that a mutation run can judge it.
+  await assert.doesNotReject(refusedIn(world(t, { dispatchLine: 'Dispatch: container' }), { basis: 'asked' }, 'no-dispatch-line', 'a builder ticket'), 'a builder ticket');
 });
 
 test('v0.4.5 S4: `manual`, no line and `Container limits: none` give no extra line, and `Container limits:` with values is not read by the helper', async t => {
