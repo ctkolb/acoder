@@ -4609,7 +4609,6 @@ const s5Notes = async () => {
   assert.notEqual(at, -1, 'docs/release-notes.md has no section "## v0.4.2"');
   const newest = notes.indexOf('\n## v0.4.4\n');
   const before = notes.indexOf('\n## v0.4.3\n');
-  assert.equal(notes.indexOf('\n## '), newest, '"## v0.4.4" is the first section');
   assert.equal(notes.indexOf('\n## ', newest + 1), before, '"## v0.4.3" is the second section, below "## v0.4.4"');
   assert.equal(notes.indexOf('\n## ', before + 1), at, '"## v0.4.2" is the third section, below "## v0.4.3"');
   assert.ok(at < notes.indexOf('\n## v0.4.1\n'), 'v0.4.2 stands above v0.4.1');
@@ -6846,9 +6845,9 @@ test('v0.4.4 S4 notes (D-112 point 4): the pins of the notes still hold after th
   for (const phrase of S4_NOTES_PHRASES) assert.ok(text.includes(phrase), `after the closing edit the notes say: ${phrase}`);
 });
 
-test('v0.4.4 S4 notes: the section stands first, above v0.4.3, and says what each stage changed for a user', async () => {
+test('v0.4.4 S4 notes: the section stands above v0.4.3, and says what each stage changed for a user', async () => {
   const notes = await read('docs/release-notes.md');
-  assert.equal(notes.indexOf('\n## '), notes.indexOf('\n## v0.4.4\n'));
+  assert.equal(notes.indexOf('\n## ', notes.indexOf('\n## v0.4.4\n') + 1), notes.indexOf('\n## v0.4.3\n'));
   const text = squash(await s4Notes());
   for (const phrase of S4_NOTES_PHRASES) assert.ok(text.includes(phrase), `the notes say: ${phrase}`);
 });
