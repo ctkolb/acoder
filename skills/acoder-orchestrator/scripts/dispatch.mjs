@@ -37,7 +37,7 @@ export const NOT_ENFORCED = Object.freeze({
   claude: 'reads of anything not listed; MCP tools and hooks; the effort is not read back; CLAUDE.md of the working directory and its parent loads',
   codex: 'reads of anything not listed; -s is never passed; the permission-profile feature is Beta; a repository under the system temp folder stays writable (the temporary folders of :workspace)',
 });
-export const OFFER_REASONS = Object.freeze(['no-line', 'declined-line', 'role-manual', 'reviewer-container', 'model-not-eligible', 'codex-builder',
+export const OFFER_REASONS = Object.freeze(['no-line', 'declined-line', 'role-manual', 'container-removed', 'model-not-eligible', 'codex-builder',
   'tool-not-found', 'version-differs', 'effort-word', 'config-unreadable']);
 
 const ROLES = ['BUILDER', 'REVIEWER'];
@@ -537,14 +537,14 @@ export async function offer(argv, env, options = {}) {
   const manual = reason => {
     const answer = say(`dispatch: manual ${reason}`);
     const listed = standing.reason === undefined && standing.grants[values.role].length > 0
-      && (['no-line', 'role-manual', 'reviewer-container'].includes(reason) || reason.startsWith('declined-line:'));
+      && (['no-line', 'role-manual', 'container-removed'].includes(reason) || reason.startsWith('declined-line:'));
     return listed ? { ...answer, stdout: `${answer.stdout}dispatch: note Dispatch standing: no effect for ${values.role} (${reason})\n` } : answer;
   };
   const parsed = parseDispatchLine(lines);
   if (parsed.reason !== undefined) return manual(`declined-line:${parsed.reason}`);
   if (!lines.some(line => line.startsWith('Dispatch:'))) return manual('no-line');
   if (parsed.settings[values.role] !== 'ask') return manual('role-manual');
-  if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');
+  if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('container-removed');
   const mapping = resolveModel(values.model, models.models);
   if (mapping === null) return manual(modelRefusal(values.model, models));
   const { tool } = mapping;
@@ -707,12 +707,14 @@ export async function run(argv, env, options = {}) {
   // The PROJECT block must give this role `ask` (DoD 5, C4.1; a declined line counts as manual), and a container reviewer is never run as a process (F23).
   const configured = parseDispatchLine(configLines);
   if (configured.reason !== undefined || configured.settings[role] !== 'ask') return refuse('config-not-ask');
-  if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');
+  if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('container-removed');
 
   // The `Dispatch: process <tool>` line of the header block (step 5, R-1); with `--basis standing` it must be the standing form (R-2); `--basis asked`
   // takes either form (R-5).
   const header = headerOf(ticketLines);
   const dispatchLines = header.filter(line => line.startsWith('Dispatch:'));
+  // A reviewer ticket written for the container path, which was removed in v0.4.5, keeps a refusal of its own, so that its removal can be said.
+  if (role === 'REVIEWER' && dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');
   const line = dispatchLines.length === 1 ? dispatchLines[0].replace(/ +$/, '').match(/^Dispatch: process (claude|codex)( standing)?$/) : null;
   if (line === null) return refuse('no-dispatch-line');
   if (standingBasis && line[2] === undefined) return refuse('basis-mismatch');

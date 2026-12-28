@@ -2455,8 +2455,8 @@
   {
     "name": "m-offer-container-ignored",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
-    "anchor": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');",
-    "replacement": "if (false) return manual('reviewer-container');",
+    "anchor": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('container-removed');",
+    "replacement": "if (false) return manual('container-removed');",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
@@ -2588,12 +2588,12 @@
     "name": "m-container-line-accepted",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
     "anchor": "if (line === null) return refuse('no-dispatch-line');",
-    "replacement": "if (line === null && !dispatchLines.some(entry => entry.startsWith('Dispatch: container'))) return refuse('no-dispatch-line');",
+    "replacement": "if (line === null && !dispatchLines.some(entry => entry === 'Dispatch: process gemini')) return refuse('no-dispatch-line');",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "a Dispatch: container line accepted"
+    "why": "a header line with a tool outside the closed set accepted"
   },
   {
     "name": "m-config-mismatch-allowed",
@@ -3192,8 +3192,8 @@
   {
     "name": "m-reviewer-container-allowed",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
-    "anchor": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');",
-    "replacement": "if (false) return refuse('reviewer-container');",
+    "anchor": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('container-removed');",
+    "replacement": "if (false) return refuse('container-removed');",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
@@ -4156,5 +4156,60 @@
     ],
     "expect": "KILLED",
     "why": "#68: a saved entry of 42 characters no longer stops a standing start"
+  },
+  {
+    "name": "s45-container-header-check-removed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');",
+    "replacement": "if (false) return refuse('container-removed');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: a ticket with the old header line is refused no-dispatch-line, so its removal cannot be said"
+  },
+  {
+    "name": "s45-container-header-builder-too",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');",
+    "replacement": "if (dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: a builder ticket is affected by a selector"
+  },
+  {
+    "name": "s45-container-id-back-in-run",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('container-removed');",
+    "replacement": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: the id of v0.4.4 back at run"
+  },
+  {
+    "name": "s45-container-id-back-in-offer",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('container-removed');",
+    "replacement": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: the id of v0.4.4 back in offer"
+  },
+  {
+    "name": "s45-container-id-note-back",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "['no-line', 'role-manual', 'container-removed'].includes(reason)",
+    "replacement": "['no-line', 'role-manual', 'reviewer-container'].includes(reason)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: the standing note is lost for the new id"
   }
 ]
