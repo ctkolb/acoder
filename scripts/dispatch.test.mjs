@@ -279,7 +279,7 @@ test('2: the closed tables: models by name, the two tool versions, the removed v
   for (const text of Object.values(NOT_ENFORCED)) assert.ok(typeof text === 'string' && text.includes('reads of anything not listed') && !text.includes('\n'));
   assert.ok(NOT_ENFORCED.claude.includes('MCP tools and hooks') && NOT_ENFORCED.claude.includes('effort is not read back'));
   assert.ok(NOT_ENFORCED.codex.includes('-s is never passed') && NOT_ENFORCED.codex.includes('Beta'));
-  assert.deepEqual(OFFER_REASONS, ['no-line', 'declined-line', 'role-manual', 'reviewer-container', 'model-not-eligible', 'codex-builder', 'tool-not-found',
+  assert.deepEqual(OFFER_REASONS, ['no-line', 'declined-line', 'role-manual', 'container-removed', 'model-not-eligible', 'codex-builder', 'tool-not-found',
     'version-differs', 'effort-word', 'config-unreadable']);
 });
 
@@ -321,7 +321,7 @@ test('2: offer: the model table, the effort word, a missing tool, a different ve
   assert.equal((await world(t, { tool: 'codex', role: 'REVIEWER' }).offer('REVIEWER', { STUB_VERSION: 'codex-cli 0.170.0' })).stdout,
     'dispatch: manual version-differs: found "codex-cli 0.170.0"; add the PROJECT line "Dispatch tools: codex 0.170.0"\n');
   const c = world(t, { configReviewerDispatch: 'Reviewer dispatch: container (Container launcher: x; endpoint; provider)', role: 'REVIEWER', tool: 'codex' });
-  assert.equal((await c.offer('REVIEWER')).stdout, 'dispatch: manual reviewer-container\n');
+  assert.equal((await c.offer('REVIEWER')).stdout, 'dispatch: manual container-removed\n');
   assert.equal((await c.offer('BUILDER', {}, 'Claude Sonnet 5.5')).stdout, ASK('claude'), 'a builder is still offered');
   const gone = world(t);
   rmSync(gone.config);
@@ -1089,7 +1089,7 @@ test('r29 F1: run starts nothing when the configuration is manual, has no line, 
   for (const [options, reason] of [[{ configDispatch: 'Dispatch: manual' }, 'config-not-ask'], [{ configDispatch: 'Dispatch: none' }, 'config-not-ask'], [{ configDispatch: 'Notify: off' }, 'config-not-ask'],
     [{ configDispatch: 'Dispatch: standing' }, 'config-not-ask'], [{ configDispatch: 'Dispatch: ask; BUILDER: manual' }, 'config-not-ask'],
     [{ role: 'REVIEWER', configDispatch: 'Dispatch: ask; REVIEWER: manual' }, 'config-not-ask'],
-    [{ role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container' }, 'reviewer-container']]) {
+    [{ role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container' }, 'container-removed']]) {
     const w = world(t, options);
     const before = snapshot(w.mailbox);
     const result = await w.run();
@@ -1476,9 +1476,9 @@ test('r32 R2: a reviewer ticket is refused when any Reviewer dispatch line says 
   for (const lines of ['Reviewer dispatch: container\nReviewer dispatch: container', 'Reviewer dispatch: manual\nReviewer dispatch: container', 'Reviewer dispatch: container\nReviewer dispatch: manual']) {
     const w = world(t, { role: 'REVIEWER', configReviewerDispatch: lines });
     const result = await w.run();
-    assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: reviewer-container\n'], JSON.stringify(lines));
+    assert.deepEqual([result.code, result.stdout], [3, 'dispatch: refused: container-removed\n'], JSON.stringify(lines));
     assert.equal(w.runs().length, 0);
-    assert.equal((await w.offer('REVIEWER')).stdout, 'dispatch: manual reviewer-container\n', `${JSON.stringify(lines)}: offer says the same`);
+    assert.equal((await w.offer('REVIEWER')).stdout, 'dispatch: manual container-removed\n', `${JSON.stringify(lines)}: offer says the same`);
   }
   for (const lines of ['Reviewer dispatch: manual', '  Reviewer dispatch: container', 'Reviewer dispatch: Container', 'Reviewer dispatch: manual\nReviewer dispatch: manual']) {
     const w = world(t, { role: 'REVIEWER', configReviewerDispatch: lines });
@@ -2462,7 +2462,7 @@ test('20 G-4: offer: every row of the combination table, for BUILDER and REVIEWE
     }
   }
   const container = world(t, { role: 'REVIEWER', configExtra: [STANDING], configReviewerDispatch: 'Reviewer dispatch: container' });
-  assert.equal((await offerIn(container)).stdout, 'dispatch: manual reviewer-container\ndispatch: note Dispatch standing: no effect for REVIEWER (reviewer-container)\n');
+  assert.equal((await offerIn(container)).stdout, 'dispatch: manual container-removed\ndispatch: note Dispatch standing: no effect for REVIEWER (container-removed)\n');
   assert.equal((await offerIn(world(t, { configExtra: [STANDING] }), { model: 'GPT-6.2 Sol' })).stdout, 'dispatch: manual codex-builder\n', 'a codex builder stays manual');
 });
 
@@ -2723,7 +2723,7 @@ test('20 R-3: the order of the standing reasons', async t => {
   const offerAnswer = async (options, flags = {}, offerOptions = {}) => (await offerIn(world(t, { configExtra: [STANDING], ...options }), flags, offerOptions)).stdout;
   assert.equal(await offerAnswer({ configDispatch: 'Dispatch: ask; BUILDER: manual' }), 'dispatch: manual role-manual\ndispatch: note Dispatch standing: no effect for BUILDER (role-manual)\n');
   assert.equal(await offerAnswer({ role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container' }),
-    'dispatch: manual reviewer-container\ndispatch: note Dispatch standing: no effect for REVIEWER (reviewer-container)\n');
+    'dispatch: manual container-removed\ndispatch: note Dispatch standing: no effect for REVIEWER (container-removed)\n');
   assert.equal(await offerAnswer({ configExtra: ['Dispatch standing: REVIEWER LOW'] }, { tier: 'HIGH' }), answerText({ first: 'dispatch: ask claude', standing: 'standing: no role-not-listed\n' }), 'S3 before S5');
   const linked = world(t, { configExtra: ['Dispatch standing: BUILDER LOW'] });
   renameSync(linked.orchestrator, `${linked.orchestrator}-real`);
@@ -2734,10 +2734,10 @@ test('20 R-3: the order of the standing reasons', async t => {
     answerText({ first: 'dispatch: ask claude', role: 'REVIEWER', standing: 'standing: no control-in-repository\n' }), 'S13 before S15');
 });
 
-test('20 G-4 and step 7: a standing run is refused config-not-ask when Dispatch gives the role manual, and reviewer-container for a container reviewer, before any standing reason; a ledger entry at revision 1, a ledger with two entries of the tag (the first pending), and a pending entry of the other role, is not-pending for both bases', async t => {
+test('20 G-4 and step 7: a standing run is refused config-not-ask when Dispatch gives the role manual, and container-removed for a container reviewer, before any standing reason; a ledger entry at revision 1, a ledger with two entries of the tag (the first pending), and a pending entry of the other role, is not-pending for both bases', async t => {
   await refusedIn(standingWorld(t, { configDispatch: 'Dispatch: manual' }), {}, 'config-not-ask', 'manual');
   await refusedIn(standingWorld(t, { configDispatch: 'Dispatch: manual', configExtra: ['Dispatch standing: BUILDER HIGH'], tier: 'HIGH' }), {}, 'config-not-ask', 'manual, with a declined line');
-  await refusedIn(standingWorld(t, { role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container', tier: 'HIGH' }), {}, 'reviewer-container', 'container');
+  await refusedIn(standingWorld(t, { role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container', tier: 'HIGH' }), {}, 'container-removed', 'container');
   const ledgers = [
     ['revision 1', w => { const book = JSON.parse(readFileSync(w.ledger, 'utf8')); book.tickets[0].revision = 1; writeFileSync(w.ledger, JSON.stringify(book)); }],
     ['two entries of the tag', w => { const book = JSON.parse(readFileSync(w.ledger, 'utf8')); book.tickets.push({ ...book.tickets[0], state: 'superseded' }); writeFileSync(w.ledger, JSON.stringify(book)); }],
@@ -3490,5 +3490,58 @@ test('v0.4.5 S4 (#68): a saved blocked or rework entry of 42 or 100 characters s
         assert.equal(existsSync(w.record), false, `${label}: no dispatch record`);
       }
     }
+  }
+});
+
+// ---- v0.4.5 S4 (D1, D2): a saved setting or a ticket of the removed container path is refused, as v0.4.4 refused it ----
+// The closed table of the sheet: each cell, with the mailbox bytes before and after.
+test('v0.4.5 S4: `Reviewer dispatch: container` with `ask`: offer says manual container-removed, with the standing note, and run refuses a reviewer', async t => {
+  const w = world(t, { role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container', configExtra: [STANDING] });
+  const before = snapshot(w.mailbox);
+  assert.equal((await offerIn(w)).stdout, 'dispatch: manual container-removed\ndispatch: note Dispatch standing: no effect for REVIEWER (container-removed)\n');
+  assert.deepEqual(snapshot(w.mailbox), before, 'offer changes nothing');
+  await refusedIn(w, { basis: 'asked' }, 'container-removed', 'run');
+});
+
+test('v0.4.5 S4: `Reviewer dispatch: container` without `ask` answers as v0.4.4: the offer reason of the Dispatch line, and config-not-ask at run', async t => {
+  for (const [configDispatch, reason] of [['Notify: off', 'no-line'], ['Dispatch: manual', 'role-manual'], ['Dispatch: yes', 'declined-line:unknown-base']]) {
+    const w = world(t, { role: 'REVIEWER', configReviewerDispatch: 'Reviewer dispatch: container', configDispatch });
+    const before = snapshot(w.mailbox);
+    assert.equal((await offerIn(w)).stdout, `dispatch: manual ${reason}\n`, configDispatch);
+    assert.deepEqual(snapshot(w.mailbox), before, `offer changes nothing: ${configDispatch}`);
+    await refusedIn(w, { basis: 'asked' }, 'config-not-ask', configDispatch);
+  }
+});
+
+test('v0.4.5 S4: a ticket header with `Dispatch: container` is refused container-removed for a reviewer, after the configuration checks', async t => {
+  for (const dispatchLine of ['Dispatch: container', 'Dispatch: container  ']) {
+    for (const basis of ['asked', 'standing']) {
+      await refusedIn(standingWorld(t, { role: 'REVIEWER', dispatchLine }), { basis }, 'container-removed', `${basis}: ${JSON.stringify(dispatchLine)}`);
+    }
+  }
+  await refusedIn(world(t, { role: 'REVIEWER', dispatchLine: 'Dispatch: container', headerExtra: ['Dispatch: process claude'] }), { basis: 'asked' }, 'container-removed', 'with a process line too');
+  // The configuration comes first, as before.
+  await refusedIn(world(t, { role: 'REVIEWER', dispatchLine: 'Dispatch: container', configDispatch: 'Dispatch: manual' }), { basis: 'asked' }, 'config-not-ask', 'manual configuration');
+  await refusedIn(world(t, { role: 'REVIEWER', dispatchLine: 'Dispatch: container', configReviewerDispatch: 'Reviewer dispatch: container' }), { basis: 'asked' }, 'container-removed', 'both selectors');
+  // Every other header without a `Dispatch: process` line is refused as before, and so is a builder ticket with the old line.
+  for (const dispatchLine of [null, 'Dispatch: containers', 'Dispatch: container standing', 'Dispatch: Container', ' Dispatch: container']) {
+    await refusedIn(world(t, { role: 'REVIEWER', dispatchLine }), { basis: 'asked' }, 'no-dispatch-line', String(dispatchLine));
+  }
+  await refusedIn(world(t, { dispatchLine: 'Dispatch: container' }), { basis: 'asked' }, 'no-dispatch-line', 'a builder ticket');
+});
+
+test('v0.4.5 S4: `manual`, no line and `Container limits: none` give no extra line, and `Container limits:` with values is not read by the helper', async t => {
+  for (const [label, options] of [
+    ['manual', { configReviewerDispatch: 'Reviewer dispatch: manual' }],
+    ['no line', { configReviewerDispatch: 'Notify: off' }],
+    ['limits none', { configExtra: ['Container limits: none'] }],
+    ['limits with values', { configExtra: ['Container limits: 30 minutes, 150 calls, 20000000 tokens'] }],
+  ]) {
+    const w = world(t, { role: 'REVIEWER', ...options });
+    const before = snapshot(w.mailbox);
+    assert.equal((await offerIn(w)).stdout, answerText({ first: 'dispatch: ask claude', role: 'REVIEWER' }), `offer: ${label}`);
+    assert.deepEqual(snapshot(w.mailbox), before, `offer changes nothing: ${label}`);
+    assert.equal((await inProcess(w, 'asked')).code, 0, `run: ${label}`);
+    await w.ended();
   }
 });
