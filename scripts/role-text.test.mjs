@@ -385,8 +385,8 @@ const PINS = [
     '                                             spaces are allowed around `;` and after `:`',
     'A line in any other form (for example `standing`, `yes`, `always`, `auto`, `ask; ORCHESTRATOR: ask`, a repeated or',
     'lower-case role) is declined: it counts as manual and you say "Dispatch line not used: <reason>" once. A `Dispatch:`',
-    'line is read only when it begins at the first column with exactly `Dispatch:`. With `Reviewer dispatch: container` a',
-    'reviewer ticket is never offered for process dispatch.',
+    'line is read only when it begins at the first column with exactly `Dispatch:`. With a saved `Reviewer dispatch:',
+    'container` (removed in v0.4.5) a reviewer ticket is never offered for process dispatch (`container-removed`).',
     'The PROJECT block may add to the helper\'s closed tables with two more lines. Each is read only when it begins at the',
     'first column with exactly `Dispatch tools:` or `Dispatch models:` and lies above the first `CURRENT STATE` line of the',
     'saved file; no line, or the value `none`, adds nothing; spaces are allowed around `;` and after the colon.',
@@ -462,8 +462,9 @@ const PINS = [
     '   `report-<tag>.json` from that folder to the ticket\'s report paths, by exclusive create, before it checks the end marker.',
     '   The helper refuses (one line, nothing started, the ticket stays pending, except `could-not-start-supervisor`, which',
     '   leaves an ended record (step 6)) when the ticket has no `Dispatch: process`',
-    '   line, the PROJECT block does not give its role `ask` (`config-not-ask`) or gives a reviewer `Reviewer dispatch:',
-    '   container` (`reviewer-container`), its ledger entry is not pending, is not at revision 0 or stands twice, a record exists, a claude process finds a report',
+    '   line, the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer',
+    '   `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container`',
+    '   (`container-removed`), its ledger entry is not pending, is not at revision 0 or stands twice, a record exists, a claude process finds a report',
     '   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version is neither recorded',
     '   nor named by the `Dispatch tools:` line (`version-differs`), its model is neither built in nor named by the',
     '   `Dispatch models:` line (`model-not-eligible`), a `--forbid` path is not allowed, the tag of the pointer differs from',
@@ -660,8 +661,8 @@ const PINS = [
     '    through the `Dispatch standing:` line below. A line such as',
     '    `standing`, `yes`, `always`, `auto`, `ask; ORCHESTRATOR: ask`, a repeated role or a',
     '    lower-case role is declined: it counts as manual, and the orchestrator says',
-    '    "Dispatch line not used: <reason>" once. With `Reviewer dispatch: container` a',
-    '    reviewer ticket is never offered for process dispatch. A process is offered only',
+    '    "Dispatch line not used: <reason>" once. With a saved `Reviewer dispatch: container`',
+    '    (removed in v0.4.5) a reviewer ticket is never offered for process dispatch (`container-removed`). A process is offered only',
     '    for the model `Claude Sonnet 5.5` (run with `claude` `2.1.325 (Claude Code)`) and,',
     '    for a reviewer only, `GPT-6.2 Sol` (run with `codex-cli 0.169.0`); any other model',
     '    name, a tool that is not installed or a different tool version is manual, unless the `Dispatch models:` or',
@@ -849,7 +850,7 @@ test('D-62, D-63: step 2 says in one sentence when a claude reviewer is refused 
 
 test('r29 F1 and F5: step 4 names the new refusals: the role not given ask, a container reviewer, a report that already exists', async () => {
   const text = await processText();
-  assert.ok(text.includes('the PROJECT block does not give its role `ask` (`config-not-ask`) or gives a reviewer `Reviewer dispatch: container` (`reviewer-container`)'));
+  assert.ok(text.includes('the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container` (`container-removed`)'));
   assert.ok(text.includes('a claude process finds a report file of the ticket already in the stage folder (`report-exists`)'));
 });
 
@@ -2362,8 +2363,8 @@ const N0 = [
     "                                             spaces are allowed around `;` and after `:`",
     "A line in any other form (for example `standing`, `yes`, `always`, `auto`, `ask; ORCHESTRATOR: ask`, a repeated or",
     "lower-case role) is declined: it counts as manual and you say \"Dispatch line not used: <reason>\" once. A `Dispatch:`",
-    "line is read only when it begins at the first column with exactly `Dispatch:`. With `Reviewer dispatch: container` a",
-    "reviewer ticket is never offered for process dispatch.",
+    "line is read only when it begins at the first column with exactly `Dispatch:`. With a saved `Reviewer dispatch:",
+    "container` (removed in v0.4.5) a reviewer ticket is never offered for process dispatch (`container-removed`).",
     "The PROJECT block may add to the helper's closed tables with two more lines. Each is read only when it begins at the",
     "first column with exactly `Dispatch tools:` or `Dispatch models:` and lies above the first `CURRENT STATE` line of the",
     "saved file; no line, or the value `none`, adds nothing; spaces are allowed around `;` and after the colon.",
@@ -2439,8 +2440,9 @@ const N0 = [
     "   `report-<tag>.json` from that folder to the ticket's report paths, by exclusive create, before it checks the end marker.",
     "   The helper refuses (one line, nothing started, the ticket stays pending, except `could-not-start-supervisor`, which",
     "   leaves an ended record (step 6)) when the ticket has no `Dispatch: process`",
-    "   line, the PROJECT block does not give its role `ask` (`config-not-ask`) or gives a reviewer `Reviewer dispatch:",
-    "   container` (`reviewer-container`), its ledger entry is not pending, is not at revision 0 or stands twice, a record exists, a claude process finds a report",
+    "   line, the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer",
+    "   `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container`",
+    "   (`container-removed`), its ledger entry is not pending, is not at revision 0 or stands twice, a record exists, a claude process finds a report",
     "   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version is neither recorded",
     "   nor named by the `Dispatch tools:` line (`version-differs`), its model is neither built in nor named by the",
     "   `Dispatch models:` line (`model-not-eligible`), a `--forbid` path is not allowed, the tag of the pointer differs from",
@@ -7020,21 +7022,24 @@ test('v0.4.5 S3 (Q3): an old reviewer ticket gets its notice in the first reply 
   assert.ok(notice.includes('the session-record read stays your first action.'), 'the notice does not move the record read');
 });
 
-// Table C in its S3 state: the only places where a word of the removed path may stand. Each is an exact literal that occurs once in its file.
+const CL6 = 'With a saved `Reviewer dispatch: container` (removed in v0.4.5) a reviewer ticket is never offered for process dispatch (`container-removed`).';
+const CL7 = 'or still gives a reviewer `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container` (`container-removed`)';
+
+// Table C in its final state (S4): the only places where a word of the removed path may stand. Each is an exact literal that occurs once in its file.
 const TABLE_C = [
   ['CL-1', ROLE_TEXT.ORCHESTRATOR, squash(N3)],
   ['CL-2', ROLE_TEXT.REVIEWER, squash(N4)],
   ['CL-3', PROJECT, squash(N6)],
   ['CL-4', PROJECT, squash(N7)],
   ['CL-5', ROLE_TEXT.ORCHESTRATOR, 'run record, run log, launch file'],
-  ['CL-6 role', ROLE_TEXT.ORCHESTRATOR, 'With `Reviewer dispatch: container` a reviewer ticket is never offered for process dispatch.'],
-  ['CL-6 project', PROJECT, 'With `Reviewer dispatch: container` a reviewer ticket is never offered for process dispatch.'],
-  ['CL-7', ROLE_TEXT.ORCHESTRATOR, 'or gives a reviewer `Reviewer dispatch: container` (`reviewer-container`)'],
+  ['CL-6 role', ROLE_TEXT.ORCHESTRATOR, CL6],
+  ['CL-6 project', PROJECT, CL6],
+  ['CL-7', ROLE_TEXT.ORCHESTRATOR, CL7],
   ['CL-8 role', ROLE_TEXT.ORCHESTRATOR, 'or because of `Reviewer dispatch: container`'],
   ['CL-8 project', PROJECT, 'or a reviewer under `Reviewer dispatch: container`'],
 ];
 
-test('v0.4.5 S3: each transitional literal of table C is exact and occurs once in its file', async () => {
+test('v0.4.5 S4: each literal of table C is exact and occurs once in its file', async () => {
   for (const [id, file, literal] of TABLE_C) assert.equal(occurrences(squash(await read(file)), literal.trim()), 1, `${id}: ${literal.slice(0, 60)}`);
 });
 
@@ -7155,4 +7160,34 @@ test('v0.4.5 S3: both templates keep `Reviewer models: ... | none` and drop the 
     assert.doesNotMatch(template, /^(Reviewer dispatch|Container limits):/m, `template ${name}: no line of the removed path`);
   }
   assert.equal(occurrences(project, '\n  Follow-up reviewer: optional, `<model> <effort>` (the grammar of one `Reviewer models:` entry). It names the model\n'), 1);
+});
+
+// S4: the two sentences of #68 and the final compatibility sentences, exact and once each.
+const N11 = 'A tag has at most 41 characters; the helpers refuse a longer one.';
+const N12 = 'A ticket tag has at most 41 characters; the dispatch, notify and usage-reading helpers refuse a longer one.';
+
+test('v0.4.5 S4: N11 follows the example tag, N12 ends the `Dispatch:` entry, and CL-6 to CL-8 stand in their final state', async () => {
+  const orchestrator = squash(await read(ROLE_TEXT.ORCHESTRATOR));
+  const project = squash(await read(PROJECT));
+  assert.equal(occurrences(orchestrator, `demo-S1-B-BUILD-r1. ${N11} N is ONE run-wide counter`), 1, 'N11');
+  assert.equal(occurrences(project, `the orchestrator sends its event when the process ends. ${N12} Dispatch standing: optional,`), 1, 'N12');
+  for (const [name, text, literal] of [['CL-6 role', orchestrator, CL6], ['CL-6 project', project, CL6], ['CL-7', orchestrator, CL7]]) {
+    assert.equal(occurrences(text, literal), 1, name);
+  }
+  assert.equal(occurrences(orchestrator, 'used, or `manual`) or because of `Reviewer dispatch: container`, the answer has one more line'), 1, 'CL-8 role, byte for byte');
+  assert.equal(occurrences(project, 'When the line lists a role that `Dispatch:` leaves manual, or a reviewer under `Reviewer dispatch: container`,'), 1, 'CL-8 project, byte for byte');
+  for (const text of [orchestrator, project]) assert.ok(!text.includes('reviewer-container'), 'the old reason id is gone');
+});
+
+// D9 (#68): one number in every place that states the limit. S5 adds the v0.4.5 release notes to this test.
+test('v0.4.5 S4 (#68): the two sentences and the three helpers name the same limit of 41', async () => {
+  const limits = [
+    ['N11', squash(await read(ROLE_TEXT.ORCHESTRATOR)), /A tag has at most (\d+) characters; the helpers refuse/],
+    ['N12', squash(await read(PROJECT)), /A ticket tag has at most (\d+) characters; the dispatch, notify and usage-reading helpers/],
+  ];
+  for (const helper of ['dispatch.mjs', 'notify.mjs', 'usage-reading.mjs']) {
+    const source = await read(`skills/acoder-orchestrator/scripts/${helper}`);
+    limits.push([helper, source, /^const TAG_CHARACTERS = \/\^\[A-Za-z0-9\._-\]\{1,(\d+)\}\$\/;$/m]);
+  }
+  for (const [name, text, pattern] of limits) assert.equal(pattern.exec(text)?.[1], '41', name);
 });
