@@ -91,8 +91,8 @@ Tooling and process settings (defaults shown):
     standing start exists only through the `Dispatch standing:` line below. A line such as
     `standing`, `yes`, `always`, `auto`, `ask; ORCHESTRATOR: ask`, a repeated role or a
     lower-case role is declined: it counts as manual, and the orchestrator says
-    "Dispatch line not used: <reason>" once. With `Reviewer dispatch: container` a
-    reviewer ticket is never offered for process dispatch. A process is offered only
+    "Dispatch line not used: <reason>" once. With a saved `Reviewer dispatch: container`
+    (removed in v0.4.5) a reviewer ticket is never offered for process dispatch (`container-removed`). A process is offered only
     for the model `Claude Sonnet 5.5` (run with `claude` `2.1.325 (Claude Code)`) and,
     for a reviewer only, `GPT-6.2 Sol` (run with `codex-cli 0.169.0`); any other model
     name, a tool that is not installed or a different tool version is manual, unless the `Dispatch models:` or
@@ -101,7 +101,8 @@ Tooling and process settings (defaults shown):
     as far as its tool enforces it, and the question names what is not enforced. A
     `Dispatch:` line is read only when it begins at the first column with exactly
     `Dispatch:`. A process the orchestrator starts never sends a notification; the
-    orchestrator sends its event when the process ends.
+    orchestrator sends its event when the process ends. A ticket tag has at most 41 characters; the dispatch, notify
+    and usage-reading helpers refuse a longer one.
   Dispatch standing: optional, `none` (the same as no line) or `<ROLE> <tier>[, <tier>][; <ROLE> <tier>[,
     <tier>]]`, where ROLE is BUILDER or REVIEWER (each at most once) and tier is LOW or STANDARD (each at most once
     for a role). For a ticket of a listed role and tier the orchestrator starts the process without the question
