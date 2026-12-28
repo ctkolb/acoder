@@ -1708,4 +1708,9 @@ Deferred, not fixed ("Low findings: defer"):
 - no test holds that a `Dispatch: container` line after a `Dispatch: process` line answers `container-removed`;
 - no test holds that trailing spaces on a provider line do not let a tag over 41 characters through.
 
+Owner decisions of 2026-12-28 ("yes to both"), made after the build of this stage stopped on two pins:
+
+1. Two order pins on the release notes are edited, in addition to the pin changes named above, because the v0.4.5 section now stands first. The helper of the v0.4.2 notes no longer requires `## v0.4.4` to be the first section; it still asserts the order v0.4.4, v0.4.3, v0.4.2. The v0.4.4 S4 notes test now requires that v0.4.4 stands directly above v0.4.3. Neither compares with the newest release.
+2. The third exact text that the scan excuses in `docs/orchestrator-baseline.md`, the sentence on the "24 run records" of the replay, with its presence pin, is accepted.
+
 Amends or supersedes: nothing. No earlier entry of this file is edited.
