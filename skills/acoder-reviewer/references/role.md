@@ -99,7 +99,8 @@ values in `run`, and do not stop.
 
 A ticket whose header has the line `Dispatch: container` was written for the container path, which was removed in
 v0.4.5: say once, in one line, `Not used: Dispatch: container (the container path was removed in v0.4.5)`, and work
-as a manual session; every rule above holds.
+as a manual session; every rule above holds. Put that line in your first reply after the header check, also when
+that reply is the stop at the model-and-effort gate; the session-record read stays your first action.
 
 DISPATCHED PROCESS (set by the orchestrator, never by a ticket alone)
 This section applies only when the ticket header has the line `Dispatch: process <tool>` or
