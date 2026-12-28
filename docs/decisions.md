@@ -1676,3 +1676,15 @@ Two changes of wording against the sheet follow reviews. The notice of the orche
 The digest of the rebuilt orchestrator text, base to S3: 120,492 bytes, sha256 `f18bb23f4a9e0c81f3332f869eacd76585a860ac4e56fc36137397c8e936427f`, to 108,052 bytes, sha256 `6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664`. The hunk list of the stage as corrected in the fix round, kept in the mailbox, has sha256 `ae86772f6bb16774ec039f4015b2aa78fd8509adbcabad463e0cd797dcdc6f7b`.
 
 Amends or supersedes: nothing. No earlier entry of this file is edited.
+
+## D-117 (2026-12-27): v0.4.5 stage S4, one tag limit of 41, the helper's refusal of the removed path, and the pin edits
+
+The three helpers that read a ticket tag take at most 41 characters (#68). A tag that an earlier release saved in a ledger, of up to 100 characters, still stops a standing start of its stage. A provider line of a reviewer ticket that names a longer tag refuses an asked start too, as `ticket-header` (a finding of the plan review); any other malformed line is left as it was.
+
+The dispatch helper answers `container-removed` where it answered `reviewer-container`, and refuses a reviewer ticket with the header line `Dispatch: container` with the same id. The event id `process-ended` leaves the three notify helpers: only a run of the removed path sent it.
+
+The pin changes are those of section 5 of the approved plan sheet of the run, in the narrowest form, with the required corrections of the plan review, and no other. The hunk comparison of the stage lists the role-text hunks and the five helper files apart, and holds each file to its exact transformation. The tests of the dispatch helper that named the old id name the new one, and the notify tests lose the removed id. No row of the dispatch row set is retired: the rows that stand on the changed lines are repaired under their names, one of them on another malformed header, and rows are added, some of them on the usage-reading helper.
+
+The digest of the rebuilt orchestrator text, stage S3 to stage S4: 108,052 bytes, sha256 `6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664`, to 108,252 bytes, sha256 `f5a257a64728f9e75f5658ed1f520f6313fe217419bea054b63e8d874b2c3611`. The hunk lists of the stage, kept in the mailbox, have sha256 `dd5daff1371ebb04ada4ae67c4a2d252c9391d0e1777a93069946ca0c9cad309` (role text) and `346e31b5dbc88f3d7e2670fe08c002c27991974bb1d95239dfc1e4d2c1dc9c94` (helpers).
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.
