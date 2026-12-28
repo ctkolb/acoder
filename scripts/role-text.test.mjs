@@ -630,16 +630,16 @@ const PINS = [
     'A process the orchestrator started carries the protocol\'s DISPATCHED PROCESS section.',
   ].join('\n')],
   ['R1', 'README.md', [
-    'This is a skill collection with manual session handoffs, except that a reviewer ticket can optionally be run by a container launcher, or that the orchestrator can start a ticket as a process (`Dispatch: ask`, and `Dispatch standing:` for LOW and STANDARD tickets).',
+    'This is a skill collection with manual session handoffs, except that the orchestrator can start a ticket as a process (`Dispatch: ask`, and `Dispatch standing:` for LOW and STANDARD tickets).',
   ].join('\n')],
   ['R2', 'README.md', [
-    'Nothing launches without your say: in container mode (below) the orchestrator prepares a reviewer\'s launch command and you run it; with `Dispatch: ask` it asks for each ticket and, on your yes, starts the role as a separate process; with a `Dispatch standing:` line, which only you write, it starts LOW and STANDARD tickets of the roles you list without that question while nothing on its stop list holds, at most 6 in one stage, and still comes to you at every other point.',
+    'Nothing launches without your say: with `Dispatch: ask` the orchestrator asks for each ticket and, on your yes, starts the role as a separate process; with a `Dispatch standing:` line, which only you write, it starts LOW and STANDARD tickets of the roles you list without that question while nothing on its stop list holds, at most 6 in one stage, and still comes to you at every other point.',
   ].join('\n')],
   ['R3', 'README.md', [
     'The orchestrator writes only inside the mailbox and never writes the repository itself; a process it starts for a builder ticket writes the repository as the builder, under the builder\'s rules. The builder commits',
   ].join('\n')],
   ['R4', 'README.md', [
-    'A role starts work only on your `ready` plus `yes`, your pasted pointer line, for a reviewer ticket in container mode the launch command you run, or, with `Dispatch: ask`, your yes to the orchestrator\'s question for that one ticket, or your `Dispatch standing:` line for a ticket it covers, after which the orchestrator starts the process.',
+    'A role starts work only on your `ready` plus `yes`, your pasted pointer line, or, with `Dispatch: ask`, your yes to the orchestrator\'s question for that one ticket, or your `Dispatch standing:` line for a ticket it covers, after which the orchestrator starts the process.',
   ].join('\n')],
   ['R5', 'README.md', [
     '- With `Dispatch: ask`: yes or no for each ticket, in answer to `Run <tag> myself with <tool> <x.y.z> on <model> (<model id>), <effort>? yes / no`. A yes covers that one ticket and those values; after a first refused start the question can come once more, with new values, and otherwise the orchestrator tells you why and, unless a process of that ticket was started after all, issues it again for you to dispatch by hand. A reviewer question names what is not enforced for that tool. A ticket that your `Dispatch standing:` line covers is started without the question; the orchestrator tells you in one line.',
@@ -934,8 +934,7 @@ test('S5 A: no text of a role, a skill, the PROJECT block, the README or an exam
       text = text.replace(piece, '');
     }
     for (const notice of [N3, N7]) text = text.split(notice).join('');
-    text = text.replace(/^Budget: .*$/gm, '').replace(/^Container mode for reviewer tickets is opt-in.*$/m, '')
-      .replace(/^- For a container launch:.*$/m, '').replace(/^- With a `Budget:` line.*$/m, '');
+    text = text.replace(/^Budget: .*$/gm, '').replace(/^- With a `Budget:` line.*$/m, '');
     for (const phrase of phrases) text = text.split(phrase).join('');
     for (const pattern of [/\blimits?\b/i, /\bbudget\b/i, /backstop/i, /wall-clock/i, /\bminutes\b/i, /calls_limit/]) {
       for (const line of text.split('\n')) if (pattern.test(line)) found.push(`${file}: ${pattern}: ${line.trim().slice(0, 80)}`);
@@ -2030,7 +2029,7 @@ test('S2B T-37: "yes to all" stays declined, step 2 keeps its retained passages,
   }
 });
 
-test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and L-19; the release notes; architecture and container mode', async () => {
+test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and L-19; the release notes; architecture', async () => {
   const limits = await read('docs/accepted-limits.md');
   const entry = id => squash(section(limits, `\n## ${id}:`, '\n## L-'));
   assert.ok(entry('L-24').includes('A standing start is refused in each of the four cases (`control-temporary`). An asked start is not'));
@@ -2049,7 +2048,6 @@ test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and
   const architecture = squash(await read('docs/architecture.md'));
   assert.ok(architecture.includes('The owner carries the handoffs between three sessions'));
   assert.ok(architecture.includes('With `Dispatch: ask` the orchestrator can start a builder or a reviewer process itself, after the owner\'s yes for that ticket or under the owner\'s `Dispatch standing:` line (README.md, project-block.md).'));
-  assert.ok(squash(await read('docs/container-mode.md')).includes('and in container mode nothing launches by itself.'));
 });
 
 // ---- r30: the findings F2 to F5 of review r29 and F3 of review r28 (stage B fix, round 2) ----
@@ -2138,8 +2136,6 @@ test('#65: each place that describes a wait points to WAITING, and the old owner
 test('#65: the docs that describe the wait agree with WAITING', async () => {
   const readme = squash(await read('README.md'));
   assert.ok(readme.includes('It watches for the completion marker itself, with a monitor tool or a background wait, and asks you to say when a report is finished only when neither is possible.'));
-  const container = squash(await read('docs/container-mode.md'));
-  assert.ok(container.includes('It watches for the run record by the rule of WAITING in the orchestrator text (a monitor tool, else a background wait) and asks you only when neither is possible.'));
   const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.1', '\n## v0.4.0'));
   assert.ok(notes.includes('#65:') && notes.includes('ToolSearch with `select:Monitor`'), 'the release notes of v0.4.1 describe #65');
 });
@@ -3961,8 +3957,7 @@ test('N-0 NEG-8 (S5 A, 920-962): no text of the orchestrator names a limit, a bu
     text = text.replace(piece, '');
   }
   text = text.split(N3).join('');
-  text = text.replace(/^Budget: .*$/gm, '').replace(/^Container mode for reviewer tickets is opt-in.*$/m, '')
-    .replace(/^- For a container launch:.*$/m, '').replace(/^- With a `Budget:` line.*$/m, '');
+  text = text.replace(/^Budget: .*$/gm, '').replace(/^- With a `Budget:` line.*$/m, '');
   for (const phrase of S5A_PHRASES) text = text.split(phrase).join('');
   assert.ok(squash(text).includes(squash(MOVED.filter)) && squash(text).includes(squash(MOVED.handoff)), 'the scan still reads the provider filter and the hand-off');
   const found = [];
@@ -7181,15 +7176,123 @@ test('v0.4.5 S4: N11 follows the example tag, N12 ends the `Dispatch:` entry, an
   for (const text of [orchestrator, project]) assert.ok(!text.includes('reviewer-container'), 'the old reason id is gone');
 });
 
-// D9 (#68): one number in every place that states the limit. S5 adds the v0.4.5 release notes to this test.
-test('v0.4.5 S4 (#68): the two sentences and the three helpers name the same limit of 41', async () => {
+// D9 (#68): one number in every place that states the limit, the v0.4.5 release notes included (S5-C4).
+test('v0.4.5 S4 (#68): the two sentences, the release notes and the three helpers name the same limit of 41', async () => {
   const limits = [
     ['N11', squash(await read(ROLE_TEXT.ORCHESTRATOR)), /A tag has at most (\d+) characters; the helpers refuse/],
     ['N12', squash(await read(PROJECT)), /A ticket tag has at most (\d+) characters; the dispatch, notify and usage-reading helpers/],
+    ['release notes', squash(section(await read('docs/release-notes.md'), '\n## v0.4.5\n', '\n## v0.4.4\n')), /A ticket tag has at most (\d+) characters/],
   ];
   for (const helper of ['dispatch.mjs', 'notify.mjs', 'usage-reading.mjs']) {
     const source = await read(`skills/acoder-orchestrator/scripts/${helper}`);
     limits.push([helper, source, /^const TAG_CHARACTERS = \/\^\[A-Za-z0-9\._-\]\{1,(\d+)\}\$\/;$/m]);
   }
   for (const [name, text, pattern] of limits) assert.equal(pattern.exec(text)?.[1], '41', name);
+});
+
+// ---- v0.4.5, S5: the documents, the records and the release notes (brief D1, D6, D7; sheet r132 section 6 and S5-C1 to C3) ----
+const REMOVED_PATH_WORDS = ['container', 'launcher', 'sidecar', 'CONTAINER DISPATCH', 'CONTAINER MODE', 'acoder export', 'run record', 'launch file'];
+// The records and the stub are outside the scan: they tell what was removed. docs/orchestrator-baseline.md is a measurement record that is not edited:
+// the two clauses on the removed path and the one sentence on the replay's own records are excused as exact texts, and the rest of the file is scanned.
+const RECORD_DOCS = ['docs/accepted-limits.md', 'docs/container-mode.md', 'docs/decisions.md', 'docs/release-notes.md'];
+const BASELINE_DOC = 'docs/orchestrator-baseline.md';
+const BASELINE_HISTORY = ['Reviewer sessions (Codex) and the launcher are not in these transcripts', 'process dispatch, container dispatch, the provider filter'];
+const BASELINE_REPLAY = "quoted from the orchestrator's table of the 24 run records";
+
+test('v0.4.5 S5 (D1): README.md and the documents outside the records name no part of the removed path', async () => {
+  const docs = (await readdir(fileURLToPath(new URL('../docs', import.meta.url)))).filter(name => name.endsWith('.md')).map(name => `docs/${name}`);
+  const files = ['README.md', ...docs.filter(file => !RECORD_DOCS.includes(file))];
+  for (const file of ['docs/architecture.md', 'docs/ci.md', BASELINE_DOC]) assert.ok(files.includes(file), `the scan reads ${file}`);
+  const found = [];
+  for (const file of files) {
+    let text = squash(await read(file));
+    if (file === BASELINE_DOC) {
+      for (const literal of [...BASELINE_HISTORY, BASELINE_REPLAY]) {
+        assert.equal(occurrences(text, literal), 1, `${file} holds once: ${literal}`);
+        text = text.split(literal).join(' ');
+      }
+    }
+    for (const word of REMOVED_PATH_WORDS) if (text.toLowerCase().includes(word.toLowerCase())) found.push(`${file}: ${word}`);
+  }
+  assert.deepEqual(found, []);
+});
+
+test('v0.4.5 S5 (D1): the README keeps the reviewer\'s copy and write rule', async () => {
+  s4Once(await read('README.md'), ['The reviewer writes only to its scratch folder and its report, runs no `git` command, and works on copies of read-only exports.'], 'README.md');
+});
+
+const CONTAINER_STUB = [
+  '# Container mode',
+  '',
+  'Container mode for reviewer tickets, started by the owner with `acoder review run`, was removed in v0.4.5. It was never',
+  'used, and process dispatch with the standing approval covers the need.',
+  '',
+  'The tag v0.4.4 holds the last version with the container. What else v0.4.5 changed is in the',
+  '[release notes](release-notes.md).',
+  '',
+].join('\n');
+
+test('v0.4.5 S5 (O-9): docs/container-mode.md is a stub that says what was removed, why, and where the last version is', async () => {
+  assert.equal(await read('docs/container-mode.md'), CONTAINER_STUB);
+});
+
+const RETIREMENT = 'Retired 2026-12-28 (D-118): the container functionality was removed in v0.4.5; the tag v0.4.4 holds the last version with the container.';
+const RETIRED_LIMITS = [1, 3, 4, 7, 8, 9, 13, 15, 30];
+const NOTED_LIMITS = [
+  [2, 'The 64-character model-id rule stays for the `Reviewer models:` line and for the usage reading.'],
+  [14, 'the report checker is now `scripts/report-check.mjs`; the rest of the entry holds.'],
+  [17, 'What the entry says of a manual session and of a dispatched process stands.'],
+  [18, 'Its two exclusion classes, with every name, now stand in PROCESS DISPATCH step 4 of the orchestrator text. The limit stands as written and no class is added.'],
+];
+
+test('v0.4.5 S5 (D6): each container-only limit is retired once and keeps its number; the limits that hold in part carry a dated note', async () => {
+  const limits = await read('docs/accepted-limits.md');
+  assert.deepEqual([...limits.matchAll(/^## L-(\d+):/gm)].map(match => Number(match[1])), Array.from({ length: 40 }, (_, index) => index + 1), 'L-1 to L-40, in order');
+  const entry = number => squash(section(limits, `\n## L-${number}:`, '\n## L-'));
+  for (let number = 1; number <= 40; number += 1) {
+    assert.equal(occurrences(entry(number), RETIREMENT), RETIRED_LIMITS.includes(number) ? 1 : 0, `L-${number}: the retirement note`);
+  }
+  assert.equal(occurrences(squash(limits), 'Retired 2026-'), RETIRED_LIMITS.length, 'no other retirement note');
+  for (const [number, stays] of NOTED_LIMITS) {
+    assert.equal(occurrences(entry(number), 'Note 2026-12-28 (D-118):'), 1, `L-${number}: one dated note`);
+    assert.equal(occurrences(entry(number), stays), 1, `L-${number}: what still holds`);
+  }
+  s4Once(limits.slice(0, limits.indexOf('\n## L-1:')),
+    ['Ended in v0.4.5 (#68, D-117): the three helpers use 41; a saved ledger entry of up to 100 characters is still read for the standing stop list.'], 'the header of accepted-limits.md');
+});
+
+test('v0.4.5 S5: D-118 records the retirements, the pin edits and what is deferred', async () => {
+  const entry = squash(section(await read('docs/decisions.md'), '\n## D-118 (2026-12-28):', '\nAmends or supersedes:'));
+  for (const phrase of [
+    'L-1, L-3, L-4, L-7, L-8, L-9, L-13, L-15 and L-30 are retired',
+    'the README rows R1, R2 and R4 hold the remaining sentences',
+    'the mutant row `m-report-dir-exists-allowed` is marked EQUIVALENT although a review showed that it is observable',
+    'no test holds that a `Dispatch: container` line after a `Dispatch: process` line answers `container-removed`',
+    'no test holds that trailing spaces on a provider line do not let a tag over 41 characters through',
+  ]) assert.ok(entry.includes(phrase), `D-118 says: ${phrase}`);
+});
+
+test('v0.4.5 S5 (D7, D8): the release notes of v0.4.5 stand first and say what was removed, why, where the last version is, and what stays', async () => {
+  const notes = await read('docs/release-notes.md');
+  assert.equal(notes.indexOf('\n## '), notes.indexOf('\n## v0.4.5\n'), 'the section is the first one');
+  const newest = squash(section(notes, '\n## v0.4.5\n', '\n## v0.4.4\n'));
+  for (const phrase of [
+    '(#81)', '(#68)', '(#76)',
+    'Why: container mode was never used, and process dispatch with the standing approval covers the need.',
+    'The tag v0.4.4 holds the last version with the container',
+    '`Not used: <the line> (the container path was removed in v0.4.5)`',
+    'A saved ledger entry of up to 100 characters is still read',
+    '`scripts/report-check.mjs`',
+    'It previews sizes, packs a run, verifies the archive after packing, prints the command that restores it, and lists mailboxes.',
+    'It works on closed runs only and removes nothing',
+    '106,910 bytes (110,855 in v0.4.4)',
+    'The known limit that the container gate was not run ends with this release',
+  ]) assert.ok(newest.includes(phrase), `the notes of v0.4.5 say: ${phrase}`);
+});
+
+test('v0.4.5 S5: docs/ci.md says that the dispatch row set also covers the usage-reading helper, and the row file does', async () => {
+  const rows = squash(section(await read('docs/ci.md'), '\n### The row set of the dispatch helper\n', '\n## '));
+  assert.ok(rows.includes('It also holds rows for the usage-reading helper, `skills/acoder-orchestrator/scripts/usage-reading.mjs`.'));
+  const files = JSON.parse(await read('scripts/mutants/dispatch.json')).map(row => row.file);
+  assert.ok(files.includes('skills/acoder-orchestrator/scripts/usage-reading.mjs'));
 });
