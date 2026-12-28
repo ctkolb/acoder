@@ -4201,8 +4201,9 @@ const AFTER_BUDGET = 'The `No progress:` line of the header template above';
 // sha256 bb2f4154689db4a06ec7875bea5b273bcb17a6b0be35eac198a3e2ab0c0a142e. The hunks themselves are pinned exact by the S3 absence pins and the diff.
 // v0.4.5 S3 (D-115 and the entry of this stage): the container move is no longer part of the reconstruction and the hunks of the stage are applied to the base text.
 // Before: 120,492 bytes, sha256 f18bb23f4a9e0c81f3332f869eacd76585a860ac4e56fc36137397c8e936427f.
-const REBUILT_BYTES = 108052;
-const REBUILT_SHA = '6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664';
+// v0.4.5 S4 (the entry of this stage): the hunks of the stage are applied too. Before: 108,052 bytes, sha256 6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664.
+const REBUILT_BYTES = 108252;
+const REBUILT_SHA = 'f5a257a64728f9e75f5658ed1f520f6313fe217419bea054b63e8d874b2c3611';
 
 test('B2 conservation: the original orchestrator text, rebuilt from role.md and the reference files in order, has the digest of the base role.md', async () => {
   // S4 (r45): the turn budget paragraph is the one added text. It is taken out here and nowhere else, as one exact literal anchored by the last line of the budget check
