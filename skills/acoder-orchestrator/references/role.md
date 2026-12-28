@@ -440,7 +440,7 @@ itself, from closed tables; you pass it no flag, text or prompt for the tool.
    The helper refuses (one line, nothing started, the ticket stays pending, except `could-not-start-supervisor`, which
    leaves an ended record (step 6)) when the ticket has no `Dispatch: process`
    line, the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer
-   `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container`
+   `Reviewer dispatch: container` (`container-removed`), a reviewer ticket header has the line `Dispatch: container`
    (`container-removed`), its ledger entry is not pending, is not at revision 0 or stands twice, a record exists, a claude process finds a report
    file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version is neither recorded
    nor named by the `Dispatch tools:` line (`version-differs`), its model is neither built in nor named by the

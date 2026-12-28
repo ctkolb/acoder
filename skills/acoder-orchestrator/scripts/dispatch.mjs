@@ -293,13 +293,14 @@ function headerLink(header, ownTag, role) {
   const named = namedBy(found[0], line);
   return providerTag(named, ownTag) ? { line, tag: named } : null;
 }
-// The one link of a reviewer ticket that v0.4.4 took and the limit now refuses (#68): an asked start is refused for it too, so that it is dispatched
-// by hand; a standing start already is, as `header-lines`. Any other malformed link is left as it was.
+// A provider line of a reviewer ticket, alone or with others, that names a tag over the limit (#68): an asked start is refused for it too, so that it is
+// dispatched by hand; a standing start already is, as `header-lines`. Any other malformed link is left as it was.
 function linkOverLimit(header, ownTag, role) {
-  const found = header.filter(isProviderLine);
-  if (role !== 'REVIEWER' || found.length !== 1) return false;
-  const named = namedBy(found[0], Object.keys(PROVIDER_LINES).find(key => found[0].startsWith(key)));
-  return !TAG_CHARACTERS.test(named) && reviewerTagOfStage(named, ownTag);
+  if (role !== 'REVIEWER') return false;
+  return header.filter(isProviderLine).some(text => {
+    const named = namedBy(text, Object.keys(PROVIDER_LINES).find(key => text.startsWith(key)));
+    return !TAG_CHARACTERS.test(named) && reviewerTagOfStage(named, ownTag);
+  });
 }
 // S7a: one `Planned model and effort:` line whose value begins with `<name>, effort <word>` and then `.`, a space or the end of the line. The orchestrator
 // writes it with the full stop (W-9); the reader also takes the other two endings.
