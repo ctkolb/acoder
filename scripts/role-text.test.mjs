@@ -6947,7 +6947,8 @@ const N3 = [
 const N4 = [
   'A ticket whose header has the line `Dispatch: container` was written for the container path, which was removed in',
   'v0.4.5: say once, in one line, `Not used: Dispatch: container (the container path was removed in v0.4.5)`, and work',
-  'as a manual session; every rule above holds.',
+  'as a manual session; every rule above holds. Put that line in your first reply after the header check, also when',
+  'that reply is the stop at the model-and-effort gate; the session-record read stays your first action.',
 ].join('\n');
 const N5 = [
   '    command or "none". The checker for the reviewer\'s JSON report is',
@@ -6995,6 +6996,7 @@ test('v0.4.5 S3: N1 to N9, P14 and P20 are in their files byte for byte, each on
   assert.ok(section(orchestrator, '\nSESSION START\n', '\nPROCESS OPTIONS.').includes(N3), 'N3 is in SESSION START');
   assert.equal(occurrences(reviewer, `\n\n${N4}\n\nDISPATCHED PROCESS (`), 1, 'N4 stands in the place of the removed section');
   for (const [name, text] of [['N5', N5], ['N6', N6], ['N7', N7], ['N8', N8]]) assert.equal(occurrences(project, `${text}\n`), 1, name);
+  assert.equal(occurrences(project, '    send. A notification is information only, never an\n    approval.\n'), 1, 'N9: the sentence that stays');
   assert.equal(occurrences(orchestrator, `${P14}\n`), 1, 'P14');
   assert.equal(occurrences(reviewer, P20), 1, 'P20');
 });
@@ -7008,6 +7010,14 @@ test('v0.4.5 S3: a saved selector of the removed path gets one line; `manual` an
   assert.ok(N6.includes('`manual` needs nothing'), 'N6');
   assert.ok(N7.includes('`none` needs nothing'), 'N7');
   assert.ok((await read(ROLE_TEXT.ORCHESTRATOR)).includes(N3) && (await read(PROJECT)).includes(N7), 'the texts under test are in the files');
+});
+
+test('v0.4.5 S3 (Q3): an old reviewer ticket gets its notice in the first reply after the header check, also at the model gate', async () => {
+  const reviewer = await read(ROLE_TEXT.REVIEWER);
+  const notice = squash(section(reviewer, '\nA ticket whose header has the line `Dispatch: container`', '\nDISPATCHED PROCESS ('));
+  assert.ok(notice.includes('Put that line in your first reply after the header check, also when that reply is the stop at the model-and-effort gate;'),
+    'the line is not held back by the gate stop');
+  assert.ok(notice.includes('the session-record read stays your first action.'), 'the notice does not move the record read');
 });
 
 // Table C in its S3 state: the only places where a word of the removed path may stand. Each is an exact literal that occurs once in its file.
