@@ -4046,5 +4046,115 @@
     ],
     "expect": "KILLED",
     "why": "a turn without the field counted as agreeing"
+  },
+  {
+    "name": "s45-input-pattern-100",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;",
+    "replacement": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: the input pattern of dispatch back to 100"
+  },
+  {
+    "name": "s45-usage-pattern-100",
+    "file": "skills/acoder-orchestrator/scripts/usage-reading.mjs",
+    "anchor": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;",
+    "replacement": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;",
+    "modules": [
+      "scripts/usage-reading.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: the input pattern of the usage reading back to 100"
+  },
+  {
+    "name": "s45-offer-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!TAG_CHARACTERS.test(values.tag) || !TAG.test(values.tag) ||",
+    "replacement": "if (!TAG.test(values.tag) ||",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: offer takes a --tag of any length"
+  },
+  {
+    "name": "s45-run-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!TAG_CHARACTERS.test(tag) || !TAG.test(tag)) return usage();",
+    "replacement": "if (!TAG.test(tag)) return usage();",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: run takes a tag of any length"
+  },
+  {
+    "name": "s45-named-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const providerTag = (text, ownTag) => TAG_CHARACTERS.test(text) && reviewerTagOfStage(text, ownTag);",
+    "replacement": "const providerTag = (text, ownTag) => reviewerTagOfStage(text, ownTag);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: a named tag of any length is a link"
+  },
+  {
+    "name": "s45-usage-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/usage-reading.mjs",
+    "anchor": "TAG_CHARACTERS.test(node.value) && TAG.test(node.value)",
+    "replacement": "TAG.test(node.value)",
+    "modules": [
+      "scripts/usage-reading.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: the usage reading takes a tag of any length"
+  },
+  {
+    "name": "s45-asked-long-link-starts",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (linkOverLimit(header, tag, role)) return refuse('ticket-header');",
+    "replacement": "if (false) return refuse('ticket-header');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: an asked start over a link of 42 characters"
+  },
+  {
+    "name": "s45-long-link-builder-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role !== 'REVIEWER' || found.length !== 1) return false;",
+    "replacement": "if (found.length !== 1) return false;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: a builder ticket is refused for a link line that it never read"
+  },
+  {
+    "name": "s45-long-link-two-lines-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role !== 'REVIEWER' || found.length !== 1) return false;",
+    "replacement": "if (role !== 'REVIEWER' || found.length < 1) return false;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: two provider lines refused for an asked start, wider than the limit"
+  },
+  {
+    "name": "s45-ledger-pattern-41",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const LEDGER_TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;",
+    "replacement": "const LEDGER_TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: a saved entry of 42 characters no longer stops a standing start"
   }
 ]

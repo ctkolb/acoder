@@ -45,7 +45,10 @@ const SETTINGS = ['manual', 'ask'];
 const LETTER = { BUILDER: 'B', REVIEWER: 'R' };
 const SKILL = { BUILDER: 'acoder-builder', REVIEWER: 'acoder-reviewer' };
 const TAG = /^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$/;
-const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
+// The characters of an incoming ticket tag and its longest length, 41: the limit of the notify helper and of the usage reading (#68).
+const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;
+// A ledger is read, not written: an entry that an earlier release saved may carry a tag of up to 100 characters, and it must still stop a standing start.
+const LEDGER_TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
 const EFFORT_WORD = /^[a-z]{1,16}$/;
 const THREAD_ID = /^[A-Za-z0-9-]{8,64}$/;
 const CURRENT_STATE = /^CURRENT STATE(?:[ \t(]|\r?$)/;
@@ -269,22 +272,34 @@ function headerTier(header) {
   const value = (end === -1 ? rest : rest.slice(0, end)).replace(/^[ \t]+|[ \t]+$/g, '');
   return TIERS.includes(value) ? value : null;
 }
-// A provider tag of a ticket (K-3): a tag of this run's form, with the reviewer letter, the project part and the stage part of the ticket's own tag, and
-// not the ticket's own tag. Only such a text is ever used as a part of a file name.
-function providerTag(text, ownTag) {
-  if (!TAG_CHARACTERS.test(text) || !TAG.test(text) || text === ownTag) return false;
+// A tag of this run's form, with the reviewer letter, the project part and the stage part of the ticket's own tag, that is not the ticket's own tag;
+// its length is not looked at here.
+function reviewerTagOfStage(text, ownTag) {
+  if (!TAG.test(text) || text === ownTag) return false;
   const [, project, stage, letter] = text.match(TAG);
   const own = ownTag.match(TAG);
   return letter === 'R' && project === own[1] && stage === own[2];
 }
+// A provider tag of a ticket (K-3): such a tag of at most 41 characters. Only such a text is ever used as a part of a file name.
+const providerTag = (text, ownTag) => TAG_CHARACTERS.test(text) && reviewerTagOfStage(text, ownTag);
+const isProviderLine = text => Object.keys(PROVIDER_LINES).some(key => text.startsWith(key));
+const namedBy = (text, line) => text.slice(line.length).replace(/^ +/, '').replace(/ +$/, '');
 // The link of a header block (S7, S15a): { line: null } for none, { line, tag } for one valid line, null for anything else.
 function headerLink(header, ownTag, role) {
-  const found = header.filter(text => Object.keys(PROVIDER_LINES).some(key => text.startsWith(key)));
+  const found = header.filter(isProviderLine);
   if (found.length === 0) return { line: null };
   if (found.length > 1 || role !== 'REVIEWER') return null;
   const line = Object.keys(PROVIDER_LINES).find(key => found[0].startsWith(key));
-  const named = found[0].slice(line.length).replace(/^ +/, '').replace(/ +$/, '');
+  const named = namedBy(found[0], line);
   return providerTag(named, ownTag) ? { line, tag: named } : null;
+}
+// The one link of a reviewer ticket that v0.4.4 took and the limit now refuses (#68): an asked start is refused for it too, so that it is dispatched
+// by hand; a standing start already is, as `header-lines`. Any other malformed link is left as it was.
+function linkOverLimit(header, ownTag, role) {
+  const found = header.filter(isProviderLine);
+  if (role !== 'REVIEWER' || found.length !== 1) return false;
+  const named = namedBy(found[0], Object.keys(PROVIDER_LINES).find(key => found[0].startsWith(key)));
+  return !TAG_CHARACTERS.test(named) && reviewerTagOfStage(named, ownTag);
 }
 // S7a: one `Planned model and effort:` line whose value begins with `<name>, effort <word>` and then `.`, a space or the end of the line. The orchestrator
 // writes it with the full stop (W-9); the reader also takes the other two endings.
@@ -352,7 +367,7 @@ function stageBlocked(c) {
   if (!Array.isArray(list)) return true;
   const exempt = c.offer && ['Fallback of:', 'Retry of:'].includes(c.line) ? c.named : undefined;
   return list.some(entry => {
-    const parts = typeof entry?.tag === 'string' && TAG_CHARACTERS.test(entry.tag) ? entry.tag.match(TAG) : null;
+    const parts = typeof entry?.tag === 'string' && LEDGER_TAG_CHARACTERS.test(entry.tag) ? entry.tag.match(TAG) : null;
     return parts !== null && sameStage(parts[2], c.stage) && ['blocked', 'rework'].includes(entry.state)
       && !(typeof entry.superseded_by === 'string' && entry.superseded_by !== '') && entry.tag !== exempt;
   });
@@ -716,6 +731,7 @@ export async function run(argv, env, options = {}) {
     const problem = standingProblem(standingContext, RUN_EARLY);
     if (problem !== null) return refuse(`standing-refused: ${problem}`);
   }
+  if (linkOverLimit(header, tag, role)) return refuse('ticket-header');
   if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');
   const ownerModels = parseModelsLine(configLines);
   const mapping = resolveModel(values.model, ownerModels.models);
