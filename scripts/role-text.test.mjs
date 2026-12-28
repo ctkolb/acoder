@@ -463,7 +463,7 @@ const PINS = [
     '   The helper refuses (one line, nothing started, the ticket stays pending, except `could-not-start-supervisor`, which',
     '   leaves an ended record (step 6)) when the ticket has no `Dispatch: process`',
     '   line, the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer',
-    '   `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container`',
+    '   `Reviewer dispatch: container` (`container-removed`), a reviewer ticket header has the line `Dispatch: container`',
     '   (`container-removed`), its ledger entry is not pending, is not at revision 0 or stands twice, a record exists, a claude process finds a report',
     '   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version is neither recorded',
     '   nor named by the `Dispatch tools:` line (`version-differs`), its model is neither built in nor named by the',
@@ -850,7 +850,7 @@ test('D-62, D-63: step 2 says in one sentence when a claude reviewer is refused 
 
 test('r29 F1 and F5: step 4 names the new refusals: the role not given ask, a container reviewer, a report that already exists', async () => {
   const text = await processText();
-  assert.ok(text.includes('the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container` (`container-removed`)'));
+  assert.ok(text.includes('the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer `Reviewer dispatch: container` (`container-removed`), a reviewer ticket header has the line `Dispatch: container` (`container-removed`)'));
   assert.ok(text.includes('a claude process finds a report file of the ticket already in the stage folder (`report-exists`)'));
 });
 
@@ -2441,7 +2441,7 @@ const N0 = [
     "   The helper refuses (one line, nothing started, the ticket stays pending, except `could-not-start-supervisor`, which",
     "   leaves an ended record (step 6)) when the ticket has no `Dispatch: process`",
     "   line, the PROJECT block does not give its role `ask` (`config-not-ask`) or still gives a reviewer",
-    "   `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container`",
+    "   `Reviewer dispatch: container` (`container-removed`), a reviewer ticket header has the line `Dispatch: container`",
     "   (`container-removed`), its ledger entry is not pending, is not at revision 0 or stands twice, a record exists, a claude process finds a report",
     "   file of the ticket already in the stage folder (`report-exists`), the tool is not found, its version is neither recorded",
     "   nor named by the `Dispatch tools:` line (`version-differs`), its model is neither built in nor named by the",
@@ -7024,7 +7024,7 @@ test('v0.4.5 S3 (Q3): an old reviewer ticket gets its notice in the first reply 
 });
 
 const CL6 = 'With a saved `Reviewer dispatch: container` (removed in v0.4.5) a reviewer ticket is never offered for process dispatch (`container-removed`).';
-const CL7 = 'or still gives a reviewer `Reviewer dispatch: container` (`container-removed`), the ticket header has the line `Dispatch: container` (`container-removed`)';
+const CL7 = 'or still gives a reviewer `Reviewer dispatch: container` (`container-removed`), a reviewer ticket header has the line `Dispatch: container` (`container-removed`)';
 
 // Table C in its final state (S4): the only places where a word of the removed path may stand. Each is an exact literal that occurs once in its file.
 const TABLE_C = [

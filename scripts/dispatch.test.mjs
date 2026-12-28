@@ -3459,12 +3459,23 @@ test('v0.4.5 S4 (#68): a header line that names a tag of 42 characters or more s
   }
 });
 
+test('v0.4.5 S4 (#68): a long named tag in any of two provider lines refuses an asked start too', async t => {
+  const long = `Retry of: ${tagOfLength(42)}`;
+  const short = `Fallback of: ${tagOfLength(41)}`;
+  for (const [label, headerExtra] of [['both long', [long, long.replace('Retry', 'Fallback')]], ['the first long', [long, short]], ['the second long', [short, long]]]) {
+    await refusedIn(world(t, { role: 'REVIEWER', headerExtra }), { basis: 'asked' }, 'ticket-header', `asked: ${label}`);
+    await refusedIn(standingWorld(t, { role: 'REVIEWER', headerExtra }), { basis: 'asked' }, 'ticket-header', `asked over a standing header: ${label}`);
+    await refusedIn(standingWorld(t, { role: 'REVIEWER', headerExtra }), {}, 'standing-refused: header-lines', `standing: ${label}`);
+  }
+});
+
 test('v0.4.5 S4 (#68): an asked run over another malformed link, or on a builder ticket, starts as before', async t => {
   const long = tagOfLength(42);
   for (const [label, options] of [
     ['another stage', { role: 'REVIEWER', headerExtra: [`Retry of: ${long.replace('-S4-', '-S5-')}`] }],
     ['another project part', { role: 'REVIEWER', headerExtra: [`Retry of: other-${long}`] }],
-    ['two provider lines', { role: 'REVIEWER', headerExtra: [`Retry of: ${long}`, `Fallback of: ${long}`] }],
+    ['two short provider lines', { role: 'REVIEWER', headerExtra: [`Retry of: ${tagOfLength(41)}`, `Fallback of: ${tagOfLength(41)}`] }],
+    ['two provider lines, the long one of another stage', { role: 'REVIEWER', headerExtra: [`Retry of: ${tagOfLength(41)}`, `Fallback of: ${long.replace('-S4-', '-S5-')}`] }],
     ['a builder ticket', { headerExtra: [`Retry of: ${long}`] }],
   ]) {
     const w = world(t, options);
