@@ -95,7 +95,7 @@ function stub(name = 'demo-v1', parent = temp()) {
   write(mailbox, 'S2/manifest-demo-S2-R-CODE-r4-tip.json', `${JSON.stringify({ format: 'stub', source_commit: commit('d') })}\n`);
   write(mailbox, 'checkouts/S1-code-aaaaaaa/tree/file.mjs', 'export const one = 1;\n');
   write(mailbox, 'checkouts/S1-code-aaaaaaa.manifest.txt', `# source commit ${commit('a')} (tree/ = git archive)\n# columns\nfile 444 ${'e'.repeat(64)} tree/file.mjs\n`);
-  write(mailbox, 'checkouts/S2-code-bbbbbbb.manifest.txt', `# base ${commit('c')} tip ${commit('b')} (git archive)\n`);
+  write(mailbox, 'checkouts/S2-code-bbbbbbb.manifest.txt', `# root 606d0d4, base ${commit('c')} tip ${commit('b')} (git archive)\n`);
   write(mailbox, 'checkouts/notes/z.txt', 'zz\n');
   write(mailbox, 'review-demo-S1-R-CODE-r3/report-demo-S1-R-CODE-r3.md', 'review report\n');
   write(mailbox, 'review-demo-S1-R-CODE-r3/scratch/probe.txt', 'probe output of the reviewer\n');
@@ -312,6 +312,7 @@ test('pack writes only the archive pair, and the printed restore command restore
   assert.deepEqual(added.sort(), ['demo-v1/archive', 'demo-v1/archive/demo-v1.manifest.json', 'demo-v1/archive/demo-v1.tar.gz']);
   for (const rel of added) delete after_[rel];
   assert.deepEqual(after_, before);
+  for (const file of [archiveOf(mailbox), manifestOf(mailbox)]) assert.equal(fs.statSync(file).mode & 0o777, 0o600, file);
 
   const inside = snapshot(mailbox);
   const expected = Object.fromEntries(Object.entries(inside).filter(([rel, item]) => classOf(rel, item.type) === 'pack'));
@@ -526,6 +527,8 @@ test('pack: each path of the pack class that it cannot take is named, and nothin
   one(mailbox => fs.linkSync(write(mailbox, '../sentinel', 'outside\n'), path.join(mailbox, 'S1/outside')),
     ['"S1/outside": a file with more than one link']);
   one(mailbox => fs.chmodSync(path.join(mailbox, gate), 0), [`"${gate}": a file that cannot be read`]);
+  // A folder that can be listed but not entered: what is in it cannot be read.
+  one(mailbox => { write(mailbox, 'S1/listed/file', 'x'); fs.chmodSync(path.join(mailbox, 'S1/listed'), 0o400); }, ['"S1/listed/file": cannot be read']);
   one(mailbox => fs.chmodSync(write(mailbox, 'S1/locked/file', 'x'), 0o644) ?? fs.chmodSync(path.join(mailbox, 'S1/locked'), 0),
     ['"S1/locked": a folder that cannot be read']);
   one(mailbox => { fs.mkdirSync(path.join(mailbox, 'inputs/locked')); fs.chmodSync(path.join(mailbox, 'inputs/locked'), 0); },
@@ -606,6 +609,16 @@ test('pack: a file that changes while it is packed, or before the verification, 
   }
 });
 
+test('an export manifest without a full commit is recorded with none', () => {
+  const { mailbox } = stub();
+  write(mailbox, 'S1/manifest-short.json', JSON.stringify({ source_commit: 'HEAD' }));
+  write(mailbox, 'S1/manifest-broken.json', '{');
+  const result = expectStatus(run(packArgs(mailbox)), 0);
+  assert.deepEqual(readManifest(mailbox).source_commits.filter(one => one.manifest.startsWith('S1/')),
+    [{ manifest: 'S1/manifest-broken.json', commits: [] }, { manifest: 'S1/manifest-short.json', commits: [] }]);
+  hasLine(result.stdout, 'Export manifests with source commits recorded: 3 of 5');
+});
+
 test('the header of a member of 8 GiB or more carries its size in a pax record, and the reader takes it', async () => {
   const { memberHeader, readTar } = await load();
   const header = memberHeader({ path: 'big', type: 'file', size: 9_000_000_000, mode: 0o644, mtimeMs: 0, link: null });
@@ -673,9 +686,14 @@ test('list: half an archive is not an archive, and a folder that cannot be read 
 test('list: the parent must be an absolute real folder', () => {
   const { parent, mailbox } = stub();
   fs.symlinkSync(parent, path.join(parent, 'self'));
-  for (const value of ['.', path.join(parent, 'self'), `${parent}/`, path.join(parent, 'absent'), path.join(mailbox, gate)]) {
+  const cases = [
+    ['.', /is not an absolute path/], [path.join(parent, 'self'), /is not its own real path/], [`${parent}/`, /is not its own real path/],
+    [path.join(parent, 'absent'), /does not exist or cannot be read/], [path.join(mailbox, gate), /is not a folder/],
+  ];
+  for (const [value, message] of cases) {
     const result = expectStatus(run(['list', '--parent', value], { cwd: parent }), 1);
     assert.match(result.stderr, /^mailbox: refused: the --parent path /, value);
+    assert.match(result.stderr, message, value);
   }
   expectStatus(run(['list', '--mailbox', mailbox]), 2);
 });

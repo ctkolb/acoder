@@ -1,0 +1,1311 @@
+[
+  {
+    "name": "class-tree-orchestrator",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const KEEP_TREES = ['orchestrator', 'inputs', 'archive'];",
+    "replacement": "const KEEP_TREES = ['orchestrator', 'inputs', 'archive'].filter(one => one !== 'orchestrator');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The orchestrator tree would be packed."
+  },
+  {
+    "name": "class-tree-inputs",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const KEEP_TREES = ['orchestrator', 'inputs', 'archive'];",
+    "replacement": "const KEEP_TREES = ['orchestrator', 'inputs', 'archive'].filter(one => one !== 'inputs');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The inputs tree would be packed."
+  },
+  {
+    "name": "class-tree-archive",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const KEEP_TREES = ['orchestrator', 'inputs', 'archive'];",
+    "replacement": "const KEEP_TREES = ['orchestrator', 'inputs', 'archive'].filter(one => one !== 'archive');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The archive tree would be packed."
+  },
+  {
+    "name": "class-link-kept-by-name",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (type !== 'file') return 'pack';",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A link, a folder or a pipe with a kept name would be kept."
+  },
+  {
+    "name": "class-root-files",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (parts.length === 1) return 'keep';",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A file of the mailbox folder itself would be packed."
+  },
+  {
+    "name": "class-any-depth",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "return parts.length === 2 && KEEP_NAMES.test(parts[1]) ? 'keep' : 'pack';",
+    "replacement": "return parts.length >= 2 && KEEP_NAMES.test(parts.at(-1)) ? 'keep' : 'pack';",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A report inside a scratch folder would be kept."
+  },
+  {
+    "name": "class-name-ticket",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:ticket|sheet|rework)",
+    "replacement": "(?:sheet|rework)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The ticket files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-sheet",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:ticket|sheet|rework)",
+    "replacement": "(?:ticket|rework)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The sheet files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-rework",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:ticket|sheet|rework)",
+    "replacement": "(?:ticket|sheet)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The rework files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-report-md",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "report-.*\\.(?:md|json)",
+    "replacement": "report-.*\\.(?:json)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The report-md files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-report-json",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "report-.*\\.(?:md|json)",
+    "replacement": "report-.*\\.(?:md)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The report-json files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-triage",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "|triage\\.md",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The triage files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-dispatch",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:dispatch|usage|manifest|mutants)",
+    "replacement": "(?:usage|manifest|mutants)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The dispatch files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-usage",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:dispatch|usage|manifest|mutants)",
+    "replacement": "(?:dispatch|manifest|mutants)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The usage files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-manifest",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:dispatch|usage|manifest|mutants)",
+    "replacement": "(?:dispatch|usage|mutants)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The manifest files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-mutants",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:dispatch|usage|manifest|mutants)",
+    "replacement": "(?:dispatch|usage|manifest)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The mutants files of a stage folder would be packed."
+  },
+  {
+    "name": "class-name-start",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "= /^(?:(?:ticket",
+    "replacement": "= /(?:(?:ticket",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name that only holds a kept name would be kept."
+  },
+  {
+    "name": "class-name-end",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "\\.json)$/s;",
+    "replacement": "\\.json)/s;",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name that only starts as a kept name would be kept."
+  },
+  {
+    "name": "id-relative",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!path.isAbsolute(mailbox)) no('is not an absolute path');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A relative path would be taken."
+  },
+  {
+    "name": "id-real",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (real !== mailbox) no(",
+    "replacement": "if (false) no(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A path through a link would be taken."
+  },
+  {
+    "name": "id-folder",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!info.isDirectory()) no('is not a folder');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A file would get another refusal."
+  },
+  {
+    "name": "id-root",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "path.dirname(real) === real || (home",
+    "replacement": "false || (home",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The file system root would be taken."
+  },
+  {
+    "name": "id-home",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(home !== null && home.dev === info.dev && home.ino === info.ino)",
+    "replacement": "false",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A home folder would be taken."
+  },
+  {
+    "name": "id-orchestrator",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "?.isDirectory()) no('holds no orchestrator folder');",
+    "replacement": "?.isDirectory() && false) no('holds no orchestrator folder');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A linked orchestrator folder would be followed."
+  },
+  {
+    "name": "id-ledger-file",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "?.isFile()) no('holds no orchestrator/tickets.json file');",
+    "replacement": "?.isFile() && false) no('holds no orchestrator/tickets.json file');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A linked or absent ledger would pass the identity check."
+  },
+  {
+    "name": "id-archive",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (archive !== null && !archive.isDirectory())",
+    "replacement": "if (false)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A linked archive folder would be written through."
+  },
+  {
+    "name": "id-above",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "no(`lies inside another run: ${JSON.stringify(above)}`);",
+    "replacement": ";",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run inside a run would be taken."
+  },
+  {
+    "name": "scan-nested",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (holdsRun(full)) problem(child, 'holds a run of its own (orchestrator/tickets.json)');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A nested run would be packed."
+  },
+  {
+    "name": "scan-folder-unreadable",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "catch { problem(rel, 'a folder that cannot be read'); return; }",
+    "replacement": "catch { return; }",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unreadable folder would be left out in silence."
+  },
+  {
+    "name": "scan-name",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (name === null) { problem(child, 'a name that the archive format cannot hold (not UTF-8)'); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A name that is not UTF-8 would be read under another name."
+  },
+  {
+    "name": "scan-decode",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "return Buffer.from(text, 'utf8').equals(bytes) ? text : null;",
+    "replacement": "return text;",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Bytes that are not UTF-8 would be replaced."
+  },
+  {
+    "name": "scan-entry-unreadable",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "catch { problem(child, 'cannot be read'); continue; }",
+    "replacement": "catch { continue; }",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry that cannot be looked at would be left out in silence."
+  },
+  {
+    "name": "scan-link-target",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (packed && entry.link === null) problem(",
+    "replacement": "if (false) problem(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A link target that is not UTF-8 would be lost."
+  },
+  {
+    "name": "scan-hard-link",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (info.nlink > 1) problem(child, 'a file with more than one link');\n        else ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A hard link would be packed."
+  },
+  {
+    "name": "scan-file-unreadable",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "else if (!canRead(full)) problem(child, 'a file that cannot be read');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unreadable file would only fail in the middle of pack."
+  },
+  {
+    "name": "scan-special",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "} else if (packed && type !== 'fifo') {",
+    "replacement": "} else if (false) {",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A socket or a device would be taken."
+  },
+  {
+    "name": "scan-socket-type",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (info.isSocket()) return 'socket';",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A socket would be called unknown."
+  },
+  {
+    "name": "ledger-unreadable",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "return no('the ledger cannot be read', false);",
+    "replacement": "return no(null, true);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A corrupt ledger would not veto."
+  },
+  {
+    "name": "ledger-shape",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "return no('the ledger does not have the documented shape', false);",
+    "replacement": "return no(null, true);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another shape would not veto."
+  },
+  {
+    "name": "ledger-shape-tag",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "typeof entry?.tag === 'string' && ",
+    "replacement": "entry !== null && ",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry without a tag would be accepted."
+  },
+  {
+    "name": "ledger-shape-state",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "&& typeof entry.state === 'string'))",
+    "replacement": "))",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry without a state would be read as open, not as another shape."
+  },
+  {
+    "name": "ledger-empty",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (list.length === 0) return no('the ledger has no entry', false);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty ledger would not veto."
+  },
+  {
+    "name": "ledger-open",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (open.length === 0) return",
+    "replacement": "if (true) return",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Open tickets would not veto."
+  },
+  {
+    "name": "ledger-closed-completed",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const CLOSED = ['completed', 'superseded', 'cancelled'];",
+    "replacement": "const CLOSED = ['completed', 'superseded', 'cancelled'].filter(one => one !== 'completed');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A completed entry would veto."
+  },
+  {
+    "name": "ledger-closed-superseded",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const CLOSED = ['completed', 'superseded', 'cancelled'];",
+    "replacement": "const CLOSED = ['completed', 'superseded', 'cancelled'].filter(one => one !== 'superseded');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A superseded entry would veto."
+  },
+  {
+    "name": "ledger-closed-cancelled",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const CLOSED = ['completed', 'superseded', 'cancelled'];",
+    "replacement": "const CLOSED = ['completed', 'superseded', 'cancelled'].filter(one => one !== 'cancelled');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A cancelled entry would veto."
+  },
+  {
+    "name": "ledger-answered-state",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "['blocked', 'rework'].includes(entry.state) && ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any entry with superseded_by would be closed."
+  },
+  {
+    "name": "ledger-answered-rework",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "['blocked', 'rework'].includes(entry.state)",
+    "replacement": "['blocked'].includes(entry.state)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An answered rework entry would veto."
+  },
+  {
+    "name": "ledger-answered-blocked",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "['blocked', 'rework'].includes(entry.state)",
+    "replacement": "['rework'].includes(entry.state)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An answered blocked entry would veto."
+  },
+  {
+    "name": "ledger-answered-empty",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && entry.superseded_by !== '';",
+    "replacement": ";",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty superseded_by would answer an entry."
+  },
+  {
+    "name": "pack-veto",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (ledger.veto !== null) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "pack would ignore the ledger."
+  },
+  {
+    "name": "pack-confirm-missing",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (confirm === undefined) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing --confirm would get another message."
+  },
+  {
+    "name": "pack-confirm-wrong",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (confirm !== name) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any --confirm would do."
+  },
+  {
+    "name": "pack-problems",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (problems.length > 0) {\n    refuse(",
+    "replacement": "if (false) {\n    refuse(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "pack would go on past a path that it cannot take."
+  },
+  {
+    "name": "create-exclusive",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "fd = fs.openSync(file, 'wx', 0o600);",
+    "replacement": "fd = fs.openSync(file, 'w', 0o600);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An existing archive or manifest would be overwritten."
+  },
+  {
+    "name": "create-archive-exclusive",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const archiveFd = create(files.archive);",
+    "replacement": "const archiveFd = fs.openSync(files.archive, 'w'); opened.push(archiveFd); created.push(files.archive);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An existing archive would be overwritten."
+  },
+  {
+    "name": "create-manifest-exclusive",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const manifestFd = create(files.manifest);",
+    "replacement": "const manifestFd = fs.openSync(files.manifest, 'w'); opened.push(manifestFd); created.push(files.manifest);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An existing manifest would be overwritten."
+  },
+  {
+    "name": "create-exists-message",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (error.code === 'EEXIST') refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An existing file would be a plain failure."
+  },
+  {
+    "name": "cleanup-files",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "for (const file of created) fs.rmSync(file, { force: true });",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A failed pack would leave its files."
+  },
+  {
+    "name": "cleanup-folder",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (madeFolder) fs.rmdirSync(files.folder);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A failed pack would leave the folder that it made."
+  },
+  {
+    "name": "cleanup-foreign-folder",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "try { fs.mkdirSync(files.folder); madeFolder = true; }",
+    "replacement": "madeFolder = true; try { fs.mkdirSync(files.folder); }",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A folder that was there would be removed."
+  },
+  {
+    "name": "pack-changed",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (total !== entry.size) refuse(",
+    "replacement": "if (false) refuse(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A file that changes while it is packed would give a broken stream."
+  },
+  {
+    "name": "pack-verifies",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (verified.problems.length > 0) failed(verified.problems);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "pack would not verify."
+  },
+  {
+    "name": "pack-only-pack-class",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "tarStream(mailbox, entries.filter(entry => entry.class === 'pack'), members, hooks)",
+    "replacement": "tarStream(mailbox, entries, members, hooks)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Kept files would be packed."
+  },
+  {
+    "name": "tar-long-path",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "Buffer.byteLength(name) > 100 ? paxRecord('path', name) : '',",
+    "replacement": "'',",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A long path would be cut."
+  },
+  {
+    "name": "tar-long-link",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "link !== null && Buffer.byteLength(link) > 100 ? paxRecord('linkpath', link) : '',",
+    "replacement": "'',",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A long link target would be cut."
+  },
+  {
+    "name": "tar-large",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "large ? paxRecord('size', size) : '',",
+    "replacement": "'',",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The size of a very large file would be lost."
+  },
+  {
+    "name": "tar-binary-names",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "Buffer.from(`${paxRecord('hdrcharset', 'BINARY')}${records}`)",
+    "replacement": "Buffer.from(records)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The system tar of macOS would decompose a long name."
+  },
+  {
+    "name": "tar-options",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "? \"--options '!mac-ext' \" : '';",
+    "replacement": "? '' : '';",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "On macOS the restore command would lose a file named ._name; killed on macOS only."
+  },
+  {
+    "name": "read-ends-early",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (held.length === 0 && !await more()) throw new Error('the tar stream ends early');",
+    "replacement": "if (held.length === 0 && !await more()) break;",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A cut stream would be read as whole."
+  },
+  {
+    "name": "read-checksum",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (checksum(block) !== octalField(block, 148, 8)) throw",
+    "replacement": "if (false) throw",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A damaged header would be read."
+  },
+  {
+    "name": "read-trailing",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (held.some(byte => byte !== 0)) throw new Error(",
+    "replacement": "if (false) throw new Error(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Data after the end would be accepted."
+  },
+  {
+    "name": "commit-txt-name",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "parts[1].endsWith('.manifest.txt') || ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Text export manifests would not be read."
+  },
+  {
+    "name": "commit-json-name",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " || /^manifest-.*\\.json$/s.test(parts[1])",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "JSON export manifests would not be read."
+  },
+  {
+    "name": "commit-header-only",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!line.startsWith('#')) break;",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Content hashes would count as commits."
+  },
+  {
+    "name": "commit-full",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9a-f])/g;",
+    "replacement": "(?:[0-9a-f]{64}|[0-9a-f]{6,40})(?![0-9a-f])/g;",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A short commit would be recorded."
+  },
+  {
+    "name": "commit-json-whole",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "&& WHOLE_COMMIT.test(commit) ? [commit] : [];",
+    "replacement": "? [commit] : [];",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A word would be recorded as a commit."
+  },
+  {
+    "name": "commit-json-field",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "JSON.parse(text)?.source_commit;",
+    "replacement": "JSON.parse(text)?.commit;",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source_commit field would not be read."
+  },
+  {
+    "name": "commit-manifest-field",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "source_commits: [...commitsOnDisk(mailbox, entries)].map(",
+    "replacement": "source_commits: [].map(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The manifest would record no commits."
+  },
+  {
+    "name": "verify-manifest-unreadable",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "return { problems: [`manifest: cannot be read: ${error.message}`] };",
+    "replacement": "return { problems: [], manifest: { members: [], source_commits: [], archive: { size: 1 } } };",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing manifest would pass."
+  },
+  {
+    "name": "verify-shape",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!hasShape(manifest)) return",
+    "replacement": "if (false) return",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any JSON would be taken as a manifest."
+  },
+  {
+    "name": "verify-shape-format",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "manifest?.format === FORMAT && ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another format would be accepted."
+  },
+  {
+    "name": "verify-shape-commits",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "&& manifest.source_commits.every(one => isText(one?.manifest) && Array.isArray(one.commits) && one.commits.every(isText));",
+    "replacement": ";",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A broken association would be accepted as a shape."
+  },
+  {
+    "name": "verify-manifest-twice",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (listed.has(member.path)) problems.push(",
+    "replacement": "if (false) problems.push(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A doubled member of the manifest would pass."
+  },
+  {
+    "name": "verify-archive-size",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "['size', 'sha256'].filter(",
+    "replacement": "['sha256'].filter(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The size of the archive file would not be compared."
+  },
+  {
+    "name": "verify-archive-sha",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "['size', 'sha256'].filter(",
+    "replacement": "['size'].filter(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The sha256 of the archive file would not be compared."
+  },
+  {
+    "name": "verify-archive-unreadable",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "problems.push(`archive: cannot be read: ${error.message}`);",
+    "replacement": ";",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A broken archive would pass."
+  },
+  {
+    "name": "verify-field-type",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'];",
+    "replacement": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'].filter(one => one !== 'type');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The type of a member would not be compared."
+  },
+  {
+    "name": "verify-field-size",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'];",
+    "replacement": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'].filter(one => one !== 'size');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The size of a member would not be compared."
+  },
+  {
+    "name": "verify-field-mode",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'];",
+    "replacement": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'].filter(one => one !== 'mode');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The mode of a member would not be compared."
+  },
+  {
+    "name": "verify-field-sha256",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'];",
+    "replacement": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'].filter(one => one !== 'sha256');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The sha256 of a member would not be compared."
+  },
+  {
+    "name": "verify-field-link",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'];",
+    "replacement": "const COMPARED = ['type', 'size', 'mode', 'sha256', 'link'].filter(one => one !== 'link');",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The link of a member would not be compared."
+  },
+  {
+    "name": "verify-missing",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (other === undefined) { problems.push(`${side}: ${quoted(rel)}: is missing`); continue; }",
+    "replacement": "if (other === undefined) continue;",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing member would pass."
+  },
+  {
+    "name": "verify-extra",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!listed.has(rel)) problems.push(`${side}: ${quoted(rel)}: is not in the manifest`);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A member that the manifest does not list would pass."
+  },
+  {
+    "name": "verify-twice",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (found.has(member.path)) problems.push(",
+    "replacement": "if (false) problems.push(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A member twice in the archive would pass."
+  },
+  {
+    "name": "verify-archive-members",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "compareMembers('archive', listed, members, problems);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The members of the archive would not be compared."
+  },
+  {
+    "name": "verify-original-members",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "compareMembers('original', listed, actual, problems);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The originals would not be compared."
+  },
+  {
+    "name": "verify-original-problems",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "for (const one of taken) problems.push(",
+    "replacement": "for (const one of []) problems.push(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A new hard link or unreadable file would not be named."
+  },
+  {
+    "name": "verify-archive-commits",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "new Map([...contents].map(([rel, parts]) => [rel, sourceCommits(rel, Buffer.concat(parts))])), problems);",
+    "replacement": "new Map([...commits].filter(([rel]) => archived.has(rel))), problems);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The associations would not be checked against the archive."
+  },
+  {
+    "name": "verify-original-commits",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "compareCommits('original', commits, commitsOnDisk(mailbox, entries), problems);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The associations would not be checked against the originals."
+  },
+  {
+    "name": "commits-absent",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!listed.has(rel)) say(rel, 'are not in the manifest');\n    else ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing association would be called altered."
+  },
+  {
+    "name": "commits-altered",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "else if (quoted(listed.get(rel)) !== quoted(commits)) say(rel, 'differ');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An altered association would pass."
+  },
+  {
+    "name": "commits-invented",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!actual.has(rel)) say(rel, 'are listed, but there is no such export manifest');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An invented association would pass."
+  },
+  {
+    "name": "verify-command",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (problems.length > 0) failed(problems);",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "verify would pass whatever it found."
+  },
+  {
+    "name": "plan-review-stage",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (stage !== null) return `stage ${stage}`;",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A review folder would be no stage."
+  },
+  {
+    "name": "plan-checkouts-one",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (fit.length === 1) return",
+    "replacement": "if (fit.length >= 1) return",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A folder that two stages fit would go to one."
+  },
+  {
+    "name": "plan-checkouts-dash",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "second.startsWith(`${stage}-`)",
+    "replacement": "second.startsWith(stage)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "S2 would take the folders of S20."
+  },
+  {
+    "name": "list-relative",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!path.isAbsolute(parent)) no('is not an absolute path');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A relative parent would be taken."
+  },
+  {
+    "name": "list-real",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (real !== parent) no(",
+    "replacement": "if (false) no(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A linked parent would be taken."
+  },
+  {
+    "name": "list-folder",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!isKind(real, 'dir')) no('is not a folder');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A file would be a plain failure."
+  },
+  {
+    "name": "list-link",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (isKind(mailbox, 'link')) { rows.push(`${quoted(name)}: not a mailbox`); continue; }",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A linked folder would not be named."
+  },
+  {
+    "name": "list-not-mailbox",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (!isKind(path.join(mailbox, 'orchestrator'), 'dir') || !isKind(path.join(mailbox, 'orchestrator', 'tickets.json'), 'file')) {",
+    "replacement": "if (false) {",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A folder that is no mailbox would be sized."
+  },
+  {
+    "name": "list-ledger-unreadable",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "!ledger.readable ? 'ledger not readable' : ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A broken ledger would be called open."
+  },
+  {
+    "name": "list-open",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "ledger.veto === null ? 'no open ticket' : 'open ticket',",
+    "replacement": "'no open ticket',",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Open tickets would not be said."
+  },
+  {
+    "name": "list-half-archive",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && isKind(files.manifest, 'file') ? 'yes'",
+    "replacement": " ? 'yes'",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An archive without a manifest would count."
+  },
+  {
+    "name": "list-future",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (info.mtimeMs > now) found.future++;\n      else ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A date in the future would be the newest."
+  },
+  {
+    "name": "list-own-archive",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (child.startsWith('archive/')) continue;",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The archive of the helper would date the run."
+  },
+  {
+    "name": "list-unread",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "catch { found.unread = true; return; }",
+    "replacement": "catch { return; }",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A folder that cannot be read would not be said."
+  },
+  {
+    "name": "create-private",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "fd = fs.openSync(file, 'wx', 0o600);",
+    "replacement": "fd = fs.openSync(file, 'wx', 0o644);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The archive and the manifest would be readable by others."
+  }
+]
