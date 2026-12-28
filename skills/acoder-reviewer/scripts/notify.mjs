@@ -44,7 +44,6 @@ export const ACTIONS = Object.freeze({
   'stage-closed': action('stage closed', ['ORCHESTRATOR'], 'needs-owner'),
   'run-complete': action('run complete', ['ORCHESTRATOR'], 'needs-owner'),
   answer: action('answer needed', ['ORCHESTRATOR'], 'needs-owner', { count: { ORCHESTRATOR: QUESTIONS } }),
-  'process-ended': action('process ended without report', ['ORCHESTRATOR'], 'needs-owner'),
   'model-gate': action('blocked: model gate', WORKERS, 'needs-owner'),
   blocked: action('blocked', WORKERS, 'needs-owner', { cause: true }),
   sheet: action('plan sheet ready', WORKERS, 'needs-owner', { count: { BUILDER: QUESTIONS, REVIEWER: QUESTIONS } }),
