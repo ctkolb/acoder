@@ -615,3 +615,67 @@ test('the header of a member of 8 GiB or more carries its size in a pax record, 
   await assert.rejects(readTar((async function* () { yield header; })(), member => { size = member.size; }), /the tar stream ends early/);
   assert.equal(size, 9_000_000_000);
 });
+
+// ---- list --------------------------------------------------------------------------------------------------------
+
+function dateFiles(folder, date) {
+  for (const [rel, item] of Object.entries(snapshot(folder))) {
+    if (item.type === 'file') fs.utimesSync(path.join(folder, rel), date, date);
+  }
+}
+const sizeOfFiles = folder => Object.values(snapshot(folder)).reduce((sum, item) => sum + (item.size ?? 0), 0);
+
+test('list names each mailbox below the parent with its size, newest real date, ledger and archive, and changes nothing', () => {
+  const parent = temp();
+  const closed = stub('closed-run', parent).mailbox;
+  const open = stub('open-run', parent).mailbox;
+  writeLedger(open, [ledgerEntry(open, 'demo-S1-B-BUILD-r1', 'S1', { state: 'active' })]);
+  const broken = stub('corrupt-run', parent).mailbox;
+  write(broken, 'orchestrator/tickets.json', '{');
+  const empty = stub('empty-run', parent).mailbox;
+  writeLedger(empty, []);
+  write(parent, 'plain-folder/S1/report-a.md', 'not a run\n');
+  write(parent, 'a-file', 'x\n');
+  fs.symlinkSync(closed, path.join(parent, 'linked-run'));
+  for (const mailbox of [closed, open, broken, empty]) dateFiles(mailbox, new Date('2024-01-02T12:00:00Z'));
+  fs.utimesSync(path.join(closed, gate), new Date('2024-03-04T12:00:00Z'), new Date('2024-03-04T12:00:00Z'));
+  fs.utimesSync(path.join(open, gate), new Date('2100-01-01T12:00:00Z'), new Date('2100-01-01T12:00:00Z'));
+  // Written now: the helper's own archive is not a sign that the run was active.
+  expectStatus(run(packArgs(closed)), 0);
+  const before = snapshot(parent);
+
+  const result = expectStatus(run(['list', '--parent', parent]), 0);
+  const line = (name, date, rest) => `"${name}": ${sizeOfFiles(path.join(parent, name))} bytes, newest file ${date}, ${rest}`;
+  assert.deepEqual(lines(result.stdout).filter(text => text !== ''), [
+    `Mailboxes below ${parent}:`,
+    line('closed-run', '2024-03-04', 'no open ticket, archive: yes'),
+    line('corrupt-run', '2024-01-02', 'ledger not readable, archive: no'),
+    line('empty-run', '2024-01-02', 'ledger not readable, archive: no'),
+    '"linked-run": not a mailbox',
+    line('open-run', '2024-01-02', 'open ticket, archive: no, 1 file(s) dated in the future and not used'),
+    '"plain-folder": not a mailbox',
+  ]);
+  expectStatus(run(['plan', '--mailbox', closed]), 0);
+  expectStatus(run(['verify', '--mailbox', closed]), 0);
+  assert.deepEqual(snapshot(parent), before);
+});
+
+test('list: half an archive is not an archive, and a folder that cannot be read is said', () => {
+  const parent = temp();
+  const mailbox = stub('one-run', parent).mailbox;
+  write(mailbox, 'archive/one-run.tar.gz', 'half\n');
+  fs.mkdirSync(path.join(mailbox, 'S1/locked'));
+  fs.chmodSync(path.join(mailbox, 'S1/locked'), 0);
+  const result = expectStatus(run(['list', '--parent', parent]), 0);
+  assert.match(result.stdout, /^"one-run": \d+ bytes, .*, archive: no, not all of it can be read$/m);
+});
+
+test('list: the parent must be an absolute real folder', () => {
+  const { parent, mailbox } = stub();
+  fs.symlinkSync(parent, path.join(parent, 'self'));
+  for (const value of ['.', path.join(parent, 'self'), `${parent}/`, path.join(parent, 'absent'), path.join(mailbox, gate)]) {
+    const result = expectStatus(run(['list', '--parent', value], { cwd: parent }), 1);
+    assert.match(result.stderr, /^mailbox: refused: the --parent path /, value);
+  }
+  expectStatus(run(['list', '--mailbox', mailbox]), 2);
+});
