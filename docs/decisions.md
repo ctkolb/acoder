@@ -1690,3 +1690,22 @@ The pin changes are those of section 5 of the approved plan sheet of the run, in
 The digest of the rebuilt orchestrator text, stage S3 to stage S4: 108,052 bytes, sha256 `6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664`, to 108,252 bytes, sha256 `f5a257a64728f9e75f5658ed1f520f6313fe217419bea054b63e8d874b2c3611`. Fix round 1 changes it once more, for that qualification: from the second of these to 108,259 bytes, sha256 `097e02ceaa301dcd508fc8d3efb10003de949a325a21556b8913af06fd341da4`. The hunk lists of the stage as corrected in that round, kept in the mailbox, have sha256 `2aedabf482e1b182737d53ef3f1445de3f57dd3c2f6d9604464b71ffd2f27db3` (role text) and `2b269d576f17b61651afe8dfed2511922a848e156f0dfc4d939ed8f644768c28` (helpers).
 
 Amends or supersedes: nothing. No earlier entry of this file is edited.
+
+## D-118 (2026-12-28): v0.4.5 stage S5, the documents, the records and the release notes, and the pin edits
+
+The README and the documents that describe the project name no part of the removed container path, and `docs/container-mode.md` is a stub. In the accepted limits, L-1, L-3, L-4, L-7, L-8, L-9, L-13, L-15 and L-30 are retired by a dated note under each entry. L-2, L-14, L-17 and L-18 carry a dated note that says what still holds. No entry is removed or renumbered, and L-5, L-6 and L-10 stand. This entry, with D-115, records the removal; the release notes of v0.4.5 give its reason and name the tag v0.4.4 as the last version with the container.
+
+The pin changes are those that section 5 of the approved plan sheet of the run marks for this stage, in the narrowest form, and no other: the README rows R1, R2 and R4 hold the remaining sentences; the scans of the words on limits and budgets no longer take out the two README lines that are gone; the two assertions on sentences of `docs/container-mode.md` are gone with those sentences. The document test of the tag limit reads the v0.4.5 release notes too. The file lists that name `docs/container-mode.md` are unchanged, because the stub stays. The other additions are the document tests of this stage.
+
+The scan for the removed path now takes in `README.md` and the documents. The records (this file, the accepted limits, the release notes) and the stub are outside it. `docs/orchestrator-baseline.md` is a record of a measurement and is not edited: the scan excuses its two historical clauses on the removed path and one sentence on the run records of the replay, which is research tooling, each as an exact text that occurs once, and reads the rest of the file.
+
+Deferred, not fixed (owner decision 2026-12-28: defer):
+
+- the mutant row `m-report-dir-exists-allowed` is marked EQUIVALENT although a review showed that it is observable; it existed before this release.
+
+Deferred, not fixed ("Low findings: defer"):
+
+- no test holds that a `Dispatch: container` line after a `Dispatch: process` line answers `container-removed`;
+- no test holds that trailing spaces on a provider line do not let a tag over 41 characters through.
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.
