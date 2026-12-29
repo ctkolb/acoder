@@ -1509,7 +1509,7 @@
   {
     "name": "case-folded",
     "file": "scripts/mailbox.mjs",
-    "anchor": "KEEP_TREES.includes(name.toLowerCase())",
+    "anchor": "KEEP_TREES.includes(name.toUpperCase().toLowerCase())",
     "replacement": "KEEP_TREES.includes(name)",
     "modules": [
       "scripts/mailbox.test.mjs"
@@ -1615,5 +1615,49 @@
     ],
     "expect": "KILLED",
     "why": "A folder or a pipe with such a bit would be taken."
+  },
+  {
+    "name": "case-folded-lower-only",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "name.toUpperCase().toLowerCase()",
+    "replacement": "name.toLowerCase()",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A kept folder spelled with a long s or an st ligature would be packed."
+  },
+  {
+    "name": "cleanup-unopened-folder",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "try { fs.rmdirSync(files.folder); } catch { /* the reason of the failure is what is said */ }",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The folder that was made and could not be opened would stay."
+  },
+  {
+    "name": "cleanup-unopened-folder-whole",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "try { fs.rmdirSync(files.folder); } catch { /* the reason of the failure is what is said */ }",
+    "replacement": "fs.rmSync(files.folder, { recursive: true, force: true });",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "What this run did not make would be removed with the folder that could not be opened."
+  },
+  {
+    "name": "cleanup-unopened-folder-unguarded",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "try { fs.rmdirSync(files.folder); } catch { /* the reason of the failure is what is said */ }",
+    "replacement": "fs.rmdirSync(files.folder);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The error of the clean-up would replace the reason."
   }
 ]

@@ -105,8 +105,9 @@ export function scanMailbox(root, { list = folder => fs.readdirSync(folder, { en
         mode: info.mode & 0o7777, mtimeMs: info.mtimeMs, link: null,
       };
       entries.push(entry);
-      // A host that ignores letter case would take it for the kept folder itself, and it is not kept.
-      if (rel === '' && type === 'dir' && !KEEP_TREES.includes(name) && KEEP_TREES.includes(name.toLowerCase())) {
+      // A host that ignores letter case would take it for the kept folder itself, and it is not kept. Upper case comes first, so
+      // that a long s or an st ligature, which such a host folds too, becomes a plain letter.
+      if (rel === '' && type === 'dir' && !KEEP_TREES.includes(name) && KEEP_TREES.includes(name.toUpperCase().toLowerCase())) {
         problem(child, 'the name of a kept folder in another letter case');
       }
       const packed = entry.class === 'pack';
@@ -563,7 +564,13 @@ export async function pack(mailbox, { confirm, hooks = {} }) {
   try {
     try {
       fs.mkdirSync(files.folder);
-      folderFd = fs.openSync(files.folder, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+      try {
+        folderFd = fs.openSync(files.folder, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+      } catch (error) {
+        // Nothing is held open to know the folder by; `rmdir` takes only an empty one.
+        try { fs.rmdirSync(files.folder); } catch { /* the reason of the failure is what is said */ }
+        throw error;
+      }
       opened.push(folderFd);
     } catch (error) { if (error.code !== 'EEXIST') throw error; }
     const archiveFd = create(files.archive);
