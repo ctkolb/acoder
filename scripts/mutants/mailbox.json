@@ -1549,5 +1549,71 @@
     ],
     "expect": "KILLED",
     "why": "A nested folder of such a name would be refused."
+  },
+  {
+    "name": "scan-special-bit-gone",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (packed && (entry.mode & 0o6000) !== 0)",
+    "replacement": "if (false)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A set-user-ID or set-group-ID entry would be packed and restored without its bit."
+  },
+  {
+    "name": "scan-special-bit-setuid",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(entry.mode & 0o6000) !== 0",
+    "replacement": "(entry.mode & 0o2000) !== 0",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A set-user-ID entry would be taken."
+  },
+  {
+    "name": "scan-special-bit-setgid",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(entry.mode & 0o6000) !== 0",
+    "replacement": "(entry.mode & 0o4000) !== 0",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A set-group-ID entry would be taken."
+  },
+  {
+    "name": "scan-special-bit-sticky",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "(entry.mode & 0o6000) !== 0",
+    "replacement": "(entry.mode & 0o7000) !== 0",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A sticky folder would be refused."
+  },
+  {
+    "name": "scan-special-bit-kept",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (packed && (entry.mode & 0o6000) !== 0)",
+    "replacement": "if ((entry.mode & 0o6000) !== 0)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A kept entry with such a bit would refuse the pack."
+  },
+  {
+    "name": "scan-special-bit-files-only",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (packed && (entry.mode & 0o6000) !== 0)",
+    "replacement": "if (packed && type === 'file' && (entry.mode & 0o6000) !== 0)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A folder or a pipe with such a bit would be taken."
   }
 ]

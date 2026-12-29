@@ -110,6 +110,8 @@ export function scanMailbox(root, { list = folder => fs.readdirSync(folder, { en
         problem(child, 'the name of a kept folder in another letter case');
       }
       const packed = entry.class === 'pack';
+      // The restore command keeps neither bit, so what is restored would differ from the original. The sticky bit is restored.
+      if (packed && (entry.mode & 0o6000) !== 0) problem(child, 'a set-user-ID or set-group-ID bit, which the restore would drop');
       if (type === 'link') {
         entry.link = decode(fs.readlinkSync(full, { encoding: 'buffer' }));
         if (packed && entry.link === null) problem(child, 'a link target that the archive format cannot hold (not UTF-8)');
