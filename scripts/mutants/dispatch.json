@@ -2455,8 +2455,8 @@
   {
     "name": "m-offer-container-ignored",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
-    "anchor": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');",
-    "replacement": "if (false) return manual('reviewer-container');",
+    "anchor": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('container-removed');",
+    "replacement": "if (false) return manual('container-removed');",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
@@ -3192,8 +3192,8 @@
   {
     "name": "m-reviewer-container-allowed",
     "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
-    "anchor": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');",
-    "replacement": "if (false) return refuse('reviewer-container');",
+    "anchor": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('container-removed');",
+    "replacement": "if (false) return refuse('container-removed');",
     "modules": [
       "scripts/dispatch.test.mjs"
     ],
@@ -4046,5 +4046,192 @@
     ],
     "expect": "KILLED",
     "why": "a turn without the field counted as agreeing"
+  },
+  {
+    "name": "s45-input-pattern-100",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;",
+    "replacement": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: the input pattern of dispatch back to 100"
+  },
+  {
+    "name": "s45-usage-pattern-100",
+    "file": "skills/acoder-orchestrator/scripts/usage-reading.mjs",
+    "anchor": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;",
+    "replacement": "const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;",
+    "modules": [
+      "scripts/usage-reading.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: the input pattern of the usage reading back to 100"
+  },
+  {
+    "name": "s45-offer-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!TAG_CHARACTERS.test(values.tag) || !TAG.test(values.tag) ||",
+    "replacement": "if (!TAG.test(values.tag) ||",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: offer takes a --tag of any length"
+  },
+  {
+    "name": "s45-run-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (!TAG_CHARACTERS.test(tag) || !TAG.test(tag)) return usage();",
+    "replacement": "if (!TAG.test(tag)) return usage();",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: run takes a tag of any length"
+  },
+  {
+    "name": "s45-named-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const providerTag = (text, ownTag) => TAG_CHARACTERS.test(text) && reviewerTagOfStage(text, ownTag);",
+    "replacement": "const providerTag = (text, ownTag) => reviewerTagOfStage(text, ownTag);",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: a named tag of any length is a link"
+  },
+  {
+    "name": "s45-usage-tag-unbounded",
+    "file": "skills/acoder-orchestrator/scripts/usage-reading.mjs",
+    "anchor": "TAG_CHARACTERS.test(node.value) && TAG.test(node.value)",
+    "replacement": "TAG.test(node.value)",
+    "modules": [
+      "scripts/usage-reading.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: the usage reading takes a tag of any length"
+  },
+  {
+    "name": "s45-asked-long-link-starts",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (linkOverLimit(header, tag, role)) return refuse('ticket-header');",
+    "replacement": "if (false) return refuse('ticket-header');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: an asked start over a link of 42 characters"
+  },
+  {
+    "name": "s45-long-link-builder-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role !== 'REVIEWER') return false;",
+    "replacement": "if (false) return false;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: a builder ticket is refused for a link line that it never read"
+  },
+  {
+    "name": "s45-long-link-two-lines-refused",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role !== 'REVIEWER') return false;",
+    "replacement": "if (role !== 'REVIEWER') return false;\n  if (header.filter(isProviderLine).length > 1) return true;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: two provider lines within the limit refused for an asked start, wider than the limit"
+  },
+  {
+    "name": "s45-ledger-pattern-41",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "const LEDGER_TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;",
+    "replacement": "const LEDGER_TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: a saved entry of 42 characters no longer stops a standing start"
+  },
+  {
+    "name": "s45-container-header-check-removed",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');",
+    "replacement": "if (false) return refuse('container-removed');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: a ticket with the old header line is refused no-dispatch-line, so its removal cannot be said"
+  },
+  {
+    "name": "s45-container-header-builder-too",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');",
+    "replacement": "if (dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: a builder ticket is affected by a selector"
+  },
+  {
+    "name": "s45-container-id-back-in-run",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('container-removed');",
+    "replacement": "if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: the id of v0.4.4 back at run"
+  },
+  {
+    "name": "s45-container-id-back-in-offer",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('container-removed');",
+    "replacement": "if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: the id of v0.4.4 back in offer"
+  },
+  {
+    "name": "s45-container-id-note-back",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "['no-line', 'role-manual', 'container-removed'].includes(reason)",
+    "replacement": "['no-line', 'role-manual', 'reviewer-container'].includes(reason)",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "v0.4.5: the standing note is lost for the new id"
+  },
+  {
+    "name": "s45-long-link-one-line-only",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "return header.filter(isProviderLine).some(text => {",
+    "replacement": "if (header.filter(isProviderLine).length !== 1) return false;\n  return header.filter(isProviderLine).some(text => {",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "#68: a long named tag is missed when the header has two provider lines"
+  },
+  {
+    "name": "s45-other-tool-line-accepted",
+    "file": "skills/acoder-orchestrator/scripts/dispatch.mjs",
+    "anchor": "if (line === null) return refuse('no-dispatch-line');",
+    "replacement": "if (line === null && !dispatchLines.some(entry => entry === 'Dispatch: process gemini')) return refuse('no-dispatch-line');",
+    "modules": [
+      "scripts/dispatch.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "a header line with a tool outside the closed set accepted"
   }
 ]

@@ -8,8 +8,8 @@ owner's message goes in the file `<mailbox>/orchestrator/owner-message.txt`, whi
 1. A process you started (PROCESS DISPATCH) for a REVIEWER ticket whose record says `end_marker_found` false: its log
    and exit code are matched against refusal-patterns.json, one table that maps each tool to literal, case-sensitive
    text and an optional exit code that must also match. A match is a block. Output that matches nothing is not a
-   block. This step does not apply when the end marker exists (a finished review may quote a pattern), to a BUILDER
-   ticket, or to a container-dispatched reviewer.
+   block. This step does not apply when the end marker exists (a finished review may quote a pattern) or to a BUILDER
+   ticket.
 2. The report says so: its status is "blocked" and the first entry of its `not_checked` list is exactly
    `provider filter`. No other field and no other entry is read.
 3. The owner says so: the owner's message is exactly `blocked by provider filter`, or that phrase followed by a space

@@ -36,8 +36,8 @@ const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const TAKEN_AT = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z$/;
 // The tag rule of the notify helper (skills/acoder-orchestrator/scripts/notify.mjs, TAG and TAG_CHARACTERS).
 const TAG = /^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$/;
-const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
-// The model-id rule of the launcher (launcher/lib/args.mjs, isModelId; D-2, D-3): "/"-separated segments of [A-Za-z0-9._:-], no "..", no "." segment,
+const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;
+// The model-id rule (D-2, D-3): "/"-separated segments of [A-Za-z0-9._:-], no "..", no "." segment,
 // at most 64 characters. Restated here because a skill folder imports nothing from a sibling package.
 const MODEL = /^[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9._:-]+)*$/;
 const MODEL_MAX = 64;

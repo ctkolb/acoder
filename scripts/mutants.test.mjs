@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import nodeTest, { describe } from 'node:test';
 import * as runner from './mutants.mjs';
 import { parseArguments, summarizeEvents, validateMutants } from './mutants.mjs';
-import { withCleanup } from '../launcher/test/helpers/test-temp.mjs';
+import { withCleanup } from './test-helpers/test-temp.mjs';
 
 // Self-tests only share the machine (each builds its own package and TMPDIR), so they run four at a time. Registering
 // through this function keeps G11 checked: a test without a finite time limit of its own stops the file from loading.

@@ -37,7 +37,7 @@ export const NOT_ENFORCED = Object.freeze({
   claude: 'reads of anything not listed; MCP tools and hooks; the effort is not read back; CLAUDE.md of the working directory and its parent loads',
   codex: 'reads of anything not listed; -s is never passed; the permission-profile feature is Beta; a repository under the system temp folder stays writable (the temporary folders of :workspace)',
 });
-export const OFFER_REASONS = Object.freeze(['no-line', 'declined-line', 'role-manual', 'reviewer-container', 'model-not-eligible', 'codex-builder',
+export const OFFER_REASONS = Object.freeze(['no-line', 'declined-line', 'role-manual', 'container-removed', 'model-not-eligible', 'codex-builder',
   'tool-not-found', 'version-differs', 'effort-word', 'config-unreadable']);
 
 const ROLES = ['BUILDER', 'REVIEWER'];
@@ -45,7 +45,10 @@ const SETTINGS = ['manual', 'ask'];
 const LETTER = { BUILDER: 'B', REVIEWER: 'R' };
 const SKILL = { BUILDER: 'acoder-builder', REVIEWER: 'acoder-reviewer' };
 const TAG = /^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$/;
-const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
+// The characters of an incoming ticket tag and its longest length, 41: the limit of the notify helper and of the usage reading (#68).
+const TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,41}$/;
+// A ledger is read, not written: an entry that an earlier release saved may carry a tag of up to 100 characters, and it must still stop a standing start.
+const LEDGER_TAG_CHARACTERS = /^[A-Za-z0-9._-]{1,100}$/;
 const EFFORT_WORD = /^[a-z]{1,16}$/;
 const THREAD_ID = /^[A-Za-z0-9-]{8,64}$/;
 const CURRENT_STATE = /^CURRENT STATE(?:[ \t(]|\r?$)/;
@@ -269,22 +272,35 @@ function headerTier(header) {
   const value = (end === -1 ? rest : rest.slice(0, end)).replace(/^[ \t]+|[ \t]+$/g, '');
   return TIERS.includes(value) ? value : null;
 }
-// A provider tag of a ticket (K-3): a tag of this run's form, with the reviewer letter, the project part and the stage part of the ticket's own tag, and
-// not the ticket's own tag. Only such a text is ever used as a part of a file name.
-function providerTag(text, ownTag) {
-  if (!TAG_CHARACTERS.test(text) || !TAG.test(text) || text === ownTag) return false;
+// A tag of this run's form, with the reviewer letter, the project part and the stage part of the ticket's own tag, that is not the ticket's own tag;
+// its length is not looked at here.
+function reviewerTagOfStage(text, ownTag) {
+  if (!TAG.test(text) || text === ownTag) return false;
   const [, project, stage, letter] = text.match(TAG);
   const own = ownTag.match(TAG);
   return letter === 'R' && project === own[1] && stage === own[2];
 }
+// A provider tag of a ticket (K-3): such a tag of at most 41 characters. Only such a text is ever used as a part of a file name.
+const providerTag = (text, ownTag) => TAG_CHARACTERS.test(text) && reviewerTagOfStage(text, ownTag);
+const isProviderLine = text => Object.keys(PROVIDER_LINES).some(key => text.startsWith(key));
+const namedBy = (text, line) => text.slice(line.length).replace(/^ +/, '').replace(/ +$/, '');
 // The link of a header block (S7, S15a): { line: null } for none, { line, tag } for one valid line, null for anything else.
 function headerLink(header, ownTag, role) {
-  const found = header.filter(text => Object.keys(PROVIDER_LINES).some(key => text.startsWith(key)));
+  const found = header.filter(isProviderLine);
   if (found.length === 0) return { line: null };
   if (found.length > 1 || role !== 'REVIEWER') return null;
   const line = Object.keys(PROVIDER_LINES).find(key => found[0].startsWith(key));
-  const named = found[0].slice(line.length).replace(/^ +/, '').replace(/ +$/, '');
+  const named = namedBy(found[0], line);
   return providerTag(named, ownTag) ? { line, tag: named } : null;
+}
+// A provider line of a reviewer ticket, alone or with others, that names a tag over the limit (#68): an asked start is refused for it too, so that it is
+// dispatched by hand; a standing start already is, as `header-lines`. Any other malformed link is left as it was.
+function linkOverLimit(header, ownTag, role) {
+  if (role !== 'REVIEWER') return false;
+  return header.filter(isProviderLine).some(text => {
+    const named = namedBy(text, Object.keys(PROVIDER_LINES).find(key => text.startsWith(key)));
+    return !TAG_CHARACTERS.test(named) && reviewerTagOfStage(named, ownTag);
+  });
 }
 // S7a: one `Planned model and effort:` line whose value begins with `<name>, effort <word>` and then `.`, a space or the end of the line. The orchestrator
 // writes it with the full stop (W-9); the reader also takes the other two endings.
@@ -352,7 +368,7 @@ function stageBlocked(c) {
   if (!Array.isArray(list)) return true;
   const exempt = c.offer && ['Fallback of:', 'Retry of:'].includes(c.line) ? c.named : undefined;
   return list.some(entry => {
-    const parts = typeof entry?.tag === 'string' && TAG_CHARACTERS.test(entry.tag) ? entry.tag.match(TAG) : null;
+    const parts = typeof entry?.tag === 'string' && LEDGER_TAG_CHARACTERS.test(entry.tag) ? entry.tag.match(TAG) : null;
     return parts !== null && sameStage(parts[2], c.stage) && ['blocked', 'rework'].includes(entry.state)
       && !(typeof entry.superseded_by === 'string' && entry.superseded_by !== '') && entry.tag !== exempt;
   });
@@ -522,14 +538,14 @@ export async function offer(argv, env, options = {}) {
   const manual = reason => {
     const answer = say(`dispatch: manual ${reason}`);
     const listed = standing.reason === undefined && standing.grants[values.role].length > 0
-      && (['no-line', 'role-manual', 'reviewer-container'].includes(reason) || reason.startsWith('declined-line:'));
+      && (['no-line', 'role-manual', 'container-removed'].includes(reason) || reason.startsWith('declined-line:'));
     return listed ? { ...answer, stdout: `${answer.stdout}dispatch: note Dispatch standing: no effect for ${values.role} (${reason})\n` } : answer;
   };
   const parsed = parseDispatchLine(lines);
   if (parsed.reason !== undefined) return manual(`declined-line:${parsed.reason}`);
   if (!lines.some(line => line.startsWith('Dispatch:'))) return manual('no-line');
   if (parsed.settings[values.role] !== 'ask') return manual('role-manual');
-  if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('reviewer-container');
+  if (values.role === 'REVIEWER' && reviewerContainer(lines)) return manual('container-removed');
   const mapping = resolveModel(values.model, models.models);
   if (mapping === null) return manual(modelRefusal(values.model, models));
   const { tool } = mapping;
@@ -692,12 +708,14 @@ export async function run(argv, env, options = {}) {
   // The PROJECT block must give this role `ask` (DoD 5, C4.1; a declined line counts as manual), and a container reviewer is never run as a process (F23).
   const configured = parseDispatchLine(configLines);
   if (configured.reason !== undefined || configured.settings[role] !== 'ask') return refuse('config-not-ask');
-  if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('reviewer-container');
+  if (role === 'REVIEWER' && reviewerContainer(configLines)) return refuse('container-removed');
 
   // The `Dispatch: process <tool>` line of the header block (step 5, R-1); with `--basis standing` it must be the standing form (R-2); `--basis asked`
   // takes either form (R-5).
   const header = headerOf(ticketLines);
   const dispatchLines = header.filter(line => line.startsWith('Dispatch:'));
+  // A reviewer ticket written for the container path, which was removed in v0.4.5, keeps a refusal of its own, so that its removal can be said.
+  if (role === 'REVIEWER' && dispatchLines.some(entry => lineEnd(entry) === 'Dispatch: container')) return refuse('container-removed');
   const line = dispatchLines.length === 1 ? dispatchLines[0].replace(/ +$/, '').match(/^Dispatch: process (claude|codex)( standing)?$/) : null;
   if (line === null) return refuse('no-dispatch-line');
   if (standingBasis && line[2] === undefined) return refuse('basis-mismatch');
@@ -716,6 +734,7 @@ export async function run(argv, env, options = {}) {
     const problem = standingProblem(standingContext, RUN_EARLY);
     if (problem !== null) return refuse(`standing-refused: ${problem}`);
   }
+  if (linkOverLimit(header, tag, role)) return refuse('ticket-header');
   if (role === 'BUILDER' && tool === 'codex') return refuse('pair-not-offered');
   const ownerModels = parseModelsLine(configLines);
   const mapping = resolveModel(values.model, ownerModels.models);
