@@ -499,6 +499,32 @@ test('pack: an open, unknown, empty or unreadable ledger vetoes with nothing wri
   }
 });
 
+test('pack: an entry that lacks a field of the documented shape, or has another kind of value in it, vetoes', () => {
+  const vetoed = change => {
+    const made = stub();
+    const entry = ledgerEntry(made.mailbox, 'demo-S1-B-BUILD-r1', 'S1');
+    change(entry);
+    writeLedger(made.mailbox, [ledgerEntry(made.mailbox, 'demo-S2-B-BUILD-r2', 'S2'), entry]);
+    packRefused(made, /the ledger vetoes: the ledger does not have the documented shape/);
+  };
+  for (const field of ['tag', 'role', 'ticket', 'state', 'revision', 'report', 'superseded_by', 'reason']) {
+    vetoed(entry => { delete entry[field]; });
+  }
+  const others = {
+    tag: 1, role: 1, ticket: 1, state: 1, revision: '0', report: 1, superseded_by: 1, reason: null,
+  };
+  for (const [field, value] of Object.entries(others)) vetoed(entry => { entry[field] = value; });
+  vetoed(entry => { entry.ticket = ''; });
+  vetoed(entry => { entry.revision = -1; });
+  vetoed(entry => { entry.revision = 0.5; });
+  const made = stub();
+  writeLedger(made.mailbox, [null]);
+  packRefused(made, /the ledger vetoes: the ledger does not have the documented shape/);
+  // A later revision, a report path and a field that the shape does not name are all fine.
+  writeLedger(made.mailbox, [ledgerEntry(made.mailbox, 'demo-S1-B-BUILD-r1', 'S1', { revision: 2, report: 'S1/report.json', note: 'x' })]);
+  expectStatus(run(packArgs(made.mailbox)), 0);
+});
+
 test('pack: completed, superseded and cancelled entries, and answered blocked and rework entries, do not veto', () => {
   for (const [state, over] of [['completed'], ['superseded'], ['cancelled'], ['blocked', { superseded_by: 'b' }], ['rework', { superseded_by: 'b' }]]) {
     const { mailbox } = stub();
@@ -537,6 +563,29 @@ test('pack: each path of the pack class that it cannot take is named, and nothin
     ['"S1/bytes": a link target that the archive format cannot hold (not UTF-8)']);
   one(mailbox => write(mailbox, 'S1/scratch-demo-S1-B-BUILD-r1/stub/orchestrator/tickets.json', '{}'),
     [`"${scratch}/stub": holds a run of its own (orchestrator/tickets.json)`]);
+});
+
+test('pack: a first-level folder named like a kept folder in another letter case is refused', () => {
+  const refused = (change, name) => {
+    const made = stub();
+    change(made.mailbox);
+    const result = packRefused(made, /^mailbox: refused: pack cannot take these paths:\n/);
+    assert.deepEqual(named(result), [`"${name}": the name of a kept folder in another letter case`]);
+  };
+  // A host that ignores letter case renames the folder; any other host holds both.
+  const respell = (from, to) => mailbox => {
+    if (fs.existsSync(path.join(mailbox, from.toUpperCase()))) fs.renameSync(path.join(mailbox, from), path.join(mailbox, to));
+    else write(mailbox, `${to}/note`, 'x');
+  };
+  refused(respell('orchestrator', 'Orchestrator'), 'Orchestrator');
+  refused(respell('inputs', 'Inputs'), 'Inputs');
+  refused(mailbox => fs.mkdirSync(path.join(mailbox, 'ARCHIVE')), 'ARCHIVE');
+  // Only a folder, and only directly in the mailbox.
+  const { mailbox } = stub();
+  fs.rmSync(path.join(mailbox, 'inputs'), { recursive: true });
+  write(mailbox, 'Inputs', 'a root file\n');
+  write(mailbox, 'S1/Inputs/x', 'x');
+  expectStatus(run(packArgs(mailbox)), 0);
 });
 
 test('plan names the paths that make pack refuse', () => {
@@ -607,6 +656,72 @@ test('pack: a file that changes while it is packed, or before the verification, 
       else assert.ok(!fs.existsSync(path.join(mailbox, 'archive')));
     }
   }
+});
+
+// A pack that fails at its verification because of what `change` does after both files are written. Returns why it failed.
+// The cases below look at the files first and at the reason last, so that a failure shows the damage.
+const failedPack = async (mailbox, change) => {
+  const { pack } = await load();
+  try { await pack(mailbox, { confirm: 'demo-v1', hooks: { written: change } }); } catch (error) { return error.message; }
+  return 'the pack did not fail';
+};
+// An original that changes, and the reason that the verification then gives.
+const spoil = mailbox => write(mailbox, gate, 'gate log of stage onE\n');
+const spoiled = /^verification failed:\n {2}original: "S1\/gate\.log": sha256 differs/;
+
+test('a failed pack removes only the files that it made: one that took the place of its own stays', async () => {
+  const { mailbox } = stub();
+  const pair = [archiveOf(mailbox), manifestOf(mailbox)];
+  const reason = await failedPack(mailbox, () => {
+    for (const file of pair) { fs.rmSync(file); fs.writeFileSync(file, 'of another run\n'); }
+  });
+  assert.deepEqual(pair.map(file => fs.existsSync(file) && fs.readFileSync(file, 'utf8')), ['of another run\n', 'of another run\n']);
+  assert.match(reason, /^verification failed:\n {2}manifest: cannot be read/);
+});
+
+test('a failed pack removes nothing outside the mailbox through a folder that was swapped for a link', async () => {
+  const { parent, mailbox } = stub();
+  const outside = path.join(parent, 'outside');
+  write(outside, 'demo-v1.tar.gz', 'outside\n');
+  write(outside, 'demo-v1.manifest.json', 'outside\n');
+  const before = snapshot(outside);
+  const reason = await failedPack(mailbox, () => {
+    fs.renameSync(path.join(mailbox, 'archive'), path.join(parent, 'moved'));
+    fs.symlinkSync(outside, path.join(mailbox, 'archive'));
+  });
+  assert.deepEqual(snapshot(outside), before);
+  assert.ok(fs.lstatSync(path.join(mailbox, 'archive')).isSymbolicLink());
+  assert.match(reason, /^verification failed:\n/);
+});
+
+test('a failed pack leaves an archive folder that took the place of the one that it made', async () => {
+  const { parent, mailbox } = stub();
+  const folder = path.join(mailbox, 'archive');
+  const reason = await failedPack(mailbox, () => { fs.renameSync(folder, path.join(parent, 'moved')); fs.mkdirSync(folder); });
+  assert.ok(fs.existsSync(folder), 'the folder of somebody else was removed');
+  assert.match(reason, /^verification failed:\n {2}manifest: cannot be read/);
+});
+
+test('a failed pack leaves an empty archive folder that was there before it', async () => {
+  const { mailbox } = stub();
+  const folder = path.join(mailbox, 'archive');
+  fs.mkdirSync(folder);
+  const reason = await failedPack(mailbox, () => spoil(mailbox));
+  assert.deepEqual(fs.readdirSync(folder), []);
+  assert.match(reason, spoiled);
+});
+
+// The reason that is said stays the reason of the failure, whatever the clean-up meets.
+test('a failed pack says why it failed when its folder holds more, or its files cannot be removed', async () => {
+  const more = stub().mailbox;
+  const first = await failedPack(more, () => { write(more, 'archive/foreign', 'x'); spoil(more); });
+  assert.deepEqual(fs.readdirSync(path.join(more, 'archive')), ['foreign']);
+  assert.match(first, spoiled);
+  const frozen = stub().mailbox;
+  const folder = path.join(frozen, 'archive');
+  const second = await failedPack(frozen, () => { fs.chmodSync(folder, 0o500); spoil(frozen); });
+  assert.deepEqual(fs.readdirSync(folder).sort(), ['demo-v1.manifest.json', 'demo-v1.tar.gz']);
+  assert.match(second, spoiled);
 });
 
 test('an export manifest without a full commit is recorded with none', () => {
@@ -684,15 +799,16 @@ test('list names each mailbox below the parent with its size, newest real date, 
   for (const mailbox of [closed, open, broken, empty]) dateFiles(mailbox, new Date('2024-01-02T12:00:00Z'));
   fs.utimesSync(path.join(closed, gate), new Date('2024-03-04T12:00:00Z'), new Date('2024-03-04T12:00:00Z'));
   fs.utimesSync(path.join(open, gate), new Date('2100-01-01T12:00:00Z'), new Date('2100-01-01T12:00:00Z'));
-  // Written now: the helper's own archive is not a sign that the run was active.
+  // The archive is a real file of the run: its date counts like any other.
   expectStatus(run(packArgs(closed)), 0);
+  for (const file of [archiveOf(closed), manifestOf(closed)]) fs.utimesSync(file, new Date('2024-05-06T12:00:00Z'), new Date('2024-05-06T12:00:00Z'));
   const before = snapshot(parent);
 
   const result = expectStatus(run(['list', '--parent', parent]), 0);
   const line = (name, date, rest) => `"${name}": ${sizeOfFiles(path.join(parent, name))} bytes, newest file ${date}, ${rest}`;
   assert.deepEqual(lines(result.stdout).filter(text => text !== ''), [
     `Mailboxes below ${parent}:`,
-    line('closed-run', '2024-03-04', 'no open ticket, archive: yes'),
+    line('closed-run', '2024-05-06', 'no open ticket, archive: yes'),
     line('corrupt-run', '2024-01-02', 'ledger not readable, archive: no'),
     line('empty-run', '2024-01-02', 'ledger not readable, archive: no'),
     '"linked-run": not a mailbox',
