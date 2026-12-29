@@ -431,7 +431,7 @@
   {
     "name": "ledger-shape-tag",
     "file": "scripts/mailbox.mjs",
-    "anchor": "typeof entry?.tag === 'string' && ",
+    "anchor": "isText(entry?.tag) && ",
     "replacement": "entry !== null && ",
     "modules": [
       "scripts/mailbox.test.mjs"
@@ -442,8 +442,8 @@
   {
     "name": "ledger-shape-state",
     "file": "scripts/mailbox.mjs",
-    "anchor": "&& typeof entry.state === 'string'))",
-    "replacement": "))",
+    "anchor": " && isText(entry.state)",
+    "replacement": "",
     "modules": [
       "scripts/mailbox.test.mjs"
     ],
@@ -640,7 +640,7 @@
   {
     "name": "cleanup-files",
     "file": "scripts/mailbox.mjs",
-    "anchor": "for (const file of created) fs.rmSync(file, { force: true });",
+    "anchor": "for (const { file, fd } of created) removeOwn(file, fd, fs.unlinkSync);",
     "replacement": "",
     "modules": [
       "scripts/mailbox.test.mjs"
@@ -651,7 +651,7 @@
   {
     "name": "cleanup-folder",
     "file": "scripts/mailbox.mjs",
-    "anchor": "if (madeFolder) fs.rmdirSync(files.folder);",
+    "anchor": "if (folderFd !== null) removeOwn(files.folder, folderFd, fs.rmdirSync);",
     "replacement": "",
     "modules": [
       "scripts/mailbox.test.mjs"
@@ -662,8 +662,8 @@
   {
     "name": "cleanup-foreign-folder",
     "file": "scripts/mailbox.mjs",
-    "anchor": "try { fs.mkdirSync(files.folder); madeFolder = true; }",
-    "replacement": "madeFolder = true; try { fs.mkdirSync(files.folder); }",
+    "anchor": "      fs.mkdirSync(files.folder);\n",
+    "replacement": "      try { fs.mkdirSync(files.folder); } catch { /* it was there */ }\n",
     "modules": [
       "scripts/mailbox.test.mjs"
     ],
@@ -1276,15 +1276,15 @@
     "why": "A date in the future would be the newest."
   },
   {
-    "name": "list-own-archive",
+    "name": "list-archive-dated",
     "file": "scripts/mailbox.mjs",
-    "anchor": "if (child.startsWith('archive/')) continue;",
-    "replacement": "",
+    "anchor": "found.bytes += info.size;",
+    "replacement": "found.bytes += info.size; if (child.startsWith('archive/')) continue;",
     "modules": [
       "scripts/mailbox.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "The archive of the helper would date the run."
+    "why": "The archive of the helper would not date the run."
   },
   {
     "name": "list-unread",
@@ -1307,5 +1307,247 @@
     ],
     "expect": "KILLED",
     "why": "The archive and the manifest would be readable by others."
+  },
+  {
+    "name": "ledger-shape-role",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && isText(entry.role)",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry without a role would be accepted."
+  },
+  {
+    "name": "ledger-shape-ticket",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && isText(entry.ticket)",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ticket field that is no text would be accepted."
+  },
+  {
+    "name": "ledger-shape-ticket-empty",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && entry.ticket !== ''",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty ticket path would be accepted."
+  },
+  {
+    "name": "ledger-shape-revision",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "Number.isInteger(entry.revision) && ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A revision that is no whole number would be accepted."
+  },
+  {
+    "name": "ledger-shape-revision-negative",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && entry.revision >= 0",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A negative revision would be accepted."
+  },
+  {
+    "name": "ledger-shape-report",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && isTextOrNull(entry.report)",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry without a report field would be accepted."
+  },
+  {
+    "name": "ledger-shape-superseded",
+    "file": "scripts/mailbox.mjs",
+    "anchor": " && isTextOrNull(entry.superseded_by)",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry without a superseded_by field would be accepted."
+  },
+  {
+    "name": "ledger-shape-reason",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "\n  && isText(entry.reason);",
+    "replacement": ";",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An entry without a reason would be accepted."
+  },
+  {
+    "name": "ledger-every-entry",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "const open = list.filter(",
+    "replacement": "const open = list.slice(-1).filter(",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the last entry could veto."
+  },
+  {
+    "name": "identity-every-parent",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "path.dirname(below) !== below; below",
+    "replacement": "below === real; below",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A run two or more folders above would not be seen."
+  },
+  {
+    "name": "mode-special-bits",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "mode: info.mode & 0o7777,",
+    "replacement": "mode: info.mode & 0o777,",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Special mode bits would be lost."
+  },
+  {
+    "name": "path-101-bytes",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "Buffer.byteLength(name) > 100",
+    "replacement": "Buffer.byteLength(name) > 101",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A path of 101 bytes would be cut."
+  },
+  {
+    "name": "link-101-bytes",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "Buffer.byteLength(link) > 100",
+    "replacement": "Buffer.byteLength(link) > 101",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A link target of 101 bytes would be cut."
+  },
+  {
+    "name": "cleanup-identity",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (`${there.dev}:${there.ino}` === `${own.dev}:${own.ino}`) remove(file);",
+    "replacement": "remove(file);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "What took the place of a file or folder of this run would be removed."
+  },
+  {
+    "name": "cleanup-identity-inode",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "if (`${there.dev}:${there.ino}` === `${own.dev}:${own.ino}`) remove(file);",
+    "replacement": "if (there.dev === own.dev) remove(file);",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any file of the same device would pass for one of this run."
+  },
+  {
+    "name": "cleanup-error-raised",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "} catch { /* it is gone, it holds what this run did not make, or it cannot be removed */ }",
+    "replacement": "} catch (error) { throw error; }",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The error of the clean-up would replace the reason."
+  },
+  {
+    "name": "cleanup-folder-whole",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "removeOwn(files.folder, folderFd, fs.rmdirSync);",
+    "replacement": "removeOwn(files.folder, folderFd, folder => fs.rmSync(folder, { recursive: true, force: true }));",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "What this run did not make would be removed with the folder."
+  },
+  {
+    "name": "case-refusal",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "problem(child, 'the name of a kept folder in another letter case');",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A kept folder in another letter case would be packed."
+  },
+  {
+    "name": "case-folded",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "KEEP_TREES.includes(name.toLowerCase())",
+    "replacement": "KEEP_TREES.includes(name)",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Letter case would not be folded."
+  },
+  {
+    "name": "case-exact-kept",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "!KEEP_TREES.includes(name) && ",
+    "replacement": "",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The kept folders themselves would be refused."
+  },
+  {
+    "name": "case-folders-only",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "type === 'dir' && !KEEP_TREES",
+    "replacement": "!KEEP_TREES",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A root file of such a name would be refused."
+  },
+  {
+    "name": "case-first-level",
+    "file": "scripts/mailbox.mjs",
+    "anchor": "rel === '' && type === 'dir'",
+    "replacement": "type === 'dir'",
+    "modules": [
+      "scripts/mailbox.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A nested folder of such a name would be refused."
   }
 ]
