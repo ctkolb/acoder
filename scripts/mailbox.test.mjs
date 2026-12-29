@@ -620,6 +620,46 @@ test('a socket, a device and an unknown type are refused; a name that is not UTF
     [{ path: 'S1/b�', reason: 'a name that the archive format cannot hold (not UTF-8)' }]);
 });
 
+const SPECIAL = 'a set-user-ID or set-group-ID bit, which the restore would drop';
+
+test('a pack-class entry with a set-user-ID or set-group-ID bit is refused; a sticky or kept entry is not', async () => {
+  const { scanMailbox } = await load();
+  const { mailbox } = stub();
+  fs.mkdirSync(path.join(mailbox, scratch, 'folder'), { recursive: true });
+  write(mailbox, `${scratch}/file`, 'x');
+  assert.equal(spawnSync('mkfifo', [path.join(mailbox, scratch, 'pipe')]).status, 0);
+  // The mode comes from the injected stat: the answer is the same on a host whose `chmod` drops the bit.
+  const withBits = (rel, bits) => file => {
+    const info = fs.lstatSync(file);
+    return file === path.join(mailbox, rel) ? Object.assign(Object.create(info), { mode: info.mode | bits }) : info;
+  };
+  const found = (rel, bits) => scanMailbox(mailbox, { stat: withBits(rel, bits) });
+  for (const rel of [`${scratch}/file`, `${scratch}/folder`, `${scratch}/pipe`, 'S1']) {
+    for (const bits of [0o4000, 0o2000, 0o6000]) assert.deepEqual(found(rel, bits).problems, [{ path: rel, reason: SPECIAL }], `${rel} ${bits}`);
+    const sticky = found(rel, 0o1000);
+    assert.deepEqual(sticky.problems, [], rel);
+    assert.equal(sticky.entries.find(entry => entry.path === rel).mode & 0o1000, 0o1000, rel);
+  }
+  for (const rel of ['orchestrator', 'orchestrator/tickets.json', 'inputs']) assert.deepEqual(found(rel, 0o6000).problems, [], rel);
+});
+
+test('pack and plan name a real file with a set-user-ID or set-group-ID bit, where this host sets the bit', t => {
+  for (const [bit, name] of [[0o4000, 'set-user-ID'], [0o2000, 'set-group-ID']]) {
+    const made = stub();
+    const file = write(made.mailbox, `${scratch}/special`, 'x', bit | 0o755);
+    const mode = fs.lstatSync(file).mode & 0o7777;
+    if ((mode & bit) !== 0) {
+      const line = `"${scratch}/special": ${SPECIAL}`;
+      assert.deepEqual(named(packRefused(made, /^mailbox: refused: pack cannot take these paths:\n/)), [line]);
+      hasLine(expectStatus(run(['--mailbox', made.mailbox]), 0).stdout, `  ${line}`);
+    } else {
+      t.diagnostic(`this host drops the ${name} bit on chmod: the refusal is shown through the stat function only`);
+      assert.equal(mode, 0o755);
+      expectStatus(run(packArgs(made.mailbox)), 0);
+    }
+  }
+});
+
 test('pack creates both files exclusively: what exists is preserved and a failed pack leaves nothing of its own', () => {
   const folder = stub();
   write(folder.mailbox, 'archive/older.txt', 'kept\n');
@@ -758,13 +798,14 @@ test('pack: an open entry vetoes at any place of the ledger, and a run two folde
   packRefused(nested, /lies inside another run/);
 });
 
-// A header holds 100 bytes of a name or a link target; one more goes into a pax record. A host that drops a special mode
-// bit on `chmod` shows no difference for it, so the sticky folder is the case that every host holds.
-test('pack: special mode bits and names and link targets of 100 and 101 bytes are restored', () => {
+// A header holds 100 bytes of a name or a link target; one more goes into a pax record. The sticky bit is the one special mode
+// bit that `pack` takes: the other two are refused.
+test('pack: the sticky bit and names and link targets of 100 and 101 bytes are restored', () => {
   const { mailbox } = stub();
-  write(mailbox, `${scratch}/setuid`, 'x', 0o4755);
-  fs.mkdirSync(path.join(mailbox, scratch, 'sticky'));
-  fs.chmodSync(path.join(mailbox, scratch, 'sticky'), 0o1777);
+  const sticky = path.join(mailbox, scratch, 'sticky');
+  fs.mkdirSync(sticky, { recursive: true });
+  fs.chmodSync(sticky, 0o1777);
+  assert.equal(fs.lstatSync(sticky).mode & 0o7777, 0o1777);
   for (const length of [100, 101]) {
     write(mailbox, `${scratch}/${'n'.repeat(length - scratch.length - 1)}`, String(length));
     fs.symlinkSync('t'.repeat(length), path.join(mailbox, scratch, `link-${length}`));
