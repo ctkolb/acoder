@@ -580,6 +580,11 @@ test('pack: a first-level folder named like a kept folder in another letter case
   refused(respell('orchestrator', 'Orchestrator'), 'Orchestrator');
   refused(respell('inputs', 'Inputs'), 'Inputs');
   refused(mailbox => fs.mkdirSync(path.join(mailbox, 'ARCHIVE')), 'ARCHIVE');
+  // Characters that a host can fold to the letters of a kept name and that lower case alone leaves: long s and the st ligatures.
+  refused(respell('orchestrator', 'orche\u017ftrator'), 'orche\u017ftrator');
+  refused(respell('orchestrator', 'orche\ufb06rator'), 'orche\ufb06rator');
+  refused(respell('orchestrator', 'orche\ufb05rator'), 'orche\ufb05rator');
+  refused(respell('inputs', 'input\u017f'), 'input\u017f');
   // Only a folder, and only directly in the mailbox.
   const { mailbox } = stub();
   fs.rmSync(path.join(mailbox, 'inputs'), { recursive: true });
@@ -750,6 +755,29 @@ test('a failed pack leaves an empty archive folder that was there before it', as
   assert.ok(fs.existsSync(folder), 'the folder that was there was removed');
   assert.deepEqual(fs.readdirSync(folder), []);
   assert.match(reason, spoiled);
+});
+
+// The open is made to fail here, so that the case is the same on every host and for every user.
+test('a failed pack removes the archive folder that it made and could not open, only when it is empty', async t => {
+  const { pack } = await load();
+  const open = fs.openSync;
+  let folder;
+  let inside = false;
+  t.mock.method(fs, 'openSync', (file, ...rest) => {
+    if (file !== folder) return open(file, ...rest);
+    if (inside) fs.writeFileSync(path.join(folder, 'foreign'), 'x');
+    throw new Error('the folder cannot be opened');
+  });
+  const empty = stub().mailbox;
+  folder = path.join(empty, 'archive');
+  const before = snapshot(empty);
+  await assert.rejects(pack(empty, { confirm: 'demo-v1' }), /^Error: the folder cannot be opened$/);
+  assert.deepEqual(snapshot(empty), before);
+  const held = stub().mailbox;
+  folder = path.join(held, 'archive');
+  inside = true;
+  await assert.rejects(pack(held, { confirm: 'demo-v1' }), /^Error: the folder cannot be opened$/);
+  assert.deepEqual(fs.readdirSync(folder), ['foreign']);
 });
 
 // The reason that is said stays the reason of the failure, whatever the clean-up meets.
