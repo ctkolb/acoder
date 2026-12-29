@@ -690,7 +690,7 @@ test('a failed pack removes nothing outside the mailbox through a folder that wa
     fs.symlinkSync(outside, path.join(mailbox, 'archive'));
   });
   assert.deepEqual(snapshot(outside), before);
-  assert.ok(fs.lstatSync(path.join(mailbox, 'archive')).isSymbolicLink());
+  assert.ok(fs.lstatSync(path.join(mailbox, 'archive'), { throwIfNoEntry: false })?.isSymbolicLink(), 'the link is not there');
   assert.match(reason, /^verification failed:\n/);
 });
 
