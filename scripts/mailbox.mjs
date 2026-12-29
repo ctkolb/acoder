@@ -105,6 +105,10 @@ export function scanMailbox(root, { list = folder => fs.readdirSync(folder, { en
         mode: info.mode & 0o7777, mtimeMs: info.mtimeMs, link: null,
       };
       entries.push(entry);
+      // A host that ignores letter case would take it for the kept folder itself, and it is not kept.
+      if (rel === '' && type === 'dir' && !KEEP_TREES.includes(name) && KEEP_TREES.includes(name.toLowerCase())) {
+        problem(child, 'the name of a kept folder in another letter case');
+      }
       const packed = entry.class === 'pack';
       if (type === 'link') {
         entry.link = decode(fs.readlinkSync(full, { encoding: 'buffer' }));
@@ -151,6 +155,12 @@ export function identify(mailbox) {
 
 const CLOSED = ['completed', 'superseded', 'cancelled'];
 const answered = entry => ['blocked', 'rework'].includes(entry.state) && typeof entry.superseded_by === 'string' && entry.superseded_by !== '';
+const isText = value => typeof value === 'string';
+const isTextOrNull = value => value === null || isText(value);
+// One entry of the index as the orchestrator writes it. A field that the shape does not name does not count.
+const documented = entry => isText(entry?.tag) && isText(entry.role) && isText(entry.ticket) && entry.ticket !== '' && isText(entry.state)
+  && Number.isInteger(entry.revision) && entry.revision >= 0 && isTextOrNull(entry.report) && isTextOrNull(entry.superseded_by)
+  && isText(entry.reason);
 
 // `veto` is null when no ticket is open, else why `pack` refuses. `readable` is false when the file tells nothing about the run.
 export function ledgerState(mailbox) {
@@ -159,7 +169,7 @@ export function ledgerState(mailbox) {
   try { list = JSON.parse(readRegular(path.join(mailbox, 'orchestrator', 'tickets.json')).toString('utf8'))?.tickets; } catch {
     return no('the ledger cannot be read', false);
   }
-  if (!Array.isArray(list) || !list.every(entry => typeof entry?.tag === 'string' && typeof entry.state === 'string')) {
+  if (!Array.isArray(list) || !list.every(documented)) {
     return no('the ledger does not have the documented shape', false);
   }
   if (list.length === 0) return no('the ledger has no entry', false);
@@ -394,8 +404,6 @@ const archiveFiles = mailbox => {
   return { folder, archive: path.join(folder, `${name}.tar.gz`), manifest: path.join(folder, `${name}.manifest.json`) };
 };
 
-const isText = value => typeof value === 'string';
-const isTextOrNull = value => value === null || isText(value);
 const hasShape = manifest => manifest?.format === FORMAT && Number.isInteger(manifest.archive?.size) && isText(manifest.archive.sha256)
   && Array.isArray(manifest.members) && manifest.members.every(one => isText(one?.path) && isText(one.type) && Number.isInteger(one.size)
     && Number.isInteger(one.mode) && isTextOrNull(one.sha256) && isTextOrNull(one.link))
@@ -513,6 +521,16 @@ const removalLines = [
   'The manifest lists what was packed. Kept files are not in it: a folder that also holds one stays.',
 ];
 
+// Removes `file` only while it is still what `fd` holds open, so that a name that now holds something else is left alone. The open
+// descriptor keeps its number from being used again. An error is not raised: the reason of the failure is what is said.
+function removeOwn(file, fd, remove) {
+  try {
+    const own = fs.fstatSync(fd, { bigint: true });
+    const there = fs.lstatSync(file, { bigint: true });
+    if (`${there.dev}:${there.ino}` === `${own.dev}:${own.ino}`) remove(file);
+  } catch { /* it is gone, it holds what this run did not make, or it cannot be removed */ }
+}
+
 // `hooks` are for tests: `member` before each entry is written, `written` after both files, before the verification.
 export async function pack(mailbox, { confirm, hooks = {} }) {
   const name = path.basename(mailbox);
@@ -527,7 +545,8 @@ export async function pack(mailbox, { confirm, hooks = {} }) {
   const files = archiveFiles(mailbox);
   const created = [];
   const opened = [];
-  let madeFolder = false;
+  // The `archive` folder, held open, and only when this run made it.
+  let folderFd = null;
   // Exclusive: an existing file or link is never written to, and only what this run made is ever removed.
   const create = file => {
     let fd;
@@ -535,12 +554,16 @@ export async function pack(mailbox, { confirm, hooks = {} }) {
       if (error.code === 'EEXIST') refuse(`${quoted(file)} already exists; nothing is overwritten`);
       throw error;
     }
-    created.push(file);
+    created.push({ file, fd });
     opened.push(fd);
     return fd;
   };
   try {
-    try { fs.mkdirSync(files.folder); madeFolder = true; } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    try {
+      fs.mkdirSync(files.folder);
+      folderFd = fs.openSync(files.folder, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+      opened.push(folderFd);
+    } catch (error) { if (error.code !== 'EEXIST') throw error; }
     const archiveFd = create(files.archive);
     const manifestFd = create(files.manifest);
     const members = [];
@@ -562,8 +585,8 @@ export async function pack(mailbox, { confirm, hooks = {} }) {
     const said = describe(mailbox, manifest);
     return [`Packed and verified: ${said.members}.`, ...said.lines, ...removalLines];
   } catch (error) {
-    for (const file of created) fs.rmSync(file, { force: true });
-    if (madeFolder) fs.rmdirSync(files.folder);
+    for (const { file, fd } of created) removeOwn(file, fd, fs.unlinkSync);
+    if (folderFd !== null) removeOwn(files.folder, folderFd, fs.rmdirSync);
     throw error;
   } finally {
     for (const fd of opened) fs.closeSync(fd);
@@ -634,7 +657,7 @@ function plan(mailbox) {
 
 // ---- list --------------------------------------------------------------------------------------------------------
 
-// Sizes and dates of one mailbox, by lstat only. The helper's own archive is no sign that a run was active.
+// Sizes and dates of one mailbox, by lstat only.
 function measure(mailbox, now) {
   const found = { bytes: 0, newest: null, future: 0, unread: false };
   const visit = rel => {
@@ -647,7 +670,6 @@ function measure(mailbox, now) {
       if (info.isDirectory()) visit(child);
       if (!info.isFile()) continue;
       found.bytes += info.size;
-      if (child.startsWith('archive/')) continue;
       if (info.mtimeMs > now) found.future++;
       else if (found.newest === null || info.mtimeMs > found.newest) found.newest = info.mtimeMs;
     }
