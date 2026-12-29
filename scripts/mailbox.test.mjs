@@ -707,6 +707,7 @@ test('a failed pack leaves an empty archive folder that was there before it', as
   const folder = path.join(mailbox, 'archive');
   fs.mkdirSync(folder);
   const reason = await failedPack(mailbox, () => spoil(mailbox));
+  assert.ok(fs.existsSync(folder), 'the folder that was there was removed');
   assert.deepEqual(fs.readdirSync(folder), []);
   assert.match(reason, spoiled);
 });
@@ -715,6 +716,7 @@ test('a failed pack leaves an empty archive folder that was there before it', as
 test('a failed pack says why it failed when its folder holds more, or its files cannot be removed', async () => {
   const more = stub().mailbox;
   const first = await failedPack(more, () => { write(more, 'archive/foreign', 'x'); spoil(more); });
+  assert.ok(fs.existsSync(path.join(more, 'archive/foreign')), 'what this run did not make was removed');
   assert.deepEqual(fs.readdirSync(path.join(more, 'archive')), ['foreign']);
   assert.match(first, spoiled);
   const frozen = stub().mailbox;
