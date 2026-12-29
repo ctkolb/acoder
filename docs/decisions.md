@@ -1714,3 +1714,24 @@ Owner decisions of 2026-12-28 ("yes to both"), made after the build of this stag
 2. The third exact text that the scan excuses in `docs/orchestrator-baseline.md`, the sentence on the "24 run records" of the replay, with its presence pin, is accepted.
 
 Amends or supersedes: nothing. No earlier entry of this file is edited.
+
+## D-119 (2026-12-29): v0.4.5 stage S6, the mailbox helper (#76), and the owner's decisions on it
+
+The helper removes nothing in this release. It gives a size preview, packs, verifies, gives a restore command and lists mailboxes. It works on closed runs only, and the owner deletes the originals by hand. No pin was edited in this stage.
+
+Owner decisions and facts:
+
+- 2026-12-28: pack refuses an entry with a set-user-ID or set-group-ID bit, because the restore would drop the bit. The owner chose this over keeping the bit and over documenting the loss.
+- 2026-12-28: the provider stopped the code review of this stage once, and the fallback of that review ended incomplete. The owner approved Claude Opus 5.6 as the full review and gate of the stage, and as its confirmation reviewer, although the builder is also Claude.
+- 2026-12-29: after two fix rounds, the owner ordered a third for two LOW findings.
+
+Listed, not acted on:
+
+- an archive with an empty manifest is shown as present;
+- the ledger is read once, at the start of a pack;
+- access control lists and file flags are not kept;
+- the printed restore command fails with GNU tar on macOS;
+- a link put at `archive/` between the check and the create is followed (suspected, not reproduced);
+- a first-level folder spelled with a dotless i is refused too.
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.
