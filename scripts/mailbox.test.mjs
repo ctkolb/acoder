@@ -629,6 +629,37 @@ test('the header of a member of 8 GiB or more carries its size in a pax record, 
   assert.equal(size, 9_000_000_000);
 });
 
+test('pack: an open entry vetoes at any place of the ledger, and a run two folders above is seen', () => {
+  const made = stub();
+  writeLedger(made.mailbox, [
+    ledgerEntry(made.mailbox, 'demo-S1-B-BUILD-r1', 'S1', { state: 'active' }), ledgerEntry(made.mailbox, 'demo-S2-B-BUILD-r2', 'S2'),
+  ]);
+  packRefused(made, /the ledger vetoes: open entries: "demo-S1-B-BUILD-r1" \(active\)/);
+  const above = temp();
+  const nested = stub('demo-v1', path.join(above, 'one/two'));
+  write(above, 'orchestrator/tickets.json', '{}');
+  packRefused(nested, /lies inside another run/);
+});
+
+// A header holds 100 bytes of a name or a link target; one more goes into a pax record. A host that drops a special mode
+// bit on `chmod` shows no difference for it, so the sticky folder is the case that every host holds.
+test('pack: special mode bits and names and link targets of 100 and 101 bytes are restored', () => {
+  const { mailbox } = stub();
+  write(mailbox, `${scratch}/setuid`, 'x', 0o4755);
+  fs.mkdirSync(path.join(mailbox, scratch, 'sticky'));
+  fs.chmodSync(path.join(mailbox, scratch, 'sticky'), 0o1777);
+  for (const length of [100, 101]) {
+    write(mailbox, `${scratch}/${'n'.repeat(length - scratch.length - 1)}`, String(length));
+    fs.symlinkSync('t'.repeat(length), path.join(mailbox, scratch, `link-${length}`));
+  }
+  const result = expectStatus(run(packArgs(mailbox)), 0);
+  const command = lines(result.stdout).find(line => line.startsWith('  mkdir ')).trim();
+  const into = temp();
+  const restore = spawnSync('sh', ['-c', command], { cwd: into, encoding: 'utf8', timeout: 60000 });
+  assert.equal(restore.status, 0, restore.stderr);
+  assert.deepEqual(snapshot(path.join(into, 'restored-demo-v1', scratch)), snapshot(path.join(mailbox, scratch)));
+});
+
 // ---- list --------------------------------------------------------------------------------------------------------
 
 function dateFiles(folder, date) {
