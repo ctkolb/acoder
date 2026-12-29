@@ -14,7 +14,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { detect, loadPatterns, matchLog } from '../skills/acoder-orchestrator/scripts/refusal.mjs';
-import { tempList } from '../launcher/test/helpers/test-temp.mjs';
+import { tempList } from './test-helpers/test-temp.mjs';
 
 const HELPER = fileURLToPath(new URL('../skills/acoder-orchestrator/scripts/refusal.mjs', import.meta.url));
 const TABLE_PATH = fileURLToPath(new URL('../skills/acoder-orchestrator/scripts/refusal-patterns.json', import.meta.url));

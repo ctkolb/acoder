@@ -1596,3 +1596,142 @@ Record of the dispositions of the S4 reviews.
 4. The advisory items of the S4 reviews are not accepted.
 
 Amends or supersedes: none.
+
+## D-114 (2026-12-26): the v0.4.4 document tests stop at D-113
+
+Decision (owner, 2026-12-26, "yes"): the two tests of the v0.4.4 release notes and hand-over note that compared those documents with the latest entry of this file compare them with D-113, the last decision of v0.4.4.
+
+Why: the documents of a released version do not change when a later decision is added, so both tests failed on the next entry.
+
+The pin change is that one fixed number and the names of the two tests, and no other. The change was made without a separate builder or reviewer session, with the owner's approval.
+
+Amends or supersedes: none.
+
+## D-115 (2026-12-27): v0.4.5, the removal of the container path, one tag limit and a mailbox helper
+
+Record of the objective, the scope and the owner's answers for v0.4.5.
+
+Objective: less to carry. Remove the container functionality (#81), one tag limit for the three helpers (#68), a standalone mailbox helper (#76). The release delivers code changes, decisions and accepted-limits entries, and release notes. The confirmed brief is revision 3, which supersedes revision 2 in statement D10.
+
+Definition of done:
+
+- D1: no container path remains in role text, helpers or the PROJECT template; shown by search and review.
+- D2: process dispatch and manual sessions behave as in v0.4.4; every owner gate and the write boundary are unchanged; tests and review.
+- D3: `npm run check` passes at the final commit, with no skipped container test and the temporary-folder gate intact; the orchestrator runs it.
+- D4: the rows of the dispatch mutant file are repaired, or retired with a reason; no survivor; a mutant run.
+- D5: each pin edit has a recorded decision and takes the narrowest form; no pin of remaining text is loosened; decisions and review.
+- D6: a new decision records the removal; limits that only concerned the container are marked retired without renumbering; records are not rewritten; review.
+- D7: the release notes say what was removed, why, and that the tag v0.4.4 holds the last version with the container; review.
+- D8: the size of the orchestrator `SKILL.md` plus `role.md` before (110,855 bytes) and after is reported, with `wc -c`.
+- D9: the three helpers, their tests and the documents use one tag limit of 41; tests.
+- D10: the helper of #76 gives a dry run with sizes per class and stage, packs, verifies the archive against the originals, gives a restore command and lists mailboxes; it works on closed runs only; it removes no original and writes no cleanup note in this release, the owner deletes by hand; it never writes outside the named mailbox; tests use stub folders; no role text changes; tests and review.
+- D11: the report validator works from its new place; tests and a sample run.
+- D12: a sanitized run record for #73 is kept; the owner inspects it.
+
+Scope: from `launcher/` the report validator (to `scripts/report-check.mjs`), the two shared test helpers (to `scripts/test-helpers/`) and what they need are kept, and the rest is removed. A saved setting that selects a container (`Reviewer dispatch: container`, real `Container limits`, `Dispatch: container`) gets one line saying that it was removed in v0.4.5; `manual` and `none` stay silent, and `Reviewer models:` stays. The helper of #76 is `scripts/mailbox.mjs`; its item 5, a temporary folder per process, waits, and #76 stays open for its v0.5.0 part. Excluded: review policy, autonomy, what process dispatch may do, the wrap-up step of #76 in role text, benchmarking, the research of #71 to #73, #54, #55, #56, #74, dependency upgrades and unrelated cleanup. Nothing is pushed, tagged, merged or installed by a role, tests use stubs, no role edits GitHub issues, and no tracked file quotes a home-folder path or a money amount.
+
+Two further constraints of the confirmed brief: nothing is published, and the installed v0.4.4 skills are used throughout the run.
+
+Owner's answers of 2026-12-27 to the questions of plan review round 1 ("Accept all", yes to all 11):
+
+1. Every reviewer exclusion class is kept, inlined, with the legacy names.
+2. Old blocked and rework tags of 42 to 100 characters still stop a standing start; new ones are refused.
+3. The digest of the role text is re-based by an exact old and new hunk list, checked in stages S3 and S4.
+4. The mailbox helper works on closed runs only; no packing of one stage during a run in this release. This narrows D10.
+5. Closure is a veto by the ledger plus the owner naming the mailbox; the list says "no open ticket", not "closed".
+6. Everything removed is archived and hashed first: no drop without an archive, no mode change to read, a durable record before a deletion, and a refusal of hard links, linked or nested folders, unreadable files and socket files.
+7. Compression is gzip only, and the restore is tested with the system `tar`.
+8. D7 and the release notes name v0.4.4 as the last version with the container.
+9. The run record for #73 is `orchestrator/record-73.md` in the mailbox.
+10. The recommendations of the plan sheet for its questions 1 and 4 to 12 are taken as written, with the required corrections of the reviews.
+11. The plan sheet is revised and gets one more review round.
+
+Owner's answers of 2026-12-27 to the 10 open questions of the revised sheet ("Accept all"; they override the sheet where they differ):
+
+1. No extra sentence that pauses a dispatch.
+2. The legacy files of the exclusion classes are named in brackets.
+3. An old ticket with `Dispatch: container` gets the one line and is then a manual session with every manual gate.
+4. The words about a run that ends without its final record stay.
+5. The limit of 41 applies at line 275 of `dispatch.mjs` and line 188 of `usage-reading.mjs` too; the release notes say so.
+6. The helper refuses unless every entry is completed, superseded or cancelled, or blocked or rework with `superseded_by`; an empty ledger vetoes.
+7. Links inside the material to be packed are archived as links and never followed.
+8. Write permission for the owner is added on a folder of the packed material only, at the moment its verified members are removed; never on a file and never on a kept path. This narrows answer 6 of round 1.
+9. One archive per run.
+10. The manifest records the full source commits read from the export manifests. This differs from the sheet's recommendation and follows item 2 of #76.
+
+Later narrowing by the owner on 2026-12-27 (brief revision 3): the mailbox helper removes nothing in this release and writes no cleanup note. The parts of the answers above that govern a removal have nothing to apply to in v0.4.5.
+
+Stages and tiers: S1 moves the validator and the test helpers (STANDARD); S2 removes the launcher and its tests (STANDARD); S3 changes role text and pins (HIGH); S4 changes the dispatch helper and its mutant rows and carries #68 (HIGH); S5 covers documents, records and release notes (STANDARD); S6 builds the mailbox helper (HIGH). S1 and S2 are reviewed together. The work is on the branch `feat/v0.4.5-remove-container`, from commit `4d6b3bd9`.
+
+Pin change of stage S1: the pin K-5 of `scripts/role-text.test.mjs` reads the validator and its valid fixture at their new paths. Only the two paths change, and no other pin.
+
+Amends or supersedes: D10 of brief revision 2, by brief revision 3. No earlier entry of this file is edited.
+
+## D-116 (2026-12-27): v0.4.5 stage S3, the role text without the container path, and the pin edits
+
+The pin changes are those of section 5 of the approved plan sheet of the run, in the narrowest form, with the required corrections of the plan review, and two that follow the reviews of the stage: a pin for the sentence that row N9 keeps, and a pin for the place of the reviewer's notice; no other. The corrections of the plan review add: the README line and both counts of the reference files are in the hunk list; the pins that named a deleted heading or sentence are anchored to the text that stays (the order of the process section, the end of the ledger section, the model-and-effort gate of the reviewer, the command of an asked start, the scan of the hand-over texts); and each hunk is checked against its exact transformation, its added text written out in full, so that a changed retained byte inside a hunk is rejected. The check as built matched the added text of some rows by a pattern and accepted such a change; a review of the stage found it, and the check was made exact in the fix round.
+
+Two changes of wording against the sheet follow reviews. The notice of the orchestrator holds back only a reviewer ticket that itself selects the removed path, and a saved `Container limits:` line gets the notice and changes no dispatch. The notice of the reviewer stands in the first reply after the header check, also when that reply is the stop at the model-and-effort gate; the read of the session record stays the first action and no gate changes.
+
+The digest of the rebuilt orchestrator text, base to S3: 120,492 bytes, sha256 `f18bb23f4a9e0c81f3332f869eacd76585a860ac4e56fc36137397c8e936427f`, to 108,052 bytes, sha256 `6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664`. The hunk list of the stage as corrected in the fix round, kept in the mailbox, has sha256 `ae86772f6bb16774ec039f4015b2aa78fd8509adbcabad463e0cd797dcdc6f7b`.
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.
+
+## D-117 (2026-12-27): v0.4.5 stage S4, one tag limit of 41, the helper's refusal of the removed path, and the pin edits
+
+The three helpers that read a ticket tag take at most 41 characters (#68). A tag that an earlier release saved in a ledger, of up to 100 characters, still stops a standing start of its stage. A provider line of a reviewer ticket that names a longer tag refuses an asked start too, as `ticket-header` (a finding of the plan review), whether it is the only provider line of the header or one of several (a finding of the code review, fixed in fix round 1); any other malformed line is left as it was.
+
+The dispatch helper answers `container-removed` where it answered `reviewer-container`, and refuses a reviewer ticket with the header line `Dispatch: container` with the same id. The event id `process-ended` leaves the three notify helpers: only a run of the removed path sent it.
+
+The role text states the header case, `Dispatch: container`, for a reviewer ticket only, as the helper applies it (owner decision 2026-12-28, fix round 1).
+
+The pin changes are those of section 5 of the approved plan sheet of the run, in the narrowest form, with the required corrections of the plan review, and the reviewer qualification of fix round 1, and no other. The hunk comparison of the stage lists the role-text hunks and the five helper files apart, and holds each file to its exact transformation. The tests of the dispatch helper that named the old id name the new one, and the notify tests lose the removed id. No row of the dispatch row set is retired: the rows that stand on the changed lines are repaired under their names, and rows are added, some of them on the usage-reading helper. `m-container-line-accepted` keeps its original replacement, which accepts a `Dispatch: container` line at the general header check, where a builder ticket still arrives; the replacement that accepts a line with a tool outside the closed set is a row of its own, `s45-other-tool-line-accepted`.
+
+The digest of the rebuilt orchestrator text, stage S3 to stage S4: 108,052 bytes, sha256 `6e1399c1f098cf35016d8dd72b0c8e31305703b525a13e1a2dbf1871d0ab2664`, to 108,252 bytes, sha256 `f5a257a64728f9e75f5658ed1f520f6313fe217419bea054b63e8d874b2c3611`. Fix round 1 changes it once more, for that qualification: from the second of these to 108,259 bytes, sha256 `097e02ceaa301dcd508fc8d3efb10003de949a325a21556b8913af06fd341da4`. The hunk lists of the stage as corrected in that round, kept in the mailbox, have sha256 `2aedabf482e1b182737d53ef3f1445de3f57dd3c2f6d9604464b71ffd2f27db3` (role text) and `2b269d576f17b61651afe8dfed2511922a848e156f0dfc4d939ed8f644768c28` (helpers).
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.
+
+## D-118 (2026-12-28): v0.4.5 stage S5, the documents, the records and the release notes, and the pin edits
+
+The README and the documents that describe the project name no part of the removed container path, and `docs/container-mode.md` is a stub. In the accepted limits, L-1, L-3, L-4, L-7, L-8, L-9, L-13, L-15 and L-30 are retired by a dated note under each entry. L-2, L-14, L-17 and L-18 carry a dated note that says what still holds. No entry is removed or renumbered, and L-5, L-6 and L-10 stand. This entry, with D-115, records the removal; the release notes of v0.4.5 give its reason and name the tag v0.4.4 as the last version with the container.
+
+The pin changes are those that section 5 of the approved plan sheet of the run marks for this stage, in the narrowest form, and no other: the README rows R1, R2 and R4 hold the remaining sentences; the scans of the words on limits and budgets no longer take out the two README lines that are gone; the two assertions on sentences of `docs/container-mode.md` are gone with those sentences. The document test of the tag limit reads the v0.4.5 release notes too. The file lists that name `docs/container-mode.md` are unchanged, because the stub stays. The other additions are the document tests of this stage.
+
+The scan for the removed path now takes in `README.md` and the documents. The records (this file, the accepted limits, the release notes) and the stub are outside it. `docs/orchestrator-baseline.md` is a record of a measurement and is not edited: the scan excuses its two historical clauses on the removed path and one sentence on the run records of the replay, which is research tooling, each as an exact text that occurs once, and reads the rest of the file.
+
+Deferred, not fixed (owner decision 2026-12-28: defer):
+
+- the mutant row `m-report-dir-exists-allowed` is marked EQUIVALENT although a review showed that it is observable; it existed before this release.
+
+Deferred, not fixed ("Low findings: defer"):
+
+- no test holds that a `Dispatch: container` line after a `Dispatch: process` line answers `container-removed`;
+- no test holds that trailing spaces on a provider line do not let a tag over 41 characters through.
+
+Owner decisions of 2026-12-28 ("yes to both"), made after the build of this stage stopped on two pins:
+
+1. Two order pins on the release notes are edited, in addition to the pin changes named above, because the v0.4.5 section now stands first. The helper of the v0.4.2 notes no longer requires `## v0.4.4` to be the first section; it still asserts the order v0.4.4, v0.4.3, v0.4.2. The v0.4.4 S4 notes test now requires that v0.4.4 stands directly above v0.4.3. Neither compares with the newest release.
+2. The third exact text that the scan excuses in `docs/orchestrator-baseline.md`, the sentence on the "24 run records" of the replay, with its presence pin, is accepted.
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.
+
+## D-119 (2026-12-29): v0.4.5 stage S6, the mailbox helper (#76), and the owner's decisions on it
+
+The helper removes nothing in this release. It gives a size preview, packs, verifies, gives a restore command and lists mailboxes. It works on closed runs only, and the owner deletes the originals by hand. No pin was edited in this stage.
+
+Owner decisions and facts:
+
+- 2026-12-28: pack refuses an entry with a set-user-ID or set-group-ID bit, because the restore would drop the bit. The owner chose this over keeping the bit and over documenting the loss.
+- 2026-12-28: the provider stopped the code review of this stage once, and the fallback of that review ended incomplete. The owner approved Claude Opus 5.6 as the full review and gate of the stage, and as its confirmation reviewer, although the builder is also Claude.
+- 2026-12-29: after two fix rounds, the owner ordered a third for two LOW findings.
+
+Listed, not acted on:
+
+- an archive with an empty manifest is shown as present;
+- the ledger is read once, at the start of a pack;
+- access control lists and file flags are not kept;
+- the printed restore command fails with GNU tar on macOS;
+- a link put at `archive/` between the check and the create is followed (suspected, not reproduced);
+- a first-level folder spelled with a dotless i is refused too.
+
+Amends or supersedes: nothing. No earlier entry of this file is edited.

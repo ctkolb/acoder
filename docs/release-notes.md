@@ -2,6 +2,24 @@
 
 Newest first.
 
+## v0.4.5
+
+Less to carry: the container path for reviewer tickets is removed (#81), the three helpers share one tag limit (#68), and a standalone mailbox helper is added (#76). Review policy, what process dispatch may do, every owner gate and the write boundary are unchanged.
+
+- Removed (#81): the launcher (`launcher/`, with its `acoder review` and `acoder export` commands), the container dispatch of the orchestrator and its reference file, the container mode of the reviewer, the PROJECT lines `Reviewer dispatch:` and `Container limits:`, the `process-ended` notification and the container test command. Why: container mode was never used, and process dispatch with the standing approval covers the need. The tag v0.4.4 holds the last version with the container (see [container mode](container-mode.md)).
+- A saved setting of the removed path: a `Reviewer dispatch: container` line, a `Container limits:` line with values and a pending reviewer ticket with the header line `Dispatch: container` get one line each, `Not used: <the line> (the container path was removed in v0.4.5)`. Such a reviewer ticket is dispatched by hand and works as a manual session; a `Container limits:` line changes no dispatch. `manual` and `none` need no word, and the `Reviewer models:` line stays. The dispatch helper answers `container-removed` where it answered `reviewer-container`, and refuses a reviewer ticket with that header line by the same id.
+- Moved: the report checker is now `scripts/report-check.mjs`. A PROJECT block that names it by its old path under `launcher/` needs the new one. The shared test helpers are in `scripts/test-helpers/`.
+- One tag limit (#68): A ticket tag has at most 41 characters, and the dispatch, notify and usage-reading helpers refuse a longer one; before, the dispatch helper and the usage reading took up to 100. A saved ledger entry of up to 100 characters is still read: it stops a standing start of its stage only while its state is `blocked` or `rework` and no ticket supersedes it. A longer tag that `--fallback-of`, `--follow-up-of` or `--retry-of` names is refused, so that ticket is dispatched by hand, and a usage reading that holds one is reported as a problem. This ends the known limit of v0.4.1.
+- Mailbox helper (#76): `scripts/mailbox.mjs`, repository tooling that no skill folder holds. It previews sizes, packs a run, verifies the archive after packing, prints the command that restores it, and lists mailboxes. It works on closed runs only and removes nothing: you delete originals by hand. The commands are `plan`, `pack`, `verify` and `list`. `pack` needs `--confirm` with the name of the mailbox folder, refuses while a ticket is open, and changes no mode; delete originals only after `verify` passes ([Mailbox helper](ci.md#mailbox-helper)).
+
+Size: the always-read text of the orchestrator (`SKILL.md` plus `references/role.md`) is 106,910 bytes (110,855 in v0.4.4).
+
+To use this release, copy the three skill folders again and replace each folder as a whole: an installed older orchestrator still holds the reference file of the container path and offers that path.
+
+The known limit that the container gate was not run ends with this release, because there is no container gate any more. L-1, L-3, L-4, L-7, L-8, L-9, L-13, L-15 and L-30 are retired, and L-2, L-14, L-17 and L-18 carry dated notes ([accepted-limits.md](accepted-limits.md)).
+
+Decisions: D-115 to D-118 in [decisions.md](decisions.md). Pins of removed text were removed with it, and the pins that were edited were edited by those decisions, each in the narrowest form.
+
 ## v0.4.4
 
 A review policy that stops review loops and keeps the required coverage, the closure rules and the owner's authority (#69, #63, #70). The rules are role text: no helper enforces them.

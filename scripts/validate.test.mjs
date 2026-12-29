@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { checkReport, reportTemplate } from '../launcher/container/report-check.mjs';
+import { checkReport, reportTemplate } from './report-check.mjs';
 import { checkExamples, checkLinks, checkSkills, validate } from './validate.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -338,7 +338,7 @@ async function addReviewer(directory, mode, tag = `demo-S1-R-${mode}-r9`) {
 // The checker's answer for the same cell: a problem at report.verdict from the value, type, null, key, DIGEST or AUDIT rule.
 const VERDICT_RULES = new Set(['value_not_allowed', 'digest_verdict', 'type_mismatch', 'null_not_allowed', 'key_missing', 'audit_ready_with_reproduced_defect']);
 async function checkerProblems(tag, mode, edit) {
-  const base = JSON.parse(await readFile(path.join(root, 'launcher/test/fixtures/report-check/valid-CODE.json'), 'utf8'));
+  const base = JSON.parse(await readFile(path.join(root, 'scripts/fixtures/report-check/valid-CODE.json'), 'utf8'));
   const report = { ...base, session: tag, mode, findings: [] };
   edit(report);
   return checkReport(report, { tag, template: await reviewerTemplate() }).problems;
