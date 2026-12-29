@@ -777,6 +777,7 @@ test('a failed pack removes the archive folder that it made and could not open, 
   folder = path.join(held, 'archive');
   inside = true;
   await assert.rejects(pack(held, { confirm: 'demo-v1' }), /^Error: the folder cannot be opened$/);
+  assert.ok(fs.existsSync(folder), 'what this run did not make was removed');
   assert.deepEqual(fs.readdirSync(folder), ['foreign']);
 });
 
