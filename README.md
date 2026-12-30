@@ -88,7 +88,7 @@ The model endpoint remains an exfiltration channel: anything in an export or mai
 
 ## Model Recommendations
 
-Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and twenty-five real releases across five projects (see [How these were measured](#how-these-were-measured)). The samples are small: 1 to 6 runs per cell in the replay, and a few dozen paired reviews and 17 HIGH builds in the releases. Every result belongs to the model version that ran: the table names GPT-6.2 Sol, Sonnet 5.5 and Opus 5.5, and newer versions (GPT-6.3 Astra, Sonnet 5.6, Opus 5.6) have little or no data yet. Treat them as the current best evidence, and expect the table to change as more runs are measured. [Model evidence](docs/model-evidence.md) has every cut of the data with its sample size.
+Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and twenty-six real releases across five projects (see [How these were measured](#how-these-were-measured)). The samples are small: 1 to 6 runs per cell in the replay, and a few dozen paired reviews and 17 HIGH builds in the releases. Every result belongs to the model version that ran: the table names GPT-6.2 Sol, Sonnet 5.5 and Opus 5.5, and newer versions (GPT-6.3 Astra, Sonnet 5.6, Opus 5.6) have little or no data yet. Treat them as the current best evidence, and expect the table to change as more runs are measured. [Model evidence](docs/model-evidence.md) has every cut of the data with its sample size.
 
 | # | Use | Orchestrator | Builder | Reviewer | Notes |
 |---|---|---|---|---|---|
