@@ -2044,7 +2044,7 @@ test('S2B T-38: the accepted limits L-24 to L-26 and the notes on L-16, L-17 and
   assert.ok(entry('L-17').includes('At the end of a dispatched process, standing or asked, the orchestrator sends that role\'s `report-ready` or `blocked` event; `process-ended` is sent only for a container run that left no run record (NOTIFY).'));
   assert.ok(entry('L-19').includes('Added 2026-12-12 (D-84): with a `Dispatch standing:` line the fallback of such a review can be a standing start'));
   for (const id of ['L-27', 'L-28', 'L-29', 'L-30']) assert.ok(limits.includes(`\n## ${id}:`), `the file holds ${id}`);
-  assert.ok(limits.includes('\n## L-36:') && limits.includes('\n## L-37:') && limits.includes('\n## L-38:') && limits.includes('\n## L-39:') && limits.includes('\n## L-40:') && !limits.includes('\n## L-41'), 'L-40 is the last limit: the headings of L-36 to L-40 are in the file and there is no L-41');
+  assert.ok(limits.includes('\n## L-36:') && limits.includes('\n## L-37:') && limits.includes('\n## L-38:') && limits.includes('\n## L-39:') && limits.includes('\n## L-40:'), 'the headings of L-36 to L-40 are in the file');
   const notes = squash(section(await read('docs/release-notes.md'), '\n## v0.4.0', '\n## v0.3.1'));
   assert.ok(notes.includes('`Dispatch standing:'), 'the release notes name the line');
   const architecture = squash(await read('docs/architecture.md'));
@@ -7448,4 +7448,47 @@ test('v0.4.7 S2 (DoD 8): the architecture has the records and a row for the help
   for (const sentence of ['([status-records.md](status-records.md))', 'No helper and no role reads them to decide anything.', STATUS_PERMISSION]) {
     assert.equal(occurrences(records, sentence), 1, sentence);
   }
+});
+
+test('v0.4.7 S3: the accepted limits L-41 to L-43 stand with their wording', async () => {
+  const limits = await read('docs/accepted-limits.md');
+  const entry = number => squash(section(limits, `\n## L-${number}:`, '\n## L-'));
+  for (const [number, phrases] of [
+    [41, ['(v0.4.7, D-122)', 'A record exists only when the model runs the command', 'The notify call does not depend on it']],
+    [42, ['(v0.4.7, D-125)', 'cannot detect private text']],
+    [43, ['(v0.4.7, D-126)', 'checked at the start of each call', 'moved or swapped for a link while the call runs is not detected']],
+  ]) {
+    assert.equal(occurrences(limits, `\n## L-${number}:`), 1, `one heading of L-${number}`);
+    for (const phrase of phrases) assert.ok(entry(number).includes(phrase), `L-${number} says: ${phrase}`);
+  }
+});
+
+test('v0.4.7 S3: D-122 to D-127 record the brief, the branch, the owner answers, the split and the approval', async () => {
+  const decisions = await read('docs/decisions.md');
+  const entry = id => squash(section(decisions, `\n## ${id} (`, '\n## D-'));
+  for (const [id, date, phrases] of [
+    ['D-122', '2026-12-30', ['"Confirm the brief"', 'feat/v0.4.7-run-status', 'c218aadcd4b160e2291fc1b1f1c9eacd6136fb78']],
+    ['D-123', '2026-12-30', ['**Release.**', '**Waits.**', '**No question text.**', '**`ps`.**']],
+    ['D-124', '2026-12-30', ['"Accept all five"', '`status.mjs resume`']],
+    ['D-125', '2026-12-31', ['"Accept all, review r200"', 'brief revision 2', 'supersedes revision 1']],
+    ['D-126', '2026-12-31', ['"Yes, split"', '"accept all four"', 'brief revision 3', 'supersedes revision 2', 'section 1 of issue #93']],
+    ['D-127', '2026-12-31', ['"Approve"', 'S2+S3']],
+  ]) {
+    assert.equal(occurrences(decisions, `\n## ${id} (${date}):`), 1, `one heading of ${id}`);
+    for (const phrase of [...phrases, 'Amends or supersedes:']) assert.ok(entry(id).includes(phrase), `${id} says: ${phrase}`);
+  }
+});
+
+test('v0.4.7 S3: the release notes of v0.4.7 stand above v0.4.6 and say what is recorded, what is unchanged and what is not verified', async () => {
+  const notes = await read('docs/release-notes.md');
+  const at = notes.indexOf('\n## v0.4.7\n');
+  assert.ok(at !== -1 && notes.indexOf('\n## ', at + 1) === notes.indexOf('\n## v0.4.6\n'), '"## v0.4.7" stands directly above "## v0.4.6"');
+  const newest = squash(section(notes, '\n## v0.4.7\n', '\n## v0.4.6\n'));
+  for (const phrase of [
+    '`status.mjs`', 'what a run waits for', 'It sends no message', 'the notify call is unchanged',
+    'A permission rule that names `notify.mjs` alone does not cover `status.mjs`',
+    'before the run that is to write records (the v0.5.0 run)',
+    'Not verified: the output of `ps` on Linux',
+    'L-41', 'L-42', 'L-43', 'D-122 to D-127',
+  ]) assert.ok(newest.includes(phrase), `the notes of v0.4.7 say: ${phrase}`);
 });
