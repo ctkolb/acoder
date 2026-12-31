@@ -30,7 +30,7 @@ The commands and evidence below are project-specific inputs, not tools shipped h
 
 For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow [Setup](#setup-once-per-project-or-run) and [The loop](#the-loop) below; the quickstart uses the same protocol and approval rules.
 
-Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, and it has been compared with a single-session run once, on one small release; see [Model evidence](docs/model-evidence.md#the-pipeline-against-a-single-session). That is not a benchmark.
+Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, and it has been compared with a single-session run twice, on two releases; see [Model evidence](docs/model-evidence.md#the-pipeline-against-a-single-session). That is not a benchmark.
 
 Use the host’s execution controls and report their limits accurately. Additional isolation infrastructure is required only when the owner explicitly selects it for the run; missing explicitly required controls block the affected execution. Reviewer export, scratch, credential and network restrictions still apply. Prompt rules and read-only exports do not enforce a security boundary.
 
@@ -88,7 +88,7 @@ The model endpoint remains an exfiltration channel: anything in an export or mai
 
 ## Model Recommendations
 
-Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and twenty-three real releases across five projects (see [How these were measured](#how-these-were-measured)). The samples are small: 1 to 6 runs per cell in the replay, and a few dozen paired reviews and 17 HIGH builds in the releases. Every result belongs to the model version that ran: the table names GPT-6.2 Sol, Sonnet 5.5 and Opus 5.5, and newer versions (GPT-6.3 Astra, Sonnet 5.6, Opus 5.6) have little or no data yet. Treat them as the current best evidence, and expect the table to change as more runs are measured. [Model evidence](docs/model-evidence.md) has every cut of the data with its sample size.
+Ranked by pipeline strength first, cost second. These recommendations come from measurement, not benchmarks: a controlled replay of one HIGH-tier ticket and twenty-eight real releases across six projects (see [How these were measured](#how-these-were-measured)). The samples are small: 1 to 6 runs per cell in the replay, and a few dozen paired reviews and 17 HIGH builds in the releases. Every result belongs to the model version that ran: the table names GPT-6.2 Sol, Sonnet 5.5 and Opus 5.5, and newer versions (GPT-6.3 Astra, Sonnet 5.6, Opus 5.6) have little or no data yet. Treat them as the current best evidence, and expect the table to change as more runs are measured. [Model evidence](docs/model-evidence.md) has every cut of the data with its sample size.
 
 | # | Use | Orchestrator | Builder | Reviewer | Notes |
 |---|---|---|---|---|---|
