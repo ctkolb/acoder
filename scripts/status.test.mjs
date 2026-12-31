@@ -427,17 +427,18 @@ test('ps is held to its time and size bounds', async () => {
   }
 });
 
-test('ps is stopped by a signal it cannot ignore, and output over the size bound is not used though ps ended well', async t => {
-  await t.test('the call of ps names SIGKILL', async t => {
-    const b = box();
-    const calls = [];
-    substitute(t, childProcess, 'spawnSync', (name, args, options) => {
-      calls.push([name, options.killSignal]);
-      return { status: null, signal: 'SIGKILL', stdout: '' };
-    });
-    assert.deepEqual(await by(b), UNKNOWN('ps-failed'));
-    assert.deepEqual(calls, [['ps', 'SIGKILL']]);
+test('the call of ps names a signal it cannot ignore', async t => {
+  const b = box();
+  const calls = [];
+  substitute(t, childProcess, 'spawnSync', (name, args, options) => {
+    calls.push([name, options.killSignal]);
+    return { status: null, signal: 'SIGKILL', stdout: '' };
   });
+  assert.deepEqual(await by(b), UNKNOWN('ps-failed'));
+  assert.deepEqual(calls, [['ps', 'SIGKILL']]);
+});
+
+test('output of ps over the size bound is not used though ps ended well', async () => {
   const long = box({ rows: [...CHAIN, ...Array.from({ length: 100 }, (_, i) => row(2000 + i, 1, 'sh'))] });
   assert.deepEqual(await call(long, command(long, 'resume', '--cause', 'owner'), { psLimitBytes: 1024 }), recorded('resume', 1));
   assert.deepEqual(events(long)[0]?.by, UNKNOWN('ps-failed'));
@@ -945,7 +946,7 @@ test('confinement: the log is checked again on the open file, before any byte or
   assert.equal(fs.statSync(b.log).mode & 0o777, 0o600);
 });
 
-test('--config: exactly one Mailbox: line before CURRENT STATE that names this folder, else mailbox-mismatch and nothing written', async t => {
+test('--config: exactly one Mailbox: line before CURRENT STATE that names this folder, else mailbox-mismatch and nothing written', async () => {
   const b = box();
   const config = path.join(b.base, 'PROJECT.md');
   const argv = command(b, 'wait', '--on', 'owner', '--action', 'dispatch', '--config', config);
@@ -963,25 +964,27 @@ test('--config: exactly one Mailbox: line before CURRENT STATE that names this f
   fs.mkdirSync(config);
   await unchanged(b, argv, refused('mailbox-mismatch'), 'a folder');
   fs.rmdirSync(config);
-  // What is not a regular file is not read at all: a read of a named pipe would wait for a writer.
-  await t.test('a configuration that is not a regular file is not read', async t => {
-    fs.mkdirSync(config);
-    const original = fs.readFileSync;
-    let reads = 0;
-    substitute(t, fs, 'readFileSync', (file, ...rest) => {
-      if (file === config) reads += 1;
-      return original(file, ...rest);
-    });
-    await unchanged(b, argv, refused('mailbox-mismatch'), 'a folder');
-    assert.equal(reads, 0);
-    fs.rmdirSync(config);
-  });
   fs.symlinkSync(b.mailbox, path.join(b.base, 'alias'));
   const good = [`Mailbox: ${b.mailbox}\n`, `Mailbox: ${b.mailbox}/   \r\nCURRENT STATE\nMailbox: /elsewhere\n`, `Notify: pushover\nMailbox: ${b.base}/alias\n`];
   for (const [index, text] of good.entries()) {
     fs.writeFileSync(config, text);
     assert.deepEqual(await call(b, argv), recorded('wait', index + 1), text);
   }
+});
+
+// A read of a named pipe would wait for a writer. A folder stands for it here, and the read is counted, so that no test can hang.
+test('--config: what is not a regular file is not read', async t => {
+  const b = box();
+  const config = path.join(b.base, 'PROJECT.md');
+  fs.mkdirSync(config);
+  const original = fs.readFileSync;
+  let reads = 0;
+  substitute(t, fs, 'readFileSync', (file, ...rest) => {
+    if (file === config) reads += 1;
+    return original(file, ...rest);
+  });
+  await unchanged(b, command(b, 'wait', '--on', 'owner', '--action', 'dispatch', '--config', config), refused('mailbox-mismatch'), 'a folder');
+  assert.equal(reads, 0);
 });
 
 // The stub ps runs after the first check and before the log is opened, so it can stand for another actor between the two.
