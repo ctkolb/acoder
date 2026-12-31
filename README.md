@@ -30,7 +30,7 @@ The commands and evidence below are project-specific inputs, not tools shipped h
 
 For a first run, choose a small, reversible, well-defined task. Fill Template B with `Brief: COMPLETE`, `Open-ended: NO` and a concrete definition of done. Name existing checks and set a LOW tier if its criteria apply. Save the block to your configuration file and follow [Setup](#setup-once-per-project-or-run) and [The loop](#the-loop) below; the quickstart uses the same protocol and approval rules.
 
-Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, and it has been compared with a single-session run once, on one small release; see [Model evidence](docs/model-evidence.md#the-pipeline-against-a-single-session). That is not a benchmark.
+Read the [synthetic walkthrough](examples/README.md) for a filled project block, tickets, reports, a rework revision and closure. All outcomes in that example are illustrative. acoder has been used for real releases, including its own, and it has been compared with a single-session run twice, on two releases; see [Model evidence](docs/model-evidence.md#the-pipeline-against-a-single-session). That is not a benchmark.
 
 Use the host’s execution controls and report their limits accurately. Additional isolation infrastructure is required only when the owner explicitly selects it for the run; missing explicitly required controls block the affected execution. Reviewer export, scratch, credential and network restrictions still apply. Prompt rules and read-only exports do not enforce a security boundary.
 

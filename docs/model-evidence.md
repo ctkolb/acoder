@@ -175,6 +175,10 @@ The orchestrator's measured calls, tokens and list cost per ticket for v0.3.1, v
 
 ## The pipeline against a single session
 
+Two releases have been done both ways, one run per arm each. Both times the single session cost less and its code was not worse by the checks made.
+
+### A small release with no HIGH stage
+
 One release (acoder v0.4.3, a small fix with three STANDARD stages and no HIGH stage) was done twice from the same base and the same issue: once by the pipeline, and once by a single Claude Fable 5.2 session at high effort that planned, built, asked for one Sol review and fixed what it found. The single session ran after the pipeline and could not see its branch. One run per arm.
 
 | | Pipeline | Single session |
@@ -197,6 +201,32 @@ Both final commits then got the same blind review request. Opus 5.6 at high fini
 - **It is one small release.** The single session's commit has no Sol review, and Sol found the only HIGH, which is in both. The pipeline's plan came from Astra and its builds from Sonnet 5.6, so this does not compare two models either.
 - **The single session's own outside review mattered.** Sol found a HIGH in its first version (a cleanup that could remove a folder it had not made), which the session then fixed.
 - **The blind reviews found defects that each arm's own reviews had not,** in both arms: four MEDIUMs and the HIGH in the released code, and three MEDIUMs in the single session's.
+
+### A release with three HIGH stages
+
+E4, a release that adds a first write path to a service, was done again from the same base by one Claude Fable 5.2 builder (two sessions, handed over when the first ran out of context; high effort for the build, medium for the fixes) with two outside reviews by Opus 5.6 at high. It ran after the pipeline's release, from a brief that held the owner's decisions but not the pipeline's plan, findings or code.
+
+| | Pipeline (E4) | Single session |
+|---|---|---|
+| Sessions | 78 (74 tickets) | 4 |
+| List cost | about $186 | about $60 |
+| Time from first to last log entry | about 3 days and 8 hours | about 30 hours, 26 of them idle |
+| Owner messages after the start | 64 | 12 |
+| Existing tests weakened | none | none |
+| Full check at the final commit | passes | passes, with two tests skipped that need another operating system |
+
+The reviewers' reproductions of MEDIUM or higher from either arm were rerun on the other arm where they fit its design. Then both final commits got the same blind review request, each in a fresh Opus 5.6 session at high that was not told there were two. Sol was not asked, because the provider's filter had stopped it on this code.
+
+| Code defects of MEDIUM or higher present at the final commit | Pipeline (E4) | Single session |
+|---|---|---|
+| Present in both (inherited from the base) | 1 | 1 |
+| Present in this arm only | 3 | 3 (one inherited, which the pipeline had repaired) |
+| Of these, found only by the blind review | 1 | 2 |
+
+- **No HIGH in either, and the same number of MEDIUMs.** The single session cost about a third as much.
+- **The outside review was essential again.** The single session's first build deleted lines from the owner's own file (HIGH). Its first Opus review found that and the session fixed it.
+- **The arms fail in different places.** The pipeline's code writes and lists files more carefully; the single session's keeps a better record of what it has already handled.
+- **It is still a lead.** One run per arm, one model on the blind review, and severities are the reviewer's own. The builders and the reviewers differ between the arms, so this does not compare two models.
 
 ## Where the money goes
 
@@ -263,7 +293,7 @@ Plain defect-report wording in the review ticket ("checks", "defects", not "atta
 - **GPT-6 Astra in any role** beyond two replay reviews. One of those reviews, at high effort, used most of a five-hour Codex window.
 - **GPT-6.3 Astra against anything, beyond single cases.** It has 17 plan reviews, 7 code reviews, one plan sheet and thirteen builder tickets, all at medium. Sol read the same plan beside it four times and the same export once, and Fable wrote a sheet from the same ticket once. At medium a plan review or a small build moved the five-hour Codex window by about 1 to 12 points and a large build by about 20.
 - **Sonnet 5.6 and Opus 5.6 against the 5.5 versions,** and against each other beyond one HIGH stage.
-- **The pipeline against a single session on a release with a HIGH stage,** and more than once. The one comparison so far is a small release.
+- **The pipeline against a single session, repeated on one release.** There are two comparisons, on two releases, with one run per arm each, and the single session was Claude Fable 5.2 both times.
 - **A reviewer for security-style code that the filter does not stop,** at Sol's recall. Opus and Fable are the stand-ins used so far, and their replay recall is a fifth to a half of Sol's.
 - **A second review by the same model against one by another model,** beyond one export.
 - **An Opus orchestrator,** beyond one small release.
