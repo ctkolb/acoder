@@ -267,7 +267,7 @@ test('values outside their closed form are refused and nothing is written', asyn
   add('--action', v => owner('--action', v), ['stop', 'toString', '']);
   add('--kind', v => owner('--action', 'dispatch', '--kind', v), ['question', 'constructor']);
   add('--count', v => owner('--action', 'decision', '--count', v), ['1000', '01', '-1', '1.5', '1e2', '', ' 1']);
-  add('--tag', v => wait('--on', 'process', '--tag', v), ['x', 'acoder-S1-B-BUILD-r0', `${'a'.repeat(25)}-S1-B-BUILD-r1`, 'a b-S1-B-BUILD-r1', 'a/-S1-B-BUILD-r1',
+  add('--tag', v => wait('--on', 'process', '--tag', v), ['x', 'acoder-S1-B-BUILD-r0', `${'a'.repeat(28)}-S1-B-BUILD-r1`, 'a b-S1-B-BUILD-r1', 'a/-S1-B-BUILD-r1',
     `${TAG}\n`]);
   add('--stage', v => wait('--on', 'process', '--stage', v), ['', 'S 1', 'S1+S2', 'a'.repeat(17), 'S-1']);
   add('--stage', v => wait('--on', 'process', '--stage', 'S1', '--stage', v), ['S1']);
@@ -290,12 +290,17 @@ test('values outside their closed form are refused and nothing is written', asyn
   const three = ['--stage', 'S1:-:a', '--stage', 'S2:-:b', '--stage', 'S3:-:c'];
   add('--bundle', v => plan(...three, '--bundle', v), ['S1', 'S1+S1', 'S1+S4', 'S1+S2+S3', 'S1+', 'S1,S2']);
   add('--bundle', v => plan(...three, '--bundle', 'S1+S2', '--bundle', v), ['S2+S3', 'S1+S2']);
-  for (const [argv, flag, value] of cases) await unchanged(b, argv, refused(`bad-value ${flag}`), `${flag} ${JSON.stringify(value)}`);
+  add('--mailbox', v => ['resume', '--mailbox', v, '--cause', 'owner'], ['']);
+  for (const [argv, flag, value] of cases) {
+    if (flag !== '--mailbox') await unchanged(b, argv, refused(`bad-value ${flag}`), `${flag} ${JSON.stringify(value)}`);
+    else assert.deepEqual(await call(b, argv), refused('run-folder'), 'an empty --mailbox is not the current folder');
+  }
 });
 
 test('the longest values of each closed form are accepted', async () => {
   const b = box();
-  const tag = `${'a'.repeat(24)}-S1-B-BUILD-r1`;
+  const tag = `${'a'.repeat(27)}-S1-B-BUILD-r1`;
+  assert.equal(tag.length, 41);
   assert.deepEqual(await status(b, 'wait', '--on', 'process', '--tag', tag, ...Array.from({ length: 32 }, (_, i) => ['--stage', `S${i}`]).flat()), recorded('wait', 1));
   const title = `${'a'.repeat(24)} ${'b'.repeat(24)} ${'c'.repeat(24)} ddddd`;
   assert.equal(title.length, 80);
