@@ -27,8 +27,10 @@ status.mjs show   --mailbox <run> [--json]
 
 A title is everything after the second colon. Only `--stage` and `--bundle` repeat, and
 `--json` takes no value. `--until` also accepts a time without seconds. A bundle is exactly
-two stages; a larger bundle is not recorded. The flags of a wait follow the table of
-[the log](#the-log): for example `--action` is required with `--on owner` and refused
+two stages. A `--bundle` of three or more different stages of the plan is not kept as a
+bundle: the plan is recorded with all its stages, and those stages have `bundle` null. A
+stage is named by one `--bundle` only; a repeated or unknown id is `bad-value`. The flags
+of a wait follow the table of [the log](#the-log): for example `--action` is required with `--on owner` and refused
 otherwise. `--config` is optional on `wait` and is read for one thing: the saved
 configuration must have exactly one `Mailbox:` line before its `CURRENT STATE` block, with
 an absolute path to this mailbox folder.
@@ -83,12 +85,22 @@ too large or unreadable. The event is recorded in every case.
 | time | UTC `YYYY-MM-DDTHH:MM:SSZ` |
 | run | base name of the mailbox folder |
 | stage id | `^[A-Za-z0-9]{1,16}$` |
-| tag | a ticket tag of at most 41 characters |
+| tag | a ticket tag; the grammar is below the table |
 | sha | 40 lowercase hexadecimal digits |
 | release tag | `v` and three numbers without leading zeros, such as `v1.2.3` |
 | count | integer from 0 to 999 |
 | seq | integer from 1 to 999999999 |
 | title | `^[A-Za-z0-9 .,:()&+'_-]{1,80}$`, no space at either end, no word longer than 24 characters |
+
+A tag matches both of these expressions: the first gives its characters and length, the
+second its parts.
+
+<!-- grammar: tag -->
+
+```text
+^[A-Za-z0-9._-]{1,41}$
+^(.+)-([A-Za-z0-9]+)-(B|R)-(PREPARE|SURVEY|BUILD|FIX|AUDIT|SPEC|CODE|CONFIRM_FIX|DIGEST)-r[1-9][0-9]*$
+```
 
 A title is a public label that the orchestrator writes, never copied from the owner's words
 or from a question. It is the only text of a record that is not from a closed list, and the
@@ -125,9 +137,10 @@ reader splits on newline, skips empty pieces and judges each other piece by its 
 
 - **valid:** a JSON object of format `acoder-run-event/1` with a listed type and every key
   valid. Extra keys are ignored.
-- **ignored:** an object of another major number, or of format `/1` with a type that is not
-  listed. It is not folded or counted and gives no `seq`.
-- **damaged:** anything else. It is counted in `damaged_lines` and never removed.
+- **ignored:** an object of another major number, or of format `/1` with a `type` that is a
+  string and is not listed. It is not folded or counted and gives no `seq`.
+- **damaged:** anything else, such as a `/1` object whose `type` is missing or is not a
+  string. It is counted in `damaged_lines` and never removed.
 
 A new event gets the largest `seq` of a valid line plus one. Two calls at the same time can
 give the same `seq`; the order in the file rules. A call that would need a `seq` above
@@ -148,7 +161,7 @@ give the same `seq`; the order in the file rules. A call that would need a `seq`
 | `wait` | the open wait as `{seq, on, action, kind, count, tag, stages, until, since}`, or null |
 | `run_state` | `complete` from a `run-complete` wait until a later plan; else `paused` while the open wait is `paused`; else `open` |
 | `completed_at`, `tested_commit`, `release_tag` | from that `run-complete` wait while `complete`, else null |
-| `ledger_seen` | `{tickets, open, mtime}` of `orchestrator/tickets.json`, or null when it is missing, a link or unreadable; `open` counts the states `pending`, `active`, `awaiting_validation` and `rework` |
+| `ledger_seen` | `{tickets, open, mtime}` of `orchestrator/tickets.json`, or null when it is missing, a link, unreadable or has no `tickets` array; `open` counts the states `pending`, `active`, `awaiting_validation` and `rework` |
 
 A stage is closed when any `close` event, or any `stage-closed` wait, names its id; the
 latest gives `closed_at` and `closed_head`. It stays closed under a later plan.

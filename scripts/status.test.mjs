@@ -3,9 +3,10 @@
 // read and no message can be sent. The helper is imported when the file starts; when it cannot be, every call returns nothing, so the
 // tests fail by their assertions and not by an import error.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import childProcess, { spawn } from 'node:child_process';
+import crypto, { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { devNull } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -80,6 +81,13 @@ const snapshot = b => { try { return JSON.parse(read(b.snapshot)); } catch { ret
 const shown = async b => {
   const result = await status(b, 'show', '--json');
   try { return JSON.parse(result.stdout); } catch { return { notJson: result }; }
+};
+// Stands in for a function of a built-in module, also for the helper's named import of it, until the test ends.
+const substitute = (t, module, name, replacement) => {
+  const original = module[name];
+  const set = value => { module[name] = value; syncBuiltinESMExports(); };
+  set(replacement);
+  t.after(() => set(original));
 };
 // Every entry below a folder with its kind, mode, links, size, mtime and bytes; a link is not followed.
 function tree(dir, prefix = '') {
@@ -379,6 +387,8 @@ test('the nearest ancestor whose executable is exactly claude or codex is record
 test('a chain with a cycle or longer than 64 steps ends as no-client', async () => {
   const cycle = box({ rows: [row(PID, 400, 'node'), row(400, PID, 'zsh')] });
   assert.deepEqual(await by(cycle), UNKNOWN('no-client'));
+  const self = box({ rows: [row(PID, 400, 'claude'), row(400, PID, 'zsh')] });
+  assert.deepEqual(await by(self), UNKNOWN('no-client'), 'a cycle does not make the caller its own ancestor');
   const chain = steps => [row(PID, 1000, 'node'), ...Array.from({ length: steps - 1 }, (_, i) => row(1000 + i, 1001 + i, 'sh')), row(999 + steps, 1, 'claude')];
   assert.equal((await by(box({ rows: chain(64) })))?.seen, 'ok');
   assert.deepEqual(await by(box({ rows: chain(65) })), UNKNOWN('no-client'));
@@ -417,12 +427,17 @@ test('ps is held to its time and size bounds', async () => {
   }
 });
 
-test('ps is stopped by a signal it cannot ignore, and output over the size bound is not used though ps ended well', async () => {
-  const stubborn = box();
-  const marker = path.join(stubborn.base, 'survived');
-  fs.writeFileSync(path.join(stubborn.bin, 'ps'), `#!/bin/sh\ntrap '' TERM\n/bin/sleep 1\n: > ${quote(marker)}\n`, { mode: 0o755 });
-  assert.deepEqual(await call(stubborn, command(stubborn, 'resume', '--cause', 'owner'), { psLimitMs: 100 }), recorded('resume', 1));
-  assert.equal(fs.existsSync(marker), false, 'ps did not go on after its time bound');
+test('ps is stopped by a signal it cannot ignore, and output over the size bound is not used though ps ended well', async t => {
+  await t.test('the call of ps names SIGKILL', async t => {
+    const b = box();
+    const calls = [];
+    substitute(t, childProcess, 'spawnSync', (name, args, options) => {
+      calls.push([name, options.killSignal]);
+      return { status: null, signal: 'SIGKILL', stdout: '' };
+    });
+    assert.deepEqual(await by(b), UNKNOWN('ps-failed'));
+    assert.deepEqual(calls, [['ps', 'SIGKILL']]);
+  });
   const long = box({ rows: [...CHAIN, ...Array.from({ length: 100 }, (_, i) => row(2000 + i, 1, 'sh'))] });
   assert.deepEqual(await call(long, command(long, 'resume', '--cause', 'owner'), { psLimitBytes: 1024 }), recorded('resume', 1));
   assert.deepEqual(events(long)[0]?.by, UNKNOWN('ps-failed'));
@@ -559,6 +574,16 @@ test('a snapshot that cannot be written says so and exits 1; the event stands an
   assert.deepEqual(result, { exitCode: 1, stdout: 'status: recorded resume 1, snapshot not written\n' });
   assert.equal(events(b).length, 1);
   assert.deepEqual(fs.readdirSync(b.orchestrator), ['run-events.jsonl']);
+});
+
+test('a temporary snapshot file that is already there is not overwritten', async t => {
+  const b = box();
+  substitute(t, crypto, 'randomBytes', size => Buffer.alloc(size, 17));
+  const temporary = path.join(b.orchestrator, `status.json.${PID}.${'11'.repeat(6)}.tmp`);
+  fs.mkdirSync(b.orchestrator);
+  fs.writeFileSync(temporary, 'kept');
+  assert.deepEqual(await status(b, 'resume', '--cause', 'owner'), { exitCode: 1, stdout: 'status: recorded resume 1, snapshot not written\n' });
+  assert.equal(read(temporary), 'kept');
 });
 
 test('the snapshot is written to a temporary file of its own and renamed into place', async () => {
@@ -920,7 +945,7 @@ test('confinement: the log is checked again on the open file, before any byte or
   assert.equal(fs.statSync(b.log).mode & 0o777, 0o600);
 });
 
-test('--config: exactly one Mailbox: line before CURRENT STATE that names this folder, else mailbox-mismatch and nothing written', async () => {
+test('--config: exactly one Mailbox: line before CURRENT STATE that names this folder, else mailbox-mismatch and nothing written', async t => {
   const b = box();
   const config = path.join(b.base, 'PROJECT.md');
   const argv = command(b, 'wait', '--on', 'owner', '--action', 'dispatch', '--config', config);
@@ -938,6 +963,19 @@ test('--config: exactly one Mailbox: line before CURRENT STATE that names this f
   fs.mkdirSync(config);
   await unchanged(b, argv, refused('mailbox-mismatch'), 'a folder');
   fs.rmdirSync(config);
+  // What is not a regular file is not read at all: a read of a named pipe would wait for a writer.
+  await t.test('a configuration that is not a regular file is not read', async t => {
+    fs.mkdirSync(config);
+    const original = fs.readFileSync;
+    let reads = 0;
+    substitute(t, fs, 'readFileSync', (file, ...rest) => {
+      if (file === config) reads += 1;
+      return original(file, ...rest);
+    });
+    await unchanged(b, argv, refused('mailbox-mismatch'), 'a folder');
+    assert.equal(reads, 0);
+    fs.rmdirSync(config);
+  });
   fs.symlinkSync(b.mailbox, path.join(b.base, 'alias'));
   const good = [`Mailbox: ${b.mailbox}\n`, `Mailbox: ${b.mailbox}/   \r\nCURRENT STATE\nMailbox: /elsewhere\n`, `Notify: pushover\nMailbox: ${b.base}/alias\n`];
   for (const [index, text] of good.entries()) {
@@ -1068,7 +1106,35 @@ test('a ps executable with a trailing space does not match a client', async () =
   }
 });
 
-// ---- The documented examples ----
+// ---- The documented rules and examples ----
+
+test('docs/status-records.md: the tag grammar is the one the helper holds a line to', async () => {
+  const doc = read(path.join(REPOSITORY, 'docs/status-records.md'));
+  const block = doc.match(/<!-- grammar: tag -->\n+```text\n([\s\S]*?)\n```/)?.[1] ?? '';
+  const patterns = block.split('\n').map(text => new RegExp(text));
+  assert.equal(patterns.length, 2);
+  const stages = ['PREPARE', 'SURVEY', 'BUILD', 'FIX', 'AUDIT', 'SPEC', 'CODE', 'CONFIRM_FIX', 'DIGEST'];
+  const tags = [
+    ...stages.map(mode => `p-S1-B-${mode}-r1`), 'p-S1-R-CODE-r10', 'a.b_c-d-S1-B-FIX-r2', `${'a'.repeat(27)}-S1-B-BUILD-r1`,
+    `${'a'.repeat(28)}-S1-B-BUILD-r1`, 'p-S1-B-BUILD-r0', 'p-S1-B-BUILD-r01', 'p-S1-X-BUILD-r1', 'p-S1-B-OTHER-r1', 'p-S.1-B-FIX-r1',
+    '-S1-B-FIX-r1', 'p q-S1-B-FIX-r1', 'p-S1-B-FIX', 'x',
+  ];
+  for (const tag of tags) {
+    const view = await fold([line('wait', { ...WAIT, tag })]);
+    assert.equal(view.damaged_lines === 0, patterns.every(pattern => pattern.test(tag)), tag);
+  }
+});
+
+test('docs/status-records.md: only an unlisted type that is a string is ignored', async () => {
+  const doc = read(path.join(REPOSITORY, 'docs/status-records.md')).replace(/\s+/g, ' ');
+  assert.ok(doc.includes('with a `type` that is a string and is not listed'));
+  assert.ok(doc.includes('whose `type` is missing or is not a string'));
+  const view = await fold([line('later', {}), line(undefined, {}), line(5, {}), line(null, {}), line(['wait'], {})]);
+  assert.equal(view.damaged_lines, 4);
+  assert.ok(doc.includes('has no `tickets` array'), 'the ledger test holds the behaviour');
+});
+
+// The examples.
 
 test('docs/status-records.md: the example log folds to the example status', async () => {
   const doc = read(path.join(REPOSITORY, 'docs/status-records.md'));

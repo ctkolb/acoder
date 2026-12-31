@@ -1971,30 +1971,30 @@
   {
     "name": "bundle-flag-two",
     "file": "skills/acoder-orchestrator/scripts/status.mjs",
-    "anchor": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
-    "replacement": "if (members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
+    "anchor": "if (members.length < 2 || new Set(members).size !== members.length) refuse('bad-value', '--bundle');",
+    "replacement": "if (new Set(members).size !== members.length) refuse('bad-value', '--bundle');",
     "modules": [
       "scripts/status.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "Two stages in a --bundle."
+    "why": "One stage is not a bundle."
   },
   {
     "name": "bundle-flag-distinct",
     "file": "skills/acoder-orchestrator/scripts/status.mjs",
-    "anchor": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
-    "replacement": "if (members.length !== 2 || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
+    "anchor": "if (members.length < 2 || new Set(members).size !== members.length) refuse('bad-value', '--bundle');",
+    "replacement": "if (members.length < 2) refuse('bad-value', '--bundle');",
     "modules": [
       "scripts/status.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "Two different stages."
+    "why": "Different stages."
   },
   {
     "name": "bundle-flag-once",
     "file": "skills/acoder-orchestrator/scripts/status.mjs",
-    "anchor": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
-    "replacement": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage !== undefined)) refuse('bad-value', '--bundle');",
+    "anchor": "if (!members.every(stage => stage !== undefined && !named.has(stage))) refuse('bad-value', '--bundle');",
+    "replacement": "if (!members.every(stage => stage !== undefined)) refuse('bad-value', '--bundle');",
     "modules": [
       "scripts/status.test.mjs"
     ],
@@ -2004,13 +2004,46 @@
   {
     "name": "bundle-flag-stored",
     "file": "skills/acoder-orchestrator/scripts/status.mjs",
-    "anchor": "for (const stage of members) stage.bundle = bundle;",
+    "anchor": "if (members.length === 2) stage.bundle = bundle;",
     "replacement": "",
     "modules": [
       "scripts/status.test.mjs"
     ],
     "expect": "KILLED",
     "why": "The bundle is recorded."
+  },
+  {
+    "name": "bundle-flag-known",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!members.every(stage => stage !== undefined && !named.has(stage))) refuse('bad-value', '--bundle');",
+    "replacement": "if (!members.every(stage => !named.has(stage))) refuse('bad-value', '--bundle');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unknown id is refused, also in a larger bundle."
+  },
+  {
+    "name": "bundle-flag-named",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "named.add(stage);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A stage of a larger bundle cannot be named again."
+  },
+  {
+    "name": "bundle-flag-large",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (members.length === 2) stage.bundle = bundle;",
+    "replacement": "stage.bundle = bundle;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A larger bundle is not kept."
   },
   {
     "name": "record-plan-basis",
@@ -2207,8 +2240,8 @@
     "modules": [
       "scripts/status.test.mjs"
     ],
-    "expect": "EQUIVALENT",
-    "why": "A folder cannot be read and a missing file throws, both caught as a mismatch; the check only keeps a read of a named pipe or a device from waiting, which a test cannot force without hanging."
+    "expect": "KILLED",
+    "why": "What is not a regular file is not read, so a named pipe cannot make the call wait."
   },
   {
     "name": "config-current-state",
@@ -2351,7 +2384,18 @@
       "scripts/status.test.mjs"
     ],
     "expect": "KILLED",
-    "why": "A ps that ignores TERM is still stopped."
+    "why": "The call of ps names a signal that cannot be ignored."
+  },
+  {
+    "name": "ps-name-trailing",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "(?: +(.*))?$/;",
+    "replacement": "(?: +(.*?))? *$/;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A trailing space is part of the executable name."
   },
   {
     "name": "ps-error",
@@ -2438,8 +2482,8 @@
     "modules": [
       "scripts/status.test.mjs"
     ],
-    "expect": "EQUIVALENT",
-    "why": "The guard only shortens a walk that the step limit already bounds; the result is the same."
+    "expect": "KILLED",
+    "why": "A cycle does not make the caller its own ancestor."
   },
   {
     "name": "walk-match",
@@ -2702,8 +2746,8 @@
     "modules": [
       "scripts/status.test.mjs"
     ],
-    "expect": "EQUIVALENT",
-    "why": "The name is random, so no test can make it exist beforehand; the flag guards a collision."
+    "expect": "KILLED",
+    "why": "A temporary file that is already there is not overwritten."
   },
   {
     "name": "snapshot-random",
