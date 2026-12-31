@@ -209,3 +209,15 @@ No helper knows a sheet, a review round or the owner's words. The PLAN REVIEW se
 ## L-40: the count of fix rounds and the decision before a third are enforced by text only (v0.4.4, D-110)
 
 No helper has a check that is specific to fix rounds: none counts FIX tickets, reads the handoff line, knows whether a ticket was taken up or knows the owner's words. The helper's general checks still apply to a FIX ticket as to any other. Nothing refuses a third FIX ticket, a ticket that splits one review, a count that a new session wrote lower, or a round lost when a stage is renamed. At LOW and STANDARD a FIX ticket under a `Dispatch standing:` line is held back only by item 1 of the standing-start stop list. The ledger, where each FIX ticket is an entry, and the dispatch records are what an owner can check the handoff line against.
+
+## L-41: a status record exists only when the model runs the command (v0.4.7, D-122)
+
+A record exists only when the model runs the command. No helper, hook or timer writes a run status record. `status.mjs` records a wait, a plan or a stage close only when the orchestrator runs it as its role text says. A call that the model leaves out, or that the client refuses, leaves no record, and nothing notices: a reader can then see an older state, such as a run that looks busy while it waits for you. The notify call does not depend on it. The tests pin the words; they do not run a model.
+
+## L-42: the title rule cannot detect private text (v0.4.7, D-125)
+
+A stage title is the only text of a record that is not from a closed list. The helper checks its characters, its length and the length of each word. It cannot tell whether a title is private: a name or a confidential project word that fits the rule is recorded, in files with mode 0644. That a title is a short public label, never copied from your words or a question, is enforced by the role text only.
+
+## L-43: a mailbox folder moved or swapped during a call is not covered (v0.4.7, D-126)
+
+The mailbox is checked at the start of each call of `status.mjs`: its real path, that it is in no git work tree, and its files. A folder that is moved or swapped for a link while the call runs is not detected, so that call can write outside the folder that was checked.
