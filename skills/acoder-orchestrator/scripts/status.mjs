@@ -46,7 +46,7 @@ const WALK_LIMIT = 64;
 const CLIENTS = ['claude', 'codex'];
 const OPEN_STATES = ['pending', 'active', 'awaiting_validation', 'rework'];
 const PS_ARGUMENTS = ['-A', '-o', 'pid=,ppid=,lstart=,comm='];
-const PS_ROW = /^ *([0-9]+) +([0-9]+) +[A-Z][a-z]{2} +([A-Z][a-z]{2}) +([0-9]{1,2}) +([0-9]{2}:[0-9]{2}:[0-9]{2}) +([0-9]{4})(?: +(.*?))? *$/;
+const PS_ROW = /^ *([0-9]+) +([0-9]+) +[A-Z][a-z]{2} +([A-Z][a-z]{2}) +([0-9]{1,2}) +([0-9]{2}:[0-9]{2}:[0-9]{2}) +([0-9]{4})(?: +(.*))?$/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const RUN = /^[A-Za-z0-9._-]{1,64}$/;
@@ -315,10 +315,16 @@ function planKeys(values) {
     return { id: parts[1], title: parts[3], tier: parts[2] === '-' ? null : parts[2], bundle: null };
   });
   if (!arePlanStages(stages)) refuse('bad-value', '--stage');
+  // A stage is named by one --bundle only. A bundle of two is kept; a larger one is not, and leaves its stages unbundled.
+  const named = new Set();
   for (const bundle of values.get('--bundle') ?? []) {
     const members = bundle.split('+').map(id => stages.find(stage => stage.id === id));
-    if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');
-    for (const stage of members) stage.bundle = bundle;
+    if (members.length < 2 || new Set(members).size !== members.length) refuse('bad-value', '--bundle');
+    if (!members.every(stage => stage !== undefined && !named.has(stage))) refuse('bad-value', '--bundle');
+    for (const stage of members) {
+      named.add(stage);
+      if (members.length === 2) stage.bundle = bundle;
+    }
   }
   return { basis, source, stages };
 }
