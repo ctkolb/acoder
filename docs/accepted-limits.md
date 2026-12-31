@@ -212,7 +212,7 @@ No helper has a check that is specific to fix rounds: none counts FIX tickets, r
 
 ## L-41: a status record exists only when the model runs the command (v0.4.7, D-122)
 
-A record exists only when the model runs the command. No helper, hook or timer writes a run status record. `status.mjs` records a wait, a plan or a stage close only when the orchestrator runs it as its role text says. A call that the model leaves out, or that the client refuses, leaves no record, and nothing notices: a reader can then see an older state, such as a run that looks busy while it waits for you. The notify call does not depend on it. The tests pin the words; they do not run a model.
+A record exists only when the model runs the command. No hook or timer calls the helper. `status.mjs` records a wait, a plan or a stage close only when the orchestrator runs it as its role text says. A call that the model leaves out, or that the client refuses, leaves no record, and nothing notices: a reader can then see an older state, such as a run that looks busy while it waits for you. The notify call does not depend on it. The tests pin the words; they do not run a model.
 
 ## L-42: the title rule cannot detect private text (v0.4.7, D-125)
 

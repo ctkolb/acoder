@@ -11,7 +11,7 @@ Run status records (#93): a reader outside the sessions can see what a run waits
 - Permissions: A permission rule that names `notify.mjs` alone does not cover `status.mjs`. A refused or failed call blocks nothing.
 - Limits: a record exists only when the model runs the command (L-41), the title rule cannot detect private text (L-42), and a mailbox folder moved or swapped during a call is not covered (L-43) ([accepted-limits.md](accepted-limits.md)).
 
-Size: the always-read text of the orchestrator (`SKILL.md` plus `references/role.md`) is 110,152 bytes (106,910 in v0.4.6), under the ceiling of 110,925.
+Size: the always-read text of the orchestrator (`SKILL.md` plus `references/role.md`) is 110,604 bytes (106,910 in v0.4.6), under the ceiling of 110,925.
 
 To use this release, copy the orchestrator skill folder again and replace it as a whole. The v0.4.7 skills must be installed before the run that is to write records (the v0.5.0 run).
 

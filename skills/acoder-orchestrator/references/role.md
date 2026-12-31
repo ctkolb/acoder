@@ -166,19 +166,23 @@ notify call of NOTIFY is made: say its line once and go on. Each call is
   blocked, release-steps or other.
 - The owner answered: first `resume --cause owner`. It clears an owner wait and no other. A fresh session that takes over
   a run does the same, for the wait it was started by.
-- Before you watch (WAITING): `wait --on process [--tag <tag>]`. It does not replace an open owner wait. When WAITING (c)
-  leaves you only the question, end the turn with the owner `wait` (`answer`, `--count 1`).
+- Before you watch (WAITING): `wait --on process --tag <tag>`; leave `--tag` out only when the watch has no ticket. It does
+  not replace an open owner wait. When WAITING (c) leaves you only the question, end the turn with the owner `wait`
+  (`answer`, `--count 1`).
 - A manual ticket: when your last owner wait is its `dispatch` and you learn that its session started, or its report
   ends, run `resume --cause owner`; while the report is still to come, then `wait --on process --tag <tag>`.
 - What you watched has ended: `resume --cause process`.
-- A usage reset whose time you know: `wait --on reset --until <UTC time>`; after it, `resume --cause reset`, and
-  `wait --on process` again for a process that still runs.
+- A usage reset whose time you know: `wait --on reset --until <UTC time>`, the time as `YYYY-MM-DDTHH:MM:SSZ`; after it,
+  `resume --cause reset`, and `wait --on process` again, with its `--tag`, for a process that still runs.
 - A stage that you close and go on past, with nothing asked: `close --stage <id> --head <full SHA>`. At the end of a run,
   close the last stage this way before the `run-complete` wait.
 - The owner approved the plan, or its stages changed: `plan --basis <confirmed|proposed> --source
   <brief|sheet|roadmap|owner>` with `--stage <id>:<LOW|STANDARD|HIGH|->:<title>` for every stage, `proposed` while a
   change waits for the owner's yes. Add `--bundle <id>+<id>` for a bundle of exactly two stages; for three or more, leave
   `--bundle` out. A title is a short public label that you write; never copy it from the owner's words or a question.
+  A title has at most 80 characters, each an ASCII letter, a digit, a space or one of `.,:()&+'_-`, no word over 24 and no
+  space at either end. A stage `<id>` is ASCII letters and digits, at most 16. Record each stage under one such id, the same
+  in `plan`, `--bundle`, `--stage` and `close`; that renames no roadmap item, folder or ticket.
 
 NOTIFY
 The PROJECT block's `Notify:` line decides whether sessions send the owner a Pushover message. Copy
