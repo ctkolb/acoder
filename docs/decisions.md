@@ -1735,3 +1735,100 @@ Listed, not acted on:
 - a first-level folder spelled with a dotless i is refused too.
 
 Amends or supersedes: nothing. No earlier entry of this file is edited.
+
+## D-120 (2026-12-29): v0.4.6, the objective brief (revision 2), the branch and the approved replay protocol
+
+Decision (owner, 2026-12-29): the brief below is the objective of v0.4.6 (issues #71, #72, #73). It is revision 2: the confirmed revision 1, quoted below, with the changes of section f that follow it. It is quoted without the location of the issue copies.
+
+Branch: docs/v0.4.6-research, created from c6d4ca16abfeb63c62fb414d32a316a67583b898 on the owner's yes (P1).
+
+**Objective and deliverable:**
+
+Research only: compare review designs on frozen changes (#71), decide which verification work benefits from automation (#72) and classify owner interventions (#73), feeding #74 and #56 in v0.5.0. Deliverable: sanitized reports and tables, replay and grading tools with tests, decisions entries.
+
+**Definition of done (owner accepted):**
+
+1. The #71 protocol and budget are approved and committed to docs/decisions.md before any replay review. Evidence: the commit precedes the first arm session.
+2. Every planned replay cell has a result or is recorded as incomplete. Evidence: cell table, owner inspection.
+3. The #71 report covers each metric in the issue, gives supported, inconclusive or harmful, includes keep-current, and states that replays cannot show closure savings. Evidence: review, owner inspection.
+4. The #72 report maps each check to invariant and risk, gives measurements or names the gap, and recommends keep, automate, simplify or investigate, with a no-change option and v0.5.0 acceptance tests. Evidence: review.
+5. The #73 report tables causes, frequencies, safeguards and dispositions (keep, bound, remove, merge), pre-policy and post-policy apart, with implications for #48, #55, #54 and anything process dispatch cannot meet. Evidence: review, owner inspection.
+6. New tools have stub tests and an independent review; npm run check passes at the final commit.
+7. No private figure or home-folder path is tracked; nothing under skills/ changes.
+
+**Scope and exclusions:**
+
+Not in this run: production workflow, review policy, autonomy, permissions, gates, evidence minimums, default models, concurrent dispatch (#91), #76 role-text step, #48, #54, #55, dependency upgrades, unrelated cleanup. No ROADMAP file exists, so no overlap to report.
+
+**Constraints:**
+
+Never push, publish, tag, merge or install without the owner's yes. Private logs, prices, ledger figures and the grading key stay outside the repository.
+
+**Work list:**
+
+Known. No discovery stage.
+
+**Measurement and #71 design:**
+
+- Budget ceiling: 120 USD list-price equivalent, grading and repeats included; planned amount: private.
+- Panel: 3 changes x 2 trials: v0.4.2 S1 (restored from the archive into a new folder), one v0.4.4 change, one v0.4.5 change (the removal change). All from acoder; the report states the limit.
+- Arms A-F and models as in the PROJECT block's MODEL PLAN.
+- Supported: an arm adds at least 2 confirmed MEDIUM+ root causes beyond B, on more than one change, with no loss of recall. Harmful: misses at least 2 that B finds, or doubles false positives. Otherwise inconclusive.
+- Stop: planned trials or the ceiling; no trials added after results.
+- Arm sessions: a builder-made replay tool prepares each isolated arm with its protocol and records model, effort, tokens and time; the owner runs its command once per approved batch. Never a standing start.
+- Grading: the tool reduces each finding to location, claim, severity and reproduction under a random ID; the key is unreadable to the grader; one fresh Claude Fable 5.2 session per change, started by the owner. Limit (writing style may hint at the model) is reported.
+- #72: v0.4.2 S1 against the v0.4.5 removal change; existing records and short timing runs; no full dispatch mutant run.
+- #73: ledger events, handoffs and decisions only, gaps listed; no private session transcripts. Owner's ranking of the costliest interruptions: not given (question 9).
+
+**Deliverable locations:**
+
+docs/research/v0.4.6/ (reports), scripts/ with tests (tools), docs/decisions.md. Raw reviews, logs, prices and the key stay in the mailbox.
+
+**Autonomy:**
+
+Reproduced findings are routed by DISPOSITION; LOW is deferred (P3). Protocol, trial count and budget need the owner's approval. Open-ended: no.
+
+**Risk:**
+
+STANDARD: replay and grading tools. LOW: documents and records. HIGH: anything changing what a role may read, write or start. Priorities: (1) unblind or unlike comparison; (2) private data in a public artifact; (3) protocol, threshold or trial count changed after results; (4) claim stronger than the sample; (5) production gate, permission or default changed; (6) spend over budget.
+
+**Limits and process:**
+
+Fix rounds by tier. Plan-first for LOW only; bundled review; mechanical confirmation of MEDIUM and LOW fixes. Stage closes continue when no decision is open (P4). Validator: read-only copy from tag v0.4.5 (P5).
+
+**Changes of revision 2 to section f:**
+
+| Line of f | Change |
+|---|---|
+| Harmful | "or doubles false positives" becomes "or at least doubles false positives with at least 2 more"; added: fewer than 4 matched pairs is inconclusive, decided first |
+| Budget | added: a worst case is reserved before every session; a client cap is used where one exists; one session may overrun |
+| Arm sessions | added: session folders are disposable, under the cells root named by the owner; records are copied back to the mailbox; the owner runs restore, prepare, extraction, replay and grading |
+| Grading | added: the grader reruns only in a throwaway copy under the arms' isolation rules, else cannot_check |
+| Arms | added: claims are about whole review packages; E and F also change the client; rows with unread effort are marked unverified |
+
+**Branch:** `docs/v0.4.6-research`, from `c6d4ca16abfeb63c62fb414d32a316a67583b898`, on the owner's yes.
+
+**Protocol:** the owner approved the replay protocol: sections 1 to 5 of the plan sheet with the required corrections of the plan review, the replay-only instructions of section 2a included. The owner also accepted that `restore` and `run` may read the repository's committed history, read-only; the build starts although no reviewer read that line. The public protocol is `docs/research/v0.4.6/protocol-71.md`, sha256 `ddac028de8374b87e938d85f1ee23a9015fcdce74bcc2e68cd6e2b9f566b329f`. On 2026-12-29 the owner also approved that `commands`, `freeze`, `pool` and `score` may read the committed history, read-only, that `run` may read the session logs of the sessions it started, and that the withheld-list check ignores blank lines and headings of the attack-list block and still compares every other line; nothing else widens. The protocol was corrected on 2026-12-29 after the code review of this stage: the classes of an attempt's record are exclusive and agree with the start rule, and the Codex probe passes only when its record establishes the one-request bound, also after a resume; no approval widens, no threshold changes, and the sha256 above names the corrected file. On 2026-12-30, after the code review of the built tools, the owner decided that the claude probe must see its spend cap act, or claude is held, and that each probe's cap covers its own stop with no exemption from the overrun allowance; the protocol says so and the sha256 above names that file. On 2026-12-30, after the second confirmation of those tools, the owner approved a last fix round: the execution record also holds the historical archives that grading reads, and no probe starts after a freeze; the protocol says so and the sha256 above names that file.
+
+**Budget:** the ceiling is 120 USD; planned amount: private.
+
+**Known limit (accepted by the owner, 2026-12-29):** the public-boundary test accepts a ceiling equal to the approved one when the words that limit it to one session or review come after the amount (review finding acoder-S1-R-CONFIRM_FIX-r178 F-4, MEDIUM, open and accepted). The builder's figure list and the reviews cover it.
+
+**Deferred (LOW) to the replay tool stage:** in the protocol, checkpoint condition 5 and the stub-test sentence do not repeat the blank-line and heading exception of the withheld-list check; "heading" is not defined.
+
+**Accepted gap of the built tools (owner, 2026-12-30):** review did not exercise the public score table's fixed-state check with a damaged record (the review's provider filter). The builder's test and mutation row cover it, and the reviewer read the source.
+
+**Deferred (LOW) from the built tools (2026-12-30):**
+
+- acoder-S3-R-CODE-r184 F-9: cap polling continues between child exit and close, so an ordinary exit can be recorded as stopped by the cap.
+- acoder-S3-R-CONFIRM_FIX-r189 F-11: the protocol's command read list omits the historical archives that the binding reads.
+- acoder-S3-B-FIX-r185: text in a token or call count of a damaged record reaches the public replay table.
+- acoder-S3-B-FIX-r185: the tool does not compare a session record's window with the probe's window setting; a window stated too small does not itself fail the probe.
+- acoder-S3-B-FIX-r187: the extraction record is not hashed between extraction and pooling, so an edit of it reaches the pool.
+- acoder-S3-B-FIX-r187: two grade commands run at once for one change can leave an UNGRADED seal that does not match its record.
+
+Amends or supersedes: brief revision 1, in the lines of section f that the table names. No earlier entry of this file is edited.
+
+**Brief revision 3 (owner, 2026-12-30):** the replays of #71 are parked. Removed: replay setup, probe, the 36 sessions and grading (stages R0, S3b, R1, R2). D-121 stays reserved for a freeze if they are resumed. Definition of done 2 now reads: every planned cell is stated as not run, cause: parked by the owner. Definition of done 3 now reads: the #71 report says inconclusive, states that no metric is available, and recommends keeping the current workflow. Unchanged: definition of done 1 and 4 to 7, #72 and #73, and the built tools stay committed. The three reports (stages S4 to S6) get one code review.
+
+**Reports of v0.4.6 (2026-12-30):** the three research reports are in `docs/research/v0.4.6/`: `review-replay-71.md` (#71, the replays were not run), `verification-72.md` (#72) and `interventions-73.md` (#73). D-121 stays reserved.
