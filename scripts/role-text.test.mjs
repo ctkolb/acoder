@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ACTIONS, BASES, KINDS, ON, SOURCES, TIERS } from '../skills/acoder-orchestrator/scripts/status.mjs';
+import { ACTIONS, BASES, KINDS, ON, run as statusRun, SOURCES, TIERS } from '../skills/acoder-orchestrator/scripts/status.mjs';
 
 const read = relative => readFile(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8');
 const squash = text => text.replace(/\s+/g, ' ');
@@ -7321,19 +7321,23 @@ const RUN_STATUS = [
   "  blocked, release-steps or other.",
   "- The owner answered: first `resume --cause owner`. It clears an owner wait and no other. A fresh session that takes over",
   "  a run does the same, for the wait it was started by.",
-  "- Before you watch (WAITING): `wait --on process [--tag <tag>]`. It does not replace an open owner wait. When WAITING (c)",
-  "  leaves you only the question, end the turn with the owner `wait` (`answer`, `--count 1`).",
+  "- Before you watch (WAITING): `wait --on process --tag <tag>`; leave `--tag` out only when the watch has no ticket. It does",
+  "  not replace an open owner wait. When WAITING (c) leaves you only the question, end the turn with the owner `wait`",
+  "  (`answer`, `--count 1`).",
   "- A manual ticket: when your last owner wait is its `dispatch` and you learn that its session started, or its report",
   "  ends, run `resume --cause owner`; while the report is still to come, then `wait --on process --tag <tag>`.",
   "- What you watched has ended: `resume --cause process`.",
-  "- A usage reset whose time you know: `wait --on reset --until <UTC time>`; after it, `resume --cause reset`, and",
-  "  `wait --on process` again for a process that still runs.",
+  "- A usage reset whose time you know: `wait --on reset --until <UTC time>`, the time as `YYYY-MM-DDTHH:MM:SSZ`; after it,",
+  "  `resume --cause reset`, and `wait --on process` again, with its `--tag`, for a process that still runs.",
   "- A stage that you close and go on past, with nothing asked: `close --stage <id> --head <full SHA>`. At the end of a run,",
   "  close the last stage this way before the `run-complete` wait.",
   "- The owner approved the plan, or its stages changed: `plan --basis <confirmed|proposed> --source",
   "  <brief|sheet|roadmap|owner>` with `--stage <id>:<LOW|STANDARD|HIGH|->:<title>` for every stage, `proposed` while a",
   "  change waits for the owner's yes. Add `--bundle <id>+<id>` for a bundle of exactly two stages; for three or more, leave",
   "  `--bundle` out. A title is a short public label that you write; never copy it from the owner's words or a question.",
+  "  A title has at most 80 characters, each an ASCII letter, a digit, a space or one of `.,:()&+'_-`, no word over 24 and no",
+  "  space at either end. A stage `<id>` is ASCII letters and digits, at most 16. Record each stage under one such id, the same",
+  "  in `plan`, `--bundle`, `--stage` and `close`; that renames no roadmap item, folder or ticket.",
 ].join('\n');
 const KIND_WORDS = 'start-question, budget, intake';
 const runStatus = text => section(text, '\nRUN STATUS\n', '\nNOTIFY\n');
@@ -7396,11 +7400,11 @@ test('v0.4.7 S2: each transition of a wait has its call', async () => {
   await says([
     'The owner answered: first `resume --cause owner`. It clears an owner wait and no other.',
     'A fresh session that takes over a run does the same, for the wait it was started by.',
-    'Before you watch (WAITING): `wait --on process [--tag <tag>]`. It does not replace an open owner wait.',
+    'It does not replace an open owner wait.',
     'When WAITING (c) leaves you only the question, end the turn with the owner `wait` (`answer`, `--count 1`).',
     'when your last owner wait is its `dispatch` and you learn that its session started, or its report ends, run `resume --cause owner`; while the report is still to come, then `wait --on process --tag <tag>`.',
     'What you watched has ended: `resume --cause process`.',
-    'A usage reset whose time you know: `wait --on reset --until <UTC time>`; after it, `resume --cause reset`, and `wait --on process` again for a process that still runs.',
+    '`resume --cause reset`, and `wait --on process` again, with its `--tag`, for a process that still runs.',
   ]);
 });
 
@@ -7413,6 +7417,54 @@ test('v0.4.7 S2: the closed lists of RUN STATUS are those of the helper', async 
   assert.deepEqual(list(/--source <([^>]*)>/, '|'), [...SOURCES], 'the sources');
   assert.deepEqual(list(/--stage <id>:<([^>]*?)\|->/, '|'), [...TIERS], 'the tiers');
   for (const on of ON) assert.ok(body.includes(`--on ${on}`) && body.includes(`--cause ${on}`), `wait and resume for ${on}`);
+});
+
+// The helper checks every value before it looks at the mailbox, so with an empty one an accepted value ends in `run-folder`: nothing
+// is written and no process is started. The forms are not exported; they are asked of the helper this way.
+const answer = argv => statusRun([...argv, '--mailbox', '']).stdout.trim().replace('status: refused: ', '');
+const planAnswer = (id, title) => answer(['plan', '--basis', 'confirmed', '--source', 'owner', '--stage', `${id}:-:${title}`]);
+
+test('v0.4.7 S3 (DoD 7): RUN STATUS states the title form, and it is the one the helper accepts', async () => {
+  const body = await runStatusFlat();
+  const stated = /A title has at most (\d+) characters, each an ASCII letter, a digit, a space or one of `([^`]+)`, no word over (\d+) and no space at either end\./.exec(body);
+  assert.notEqual(stated, null, 'the title form');
+  const [, length, marks, word] = stated;
+  const words = total => 'ab '.repeat(total).slice(0, total - 1) + 'c';
+  for (let code = 32; code < 127; code += 1) {
+    const character = String.fromCharCode(code);
+    const expected = /[A-Za-z0-9 ]/.test(character) || marks.includes(character) ? 'run-folder' : 'bad-value --stage';
+    assert.equal(planAnswer('S1', `a${character}b`), expected, `character ${code}`);
+  }
+  assert.equal(planAnswer('S1', 'caf\u00e9'), 'bad-value --stage', 'a letter outside ASCII');
+  assert.equal(planAnswer('S1', words(Number(length))), 'run-folder');
+  assert.equal(planAnswer('S1', words(Number(length) + 1)), 'bad-value --stage');
+  assert.equal(planAnswer('S1', 'a'.repeat(Number(word))), 'run-folder');
+  assert.equal(planAnswer('S1', 'a'.repeat(Number(word) + 1)), 'bad-value --stage');
+  for (const title of [' a', 'a ']) assert.equal(planAnswer('S1', title), 'bad-value --stage', 'a space at an end');
+});
+
+test('v0.4.7 S3 (DoD 7): RUN STATUS states the stage id form, and one id serves every flag', async () => {
+  await says(['Record each stage under one such id, the same in `plan`, `--bundle`, `--stage` and `close`; that renames no roadmap item, folder or ticket.']);
+  const stated = /A stage `<id>` is ASCII letters and digits, at most (\d+)\./.exec(await runStatusFlat());
+  assert.notEqual(stated, null, 'the stage id form');
+  const close = id => answer(['close', '--stage', id, '--head', 'a'.repeat(40)]);
+  const longest = 'a'.repeat(Number(stated[1]));
+  for (const [id, expected] of [[longest, 'run-folder'], [`${longest}a`, 'bad-value --stage'], ['S-1', 'bad-value --stage'], ['S 1', 'bad-value --stage']]) {
+    assert.equal(close(id), expected, `close ${id}`);
+    assert.equal(planAnswer(id, 'a'), expected, `plan ${id}`);
+  }
+});
+
+test('v0.4.7 S3 (DoD 7): RUN STATUS states the form of --until, and the helper accepts it', async () => {
+  await says(['`wait --on reset --until <UTC time>`, the time as `YYYY-MM-DDTHH:MM:SSZ`;']);
+  const until = value => answer(['wait', '--on', 'reset', '--until', value]);
+  assert.equal(until('2026-12-31T19:00:00Z'), 'run-folder');
+  for (const value of ['2026-12-31 19:00:00', '2026-12-31T19:00:00+00:00', '7pm']) assert.equal(until(value), 'bad-value --until', value);
+});
+
+test('v0.4.7 S3 (DoD 7): the watch of a ticket has its tag', async () => {
+  await says(['Before you watch (WAITING): `wait --on process --tag <tag>`; leave `--tag` out only when the watch has no ticket.']);
+  assert.ok(!(await runStatusFlat()).includes('[--tag <tag>]'), 'the tag is not optional');
 });
 
 test('v0.4.7 S2: the MAILBOX layout names the two files, after the owner-message line', async () => {
@@ -7461,6 +7513,8 @@ test('v0.4.7 S3: the accepted limits L-41 to L-43 stand with their wording', asy
     assert.equal(occurrences(limits, `\n## L-${number}:`), 1, `one heading of L-${number}`);
     for (const phrase of phrases) assert.ok(entry(number).includes(phrase), `L-${number} says: ${phrase}`);
   }
+  assert.ok(entry(41).includes('No hook or timer calls the helper.'), 'L-41 says what does not call the helper');
+  assert.ok(!entry(41).includes('No helper'), 'L-41 does not deny that status.mjs writes the record');
 });
 
 test('v0.4.7 S3: D-122 to D-127 record the brief, the branch, the owner answers, the split and the approval', async () => {
@@ -7490,5 +7544,6 @@ test('v0.4.7 S3: the release notes of v0.4.7 stand above v0.4.6 and say what is 
     'before the run that is to write records (the v0.5.0 run)',
     'Not verified: the output of `ps` on Linux',
     'L-41', 'L-42', 'L-43', 'D-122 to D-127',
+    'is 110,604 bytes (106,910 in v0.4.6), under the ceiling of 110,925',
   ]) assert.ok(newest.includes(phrase), `the notes of v0.4.7 say: ${phrase}`);
 });
