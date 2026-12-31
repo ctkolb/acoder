@@ -292,8 +292,9 @@ test('values outside their closed form are refused and nothing is written', asyn
   add('--stage', v => plan('--stage', 'S1:-:a', '--stage', v), ['S1:-:b']);
   add('--stage', () => plan(...Array.from({ length: 33 }, (_, i) => ['--stage', `S${i}:-:a`]).flat()), ['33 stages']);
   const three = ['--stage', 'S1:-:a', '--stage', 'S2:-:b', '--stage', 'S3:-:c'];
-  add('--bundle', v => plan(...three, '--bundle', v), ['S1', 'S1+S1', 'S1+S4', 'S1+S2+S3', 'S1+', 'S1,S2']);
-  add('--bundle', v => plan(...three, '--bundle', 'S1+S2', '--bundle', v), ['S2+S3', 'S1+S2']);
+  add('--bundle', v => plan(...three, '--bundle', v), ['S1', 'S1+S1', 'S1+S4', 'S1+S2+S2', 'S1+S2+S4', 'S1+S2+', 'S1+', 'S1,S2']);
+  add('--bundle', v => plan(...three, '--bundle', 'S1+S2', '--bundle', v), ['S2+S3', 'S1+S2', 'S1+S2+S3']);
+  add('--bundle', v => plan(...three, '--bundle', 'S1+S2+S3', '--bundle', v), ['S1+S2', 'S1+S2+S3']);
   add('--mailbox', v => ['resume', '--mailbox', v, '--cause', 'owner'], ['']);
   for (const [argv, flag, value] of cases) {
     if (flag !== '--mailbox') await unchanged(b, argv, refused(`bad-value ${flag}`), `${flag} ${JSON.stringify(value)}`);
@@ -1046,6 +1047,25 @@ test('no other skill script names the two files', () => {
     }
   }
   assert.ok(scanned > 0);
+});
+
+// ---- A bundle of three or more stages; a process name with a trailing space ----
+
+test('a bundle of three or more known stages records the plan and leaves those stages unbundled', async () => {
+  const b = box();
+  const stages = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9'].flatMap(id => ['--stage', `${id}:LOW:x`]);
+  const result = await status(b, 'plan', '--basis', 'confirmed', '--source', 'sheet', ...stages,
+    '--bundle', 'S1+S2+S3', '--bundle', 'S4+S5', '--bundle', 'S6+S7+S8+S9');
+  assert.deepEqual(result, recorded('plan', 1));
+  assert.deepEqual(events(b)[0]?.stages?.map(({ id, bundle }) => [id, bundle]),
+    [['S1', null], ['S2', null], ['S3', null], ['S4', 'S4+S5'], ['S5', 'S4+S5'], ['S6', null], ['S7', null], ['S8', null], ['S9', null]]);
+  assert.equal(snapshot(b).damaged_lines, 0);
+});
+
+test('a ps executable with a trailing space does not match a client', async () => {
+  for (const name of ['/fixtures/codex ', 'claude  ']) {
+    assert.deepEqual(await by(box({ rows: [row(PID, 400, 'node'), row(400, 0, name)] })), UNKNOWN('no-client'), JSON.stringify(name));
+  }
 });
 
 // ---- The documented examples ----
