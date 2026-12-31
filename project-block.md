@@ -26,6 +26,15 @@ block gets it appended once. When the saved file is outside the mailbox, the
 orchestrator edits nothing in it and prints the CURRENT STATE lines for you to
 change. Never save credentials in it.
 
+The orchestrator also records what a run waits for, its planned stages and its closed
+stages under `<mailbox>/orchestrator/`, with `scripts/status.mjs` of its skill
+([run status records](docs/status-records.md)). No line of the block turns this on or
+off, and it sends no message. The call is separate from the `Notify:` helper. A client
+permission rule that names `notify.mjs` alone does not cover `status.mjs`. When the
+call names a saved file, that file must have exactly one `Mailbox:` line before its
+`CURRENT STATE` block, naming the mailbox; otherwise the call is refused and nothing is
+recorded.
+
 Builder and reviewer can use the same configuration path to learn the mailbox,
 but their tickets define scope and authorization. They do not load the other
 roles. Clients without skills can read the Markdown entry points; text-only
