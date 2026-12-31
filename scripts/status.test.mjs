@@ -508,18 +508,50 @@ const start = (argv, env) => new Promise(resolve => {
   child.stderr.on('data', data => err.push(data));
   child.on('close', (code, signal) => resolve({ exitCode: code, signal, stdout: out.join(''), stderr: err.join('') }));
 });
-// A stub ps for the command line: its parent is the helper, whatever its process id is.
-const cliStub = b => fs.writeFileSync(path.join(b.bin, 'ps'), `#!/bin/sh\nprintf '%s\\n' "$PPID 300 Thu Apr 30 09:00:00 2026 node" `
-  + `"300 1 Thu Apr 30 08:00:00 2026 claude"\n`, { mode: 0o755 });
+// A stub ps for the command line: its parent is the helper, whatever its process id is. The id of the client is one that no process
+// can have, so that the helper's own id is never the same.
+const CLI_CLAUDE = { ...CLAUDE, pid: 9000000 };
+const cliStub = b => fs.writeFileSync(path.join(b.bin, 'ps'), `#!/bin/sh\nprintf '%s\\n' "$PPID ${CLI_CLAUDE.pid} Thu Apr 30 09:00:00 2026 node" `
+  + `"${CLI_CLAUDE.pid} 1 Thu Apr 30 08:00:00 2026 claude"\n`, { mode: 0o755 });
+// A module to preload into command-line calls: the append of each (its write of a buffer with writeSync) waits until `count` calls
+// are at theirs. Each has then read the log before any has written, so how the calls overlap does not depend on how the processes
+// are scheduled. The deadline only ends a run in which a call never arrives; that call set then fails.
+const holdAppends = (b, count) => {
+  const ready = path.join(b.base, 'ready');
+  const preload = path.join(b.base, 'hold.mjs');
+  fs.mkdirSync(ready);
+  fs.writeFileSync(preload, `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const ready = ${JSON.stringify(ready)};
+const original = fs.writeSync;
+let held = false;
+fs.writeSync = (fd, data, ...rest) => {
+  if (!held && Buffer.isBuffer(data)) {
+    held = true;
+    fs.closeSync(fs.openSync(ready + '/' + process.pid, 'w'));
+    const deadline = Date.now() + 30000;
+    while (fs.readdirSync(ready).length < ${count}) {
+      if (Date.now() > deadline) throw new Error('not every call arrived');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+  return original(fd, data, ...rest);
+};
+syncBuiltinESMExports();
+`);
+  return { ready, args: ['--import', pathToFileURL(preload).href] };
+};
 
 test('the command line prints one line, exits with its code and records the client; calls at once lose no event', async () => {
   const b = box();
   cliStub(b);
   const first = await start([HELPER, ...command(b, 'wait', '--on', 'process')], { PATH: b.bin });
   assert.deepEqual(first, { exitCode: 0, signal: null, stdout: 'status: recorded wait 1\n', stderr: '' });
-  assert.deepEqual(events(b)[0]?.by, CLAUDE);
-  const results = await Promise.all(Array.from({ length: 8 }, () => start([HELPER, ...command(b, 'resume', '--cause', 'owner')], { PATH: b.bin })));
-  assert.deepEqual(results.map(result => result.exitCode), Array(8).fill(0));
+  assert.deepEqual(events(b)[0]?.by, CLI_CLAUDE);
+  const hold = holdAppends(b, 8);
+  const results = await Promise.all(Array.from({ length: 8 }, () => start([...hold.args, HELPER, ...command(b, 'resume', '--cause', 'owner')], { PATH: b.bin })));
+  assert.equal(fs.readdirSync(hold.ready).length, 8, 'all eight calls were at their append at once');
+  assert.deepEqual(results, Array(8).fill({ exitCode: 0, signal: null, stdout: 'status: recorded resume 2\n', stderr: '' }));
   assert.equal(events(b).length, 9);
   assert.equal((await shown(b)).damaged_lines, 0);
   const no = await start([HELPER, 'nothing'], { PATH: b.bin });
