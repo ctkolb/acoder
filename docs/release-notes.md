@@ -2,6 +2,19 @@
 
 Newest first.
 
+## v0.4.6
+
+Research only: review designs (#71), verification work (#72) and owner interventions (#73). No skill, gate, permission or default changes, so there is nothing to copy or update in an installed setup.
+
+- Review designs (#71): the planned replays were parked before any run. Every comparison is inconclusive, and the recommendation is to keep the current review workflow ([report](research/v0.4.6/review-replay-71.md), [protocol](research/v0.4.6/protocol-71.md)).
+- Verification work (#72): keep every check and automate the mechanical work around them. Six candidate changes go to v0.5.0 triage ([report](research/v0.4.6/verification-72.md)).
+- Owner interventions (#73): counted by replies, the yes to start a session is the most frequent cause from v0.4.0 on, except v0.4.1. Counted by decisions, the order differs. The dispositions are suggestions for #56 ([report](research/v0.4.6/interventions-73.md)).
+- Tools: `scripts/review-replay.mjs` and `scripts/review-grade.mjs` run and grade a frozen review replay. They are tested with stub clients only and have never been used with a real client ([ci.md](ci.md)).
+
+Known limits of the two tools and of the new public-boundary test are recorded in D-120.
+
+Decisions: D-120 in [decisions.md](decisions.md).
+
 ## v0.4.5
 
 Less to carry: the container path for reviewer tickets is removed (#81), the three helpers share one tag limit (#68), and a standalone mailbox helper is added (#76). Review policy, what process dispatch may do, every owner gate and the write boundary are unchanged.
