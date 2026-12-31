@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { devNull } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -70,6 +71,9 @@ const recorded = (type, seq) => ({ exitCode: 0, stdout: `status: recorded ${type
 const refused = text => ({ exitCode: 1, stdout: `status: refused: ${text}\n` });
 const LOG_WRITE = { exitCode: 1, stdout: 'status: failed: log-write\n' };
 
+const statOf = file => { try { return fs.statSync(file); } catch { return null; } };
+const modeOf = file => (statOf(file)?.mode ?? 0) & 0o777;
+const parsed = text => { try { return JSON.parse(text); } catch { return { notJson: text }; } };
 const read = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 const events = b => read(b.log).split('\n').filter(line => line !== '').map(line => { try { return JSON.parse(line); } catch { return line; } });
 const snapshot = b => { try { return JSON.parse(read(b.snapshot)); } catch { return {}; } };
@@ -130,8 +134,8 @@ test('wait: one line that begins with a newline, the snapshot of the log, both m
     ...WAIT, kind: 'plan-approval', tag: TAG, stages: ['S1'],
   };
   assert.equal(text, `\n${JSON.stringify(event)}\n`);
-  assert.equal(fs.statSync(b.log).mode & 0o777, 0o644);
-  assert.equal(fs.statSync(b.snapshot).mode & 0o777, 0o644);
+  assert.equal(modeOf(b.log), 0o644);
+  assert.equal(modeOf(b.snapshot), 0o644);
   assert.deepEqual(snapshot(b), {
     format: 'acoder-run-status/1', run: 'acoder', updated_at: NOW, seq: 1, log_bytes: Buffer.byteLength(text), damaged_lines: 0,
     orchestrator: { ...CLAUDE, seen_at: NOW }, plan: null,
@@ -277,14 +281,14 @@ test('values outside their closed form are refused and nothing is written', asyn
   add('--head', v => owner('--action', 'stage-closed', '--stage', 'S1', '--head', v), ['abc']);
   add('--tested', v => owner('--action', 'run-complete', '--tested', v), ['HEAD']);
   add('--release-tag', v => owner('--action', 'run-complete', '--tested', SHA, '--release-tag', v), ['0.4.7', 'v0.4', 'v01.2.3', 'v1.2.3-rc1', 'v1.2.3.4']);
-  add('--until', v => wait('--on', 'reset', '--until', v), ['tomorrow', '2026-02-30T00:00:00Z', '2026-05-01T24:00:00Z', '2026-05-01 12:00Z', '2026-05-01T12:00:00+01:00',
+  add('--until', v => wait('--on', 'reset', '--until', v), ['tomorrow', '2026-02-30T00:00:00Z', '2026-05-01T24:00:00Z', '2026-13-01T00:00:00Z', '2026-05-01 12:00Z', '2026-05-01T12:00:00+01:00',
     '2026-05-01T12:00:00.000Z', '2026-05-01']);
   add('--cause', v => command(b, 'resume', '--cause', v), ['model', '']);
   add('--basis', v => command(b, 'plan', '--basis', v, '--source', 'sheet', '--stage', 'S1:-:a'), ['agreed']);
   add('--source', v => command(b, 'plan', '--basis', 'proposed', '--source', v, '--stage', 'S1:-:a'), ['chat']);
   const plan = (...flags) => command(b, 'plan', '--basis', 'proposed', '--source', 'sheet', ...flags);
   add('--stage', v => plan('--stage', v), ['S1', 'S1:LOW', 'S1:low:a', 'S1::a', 'S 1:LOW:a', 'S1:LOW:', 'S1:LOW: a', 'S1:LOW:a ', `S1:LOW:${'a'.repeat(25)}`,
-    `S1:LOW:${'ab '.repeat(27)}`, 'S1:LOW:a/b', 'S1:LOW:a"b', 'S1:LOW:a\nb', 'S1:LOW:a\tb', 'S1:LOW:a@b', 'S1:LOW:what?', 'S1:LOW:é', 'S1:LOW:a=b', 'S1:LOW:$HOME']);
+    `S1:LOW:${'ab '.repeat(27)}`, `S1:LOW:${'a'.repeat(24)} ${'b'.repeat(24)} ${'c'.repeat(24)} dddddd`, 'S1:LOW:a/b', 'S1:LOW:a"b', 'S1:LOW:a\nb', 'S1:LOW:a\tb', 'S1:LOW:a@b', 'S1:LOW:what?', 'S1:LOW:é', 'S1:LOW:a=b', 'S1:LOW:$HOME']);
   add('--stage', v => plan('--stage', 'S1:-:a', '--stage', v), ['S1:-:b']);
   add('--stage', () => plan(...Array.from({ length: 33 }, (_, i) => ['--stage', `S${i}:-:a`]).flat()), ['33 stages']);
   const three = ['--stage', 'S1:-:a', '--stage', 'S2:-:b', '--stage', 'S3:-:c'];
@@ -306,7 +310,7 @@ test('the longest values of each closed form are accepted', async () => {
   assert.equal(title.length, 80);
   assert.deepEqual(await status(b, 'plan', '--basis', 'proposed', '--source', 'owner', '--stage', `${'S'.repeat(16)}:-:${title}`,
     ...Array.from({ length: 31 }, (_, i) => ['--stage', `T${i}:LOW:x`]).flat()), recorded('plan', 2));
-  assert.equal(events(b)[1]?.stages[0].title, title);
+  assert.equal(events(b)[1]?.stages?.[0]?.title, title);
   assert.equal(snapshot(b).damaged_lines, 0);
 });
 
@@ -399,14 +403,28 @@ test('a ps that is refused, missing, hangs, floods or prints an unreadable row g
 test('ps is held to its time and size bounds', async () => {
   assert.equal(helper?.PS_LIMIT_MS, 5000);
   assert.equal(helper?.PS_LIMIT_BYTES, 4 * 1024 * 1024);
+  // A slow ps that would answer well after its bound, and one that never stops printing.
+  const slow = box();
+  fs.writeFileSync(path.join(slow.bin, 'ps'), `#!/bin/sh\n/bin/sleep 3\nexec /bin/cat ${quote(path.join(slow.base, 'table'))}\n`, { mode: 0o755 });
   const cases = [
-    [box({ script: '#!/bin/sh\nexec /bin/sleep 600\n' }), { psLimitMs: 100 }],
+    [slow, { psLimitMs: 100 }],
     [box({ script: '#!/bin/sh\nexec /usr/bin/yes\n' }), { psLimitBytes: 1024 }],
   ];
   for (const [b, options] of cases) {
     assert.deepEqual(await call(b, command(b, 'resume', '--cause', 'owner'), options), recorded('resume', 1));
     assert.deepEqual(events(b)[0]?.by, UNKNOWN('ps-failed'));
   }
+});
+
+test('ps is stopped by a signal it cannot ignore, and output over the size bound is not used though ps ended well', async () => {
+  const stubborn = box();
+  const marker = path.join(stubborn.base, 'survived');
+  fs.writeFileSync(path.join(stubborn.bin, 'ps'), `#!/bin/sh\ntrap '' TERM\n/bin/sleep 1\n: > ${quote(marker)}\n`, { mode: 0o755 });
+  assert.deepEqual(await call(stubborn, command(stubborn, 'resume', '--cause', 'owner'), { psLimitMs: 100 }), recorded('resume', 1));
+  assert.equal(fs.existsSync(marker), false, 'ps did not go on after its time bound');
+  const long = box({ rows: [...CHAIN, ...Array.from({ length: 100 }, (_, i) => row(2000 + i, 1, 'sh'))] });
+  assert.deepEqual(await call(long, command(long, 'resume', '--cause', 'owner'), { psLimitBytes: 1024 }), recorded('resume', 1));
+  assert.deepEqual(events(long)[0]?.by, UNKNOWN('ps-failed'));
 });
 
 // ---- The log only grows; damaged and half-written lines, two calls at once, a failed write ----
@@ -584,10 +602,10 @@ test('seq is valid from 1 to 999999999; the call that would need a larger one wr
   assert.deepEqual(await status(b, 'resume', '--cause', 'owner'), recorded('resume', 999999999));
   assert.equal(snapshot(b).damaged_lines, 1);
   const bytes = fs.readFileSync(b.log);
-  const mtime = fs.statSync(b.snapshot).mtimeMs;
+  const mtime = statOf(b.snapshot)?.mtimeMs;
   assert.deepEqual(await status(b, 'resume', '--cause', 'owner'), LOG_WRITE);
   assert.ok(fs.readFileSync(b.log).equals(bytes));
-  assert.equal(fs.statSync(b.snapshot).mtimeMs, mtime);
+  assert.equal(statOf(b.snapshot)?.mtimeMs, mtime);
 });
 
 test('the next seq is the largest of the valid lines, not of the last line or of an ignored one', async () => {
@@ -621,9 +639,9 @@ test('a line that breaks a key or a cross-field rule is damaged', async () => {
     line('resume', { cause: 'owner' }, { by: { ...CLAUDE, started_at: null } }), line('resume', { cause: 'owner' }, { by: { ...CLAUDE, seen: 'yes' } }),
     line('resume', { cause: 'owner' }, { by: { ...UNKNOWN('ps-failed'), pid: 3 } }), line('resume', { cause: 'owner' }, { by: { ...UNKNOWN('no-client'), client: 'claude' } }),
     line('resume', { cause: 'owner' }, { by: { ...UNKNOWN('no-client'), started_at: NOW } }),
-    line('resume', {}), line('resume', { cause: 'x' }),
+    line('resume', { cause: 'owner' }, { by: UNKNOWN('yes') }), line('resume', {}), line('resume', { cause: 'x' }),
     ...Object.keys(WAIT).map(without),
-    wait({ on: 'x' }), wait({ action: null }), wait({ action: 'x' }), wait({ ...process_, action: 'dispatch' }), wait({ kind: 'x' }), wait({ ...process_, kind: 'other' }),
+    wait({ on: 'x' }), wait({ on: 'x', action: null }), wait({ action: null }), wait({ action: 'x' }), wait({ ...process_, action: 'dispatch' }), wait({ kind: 'x' }), wait({ ...process_, kind: 'other' }),
     wait({ count: 1 }), wait({ action: 'decision' }), wait({ action: 'answer', count: -1 }), wait({ action: 'answer', count: 1000 }), wait({ action: 'answer', count: '1' }),
     wait({ tag: 'x' }), wait({ stages: null }), wait({ stages: ['S 1'] }), wait({ stages: ['S1', 'S1'] }), wait({ stages: Array.from({ length: 33 }, (_, i) => `S${i}`) }),
     wait({ action: 'stage-closed', head: SHA }), wait({ action: 'stage-closed', stages: ['S1'] }), wait({ head: SHA }),
@@ -927,6 +945,74 @@ test('--config: exactly one Mailbox: line before CURRENT STATE that names this f
   }
 });
 
+// The stub ps runs after the first check and before the log is opened, so it can stand for another actor between the two.
+const swap = (b, commands) => fs.writeFileSync(path.join(b.bin, 'ps'), `#!/bin/sh\n${commands}\n`, { mode: 0o755 });
+
+test('a log that turns into a link or a pipe after the first check is not written to', async () => {
+  const linked = box();
+  seed(linked, '');
+  const target = path.join(linked.base, 'target');
+  fs.writeFileSync(target, 'kept\n');
+  swap(linked, `/bin/rm ${quote(linked.log)}\n/bin/ln -s ${quote(target)} ${quote(linked.log)}`);
+  assert.deepEqual(await status(linked, 'resume', '--cause', 'owner'), LOG_WRITE);
+  assert.equal(read(target), 'kept\n');
+  const piped = box();
+  seed(piped, '');
+  swap(piped, `/bin/rm ${quote(piped.log)}\n/usr/bin/mkfifo ${quote(piped.log)}`);
+  assert.deepEqual(await status(piped, 'resume', '--cause', 'owner'), refused('not-regular'));
+});
+
+test('a log that turns into a link after the write is not folded from the link', async () => {
+  const b = box();
+  const write = (fd, bytes) => {
+    const written = fs.writeSync(fd, bytes);
+    fs.renameSync(b.log, path.join(b.base, 'moved'));
+    fs.symlinkSync(path.join(b.base, 'moved'), b.log);
+    return written;
+  };
+  assert.deepEqual(await call(b, command(b, 'resume', '--cause', 'owner'), { write }), { exitCode: 1, stdout: 'status: recorded resume 1, snapshot not written\n' });
+  assert.equal(fs.existsSync(b.snapshot), false);
+});
+
+test('a log or a folder that cannot be looked into fails show, and a mailbox whose .git cannot be looked for is refused', async () => {
+  const cases = [
+    [b => b.log, 0o000, { exitCode: 1, stdout: 'status: failed: internal\n' }],
+    [b => b.orchestrator, 0o600, { exitCode: 1, stdout: 'status: failed: internal\n' }],
+    [b => b.mailbox, 0o600, refused('run-folder')],
+  ];
+  for (const [which, mode, expected] of cases) {
+    const b = box();
+    seed(b, `${line('wait', WAIT)}\n`);
+    const file = which(b);
+    const kept = fs.statSync(file).mode & 0o777;
+    fs.chmodSync(file, mode);
+    try {
+      // A host that runs as root, or a sandbox that hides permission bits, would look all the same.
+      if (!canOpen(b.log)) assert.deepEqual(await status(b, 'show'), expected, path.basename(file));
+    } finally {
+      fs.chmodSync(file, kept);
+    }
+  }
+});
+
+test('every file the helper opens is closed, also when a call is refused or fails', async () => {
+  const lowest = () => {
+    const fd = fs.openSync(devNull, 'r');
+    fs.closeSync(fd);
+    return fd;
+  };
+  const b = box();
+  await status(b, 'resume', '--cause', 'owner');
+  const free = lowest();
+  await status(b, 'resume', '--cause', 'owner');
+  await status(b, 'show');
+  await call(b, command(b, 'resume', '--cause', 'owner'), { write: () => 0 });
+  await call(b, command(b, 'resume', '--cause', 'owner'), { rename: () => { throw new Error('no'); } });
+  swap(b, `/bin/ln ${quote(b.log)} ${quote(path.join(b.base, 'second'))}`);
+  assert.deepEqual(await status(b, 'resume', '--cause', 'owner'), refused('hard-link'));
+  assert.equal(lowest(), free);
+});
+
 // ---- status.mjs only records ----
 
 test('the helper starts no child but ps: no notify helper beside it runs, and the source has one spawn', async () => {
@@ -981,7 +1067,7 @@ test('docs/status-records.md: the example log folds to the example status', asyn
   const mtime = new Date(view.ledger_seen.mtime);
   fs.utimesSync(file, mtime, mtime);
   const result = await call(b, command(b, 'show', '--json'), { now: () => new Date(view.updated_at) });
-  assert.deepEqual(JSON.parse(result.stdout || 'null'), view);
+  assert.deepEqual(parsed(result.stdout), view);
   assert.equal(view.damaged_lines, 0);
   assert.deepEqual([...new Set(log.split('\n').map(text => JSON.parse(text).type))].sort(), ['close', 'plan', 'resume', 'wait']);
 });

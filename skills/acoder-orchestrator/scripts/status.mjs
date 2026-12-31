@@ -311,7 +311,7 @@ function planKeys(values) {
   const source = checked(values, '--source', value => SOURCES.includes(value));
   const stages = values.get('--stage').map(text => {
     const parts = text.match(/^([^:]*):([^:]*):(.*)$/s);
-    if (parts === null || (parts[2] !== '-' && !TIERS.includes(parts[2]))) refuse('bad-value', '--stage');
+    if (parts === null) refuse('bad-value', '--stage');
     return { id: parts[1], title: parts[3], tier: parts[2] === '-' ? null : parts[2], bundle: null };
   });
   if (!arePlanStages(stages)) refuse('bad-value', '--stage');
@@ -418,7 +418,7 @@ function processTable(output) {
 // The nearest ancestor of `pid` that is a client, from one `ps` that asks for no arguments and no environment.
 function identify({ env, pid, psLimitMs, psLimitBytes }) {
   const result = spawnSync('ps', PS_ARGUMENTS, {
-    env: { PATH: env.PATH || '/usr/bin:/bin', LC_ALL: 'C', TZ: 'UTC0' },
+    env: { PATH: env.PATH, LC_ALL: 'C', TZ: 'UTC0' },
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: psLimitMs, maxBuffer: psLimitBytes, killSignal: 'SIGKILL',
   });
   if (result.error !== undefined || result.status !== 0) return unseen('ps-failed');

@@ -1,0 +1,3126 @@
+[
+  {
+    "name": "list-on",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "['owner', 'process', 'reset']",
+    "replacement": "['owner', 'process']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A value of --on and of a cause would be refused."
+  },
+  {
+    "name": "list-actions",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "'run-complete', 'paused']",
+    "replacement": "'run-complete']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The pause would not be recordable."
+  },
+  {
+    "name": "list-kinds",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "'release-steps', 'other']",
+    "replacement": "'release-steps']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A kind would be refused."
+  },
+  {
+    "name": "list-bases",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "['confirmed', 'proposed']",
+    "replacement": "['confirmed']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A proposed plan would be refused."
+  },
+  {
+    "name": "list-sources",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "'roadmap', 'owner']);\nexport const TIERS",
+    "replacement": "'roadmap']);\nexport const TIERS",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A plan source would be refused."
+  },
+  {
+    "name": "list-tiers",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "['LOW', 'STANDARD', 'HIGH']",
+    "replacement": "['LOW', 'STANDARD']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A tier would be refused."
+  },
+  {
+    "name": "list-refusals",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "'work-tree', 'mailbox-mismatch']",
+    "replacement": "'work-tree']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The published list would miss a reason."
+  },
+  {
+    "name": "ps-limit-ms",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "export const PS_LIMIT_MS = 5000;",
+    "replacement": "export const PS_LIMIT_MS = 50000;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The time bound of ps."
+  },
+  {
+    "name": "ps-limit-bytes",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "4 * 1024 * 1024;",
+    "replacement": "8 * 1024 * 1024;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The size bound of ps."
+  },
+  {
+    "name": "seq-limit-high",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const SEQ_LIMIT = 999999999;",
+    "replacement": "const SEQ_LIMIT = 1000000000;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The largest seq."
+  },
+  {
+    "name": "list-limit",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const LIST_LIMIT = 32;",
+    "replacement": "const LIST_LIMIT = 33;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The most stages of a list."
+  },
+  {
+    "name": "count-limit",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const COUNT_LIMIT = 999;",
+    "replacement": "const COUNT_LIMIT = 1000;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The largest count."
+  },
+  {
+    "name": "walk-limit",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const WALK_LIMIT = 64;",
+    "replacement": "const WALK_LIMIT = 65;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The most steps of the walk."
+  },
+  {
+    "name": "clients",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const CLIENTS = ['claude', 'codex'];",
+    "replacement": "const CLIENTS = ['claude'];",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "codex would not be a client."
+  },
+  {
+    "name": "open-state-pending",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const OPEN_STATES = ['pending', 'active', 'awaiting_validation', 'rework'];",
+    "replacement": "const OPEN_STATES = ['none', 'active', 'awaiting_validation', 'rework'];",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An open ticket would not be counted."
+  },
+  {
+    "name": "open-state-active",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const OPEN_STATES = ['pending', 'active', 'awaiting_validation', 'rework'];",
+    "replacement": "const OPEN_STATES = ['pending', 'none', 'awaiting_validation', 'rework'];",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An open ticket would not be counted."
+  },
+  {
+    "name": "open-state-awaiting_validation",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const OPEN_STATES = ['pending', 'active', 'awaiting_validation', 'rework'];",
+    "replacement": "const OPEN_STATES = ['pending', 'active', 'none', 'rework'];",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An open ticket would not be counted."
+  },
+  {
+    "name": "open-state-rework",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const OPEN_STATES = ['pending', 'active', 'awaiting_validation', 'rework'];",
+    "replacement": "const OPEN_STATES = ['pending', 'active', 'awaiting_validation', 'none'];",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An open ticket would not be counted."
+  },
+  {
+    "name": "ps-arguments",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "'pid=,ppid=,lstart=,comm='",
+    "replacement": "'pid=,ppid=,lstart=,command='",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "ps would be asked for command lines."
+  },
+  {
+    "name": "run-name-length",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "{1,64}$/;",
+    "replacement": "{1,65}$/;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The run name is at most 64 characters."
+  },
+  {
+    "name": "stage-id-length",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const STAGE_ID = /^[A-Za-z0-9]{1,16}$/;",
+    "replacement": "const STAGE_ID = /^[A-Za-z0-9]{1,17}$/;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A stage id is at most 16 characters."
+  },
+  {
+    "name": "tag-length",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "{1,41}$/;",
+    "replacement": "{1,42}$/;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A tag is at most 41 characters."
+  },
+  {
+    "name": "tag-pattern",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const isTag = value => matches(TAG_CHARACTERS, value) && TAG.test(value);",
+    "replacement": "const isTag = value => matches(TAG_CHARACTERS, value);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any short word would be a tag."
+  },
+  {
+    "name": "sha-length",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const SHA = /^[0-9a-f]{40}$/;",
+    "replacement": "const SHA = /^[0-9a-f]{39,40}$/;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A sha is 40 digits."
+  },
+  {
+    "name": "release-leading-zero",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const RELEASE_TAG = /^v(0|[1-9][0-9]*)",
+    "replacement": "const RELEASE_TAG = /^v([0-9]+)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No leading zero in a release tag."
+  },
+  {
+    "name": "count-leading-zero",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const COUNT = /^(0|[1-9][0-9]*)$/;",
+    "replacement": "const COUNT = /^([0-9]+)$/;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No leading zero in a count flag."
+  },
+  {
+    "name": "title-length",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "'_-]{1,80}$/;",
+    "replacement": "'_-]{1,81}$/;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A title is at most 80 characters."
+  },
+  {
+    "name": "title-characters",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&+'_-]{1,80}",
+    "replacement": "&+'_\\/-]{1,80}",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A slash would be accepted in a title."
+  },
+  {
+    "name": "title-long-word",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "/[^ ]{25}/",
+    "replacement": "/[^ ]{26}/",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A word of a title is at most 24 characters."
+  },
+  {
+    "name": "title-leading-space",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "matches(TITLE, value) && !value.startsWith(' ') && !value.endsWith(' ') && !LONG_WORD.test(value)",
+    "replacement": "matches(TITLE, value) && !value.endsWith(' ') && !LONG_WORD.test(value)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No space at the start."
+  },
+  {
+    "name": "title-trailing-space",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "matches(TITLE, value) && !value.startsWith(' ') && !value.endsWith(' ') && !LONG_WORD.test(value)",
+    "replacement": "matches(TITLE, value) && !value.startsWith(' ') && !LONG_WORD.test(value)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No space at the end."
+  },
+  {
+    "name": "title-word-gate",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "matches(TITLE, value) && !value.startsWith(' ') && !value.endsWith(' ') && !LONG_WORD.test(value)",
+    "replacement": "matches(TITLE, value) && !value.startsWith(' ') && !value.endsWith(' ')",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The long-word gate."
+  },
+  {
+    "name": "time-real-date",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& stamp(date) === value;",
+    "replacement": ";",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A day that does not exist would pass."
+  },
+  {
+    "name": "time-invalid-date",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "!Number.isNaN(date.getTime()) && ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A month 13 would throw instead of being refused."
+  },
+  {
+    "name": "match-string-only",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const matches = (pattern, value) => typeof value === 'string' && pattern.test(value);",
+    "replacement": "const matches = (pattern, value) => pattern.test(value);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A list or number would pass a text form."
+  },
+  {
+    "name": "stages-minimum",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "value.length >= atLeast && ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "stage-closed and close need a stage."
+  },
+  {
+    "name": "stages-maximum",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "value.length <= LIST_LIMIT\n  && value.every",
+    "replacement": "value.every",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "At most 32 stages."
+  },
+  {
+    "name": "stages-form",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "value.every(id => matches(STAGE_ID, id)) && ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Stage ids are checked."
+  },
+  {
+    "name": "stages-unique",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": " && new Set(value).size === value.length;",
+    "replacement": ";",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Stage ids are unique."
+  },
+  {
+    "name": "by-ok-client",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (by.seen === 'ok') return CLIENTS.includes(by.client) && isInteger(by.pid, 1, Number.MAX_SAFE_INTEGER) && isTime(by.started_at);",
+    "replacement": "if (by.seen === 'ok') return isInteger(by.pid, 1, Number.MAX_SAFE_INTEGER) && isTime(by.started_at);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The client of a seen caller."
+  },
+  {
+    "name": "by-ok-pid",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (by.seen === 'ok') return CLIENTS.includes(by.client) && isInteger(by.pid, 1, Number.MAX_SAFE_INTEGER) && isTime(by.started_at);",
+    "replacement": "if (by.seen === 'ok') return CLIENTS.includes(by.client) && isTime(by.started_at);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The pid of a seen caller."
+  },
+  {
+    "name": "by-ok-started",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (by.seen === 'ok') return CLIENTS.includes(by.client) && isInteger(by.pid, 1, Number.MAX_SAFE_INTEGER) && isTime(by.started_at);",
+    "replacement": "if (by.seen === 'ok') return CLIENTS.includes(by.client) && isInteger(by.pid, 1, Number.MAX_SAFE_INTEGER);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The start time of a seen caller."
+  },
+  {
+    "name": "by-seen-list",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return ['ps-failed', 'no-client'].includes(by.seen) && by.client === 'unknown' && by.pid === null && by.started_at === null;",
+    "replacement": "return by.client === 'unknown' && by.pid === null && by.started_at === null;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "seen is from a closed list."
+  },
+  {
+    "name": "by-unknown-client",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return ['ps-failed', 'no-client'].includes(by.seen) && by.client === 'unknown' && by.pid === null && by.started_at === null;",
+    "replacement": "return ['ps-failed', 'no-client'].includes(by.seen) && by.pid === null && by.started_at === null;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unseen caller is unknown."
+  },
+  {
+    "name": "by-unknown-pid",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return ['ps-failed', 'no-client'].includes(by.seen) && by.client === 'unknown' && by.pid === null && by.started_at === null;",
+    "replacement": "return ['ps-failed', 'no-client'].includes(by.seen) && by.client === 'unknown' && by.started_at === null;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unseen caller has no pid."
+  },
+  {
+    "name": "by-unknown-started",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return ['ps-failed', 'no-client'].includes(by.seen) && by.client === 'unknown' && by.pid === null && by.started_at === null;",
+    "replacement": "return ['ps-failed', 'no-client'].includes(by.seen) && by.client === 'unknown' && by.pid === null;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unseen caller has no start time."
+  },
+  {
+    "name": "plan-is-list",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "!Array.isArray(stages) || stages.length < 1",
+    "replacement": "stages.length < 1",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "stages must be a list."
+  },
+  {
+    "name": "plan-minimum",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "stages.length < 1 || ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A plan has a stage."
+  },
+  {
+    "name": "plan-maximum",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": " || stages.length > LIST_LIMIT) return false;",
+    "replacement": ") return false;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "At most 32 stages in a plan."
+  },
+  {
+    "name": "plan-stage-object",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "isObject(stage) && matches",
+    "replacement": "matches",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A stage must be an object."
+  },
+  {
+    "name": "plan-stage-id",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "matches(STAGE_ID, stage.id) && ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The id of a stage is checked."
+  },
+  {
+    "name": "plan-stage-title",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": " && isTitle(stage.title)",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The title of a stage is checked."
+  },
+  {
+    "name": "plan-stage-tier",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "\n    && (stage.tier === null || TIERS.includes(stage.tier))",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The tier of a stage is checked."
+  },
+  {
+    "name": "plan-ids-unique",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (byId.size !== stages.length) return false;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Stage ids are unique."
+  },
+  {
+    "name": "bundle-string",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (typeof bundle !== 'string') return false;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A bundle is text."
+  },
+  {
+    "name": "bundle-two",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return members.length === 2 && members[0] !== members[1] && members.includes(id) && members.every(member => byId.get(member)?.bundle === bundle);",
+    "replacement": "return members[0] !== members[1] && members.includes(id) && members.every(member => byId.get(member)?.bundle === bundle);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A bundle is two stages."
+  },
+  {
+    "name": "bundle-distinct",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return members.length === 2 && members[0] !== members[1] && members.includes(id) && members.every(member => byId.get(member)?.bundle === bundle);",
+    "replacement": "return members.length === 2 && members.includes(id) && members.every(member => byId.get(member)?.bundle === bundle);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two different stages."
+  },
+  {
+    "name": "bundle-own",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return members.length === 2 && members[0] !== members[1] && members.includes(id) && members.every(member => byId.get(member)?.bundle === bundle);",
+    "replacement": "return members.length === 2 && members[0] !== members[1] && members.every(member => byId.get(member)?.bundle === bundle);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A stage holds only its own bundle."
+  },
+  {
+    "name": "bundle-same",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return members.length === 2 && members[0] !== members[1] && members.includes(id) && members.every(member => byId.get(member)?.bundle === bundle);",
+    "replacement": "return members.length === 2 && members[0] !== members[1] && members.includes(id);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Each member holds the same value."
+  },
+  {
+    "name": "wait-on",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return ON.includes(on)\n",
+    "replacement": "return true\n",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-action",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (owner ? ACTIONS.includes(action) : action === null)",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-kind",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (kind === null || (owner && KINDS.includes(kind)))",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-kind-owner-only",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "(owner && KINDS.includes(kind))",
+    "replacement": "KINDS.includes(kind)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-count",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (counted ? isInteger(count, 0, COUNT_LIMIT) : count === null)",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-tag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (tag === null || isTag(tag))",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-stages",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& isStageList(stages, closing ? 1 : 0)",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-closing-needs-stage",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "isStageList(stages, closing ? 1 : 0)",
+    "replacement": "isStageList(stages, 0)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-until",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (on === 'reset' ? isTime(until) : until === null)",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-head",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (closing ? matches(SHA, head) : head === null)",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-tested",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (complete ? matches(SHA, tested) : tested === null)",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "wait-release",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "&& (release === null || (complete && matches(RELEASE_TAG, release)))",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A rule of a wait line is dropped or loosened."
+  },
+  {
+    "name": "type-plan-basis",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "plan: event => BASES.includes(event.basis) && ",
+    "replacement": "plan: event => ",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The basis of a plan line."
+  },
+  {
+    "name": "type-plan-source",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": " && SOURCES.includes(event.source) && arePlanStages",
+    "replacement": " && arePlanStages",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The source of a plan line."
+  },
+  {
+    "name": "type-plan-stages",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": " && arePlanStages(event.stages),",
+    "replacement": ",",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The stages of a plan line."
+  },
+  {
+    "name": "type-resume-cause",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "resume: event => ON.includes(event.cause),",
+    "replacement": "resume: event => true,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cause of a resume line."
+  },
+  {
+    "name": "type-close-stages",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "close: event => isStageList(event.stages, 1) && ",
+    "replacement": "close: event => Array.isArray(event.stages) && ",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The stages of a close line."
+  },
+  {
+    "name": "type-close-head",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "isStageList(event.stages, 1) && matches(SHA, event.head),",
+    "replacement": "isStageList(event.stages, 1),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The head of a close line."
+  },
+  {
+    "name": "line-parse",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "catch { return 'damaged'; }",
+    "replacement": "catch { return 'ignored'; }",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Text that is not JSON is damaged."
+  },
+  {
+    "name": "line-object",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!isObject(event)) return 'damaged';",
+    "replacement": "if (event === null) return 'damaged';",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A list, a number or a text has no format key, so it is damaged by the next rule all the same; only null would throw, and the replacement still refuses null."
+  },
+  {
+    "name": "line-other-major",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return matches(EVENT_FORMATS, event.format) ? 'ignored' : 'damaged';",
+    "replacement": "return 'damaged';",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another major number is ignored, not damaged."
+  },
+  {
+    "name": "line-other-format",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return matches(EVENT_FORMATS, event.format) ? 'ignored' : 'damaged';",
+    "replacement": "return 'ignored';",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Another format is damaged."
+  },
+  {
+    "name": "line-type-text",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (typeof event.type !== 'string') return 'damaged';",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A type that is not text is damaged."
+  },
+  {
+    "name": "line-unknown-type",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!own(TYPES, event.type)) return 'ignored';",
+    "replacement": "if (!own(TYPES, event.type)) return 'damaged';",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unlisted type is ignored."
+  },
+  {
+    "name": "line-seq",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const valid = isInteger(event.seq, 1, SEQ_LIMIT) && isTime(event.at) && isBy(event.by) && TYPES[event.type](event);",
+    "replacement": "const valid = isTime(event.at) && isBy(event.by) && TYPES[event.type](event);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The seq of a line."
+  },
+  {
+    "name": "line-at",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const valid = isInteger(event.seq, 1, SEQ_LIMIT) && isTime(event.at) && isBy(event.by) && TYPES[event.type](event);",
+    "replacement": "const valid = isInteger(event.seq, 1, SEQ_LIMIT) && isBy(event.by) && TYPES[event.type](event);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The time of a line."
+  },
+  {
+    "name": "line-by",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const valid = isInteger(event.seq, 1, SEQ_LIMIT) && isTime(event.at) && isBy(event.by) && TYPES[event.type](event);",
+    "replacement": "const valid = isInteger(event.seq, 1, SEQ_LIMIT) && isTime(event.at) && TYPES[event.type](event);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The caller of a line."
+  },
+  {
+    "name": "line-rules",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const valid = isInteger(event.seq, 1, SEQ_LIMIT) && isTime(event.at) && isBy(event.by) && TYPES[event.type](event);",
+    "replacement": "const valid = isInteger(event.seq, 1, SEQ_LIMIT) && isTime(event.at) && isBy(event.by);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The keys of a type."
+  },
+  {
+    "name": "fold-empty-piece",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (text === '') continue;\n    const event",
+    "replacement": "const event",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty piece is nothing."
+  },
+  {
+    "name": "fold-damaged",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (event === 'damaged') damaged += 1;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Damaged lines are counted."
+  },
+  {
+    "name": "fold-seq-max",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq = Math.max(seq, event.seq);",
+    "replacement": "seq = event.seq;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "seq is the largest, not the last."
+  },
+  {
+    "name": "fold-plan-reopens",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "plan = event;\n      complete = null;",
+    "replacement": "plan = event;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A later plan ends complete."
+  },
+  {
+    "name": "fold-owner-stays",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (event.on === 'owner' || open?.on !== 'owner') open = event;",
+    "replacement": "open = event;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A process wait does not replace an owner wait."
+  },
+  {
+    "name": "fold-owner-replaces",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (event.on === 'owner' || open?.on !== 'owner') open = event;",
+    "replacement": "if (open?.on !== 'owner') open = event;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A new owner wait replaces the old one."
+  },
+  {
+    "name": "fold-complete",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (event.action === 'run-complete') complete = event;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "run-complete completes the run."
+  },
+  {
+    "name": "fold-resume-cause",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "event.type === 'resume' && open?.on === event.cause",
+    "replacement": "event.type === 'resume'",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "resume clears by cause only."
+  },
+  {
+    "name": "fold-close-event",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "event.type === 'close' || event.action",
+    "replacement": "false || event.action",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "close closes a stage."
+  },
+  {
+    "name": "fold-close-wait",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "|| event.action === 'stage-closed' && event.type === 'wait'",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A stage-closed wait closes a stage."
+  },
+  {
+    "name": "fold-close-latest",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "closed.set(id, {",
+    "replacement": "if (!closed.has(id)) closed.set(id, {",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The latest close gives time and head."
+  },
+  {
+    "name": "fold-paused",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (open?.action === 'paused') state = 'paused';",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The paused state."
+  },
+  {
+    "name": "fold-state-complete",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (complete !== null) state = 'complete';",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The complete state."
+  },
+  {
+    "name": "snap-format",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "format: STATUS_FORMAT,\n",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-run",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    run,\n    updated_at",
+    "replacement": "    updated_at",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-updated",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "updated_at: stamp(now()),",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-seq",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    seq,\n    log_bytes",
+    "replacement": "    log_bytes",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-log-bytes",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "log_bytes: bytes.length,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-damaged",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "damaged_lines: damaged,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-state",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "run_state: state,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-completed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "completed_at: complete?.at ?? null,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-tested",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "tested_commit: complete?.tested_commit ?? null,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-release",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "release_tag: complete?.release_tag ?? null,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-ledger",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "ledger_seen: ledger,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the snapshot is dropped."
+  },
+  {
+    "name": "snap-caller-client",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "{ client: last.by.client, pid: last.by.pid, started_at: last.by.started_at, seen: last.by.seen, seen_at: last.at },",
+    "replacement": "{ pid: last.by.pid, started_at: last.by.started_at, seen: last.by.seen, seen_at: last.at },",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the caller is dropped."
+  },
+  {
+    "name": "snap-caller-pid",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "{ client: last.by.client, pid: last.by.pid, started_at: last.by.started_at, seen: last.by.seen, seen_at: last.at },",
+    "replacement": "{ client: last.by.client, started_at: last.by.started_at, seen: last.by.seen, seen_at: last.at },",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the caller is dropped."
+  },
+  {
+    "name": "snap-caller-started",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "{ client: last.by.client, pid: last.by.pid, started_at: last.by.started_at, seen: last.by.seen, seen_at: last.at },",
+    "replacement": "{ client: last.by.client, pid: last.by.pid, seen: last.by.seen, seen_at: last.at },",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the caller is dropped."
+  },
+  {
+    "name": "snap-caller-seen",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "{ client: last.by.client, pid: last.by.pid, started_at: last.by.started_at, seen: last.by.seen, seen_at: last.at },",
+    "replacement": "{ client: last.by.client, pid: last.by.pid, started_at: last.by.started_at, seen_at: last.at },",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the caller is dropped."
+  },
+  {
+    "name": "snap-caller-seen-at",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "{ client: last.by.client, pid: last.by.pid, started_at: last.by.started_at, seen: last.by.seen, seen_at: last.at },",
+    "replacement": "{ client: last.by.client, pid: last.by.pid, started_at: last.by.started_at, seen: last.by.seen },",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the caller is dropped."
+  },
+  {
+    "name": "snap-plan-basis",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "basis: plan.basis, source: plan.source, at: plan.at,",
+    "replacement": "source: plan.source, at: plan.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the plan is dropped."
+  },
+  {
+    "name": "snap-plan-source",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "basis: plan.basis, source: plan.source, at: plan.at,",
+    "replacement": "basis: plan.basis, at: plan.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the plan is dropped."
+  },
+  {
+    "name": "snap-plan-at",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "basis: plan.basis, source: plan.source, at: plan.at,",
+    "replacement": "basis: plan.basis, source: plan.source,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the plan is dropped."
+  },
+  {
+    "name": "snap-stage-id",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "id, title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "replacement": "title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of a stage is dropped."
+  },
+  {
+    "name": "snap-stage-title",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "id, title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "replacement": "id, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of a stage is dropped."
+  },
+  {
+    "name": "snap-stage-tier",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "id, title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "replacement": "id, title, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of a stage is dropped."
+  },
+  {
+    "name": "snap-stage-bundle",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "id, title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "replacement": "id, title, tier, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of a stage is dropped."
+  },
+  {
+    "name": "snap-stage-state",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "id, title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "replacement": "id, title, tier, bundle, ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of a stage is dropped."
+  },
+  {
+    "name": "snap-stage-closing",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "id, title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ...(closed.get(id) ?? { closed_at: null, closed_head: null }),",
+    "replacement": "id, title, tier, bundle, state: closed.has(id) ? 'closed' : 'open', ",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of a stage is dropped."
+  },
+  {
+    "name": "snap-wait-seq",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-on",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-action",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, on: open.on, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-kind",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, on: open.on, action: open.action, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-count",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-tag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, stages: open.stages,\n      until: open.until, since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-stages",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, \n      until: open.until, since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-until",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      since: open.at,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "snap-wait-since",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until, since: open.at,",
+    "replacement": "seq: open.seq, on: open.on, action: open.action, kind: open.kind, count: open.count, tag: open.tag, stages: open.stages,\n      until: open.until,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A key of the open wait is dropped."
+  },
+  {
+    "name": "ledger-link",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const info = lstatSync(file);",
+    "replacement": "const info = statSync(file);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A linked ledger is not read."
+  },
+  {
+    "name": "ledger-file",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!info.isFile()) return null;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ledger that is a link is not read."
+  },
+  {
+    "name": "ledger-list",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!Array.isArray(tickets)) return null;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A value that is no list has no filter, so the read throws and the same catch gives null."
+  },
+  {
+    "name": "ledger-count",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { tickets: tickets.length, open: tickets.filter(entry => OPEN_STATES.includes(entry?.state)).length, mtime: stamp(info.mtime) };",
+    "replacement": "return { open: tickets.filter(entry => OPEN_STATES.includes(entry?.state)).length, mtime: stamp(info.mtime) };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The number of tickets is dropped."
+  },
+  {
+    "name": "ledger-open",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { tickets: tickets.length, open: tickets.filter(entry => OPEN_STATES.includes(entry?.state)).length, mtime: stamp(info.mtime) };",
+    "replacement": "return { tickets: tickets.length, mtime: stamp(info.mtime) };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The open count is dropped."
+  },
+  {
+    "name": "ledger-mtime",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { tickets: tickets.length, open: tickets.filter(entry => OPEN_STATES.includes(entry?.state)).length, mtime: stamp(info.mtime) };",
+    "replacement": "return { tickets: tickets.length, open: tickets.filter(entry => OPEN_STATES.includes(entry?.state)).length };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The age of the ledger is dropped."
+  },
+  {
+    "name": "arg-command",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!own(COMMANDS, name ?? '')) refuse('unknown-command');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unknown command is refused."
+  },
+  {
+    "name": "arg-unknown-flag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!bare && !VALUE_FLAGS.includes(flag)) refuse('unknown-flag');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unknown flag has its own reason."
+  },
+  {
+    "name": "arg-not-allowed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!takes.includes(flag)) refuse('flag-not-allowed', flag);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A flag of another command is refused."
+  },
+  {
+    "name": "arg-duplicate",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (values.has(flag) && !REPEATED.includes(flag)) refuse('duplicate-flag', flag);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A flag given twice is refused."
+  },
+  {
+    "name": "arg-repeat-bundle",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const REPEATED = ['--stage', '--bundle'];",
+    "replacement": "const REPEATED = ['--stage'];",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "--bundle repeats."
+  },
+  {
+    "name": "arg-missing-value",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (value === undefined || value.startsWith('--')) refuse('missing-value', flag);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A flag without a value is refused."
+  },
+  {
+    "name": "arg-next-flag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": " || value.startsWith('--')) refuse('missing-value', flag);",
+    "replacement": ") refuse('missing-value', flag);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A flag is not a value."
+  },
+  {
+    "name": "arg-needed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "for (const flag of needs) if (!values.has(flag)) refuse('missing-flag', flag);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A needed flag is asked for."
+  },
+  {
+    "name": "arg-closed-value",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (value !== null && !accepts(value)) refuse('bad-value', flag);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Values are held to closed forms."
+  },
+  {
+    "name": "arg-stage-list",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!isStageList(ids, 0)) refuse('bad-value', '--stage');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The stage list of a wait or close."
+  },
+  {
+    "name": "rule-not-allowed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (values.has(flag) && !allowed) refuse('flag-not-allowed', flag);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A flag that the wait does not take."
+  },
+  {
+    "name": "rule-required",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (required && !values.has(flag)) refuse('missing-flag', flag);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A flag that the wait needs."
+  },
+  {
+    "name": "rule-action",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--action', owner, owner);",
+    "replacement": "rule('--action', true, owner);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-action-needed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--action', owner, owner);",
+    "replacement": "rule('--action', owner, false);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-kind",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--kind', owner, false);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-count",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--count', counted, counted);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-stage",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--stage', true, closing);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-head",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--head', closing, closing);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-tested",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--tested', complete, complete);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-release",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--release-tag', complete, false);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "rule-until",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rule('--until', on === 'reset', on === 'reset');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A condition between the flags of a wait is dropped."
+  },
+  {
+    "name": "wait-flag-count-limit",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "COUNT.test(value) && Number(value) <= COUNT_LIMIT",
+    "replacement": "COUNT.test(value)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A count flag is at most 999."
+  },
+  {
+    "name": "until-short",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "?.replace(SHORT_TIME, '$1:00Z') ?? null;",
+    "replacement": " ?? null;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A time without seconds is accepted."
+  },
+  {
+    "name": "until-checked",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (until !== null && !isTime(until)) refuse('bad-value', '--until');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "--until is a time."
+  },
+  {
+    "name": "record-wait-on",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    on,\n    action,",
+    "replacement": "    action,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-action",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    on,\n    action,\n",
+    "replacement": "    on,\n",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-kind",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    kind,\n    count:",
+    "replacement": "    count:",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-count",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "count: count === null ? null : Number(count),",
+    "replacement": "count: null,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-tag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "tag: checked(values, '--tag', isTag),",
+    "replacement": "tag: null,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-stages",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    stages: stageList(values),\n    until,",
+    "replacement": "    stages: [],\n    until,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-until",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    until,\n    head:",
+    "replacement": "    until: null,\n    head:",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-head",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "head: checked(values, '--head', value => SHA.test(value)),\n    tested",
+    "replacement": "head: null,\n    tested",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-tested",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "tested_commit: checked(values, '--tested', value => SHA.test(value)),",
+    "replacement": "tested_commit: null,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "record-wait-release",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "release_tag: checked(values, '--release-tag', value => RELEASE_TAG.test(value)),",
+    "replacement": "release_tag: null,",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a recorded wait is dropped."
+  },
+  {
+    "name": "plan-basis-checked",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const basis = checked(values, '--basis', value => BASES.includes(value));",
+    "replacement": "const basis = one(values, '--basis');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "--basis is from its list."
+  },
+  {
+    "name": "plan-source-checked",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const source = checked(values, '--source', value => SOURCES.includes(value));",
+    "replacement": "const source = one(values, '--source');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "--source is from its list."
+  },
+  {
+    "name": "plan-dash",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "tier: parts[2] === '-' ? null : parts[2],",
+    "replacement": "tier: parts[2],",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A dash is no tier."
+  },
+  {
+    "name": "plan-title-colon",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "/^([^:]*):([^:]*):(.*)$/s",
+    "replacement": "/^([^:]*):([^:]*):([^:]*)/",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A title is everything after the second colon."
+  },
+  {
+    "name": "plan-stages-checked",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!arePlanStages(stages)) refuse('bad-value', '--stage');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The stages of a plan flag."
+  },
+  {
+    "name": "bundle-flag-two",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
+    "replacement": "if (members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two stages in a --bundle."
+  },
+  {
+    "name": "bundle-flag-distinct",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
+    "replacement": "if (members.length !== 2 || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Two different stages."
+  },
+  {
+    "name": "bundle-flag-once",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage?.bundle === null)) refuse('bad-value', '--bundle');",
+    "replacement": "if (members.length !== 2 || members[0] === members[1] || !members.every(stage => stage !== undefined)) refuse('bad-value', '--bundle');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A stage is in one bundle."
+  },
+  {
+    "name": "bundle-flag-stored",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "for (const stage of members) stage.bundle = bundle;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The bundle is recorded."
+  },
+  {
+    "name": "record-plan-basis",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { basis, source, stages };",
+    "replacement": "return { source, stages };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a plan is dropped."
+  },
+  {
+    "name": "record-plan-source",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { basis, source, stages };",
+    "replacement": "return { basis, stages };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a plan is dropped."
+  },
+  {
+    "name": "record-plan-stages",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { basis, source, stages };",
+    "replacement": "return { basis, source };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of a plan is dropped."
+  },
+  {
+    "name": "record-resume-cause",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "resume: values => ({ cause: checked(values, '--cause', value => ON.includes(value)) }),",
+    "replacement": "resume: values => ({}),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The cause is dropped."
+  },
+  {
+    "name": "record-close-head",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "close: values => ({ stages: stageList(values), head: checked(values, '--head', value => SHA.test(value)) }),",
+    "replacement": "close: values => ({ stages: stageList(values) }),",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The head is dropped."
+  },
+  {
+    "name": "confine-dots",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (mailbox === '' || mailbox.split(path.sep).includes('..')) refuse('run-folder');",
+    "replacement": "if (mailbox === '') refuse('run-folder');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A step back over a link would be resolved away."
+  },
+  {
+    "name": "confine-empty",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "mailbox === '' || ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An empty value is not the current folder."
+  },
+  {
+    "name": "confine-component",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!info?.isDirectory()) refuse('run-folder');",
+    "replacement": "if (info === null) refuse('run-folder');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No part of the path is a link or a file."
+  },
+  {
+    "name": "confine-name",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!RUN.test(run)) refuse('run-folder');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The run name is closed."
+  },
+  {
+    "name": "confine-git",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (found !== null) refuse('work-tree');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No work tree."
+  },
+  {
+    "name": "confine-git-above",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (above === path.dirname(above)) break;",
+    "replacement": "break;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A .git above the mailbox counts."
+  },
+  {
+    "name": "confine-git-error",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "catch { refuse('run-folder'); }",
+    "replacement": "catch { /* not looked at */ }",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A .git that cannot be looked for is refused."
+  },
+  {
+    "name": "confine-lstat-error",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (error.code === 'ENOENT') return null;\n    throw error;",
+    "replacement": "return null;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only a missing entry is absent."
+  },
+  {
+    "name": "confine-orchestrator",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!parent.isDirectory()) refuse('not-regular');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "orchestrator is a real folder."
+  },
+  {
+    "name": "confine-files",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if ([log, snapshot].some(info => info !== null && !info.isFile())) refuse('not-regular');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The files are regular."
+  },
+  {
+    "name": "confine-snapshot",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "[log, snapshot].some",
+    "replacement": "[log].some",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The snapshot is a regular file."
+  },
+  {
+    "name": "confine-hard-link",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (log !== null && log.nlink > 1) refuse('hard-link');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "One hard link."
+  },
+  {
+    "name": "config-file",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!statSync(config).isFile()) return false;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "A folder cannot be read and a missing file throws, both caught as a mismatch; the check only keeps a read of a named pipe or a device from waiting, which a test cannot force without hanging."
+  },
+  {
+    "name": "config-current-state",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "(state === -1 ? lines : lines.slice(0, state))",
+    "replacement": "lines",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only the lines before CURRENT STATE count."
+  },
+  {
+    "name": "config-one-line",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (found.length !== 1) return false;",
+    "replacement": "if (found.length === 0) return false;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Exactly one Mailbox: line."
+  },
+  {
+    "name": "config-trailing",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": ".replace(/\\r$/, '').replace(/ +$/, '')",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Line ends are not part of the path."
+  },
+  {
+    "name": "config-absolute",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return path.isAbsolute(value) && ",
+    "replacement": "return ",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The path is absolute."
+  },
+  {
+    "name": "config-equal",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "realpathSync.native(value) === realpathSync.native(folder);",
+    "replacement": "realpathSync.native(value) !== undefined;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The line names this folder."
+  },
+  {
+    "name": "config-realpath",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "realpathSync.native(value) === realpathSync.native(folder);",
+    "replacement": "value === folder;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The real path is compared."
+  },
+  {
+    "name": "config-gate",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (values.has('--config') && !namesMailbox(one(values, '--config'), files.folder)) refuse('mailbox-mismatch');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The gate of --config."
+  },
+  {
+    "name": "ps-env-path",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "env: { PATH: env.PATH, LC_ALL: 'C', TZ: 'UTC0' },",
+    "replacement": "env: { ...env, LC_ALL: 'C', TZ: 'UTC0' },",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "ps gets three variables only."
+  },
+  {
+    "name": "ps-env-locale",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "LC_ALL: 'C', TZ",
+    "replacement": "TZ",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "ps is read in the C locale."
+  },
+  {
+    "name": "ps-env-zone",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": ", TZ: 'UTC0' },",
+    "replacement": " },",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Start times are UTC."
+  },
+  {
+    "name": "ps-timeout",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "timeout: psLimitMs, ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The time bound."
+  },
+  {
+    "name": "ps-buffer",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "maxBuffer: psLimitBytes, ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The size bound."
+  },
+  {
+    "name": "ps-kill-signal",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": ", killSignal: 'SIGKILL',",
+    "replacement": ",",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A ps that ignores TERM is still stopped."
+  },
+  {
+    "name": "ps-error",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "result.error !== undefined || result.status !== 0",
+    "replacement": "result.status !== 0",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Output over the bound is not used although ps ended with status 0."
+  },
+  {
+    "name": "ps-status",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "result.error !== undefined || result.status !== 0",
+    "replacement": "result.error !== undefined",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A refused ps gives no output to use."
+  },
+  {
+    "name": "ps-empty-line",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (line === '') continue;\n    const row",
+    "replacement": "const row",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The last newline is not a row."
+  },
+  {
+    "name": "ps-bad-row",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (row === null) return null;",
+    "replacement": "if (row === null) continue;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unreadable row is ps-failed."
+  },
+  {
+    "name": "ps-bad-date",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!isTime(started)) return null;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unknown month is ps-failed."
+  },
+  {
+    "name": "ps-base-name",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "command.slice(command.lastIndexOf('/') + 1)",
+    "replacement": "command",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The executable base name is compared."
+  },
+  {
+    "name": "ps-self-missing",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (current === undefined) return unseen('ps-failed');\n  const walked",
+    "replacement": "if (current === undefined) return unseen('no-client');\n  const walked",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Output without the helper is unreadable."
+  },
+  {
+    "name": "walk-cycle",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": " || walked.has(current.pid)) break;",
+    "replacement": ") break;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "The guard only shortens a walk that the step limit already bounds; the result is the same."
+  },
+  {
+    "name": "walk-match",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (CLIENTS.includes(current.name)) return",
+    "replacement": "if (current.name.length > 0) return",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only claude or codex is stored."
+  },
+  {
+    "name": "seen-ps-failed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const table = processTable(result.stdout);",
+    "replacement": "const table = processTable(result.stdout ?? '');\n  if (table === null) return unseen('no-client');",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "An unreadable table is not the same as no client."
+  },
+  {
+    "name": "record-by-client",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { client: current.name, pid: current.pid, started_at: current.started, seen: 'ok' };",
+    "replacement": "return { pid: current.pid, started_at: current.started, seen: 'ok' };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the caller is dropped."
+  },
+  {
+    "name": "record-by-pid",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { client: current.name, pid: current.pid, started_at: current.started, seen: 'ok' };",
+    "replacement": "return { client: current.name, started_at: current.started, seen: 'ok' };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the caller is dropped."
+  },
+  {
+    "name": "record-by-started",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { client: current.name, pid: current.pid, started_at: current.started, seen: 'ok' };",
+    "replacement": "return { client: current.name, pid: current.pid, seen: 'ok' };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the caller is dropped."
+  },
+  {
+    "name": "record-by-seen",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { client: current.name, pid: current.pid, started_at: current.started, seen: 'ok' };",
+    "replacement": "return { client: current.name, pid: current.pid, started_at: current.started };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the caller is dropped."
+  },
+  {
+    "name": "read-nofollow",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "fd = openSync(file, constants.O_RDONLY | NO_FOLLOW);",
+    "replacement": "fd = openSync(file, constants.O_RDONLY);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A link is not read."
+  },
+  {
+    "name": "read-missing",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (error.code === 'ENOENT') return Buffer.alloc(0);\n    throw error;",
+    "replacement": "return Buffer.alloc(0);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Only a missing log is empty."
+  },
+  {
+    "name": "read-close",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "try { return readFileSync(fd); } finally { closeSync(fd); }",
+    "replacement": "return readFileSync(fd);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The read descriptor is closed."
+  },
+  {
+    "name": "append-mkdir",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "try { mkdirSync(files.orchestrator); } catch (error) { if (error.code !== 'EEXIST') throw error; }",
+    "replacement": "mkdirSync(files.orchestrator);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The folder may exist."
+  },
+  {
+    "name": "append-flag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "constants.O_APPEND | ",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Without append mode the write would follow the read position, which another writer may have passed."
+  },
+  {
+    "name": "append-nofollow",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "constants.O_CREAT | NO_FOLLOW",
+    "replacement": "constants.O_CREAT",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A link is not written through."
+  },
+  {
+    "name": "append-regular",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (!info.isFile()) refuse('not-regular');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The open file is regular."
+  },
+  {
+    "name": "append-one-link",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (info.nlink !== 1) refuse('hard-link');",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The open file has one link."
+  },
+  {
+    "name": "append-seq-next",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "ledger: null }).seq + 1;",
+    "replacement": "ledger: null }).seq;",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A new event gets the next seq."
+  },
+  {
+    "name": "append-seq-limit",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (seq > SEQ_LIMIT) throw new LogWrite();",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No seq above the limit."
+  },
+  {
+    "name": "append-mode",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "fchmodSync(fd, 0o644);\n    const bytes",
+    "replacement": "const bytes",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The log is 0644 whatever the umask."
+  },
+  {
+    "name": "append-leading-newline",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "Buffer.from(`\\n${JSON",
+    "replacement": "Buffer.from(`${JSON",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The write begins with a newline."
+  },
+  {
+    "name": "append-format",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "JSON.stringify({ format: EVENT_FORMAT, seq, ...event })",
+    "replacement": "JSON.stringify({ seq, ...event })",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The format key."
+  },
+  {
+    "name": "append-seq-key",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "JSON.stringify({ format: EVENT_FORMAT, seq, ...event })",
+    "replacement": "JSON.stringify({ format: EVENT_FORMAT, ...event })",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The seq key."
+  },
+  {
+    "name": "append-short",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (write(fd, bytes) !== bytes.length) throw new LogWrite();",
+    "replacement": "write(fd, bytes);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A short write is a failure."
+  },
+  {
+    "name": "append-refusal",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (error instanceof Refusal) throw error;\n    throw new LogWrite();",
+    "replacement": "throw new LogWrite();",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A refusal on the open file keeps its reason."
+  },
+  {
+    "name": "append-close",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (fd !== undefined) closeSync(fd);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The append descriptor is closed."
+  },
+  {
+    "name": "snapshot-exclusive",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "openSync(temporary, 'wx', 0o644)",
+    "replacement": "openSync(temporary, 'w', 0o644)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "EQUIVALENT",
+    "why": "The name is random, so no test can make it exist beforehand; the flag guards a collision."
+  },
+  {
+    "name": "snapshot-random",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "${randomBytes(6).toString('hex')}.tmp",
+    "replacement": "same.tmp",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The temporary name is a random one."
+  },
+  {
+    "name": "snapshot-mode",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "fchmodSync(fd, 0o644);\n    } finally",
+    "replacement": "} finally",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The snapshot is 0644 whatever the umask."
+  },
+  {
+    "name": "snapshot-close",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "    } finally {\n      closeSync(fd);\n    }\n    rename",
+    "replacement": "    } finally {\n    }\n    rename",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The snapshot descriptor is closed."
+  },
+  {
+    "name": "snapshot-rename",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rename(temporary, files.snapshot);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The snapshot is put in place."
+  },
+  {
+    "name": "snapshot-cleanup",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "rmSync(temporary, { force: true });",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No temporary file stays."
+  },
+  {
+    "name": "show-state",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "`state: ${status.run_state}`];",
+    "replacement": "];",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The state is shown."
+  },
+  {
+    "name": "show-run",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const lines = [`run: ${status.run}`, ",
+    "replacement": "const lines = [",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The run is shown."
+  },
+  {
+    "name": "show-nothing",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "wait === null ? ['nothing']",
+    "replacement": "wait === null ? []",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "No open wait is said."
+  },
+  {
+    "name": "show-on",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "`on ${wait.on}`,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "on is shown."
+  },
+  {
+    "name": "show-action",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "['action', 'kind', 'count', 'tag']",
+    "replacement": "['kind', 'count', 'tag']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the open wait is not shown."
+  },
+  {
+    "name": "show-kind",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "['action', 'kind', 'count', 'tag']",
+    "replacement": "['action', 'count', 'tag']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the open wait is not shown."
+  },
+  {
+    "name": "show-count",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "['action', 'kind', 'count', 'tag']",
+    "replacement": "['action', 'kind', 'tag']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the open wait is not shown."
+  },
+  {
+    "name": "show-tag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "['action', 'kind', 'count', 'tag']",
+    "replacement": "['action', 'kind', 'count']",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A field of the open wait is not shown."
+  },
+  {
+    "name": "show-stages",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "...(wait.stages.length > 0 ? [`stages ${wait.stages.join(' ')}`] : []),",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The stages of the wait are shown."
+  },
+  {
+    "name": "show-until",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "...(wait.until === null ? [] : [`until ${wait.until}`]),",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The reset time is shown."
+  },
+  {
+    "name": "show-since",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "`since ${wait.since}`,",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Since when."
+  },
+  {
+    "name": "show-closed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "closed ${stage.closed_at} ${stage.closed_head}",
+    "replacement": "open",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A closed stage is shown as closed."
+  },
+  {
+    "name": "show-tier",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": ", tier ${stage.tier ?? '-'}",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The tier is shown."
+  },
+  {
+    "name": "show-bundle",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "`, bundle ${stage.bundle}`",
+    "replacement": "''",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The bundle is shown."
+  },
+  {
+    "name": "show-title",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": ", ${stage.title}`);",
+    "replacement": "`);",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The title is shown."
+  },
+  {
+    "name": "show-json",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "values.has('--json') ? `${JSON.stringify(status)}\\n` : describe(status)",
+    "replacement": "describe(status)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "--json prints the object."
+  },
+  {
+    "name": "show-returns",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (name === 'show') {",
+    "replacement": "if (name === 'never') {",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "show writes nothing and calls no ps."
+  },
+  {
+    "name": "event-time",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const event = { at: stamp(now()), type: name, by: identify(options), ...keys };",
+    "replacement": "const event = { type: name, by: identify(options), ...keys };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The time of an event."
+  },
+  {
+    "name": "event-by",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const event = { at: stamp(now()), type: name, by: identify(options), ...keys };",
+    "replacement": "const event = { at: stamp(now()), type: name, ...keys };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The caller of an event."
+  },
+  {
+    "name": "event-type",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "const event = { at: stamp(now()), type: name, by: identify(options), ...keys };",
+    "replacement": "const event = { at: stamp(now()), by: identify(options), ...keys };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The type of an event."
+  },
+  {
+    "name": "view-ledger",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "ledger: readLedger(files.ledger) });",
+    "replacement": "ledger: null });",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The ledger is read."
+  },
+  {
+    "name": "exit-show",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { exitCode: 0, stdout: values.has",
+    "replacement": "return { exitCode: 1, stdout: values.has",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "show exits 0."
+  },
+  {
+    "name": "exit-snapshot",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { exitCode: 1, stdout: `status: recorded",
+    "replacement": "return { exitCode: 0, stdout: `status: recorded",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing snapshot exits 1."
+  },
+  {
+    "name": "line-snapshot",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": ", snapshot not written\\n`",
+    "replacement": "\\n`",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A missing snapshot is said."
+  },
+  {
+    "name": "exit-recorded",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { exitCode: 0, stdout: `status: recorded ${name} ${seq}\\n` };",
+    "replacement": "return { exitCode: 1, stdout: `status: recorded ${name} ${seq}\\n` };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A recorded call exits 0."
+  },
+  {
+    "name": "exit-failed",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "return { exitCode: 1, stdout: `status: ${line}\\n` };",
+    "replacement": "return { exitCode: 0, stdout: `status: ${line}\\n` };",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A refused or failed call exits 1."
+  },
+  {
+    "name": "line-refused",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (error instanceof Refusal) line = `refused: ${error.message}`;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A refusal is named."
+  },
+  {
+    "name": "line-log-write",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "if (error instanceof LogWrite) line = 'failed: log-write';",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A failed append is named."
+  },
+  {
+    "name": "line-internal",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "let line = 'failed: internal';",
+    "replacement": "let line = 'failed';",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "Any other error."
+  },
+  {
+    "name": "line-flag",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "flag === undefined ? reason : `${reason} ${flag}`",
+    "replacement": "reason",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The flag of a refusal is named."
+  },
+  {
+    "name": "cli-output",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "process.stdout.write(result.stdout);",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The line is printed."
+  },
+  {
+    "name": "cli-exit",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "process.exitCode = result.exitCode;",
+    "replacement": "",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "The exit code is given."
+  },
+  {
+    "name": "cli-real-path",
+    "file": "skills/acoder-orchestrator/scripts/status.mjs",
+    "anchor": "realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))",
+    "replacement": "process.argv[1] === fileURLToPath(import.meta.url)",
+    "modules": [
+      "scripts/status.test.mjs"
+    ],
+    "expect": "KILLED",
+    "why": "A start through a link runs."
+  }
+]
