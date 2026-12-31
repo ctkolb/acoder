@@ -82,6 +82,14 @@ The helper and the orchestrator read the dispatch record, the log, the settings 
 and a process of the same stage can write them. What that means for an asked and for a standing start is in the
 accepted limits L-24 to L-26.
 
+## Run status records
+
+With or without process dispatch, the orchestrator records what a run waits for, its planned stages and its
+closed stages with `scripts/status.mjs`: `run-events.jsonl`, which only grows, and `status.json`, its fold,
+both under `<mailbox>/orchestrator/` ([status-records.md](status-records.md)). No helper and no role reads them
+to decide anything. In a turn that ends on an owner action the call comes before the notify call and is
+separate from it. A client permission rule that names `notify.mjs` alone does not cover `status.mjs`.
+
 ## Skill files
 
 Each skill is one folder under `skills/` and needs no file of another skill.
@@ -99,6 +107,7 @@ Each skill is one folder under `skills/` and needs no file of another skill.
 | `references/usage-reading.md` | orchestrator | Read before a usage reading is written or nothing is found to record. |
 | `references/wrap-up.md` | orchestrator | Read before a decision review, a run summary or a DIGEST ticket is written, or a DIGEST report is taken up. |
 | `scripts/notify.mjs` | all three skills, each its own copy | Run by the session to send a Pushover message, when the `Notify:` line turns it on. |
+| `scripts/status.mjs` | orchestrator | Run by the orchestrator to record what a run waits for, its planned stages and its closed stages. |
 | `scripts/dispatch.mjs` | orchestrator | Run by the orchestrator for process dispatch (`offer`, `run`); it starts itself again as the supervisor. |
 | `scripts/refusal.mjs` and `scripts/refusal-patterns.json` | orchestrator | Run by the orchestrator to detect a review that the provider stopped. |
 | `scripts/usage-reading.mjs` | orchestrator | Run by the orchestrator to check the usage reading that it writes at a stage close. |

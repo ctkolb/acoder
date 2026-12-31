@@ -1832,3 +1832,117 @@ Amends or supersedes: brief revision 1, in the lines of section f that the table
 **Brief revision 3 (owner, 2026-12-30):** the replays of #71 are parked. Removed: replay setup, probe, the 36 sessions and grading (stages R0, S3b, R1, R2). D-121 stays reserved for a freeze if they are resumed. Definition of done 2 now reads: every planned cell is stated as not run, cause: parked by the owner. Definition of done 3 now reads: the #71 report says inconclusive, states that no metric is available, and recommends keeping the current workflow. Unchanged: definition of done 1 and 4 to 7, #72 and #73, and the built tools stay committed. The three reports (stages S4 to S6) get one code review.
 
 **Reports of v0.4.6 (2026-12-30):** the three research reports are in `docs/research/v0.4.6/`: `review-replay-71.md` (#71, the replays were not run), `verification-72.md` (#72) and `interventions-73.md` (#73). D-121 stays reserved.
+
+## D-122 (2026-12-30): v0.4.7, the objective brief (revision 1) and the branch
+
+Decision (owner, 2026-12-30, "Confirm the brief"): the brief below is the objective of v0.4.7 (issue #93, run status records). It is revision 1, quoted without its source line. D-125 and D-126 change it.
+
+Branch: feat/v0.4.7-run-status, created from c218aadcd4b160e2291fc1b1f1c9eacd6136fb78 on the owner's yes (intake question 5).
+
+**Objective and deliverable:**
+
+Run status records written by a helper (`scripts/status.mjs` of the orchestrator skill), so a reader outside the sessions knows what a run is waiting for. Deliverable: code changes (helper, tests, mutation rows, role text and pins, docs), decisions entry and v0.4.7 release notes. The work list is known (not open-ended). No quantitative goal.
+
+**Definition of done, with evidence:**
+
+1. `wait`, `resume`, `plan`, `show` and the stage-close record do what #93 and the approved sheet say, with closed lists; anything outside them is refused in one line and nothing is written. Evidence: named tests; reviewer attacks.
+2. run-events.jsonl is append-only; status.json is rebuilt from the whole log on each call and written atomically; both mode 0644. A damaged or half-written last line, and two calls at once, lose no earlier event. Evidence: tests for each; mode test also in the orchestrator's gate outside a sandbox.
+3. No record holds free text except a checked stage title, nor a question, command line, environment value or secret. Evidence: tests; reviewer attack.
+4. `wait --on owner --config` starts the sibling notify.mjs with the same closed arguments: the owner gets today's message once. `--on process`, `--on reset`, `--no-notify` send nothing. notify.mjs unchanged. Evidence: tests with a stub notify; `git diff` shows notify.mjs untouched.
+5. The helper calls `ps` once and never asks for arguments or environment; when refused or no client is found, the record is written and says so. Evidence: tests with a stub `ps`.
+6. A failed call prints one line and blocks nothing; no helper or role reads the records to decide anything, and the role text says so. Evidence: tests; pin; review.
+7. The role text calls the helper in place of the end-of-turn notify call, for the plan, and for `resume`. No owner gate, stop rule or approval changes. SKILL.md plus role.md at most 110,925 bytes (106,910 at base). Evidence: pins, `wc -c`, review.
+8. docs/status-records.md holds both formats and synthetic examples that a test reads; README, docs/architecture.md and project-block.md agree where they touch this. Evidence: test; review.
+9. docs/decisions.md holds the four decisions of 2026-12-30 and this brief (D-122 on); accepted limit "a record exists only when the model runs the command" recorded (L-41). Evidence: review of the diff.
+10. `npm run check` passes at the final commit; the helper has its own mutation row set, every row killed or explained; no home-folder path or private figure tracked. Evidence: orchestrator's gate and mutant run.
+
+**Scope exclusions:**
+
+What #93 lists under "Not proposed"; changes to notify.mjs, the dispatch helper, or what process dispatch, a standing start or a role may do; the acoder-dash reader; #54, #56, #74, #76, #91, #92, #48, #55; dependency upgrades; unrelated cleanup.
+
+**Constraints:**
+
+Installed v0.4.5 skills and helpers only; never the working tree's. Tests use stubs and their own removed mailbox folder; no message sent. Never push, publish, tag, merge into main or install. Node built-ins only. Budget: none.
+
+**Autonomy:**
+
+Fix reproduced CRITICAL, HIGH and MEDIUM findings without asking, within the tier's fix rounds. Ask about anything disputed, a scope change, a record-format change after plan approval, or an owner gate. `Low findings: defer`.
+
+**Risk, stages, process:**
+
+- S1 STANDARD: helper, tests, mutation rows, docs/status-records.md. S2 STANDARD: role text, pins, documents. S3 LOW: decisions, limits, release notes. S2+S3 one review bundle. HIGH for a change to the words of an owner gate, WRITE BOUNDARY, PROCESS DISPATCH or STANDING START, or to what a process may read, write or start.
+- Plan: one PREPARE sheet for the run, one GPT-6.2 Sol review round, owner approves before the first BUILD.
+- Plan-first no for S1 and S2, yes for S3. MEDIUM and LOW fixes confirmed by script.
+- Stage closes: continue into the next stage when the close block has no open decision.
+- Failure priorities: (1) an owner gate, stop rule or write boundary weakened; (2) secret or private text in a record; (3) an owner wait not recorded, or a message lost or sent twice; (4) a record saying busy while waiting, or the reverse; (5) an event lost or log damaged; (6) a failed call stops the run.
+
+**Assumptions:**
+
+- #73, #56 and #54 will read or use these records later; nothing is built for them here.
+- This run writes no status records of its own.
+
+**Accepted limit (DoD 9):** L-41 in [accepted-limits.md](accepted-limits.md).
+
+Amends or supersedes: no earlier entry.
+
+## D-123 (2026-12-30): v0.4.7, the owner's four decisions on run status records (#93)
+
+Decision (owner, 2026-12-30): they answer the four questions at the end of issue #93.
+
+1. **Release.** A small release of its own, v0.4.7, before v0.5.0, so that the v0.5.0 run already writes records.
+2. **Waits.** `--on process` and `--on reset` are in the first release, beside `--on owner`.
+3. **No question text.** A wait record carries no question text and no summary of it in the first release.
+4. **`ps`.** The helper may run `ps` on its own parent chain, as section 3 of the issue describes: one call, no command lines.
+
+Amends or supersedes: no earlier entry; the four answers settle the open questions of the issue's proposal.
+
+## D-124 (2026-12-30): v0.4.7, the five intake answers
+
+Decision (owner, 2026-12-30, "Accept all five"):
+
+1. The role text also calls `status.mjs resume` when the owner answers.
+2. A stage close the run continues past records a closed stage with no open wait; the plan sheet adds the command for it, and the owner approves it with the sheet.
+3. Pasted (unsaved) configuration, or notify.mjs exit 2, 3 or 4: the record is written either way; the NOTIFY rules still report those exits.
+4. No wording of the write boundary or an owner gate changes. If one must, it is HIGH and the owner is asked.
+5. The proposed lines are accepted: branch, stages, tiers, failure priorities, process options, stage closes.
+
+Amends or supersedes: no earlier entry; these answers are part of the brief of D-122.
+
+## D-125 (2026-12-31): v0.4.7, the plan-review answers of round 1, and brief revision 2
+
+Decision (owner, 2026-12-31, "Accept all, review r200"): all nine recommendations of the first plan review of the plan sheet are accepted.
+
+1. The helper writes only under `<mailbox>/orchestrator/`, by real paths with no link. It refuses a hard-linked log, a mailbox inside a git work tree, and a mailbox that differs from the configuration's `Mailbox:` line when `--config` is given. The role text names the PROJECT block's mailbox. No write-boundary wording changes; the tiers stay STANDARD.
+2. Checked stage titles stay. The orchestrator writes them as public labels, never copied from the owner's words or a question. Accepted limit: the character rule cannot detect private text (L-42).
+3. At most one notify attempt per completed call. notify.mjs is run directly only when status.mjs positively prints that notify was not started. After a crash or kill the outcome is unknown and documented.
+4. `resume` clears only a wait whose `on` equals its cause. A plan and a close clear no wait. A process or reset wait does not replace an open owner wait.
+5. No `notify` outcome event in this release.
+6. No lock. A reader compares `log_bytes` with the size of the log and folds again; `seq` may repeat, and the order in the file rules.
+7. One `ps -A` with process id, parent id, start time and executable name; only the matching ancestor is stored.
+8. The sheet's questions 1, 2, 3, 6, 7, 10 and 11 are accepted as it recommends, with the exception of question 11 limited to the RUN STATUS list: a `close` command with its own event records a stage close without a wait; `--action` is required with `--on owner` and refused otherwise, `paused` is an owner wait that never sends, and `--config` on a process or reset wait is accepted and unused; `--source` is required and `--bundle` optional; a `ps` refused in a sandbox is documented and no exception is asked; `orchestrator.cwd` is left out; the causes of `resume` are `owner`, `process` and `reset`; the kind `budget` keeps its name, with one exact phrase added to the scan's exceptions.
+9. One further review round of the sheet is authorized.
+
+Brief revision 2: definition of done 4 now reads: `wait --on owner --config` makes at most one attempt per completed call to start the sibling notify.mjs with the same closed arguments as today; notify.mjs is run directly only when the helper says it did not start it; after a crash or kill the outcome is unknown, and the documents say so; `--on process`, `--on reset` and `--no-notify` send nothing; notify.mjs is unchanged. Added: the write confinement (answer 1), the stage titles with their limit (answer 2), the clearing rules for waits (answer 4) and the stale-snapshot check (answer 6). Removed: a record of the notify outcome (answer 5).
+
+Amends or supersedes: brief revision 2 supersedes revision 1 (D-122), in definition of done 4 and by the additions and the removal above.
+
+## D-126 (2026-12-31): v0.4.7, the calls are split (brief revision 3), and the answers of round 2
+
+Decision (owner, 2026-12-31, "Yes, split"): status.mjs only records, and the NOTIFY call of the role text stays as it is. This departs from section 1 of issue #93, which puts the helper call "in the place of today's notify call" and has the helper start notify.mjs.
+
+Brief revision 3: definition of done 4 now reads: status.mjs only records and starts no notify helper; the NOTIFY call of the role text and notify.mjs stay as they are; evidence: tests (no child but `ps`), and `git diff` shows notify.mjs and the NOTIFY command unchanged. In definition of done 7 the role text now calls the helper before the end-of-turn notify call, not in place of it. Removed: the helper starting notify.mjs, `--no-notify`, the fallback run of notify.mjs, the relay of its output and the exit codes 2, 3 and 4. `--config` stays, optional, for the `Mailbox:` match only.
+
+Decision (owner, 2026-12-31, "accept all four"), the remaining answers of round 2:
+
+- The mailbox is checked at the start of each call. A folder moved or swapped during a call is an accepted limit (L-43).
+- A bundle is recorded only for exactly two stages; a larger bundle is recorded as no bundle.
+- A valid `seq` is 1 to 999999999; a line with a larger number is damaged.
+- A `--config` that cannot be read, or without one `Mailbox:` line, refuses the call (`mailbox-mismatch`). Notification is a separate call.
+
+Amends or supersedes: brief revision 3 supersedes revision 2 (D-125), and with it definition of done 4 and 7 of revision 1 (D-122). The attempt rule of D-125 (answer 3) is void; the other rules of D-125 stand. In D-125 answer 8, that `paused` never sends no longer sets it apart, since no wait sends, and `--config` on a process or reset wait is no longer unused: it is read for the `Mailbox:` match. Intake answer 3 (D-124) stands: the record and the notify call are separate.
+
+## D-127 (2026-12-31): v0.4.7, the approval of the plan
+
+Decision (owner, 2026-12-31, "Approve"): the plan is the reviewed sheet as narrowed by D-126, brief revision 3, and the stages S1 STANDARD, S2 STANDARD and S3 LOW. S2+S3 are one review bundle.
+
+Amends or supersedes: no earlier entry; it approves the plan under D-122 as changed by D-125 and D-126.

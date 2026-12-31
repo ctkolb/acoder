@@ -339,6 +339,19 @@ have no row set here. These rows were retired because the code they mutate is go
 | refusal-shown-length-63 | mutants-acoder-S1-B-BUILD-r1.json (v0.3.1) | The same limit as the row above, from the other side. |
 | refusal-shown-empty | mutants-acoder-S1-B-BUILD-r1.json (v0.3.1) | The `SHOWN` filter is gone; an empty value cannot match the fixed version text of a tool, which needs a non-empty number before it is shown. |
 
+### The row set of the status helper
+
+`scripts/mutants/status.json` is the row set of the status helper
+(`skills/acoder-orchestrator/scripts/status.mjs`, formats in
+[status-records.md](status-records.md)). Its test module is `scripts/status.test.mjs`,
+which uses a stub `ps` and mailbox folders of its own; the rows are not run by
+`npm run check`. A change to the helper extends the set and keeps each row's name, as
+for the dispatch helper. A few rows expect `EQUIVALENT`, each with its reason.
+
+```sh
+npm run mutants -- --mutants scripts/mutants/status.json --out <result file>
+```
+
 ## Orchestrator cost tool
 
 `scripts/orchestrator-cost.mjs` (Node 22, no dependency) measures what the orchestrator's sessions cost per ticket, for the skill diet of v0.4.2 (#25). It has four sub-commands.

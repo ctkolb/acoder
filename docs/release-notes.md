@@ -2,6 +2,23 @@
 
 Newest first.
 
+## v0.4.7
+
+Run status records (#93): a reader outside the sessions can see what a run waits for, its planned stages and its closed stages. The records are information only: no helper and no role reads them to decide anything, and no owner gate, stop rule or approval changes.
+
+- What is recorded: the orchestrator's new helper `status.mjs` records what a run waits for (you, a process or a usage reset), the end of a wait, the stage list, a stage close and the end of a run. It writes `run-events.jsonl`, which only grows, and `status.json` under `<mailbox>/orchestrator/`. A record holds no question text; its one free text is a checked stage title. The helper runs `ps` once to name the client that called it, and asks for no command line and no environment; where `ps` is refused, as in a sandbox, the record says so. Formats and commands: [status-records.md](status-records.md).
+- Messages: `status.mjs` only records. It sends no message, and the notify call is unchanged.
+- Permissions: A permission rule that names `notify.mjs` alone does not cover `status.mjs`. A refused or failed call blocks nothing.
+- Limits: a record exists only when the model runs the command (L-41), the title rule cannot detect private text (L-42), and a mailbox folder moved or swapped during a call is not covered (L-43) ([accepted-limits.md](accepted-limits.md)).
+
+Size: the always-read text of the orchestrator (`SKILL.md` plus `references/role.md`) is 110,604 bytes (106,910 in v0.4.6), under the ceiling of 110,925.
+
+To use this release, copy the orchestrator skill folder again and replace it as a whole. The v0.4.7 skills must be installed before the run that is to write records (the v0.5.0 run).
+
+Not verified: the output of `ps` on Linux.
+
+Decisions: D-122 to D-127 in [decisions.md](decisions.md).
+
 ## v0.4.6
 
 Research only: review designs (#71), verification work (#72) and owner interventions (#73). No skill, gate, permission or default changes, so there is nothing to copy or update in an installed setup.
